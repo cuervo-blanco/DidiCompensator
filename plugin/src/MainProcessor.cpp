@@ -1,5 +1,5 @@
-#include "DidiCompensate/PluginProcessor.h"
-#include "DidiCompensate/PluginEditor.h"
+#include "DidiCompensate/MainProcessor.h"
+#include "DidiCompensate/DidiEditor.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_devices/juce_audio_devices.h>

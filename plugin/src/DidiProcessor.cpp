@@ -1,4 +1,4 @@
-#include "DidiCompensate/DlyComp_Proc.h"
+#include "DidiCompensate/DidiProcessor.h"
 #include
 
 #include <juce_gui_basics/juce_gui_basics.h>

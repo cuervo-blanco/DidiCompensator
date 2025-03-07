@@ -1,6 +1,6 @@
 #pragma once
 
-#include "DidiCompensate/DidiVisuals.h"
+#include "DidiVisuals.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>

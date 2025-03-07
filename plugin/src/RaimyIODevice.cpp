@@ -1,4 +1,4 @@
-#include "DidiCompensate/RM_IODevice.h"
+#include "DidiCompensate/RaimyDevice.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_devices/juce_audio_devices.h>
