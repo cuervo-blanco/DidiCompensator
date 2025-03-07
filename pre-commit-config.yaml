@@ -1,7 +1,22 @@
 repos:
 -   repo: https://github.com/pre-commit/mirrors-clang-format
-    rev: 'v15.0.6'  # Use the sha / tag you want to point at
+    rev: v17.0.6
     hooks:
     -   id: clang-format
         files: '.(c|h|hpp|cpp)$'
-
+-   repo: https://github.com/cheshirekow/cmake-format-precommit
+    rev: v0.6.13
+    hooks:
+    - id: cmake-format
+      additional_dependencies: [pyyaml>=5.1]
+    - id: cmake-lint
+      additional_dependencies: [pyyaml>=5.1]
+-   repo: https://github.com/psf/black
+    rev: 24.4.2
+    hooks:
+    - id: black
+-   repo: https://github.com/pre-commit/mirrors-prettier
+    rev: v3.1.0
+    hooks:
+    - id: prettier
+      files: '.(js|jsx|ts|tsx|htm|html|md)$'
