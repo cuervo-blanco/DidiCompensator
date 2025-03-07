@@ -1,12 +1,11 @@
 #include "DidiCompensate/PluginProcessor.h"
 #include "DidiCompensate/PluginEditor.h"
 
-#include <juce_audio_processors/juce_audio_processors.h> 
+#include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 #include <juce_gui_basics/juce_gui_basics.h>
-
 
 namespace audio_plugin {
 AudioPluginAudioProcessor::AudioPluginAudioProcessor()
@@ -45,7 +44,6 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
     dlyVars.OutChannels = mRMAudioDevice.getMaxOutputNumberChannels();
     std::cout << "Number of outputs changeg to: " << mRMAudioDevice.getMaxOutputNumberChannels() << "\n";
   }
-
 }
 
 AudioPluginAudioProcessor::~AudioPluginAudioProcessor() {
@@ -165,11 +163,11 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
   auto totalNumOutputChannels = getTotalNumOutputChannels();
 
   // This is here to avoid people getting screaming feedback
-  for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i){
+  for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i) {
     buffer.clear (i, 0, buffer.getNumSamples());
   }
 
-  mRingBuffer.Store (&buffer, static_cast<uint32_t>(buffer.getNumSamples()), 0);
+  mRingBuffer.Store (&buffer, static_cast<uint32_t> (buffer.getNumSamples()), 0);
 
   if (dlyVars.activateCompensation) {
     for (int Ch = 0; Ch < dlyVars.inChannels; Ch++) {
@@ -177,16 +175,16 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
       int dlyViejo = dlyVars.DelaysArrayAnt.getUnchecked (Ch);
 
       if (dlyNuevo > dlyViejo + 15 || dlyNuevo < dlyViejo - 15) {
-        buffer.clear(Ch, 0, buffer.getNumSamples());
-        mRingBuffer.FetchMovCrossFade (&buffer, static_cast<uint32_t>(buffer.getNumSamples()), dlyViejo, dlyNuevo, Ch, Ch, dlyVars.InterpNumSpls);
+        buffer.clear (Ch, 0, buffer.getNumSamples());
+        mRingBuffer.FetchMovCrossFade (&buffer, static_cast<uint32_t> (buffer.getNumSamples()), dlyViejo, dlyNuevo, Ch, Ch, dlyVars.InterpNumSpls);
 
         dlyVars.DelaysArrayAnt.set (Ch, dlyNuevo);
       } else {
-        mRingBuffer.Fetch (&buffer, static_cast<uint32_t>(buffer.getNumSamples()), dlyViejo, Ch, Ch);
+        mRingBuffer.Fetch (&buffer, static_cast<uint32_t> (buffer.getNumSamples()), dlyViejo, Ch, Ch);
       }
     }
   }
-    mProc.AnalizarCanales();
+  mProc.AnalizarCanales();
 }
 
 bool AudioPluginAudioProcessor::hasEditor() const {
