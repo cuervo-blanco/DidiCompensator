@@ -1,6 +1,9 @@
 #pragma once
 
-#include "PluginProcessor.h"
+#include "DidiProcessor.h"
+#include "DidiVisuals.h"
+#include <juce_gui_basics/juce_gui_basics.h>
+
 
 namespace audio_plugin {
 
@@ -14,6 +17,8 @@ public:
 
 private:
   AudioPluginAudioProcessor& processorRef;
+
+  DlyComp_GUI mDlyComp_GUI;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)
 };

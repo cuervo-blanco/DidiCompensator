@@ -1,19 +1,10 @@
-/*
-  ==============================================================================
-
-    DlyComp_GUI.h
-    Created: 2 Aug 2021 10:35:57am
-    Author:  Raymi Morales
-
-  ==============================================================================
-*/
-
 #pragma once
 
-#include <JuceHeader.h>
-#include "RMRingBuffer.h"
+#include "RaymiRingBuffer.h"
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_core/juce_core.h>
+#include <juce_audio_devices/juce_audio_devices.h>
 
-//==============================================================================
 struct dlyCompVars {
     float tresholdDetect;
     bool activateCompensation{true};
@@ -34,7 +25,7 @@ struct dlyCompVars {
     int OutChannels;
     
     juce::Array<int> deltaSamples;
-    int trackRef;
+    int trackRef; // referenceTrack
     int InterpNumSpls;
     
     juce::Array<bool> pistasActivasParaAnalisis;
@@ -59,6 +50,17 @@ struct dlyCompVars {
     int IdxDispSalida {0};
     
 };
+
+struct DelayCompensationSettings {
+    float detectionThreshold{0.0f};
+    bool compensationActive{true};
+    int referenceTrack{0};
+    int interpolationSamples{0};
+    int minDelaySamples{0};
+    int crossCorrelationWindowSize{0};
+    int maxDelaySamples{0};
+};
+
 
 class InputLevelMeter  : public juce::Component
 {
@@ -90,7 +92,7 @@ public:
     void resized() override;
     void Inicializar (dlyCompVars* mDlyCompVars);
     void setCPUUsage (float usage);
-    void setNivel (float nivel);
+    void setNivel (float newNivel);
     void GenerarResumen();
     
 private:
@@ -106,9 +108,6 @@ private:
     
     
 };
-
-//==============================================================================
-
 
 class ConfFuentes    : public juce::Component
 {
@@ -132,8 +131,6 @@ private:
     
 };
 
-//==============================================================================
-
 class ConfDSP    : public juce::Component
 {
 public:
@@ -155,8 +152,6 @@ private:
     bool configurado {false};
 };
 
-/*
-*/
 class DlyComp_GUI  : public juce::Component
 {
 public:
@@ -187,8 +182,6 @@ private:
     
     bool confInicial {false};
     dlyCompVars* pDlyCompVars;
-    
-    
     
     juce::TabbedComponent TabComp;
     ConfigResumen configResumen;

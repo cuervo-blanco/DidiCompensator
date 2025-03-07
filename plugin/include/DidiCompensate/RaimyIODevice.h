@@ -1,18 +1,12 @@
-/*
-  ==============================================================================
-
-    RM_IODevice.h
-    Created: 26 May 2021 10:38:51am
-    Author:  Raymi Morales
-
-  ==============================================================================
-*/
-
 #pragma once
 
-#include <JuceHeader.h>
+#include "RM_IODevice.h"
 
-//********************   IO Device class
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_audio_devices/juce_audio_devices.h>
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_core/juce_core.h>
+
 class RMAudioDevice {
     //RMAudioDevice();
 private:
@@ -36,46 +30,28 @@ public:
     const juce::OwnedArray<juce::AudioIODeviceType>& getIODevicesTypes();
 
     juce::StringArray getIODevicesArray();
-    
     juce::StringArray getAvailableSampleRatesArray();
-    
     juce::Array<int> getAvailableSampleRates();
-    
     juce::StringArray getAvailableBufferSizesArray();
-    
     juce::Array<int> getAvailableBufferSizes();
 
     juce::String getInputDeviceName ();
-
     int getInputDeviceIdx ();
-
     juce::String getOutputDeviceName ();
-
     int getOutputDeviceIdx ();
 
     int getInputNumberChannels();
-    
     int getMaxInputNumberChannels();
-
     int getOutputNumberChannels();
-    
     int getMaxOutputNumberChannels();
 
     void Initialise(juce::AudioDeviceManager* mDeviceManager, int NbInputs, int NbOutputs);
-    
     void setNumInputs(int numInputs);
-    
     void setNumOutputs(int numOutputs);
-    
     void setNumInsAndOuts(int numInputs, int numOutputs);
-    
-    
     
 };
 
-//==============================================================================
-/*
-*/
 class RM_IODevice_Gui  : public juce::Component
 {
 public:

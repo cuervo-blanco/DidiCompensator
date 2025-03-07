@@ -1,15 +1,12 @@
-/*
-  ==============================================================================
+#include "DidiCompensate/DlyComp_Proc.h"
+#include 
 
-    DlyComp_Proc.cpp
-    Created: 2 Aug 2021 11:13:29am
-    Author:  Raymi Morales
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_core/juce_core.h>
 
-  ==============================================================================
-*/
-
-#include <JuceHeader.h>
-#include "DlyComp_Proc.h"
+#include <algorithm>
+#include <vector>
 
 //==============================================================================
 PeakFinder::PeakFinder()
@@ -27,7 +24,7 @@ void diff(std::vector<float> in, std::vector<float>& out)
 {
     out = std::vector<float>(in.size()-1);
 
-    for(int i=1; i<in.size(); ++i)
+    for(size_t i=1; i<in.size(); ++i)
         out[i-1] = in[i] - in[i-1];
 }
 
@@ -35,34 +32,34 @@ void vectorElementsProduct(std::vector<float> a, std::vector<float> b, std::vect
 {
     out = std::vector<float>(a.size());
 
-    for(int i=0; i<a.size(); ++i)
+    for(size_t i=0; i<a.size(); ++i)
         out[i] = a[i] * b[i];
 }
 
 void findIndicesLessThan(std::vector<float> in, float threshold, std::vector<int>& indices)
 {
-    for(int i=0; i<in.size(); ++i)
+    for(size_t i=0; i<in.size(); ++i)
         if(in[i]<threshold)
             indices.push_back(i+1);
 }
 
 void selectElementsFromIndices(std::vector<float> in, std::vector<int> indices, std::vector<float>& out)
 {
-    for(int i=0; i<indices.size(); ++i)
-        out.push_back(in[indices[i]]);
+    for(size_t i=0; i<indices.size(); ++i)
+        out.push_back(in[static_cast<size_t>(indices[i])]);
 }
 
 void selectElementsFromIndices(std::vector<int> in, std::vector<int> indices, std::vector<int>& out)
 {
-    for(int i=0; i<indices.size(); ++i)
-        out.push_back(in[indices[i]]);
+    for(size_t i=0; i<indices.size(); ++i)
+        out.push_back(in[static_cast<size_t>(indices[i])]);
 }
 
 void signVector(std::vector<float> in, std::vector<int>& out)
 {
     out = std::vector<int>(in.size());
 
-    for(int i=0; i<in.size(); ++i)
+    for(size_t i=0; i<in.size(); ++i)
     {
         if(in[i]>0)
             out[i]=1;
@@ -77,7 +74,7 @@ void scalarProduct(float scalar, std::vector<float> in, std::vector<float>& out)
 {
     out = std::vector<float>(in.size());
 
-    for(int i=0; i<in.size(); ++i)
+    for(size_t i=0; i<in.size(); ++i)
         out[i] = scalar * in[i];
 }
 
@@ -86,7 +83,7 @@ void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bo
     int minIdx = distance(x0.begin(), min_element(x0.begin(), x0.end()));
     int maxIdx = distance(x0.begin(), max_element(x0.begin(), x0.end()));
 
-    float sel = (x0[maxIdx]-x0[minIdx])/4.0;
+    float sel = (x0[static_cast<size_t>(maxIdx)]-x0[static_cast<size_t>(minIdx)])/4.0;
     int len0 = x0.size();
 
     scalarProduct(extrema, x0, x0);
@@ -109,16 +106,13 @@ void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bo
     
     if(includeEndpoints)
     {
-        //x = [x0(1);x0(ind);x0(end)];
         selectElementsFromIndices(x0, ind, x);
         x.insert(x.begin(), x0[0]);
         x.insert(x.end(), x0[x0.size()-1]);
-        //ind = [1;ind;len0];
         ind.insert(ind.begin(), 1);
         ind.insert(ind.end(), len0);
         minMagIdx = distance(x.begin(), std::min_element(x.begin(), x.end()));
-        minMag = x[minMagIdx];
-        //std::cout<<"Hola"<<std::endl;
+        minMag = x[static_cast<size_t>(minMagIdx)];
         leftMin = minMag;
     }
     else
@@ -127,7 +121,7 @@ void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bo
         if(x.size()>2)
         {
             minMagIdx = distance(x.begin(), std::min_element(x.begin(), x.end()));
-            minMag = x[minMagIdx];
+            minMag = x[static_cast<size_t>(minMagIdx)];
             leftMin = x[0]<x0[0]?x[0]:x0[0];
         }
     }
@@ -199,10 +193,10 @@ void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bo
             //Found new peak that was lager than temp mag and selectivity larger
             //than the minimum to its left.
         
-            if( x[ii-1] > tempMag && x[ii-1] > leftMin + sel )
+            if( x[static_cast<size_t>(ii-1)] > tempMag && x[static_cast<size_t>(ii-1)] > leftMin + sel )
             {
                 tempLoc = ii-1;
-                tempMag = x[ii-1];
+                tempMag = x[static_cast<size_t>(ii-1)];
             }
 
             //Make sure we don't iterate past the length of our vector
@@ -212,48 +206,48 @@ void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bo
             ii = ii+1; // Move onto the valley
             
             //Come down at least sel from peak
-            if(!foundPeak && tempMag > sel + x[ii-1])
+            if(!foundPeak && tempMag > sel + x[static_cast<size_t>(ii-1)])
             {
                 foundPeak = true; //We have found a peak
-                leftMin = x[ii-1];
-                peakLoc[cInd-1] = tempLoc; // Add peak to index
-                peakMag[cInd-1] = tempMag;
+                leftMin = x[static_cast<size_t>(ii-1)];
+                peakLoc[static_cast<size_t>(cInd-1)] = tempLoc; // Add peak to index
+                peakMag[static_cast<size_t>(cInd-1)] = tempMag;
                 cInd = cInd+1;
             }
-            else if(x[ii-1] < leftMin) // New left minima
-                leftMin = x[ii-1];
+            else if(x[static_cast<size_t>(ii-1)] < leftMin) // New left minima
+                leftMin = x[static_cast<size_t>(ii-1)];
             
         }
 
         // Check end point
         if(includeEndpoints)
         {
-            if ( x[x.size()-1] > tempMag && x[x.size()-1] > leftMin + sel )
+            if ( x[static_cast<size_t>(x.size()-1)] > tempMag && x[static_cast<size_t>(x.size()-1)] > leftMin + sel )
             {
-                peakLoc[cInd-1] = len-1;
-                peakMag[cInd-1] = x[x.size()-1];
+                peakLoc[static_cast<size_t>(cInd-1)] = len-1;
+                peakMag[static_cast<size_t>(cInd-1)] = x[static_cast<size_t>(x.size()-1)];
                 cInd = cInd + 1;
             }
             else if( !foundPeak && tempMag > minMag )// Check if we still need to add the last point
             {
-                peakLoc[cInd-1] = tempLoc;
-                peakMag[cInd-1] = tempMag;
+                peakLoc[static_cast<size_t>(cInd-1)] = tempLoc;
+                peakMag[static_cast<size_t>(cInd-1)] = tempMag;
                 cInd = cInd + 1;
             }
         }
         else if(!foundPeak)
         {
-            float minAux = x0[x0.size()-1]<x[x.size()-1]?x0[x0.size()-1]:x[x.size()-1];
-            if ( x[x.size()-1] > tempMag && x[x.size()-1] > leftMin + sel )
+            float minAux = x0[static_cast<size_t>(x0.size()-1)]<x[x.size()-1]?x0[static_cast<size_t>(x0.size()-1)]:x[static_cast<size_t>(x.size()-1)];
+            if (static_cast<size_t>(x[static_cast<size_t>(x.size()-1)]) > tempMag && x[static_cast<size_t>(x.size()-1)] > leftMin + sel )
             {
-                peakLoc[cInd-1] = len-1;
-                peakMag[cInd-1] = x[x.size()-1];
+                peakLoc[static_cast<size_t>(cInd-1)] = len-1;
+                peakMag[static_cast<size_t>(cInd-1)] = x[static_cast<size_t>(x.size()-1)];
                 cInd = cInd + 1;
             }
-            else if( !tempMag >  minAux + sel)// Check if we still need to add the last point
+            else if(!(tempMag >  minAux + sel))// Check if we still need to add the last point
             {
-                peakLoc[cInd-1] = tempLoc;
-                peakMag[cInd-1] = tempMag;
+                peakLoc[static_cast<size_t>(cInd-1)] = tempLoc;
+                peakMag[static_cast<size_t>(cInd-1)] = tempMag;
                 cInd = cInd + 1;
             }
         }
@@ -266,18 +260,10 @@ void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bo
         }
 
     }
-    //else
-    //{
-        //input signal length <= 2
-    //}
 }
 
-//==============================================================================
 DlyComp_Proc::DlyComp_Proc()
 {
-    // In your constructor, you should add any child components, and
-    // initialise any special settings that your component needs.
-
 }
 
 DlyComp_Proc::~DlyComp_Proc()
@@ -290,20 +276,12 @@ void DlyComp_Proc::inicializar (dlyCompVars* DlyCompVars) {
     
     RelRingBuff = (pDlyCompVars->XcorrWindowSize/pDlyCompVars->bufferSize)+1;
     pDlyCompVars->MinDlySplVal = pDlyCompVars->maxDelayInSpl;
-    //pDlyCompVars->DelaysArrayAct = DelaysAct;
-    //pDlyCompVars->pistasActivasParaAnalisis.clear();
     pDlyCompVars->pistasActivasParaAnalisis.resize(pDlyCompVars->inChannels);
     
     for (int k = 0 ; k <pDlyCompVars->inChannels ; k++) {
         pDlyCompVars->pistasActivasParaAnalisis.set(k, false);
         
-        //pDlyCompVars->ampMax.set(k, 0.0f);
-        //pDlyCompVars->ampProm.set(k, 0.0f);
         for (int y = 0 ; y < RelRingBuff ; y++) {
-            //insertarEnCuadroBidimensional(&ampProm, k, y, 0.0f);  // trabajo de análisis
-            //(&pDlyCompVars->ampMax, k, y, 0.0f);   // // trabajo de análisis
-            /*insertarEnCuadroBidimensional(&ampPromB, k, 1, tresholdDetect);  // promedio max de pista
-            insertarEnCuadroBidimensional(&pDlyCompVars->ampMax, k, 1, 0.0f);   // promedio prom de pista */ // individualizar umbral por pistas
             insertarEnCuadroBidimensional(&pDlyCompVars->resultDly, k, y, 0.0f);
             insertarEnCuadroBidimensional(&pDlyCompVars->resultSum, k, y, 0.0f);
             insertarEnCuadroBidimensional(&pDlyCompVars->resultCorr, k, y, 0.0f);
@@ -314,10 +292,6 @@ void DlyComp_Proc::inicializar (dlyCompVars* DlyCompVars) {
         pDlyCompVars->deltaSamples.set(k, 0);
         
     }
-    // OJO
-    //BuffDelay.initialize(inCh, BufferSize, RelRingBuff);
-    
-    
     BuffersDeMuestra.setSize(2, pDlyCompVars->bufferSize*RelRingBuff);
 }
 
@@ -330,26 +304,18 @@ void DlyComp_Proc::desactivarPistaParaAnalisis(int Ch) {
 }
 
 void DlyComp_Proc::pushBuffer (juce::AudioBuffer<float>* inData) {
-    // OJO
-    // BuffDelay.pushBuffer(inData);
+  juce::ignoreUnused(inData);
 }
 
 void DlyComp_Proc::AnalizarCanales() {
     
     for (int Ch = 0; Ch < pDlyCompVars->inChannels; Ch++) {
-        //insertarEnCuadroBidimensional(&pDlyCompVars->ampMax, Ch, 0, 0.0f);
         pDlyCompVars->ampMaxInst.set(Ch, 0.0f);
         bool analizar = pDlyCompVars->pistasActivasParaAnalisis.getUnchecked(Ch);
         if (analizar && libre) {
-            // Delay compensation
-            // RelRingBuff = (XcorrWindow/BufferSize)+1; = 4096/512 = 8 + 1 = 9
-            // XcorrWindow = 4096
-            // num buffers Xcoor = 9 mitad 4 - 5
-            int dly = (pDlyCompVars->XcorrWindowSize/2)+1;
+            dly = (pDlyCompVars->XcorrWindowSize/2)+1;
             
             float maxDc = pDlyCompVars->ringBuffer->getMax(Ch, dly, pDlyCompVars->bufferSize, pDlyCompVars->bufferSize);
-            
-            //float maxDc = BuffDelay.getMaxMiddle(Ch); // get peak value from middle of Analisys buff
             float maxDcAnt = pDlyCompVars->ampMaxGlob.getUnchecked(Ch); // get last peak value
             if (maxDc > maxDcAnt) { // if new peak is bigger than last peak
                 pDlyCompVars->ampMaxGlob.set(Ch, maxDc); // add to array of peaks per channel
@@ -360,25 +326,18 @@ void DlyComp_Proc::AnalizarCanales() {
             
             float promDc = pDlyCompVars->ringBuffer->getProm(Ch, pDlyCompVars->XcorrWindowSize, pDlyCompVars->XcorrWindowSize, pDlyCompVars->bufferSize);
             
-            //float promDc = BuffDelay.getProm(Ch); //get mean value from all Analisys buffer
             float promDcAnt = pDlyCompVars->ampProm.getUnchecked(Ch); // get last mean value
-            if (promDcAnt != 0) { // if is not the first time
+                                                                      //
+            const float epsilon = 1e-6f;                                                          // const float epsilon = 1e-6f;
+            if (std::abs(promDcAnt) > epsilon){ // if is not the first time
                 pDlyCompVars->ampProm.set(Ch, (promDcAnt+promDc)/2); //set prom of two mean values
             }
             else pDlyCompVars->ampProm.set(Ch, promDc); // else set actual mean value
-            
-            // analyse dynamic to filter valid signals
+
             float tresholdInst = (pDlyCompVars->ampMaxGlob.getUnchecked(Ch)*0.5f)+ (pDlyCompVars->tresholdDetect*0.5f);
             
             if (maxDc  > tresholdInst) { // detectar pico señal // agragar max - prom > 50% max
-                //insertarEnCuadroBidimensional(&pDlyCompVars->ampMax, Ch, 0, maxDc);
                 pDlyCompVars->ampMaxInst.set(Ch, maxDc);
-                //pistasPorAnalizar.set(Ch, true);
-                /*float promMax = obtenerDeCuadroBidimensional(&pDlyCompVars->ampMax, Ch, 1);
-                if (maxDc > promMax) {
-                    insertarEnCuadroBidimensional(&pDlyCompVars->ampMax, Ch, 1, maxDc);
-                }
-                else insertarEnCuadroBidimensional(&pDlyCompVars->ampMax, Ch, 1, promMax - 0.0001f);*/ // individualizar umbral por pistas
             }
         }
     }
@@ -387,7 +346,6 @@ void DlyComp_Proc::AnalizarCanales() {
     float Chann = 0;
     for (int Ch = 0; Ch < 10; Ch++) {
         bool analizar = pDlyCompVars->pistasActivasParaAnalisis.getUnchecked(Ch);
-        //float MaxAct = obtenerDeCuadroBidimensional(&pDlyCompVars->ampMax, Ch, 0);
         float MaxAct = pDlyCompVars->ampMaxInst.getUnchecked(Ch);
         if (analizar && MaxAct > max) {
             max = MaxAct;
@@ -400,15 +358,12 @@ void DlyComp_Proc::AnalizarCanales() {
 }
 
 void DlyComp_Proc::applyXcorr(int Ch) {
-    
-     //float maxDc = obtenerDeCuadroBidimensional(&pDlyCompVars->ampMax, Ch, 0);
-     float maxDc = pDlyCompVars->ampMaxInst.getUnchecked(Ch);
-     float promDc = pDlyCompVars->ampProm.getUnchecked(Ch);
+    float maxDc = pDlyCompVars->ampMaxInst.getUnchecked(Ch);
+    float promDc = pDlyCompVars->ampProm.getUnchecked(Ch);
+    juce::ignoreUnused(maxDc);
+    juce::ignoreUnused(promDc);
      
-     //insertarEnCuadroBidimensional(&ampPromB, Ch, <#int ciclo#>, <#float val#>)  // individualizar umbral por pistas
-     //if (maxDc - promDc  > pDlyCompVars->tresholdDetect*0.8f) {
-         //float maxDcRef = BuffDelay.getMaxMiddle(pistaRef);
-    int dly = (pDlyCompVars->XcorrWindowSize/2)+1;
+    dly = (pDlyCompVars->XcorrWindowSize/2)+1;
          float maxDcRef = pDlyCompVars->ringBuffer->getMax(pDlyCompVars->trackRef, dly, pDlyCompVars->bufferSize, pDlyCompVars->bufferSize);
          float maxDcAntRef = pDlyCompVars->ampMaxGlob.getUnchecked(pDlyCompVars->trackRef);
          if (maxDcRef > maxDcAntRef) {
@@ -417,19 +372,28 @@ void DlyComp_Proc::applyXcorr(int Ch) {
          else if (maxDcAntRef > pDlyCompVars->tresholdDetect) {
              pDlyCompVars->ampMaxGlob.set(pDlyCompVars->trackRef, maxDcAntRef-0.0005f);
          }
-         //pDlyCompVars->ampMaxGlob.set(pistaRef, maxDcRef);
-         //float promDcRef = BuffDelay.getProm(pDlyCompVars->trackRef);
         float promDcRef = pDlyCompVars->ringBuffer->getProm(pDlyCompVars->trackRef, pDlyCompVars->XcorrWindowSize, pDlyCompVars->XcorrWindowSize, pDlyCompVars->bufferSize);
          pDlyCompVars->ampProm.set(pDlyCompVars->trackRef, promDcRef);
          float tresholdInst = (pDlyCompVars->ampMaxGlob.getUnchecked(pDlyCompVars->trackRef)*0.8f)+ (pDlyCompVars->tresholdDetect*0.2f);
-     //float dsf = maxDcRef - promDcRef;
-     //float sdf = maxDcRef/2;
+         juce::ignoreUnused(tresholdInst);
          if (maxDcRef > pDlyCompVars->tresholdDetect*0.8f) { // agragar max - prom > 50% max
              libre = false;
-             pDlyCompVars->ringBuffer->FetchMoreThanBufferSize(&BuffersDeMuestra, pDlyCompVars->bufferSize, BuffersDeMuestra.getNumSamples(), BuffersDeMuestra.getNumSamples(), pDlyCompVars->trackRef, 0);
-             //BuffersDeMuestra.copyFrom(0, 0, BuffDelay.getBufferCompletoPtr(pistaRef), BuffersDeMuestra.getNumSamples());
-             pDlyCompVars->ringBuffer->FetchMoreThanBufferSize(&BuffersDeMuestra, pDlyCompVars->bufferSize, BuffersDeMuestra.getNumSamples(), BuffersDeMuestra.getNumSamples(), Ch, 1);
-             //BuffersDeMuestra.copyFrom(1, 0, BuffDelay.getBufferCompletoPtr(Ch), BuffersDeMuestra.getNumSamples());
+             pDlyCompVars->ringBuffer->FetchMoreThanBufferSize(
+                 &BuffersDeMuestra, 
+                 static_cast<uint32_t>(pDlyCompVars->bufferSize), 
+                 static_cast<uint32_t>(BuffersDeMuestra.getNumSamples()), 
+                 BuffersDeMuestra.getNumSamples(),
+                 pDlyCompVars->trackRef, 
+                 0
+             );
+             pDlyCompVars->ringBuffer->FetchMoreThanBufferSize(
+                 &BuffersDeMuestra, 
+                 static_cast<uint32_t>(pDlyCompVars->bufferSize), 
+                 static_cast<uint32_t>(BuffersDeMuestra.getNumSamples()), 
+                 BuffersDeMuestra.getNumSamples(), 
+                 Ch, 
+                 1
+             );
              normalizar(&BuffersDeMuestra);    // Normalizar
              
              xcorrRMVect(&BuffersDeMuestra, pDlyCompVars->maxDelayInSpl); // Aplicar xCorr
@@ -439,25 +403,7 @@ void DlyComp_Proc::applyXcorr(int Ch) {
              fPeaks.findPeaks(XCorrResVect, out, false);
              obtenerinfoPicos(XCorrResVect, out);
              if (XCorrResDeltaPicos > 7) {
-                 /*std::cout << Ch << ": ";
-                 std::cout << "pos: ";
-                 std::cout << XCorrResPosP1;
-                 std::cout << "  Deltapicos: ";
-                 std::cout << XCorrResDeltaPicos;
-                 std::cout << "  Deltapista: ";
-                 std::cout << maxDc-promDc;
-                 std::cout << "  DeltaRef: ";
-                 std::cout << maxDcRef-promDcRef;
-                 std::cout << "\n";*/
                  insertarEnCuadroEstadistico(Ch, XCorrResDeltaPicos, 1.0f, XCorrResPosP1);
-                 /*BufferTemp.clear();
-                  BufferTemp.setSize(1, XCorrRes.size());
-                  for (int p = 0; p < XCorrRes.size(); p++) {
-                  //std::cout << XCorrRes.getUnchecked(p) ;
-                  //std::cout << "\n";
-                  BufferTemp.setSample(0, p, XCorrRes.getUnchecked(p)/(max+0.1f));
-                  }
-                  visuGCC.pushBuffer(&BufferTemp);*/
              }
             startTimer(50);
          }
@@ -471,6 +417,7 @@ void DlyComp_Proc::normalizar (juce::AudioBuffer<float>* pBuffersDeMuestra) {
         float maxSample = 0;
         float minSample = 0;
         float pico = 0;
+        juce::ignoreUnused(pico);
         
         for (int smpl = 0; smpl < pBuffersDeMuestra->getNumSamples(); smpl++)
         {
@@ -500,7 +447,7 @@ void DlyComp_Proc::normalizar (juce::AudioBuffer<float>* pBuffersDeMuestra) {
 
 void DlyComp_Proc::xcorrRM (juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl) {
     bool normalizar = false;
-    //int maxDelayInSpl = 800;
+    juce::ignoreUnused(maxDelayInSpl);
     
     // NORMALIZAR
     if(normalizar) {
@@ -509,6 +456,7 @@ void DlyComp_Proc::xcorrRM (juce::AudioBuffer<float>* pBuffersDeMuestra, int max
             float maxSample = 0;
             float minSample = 0;
             float pico = 0;
+            juce::ignoreUnused(pico);
             
             for (int smpl = 0; smpl < pBuffersDeMuestra->getNumSamples(); smpl++)
             {
@@ -535,10 +483,6 @@ void DlyComp_Proc::xcorrRM (juce::AudioBuffer<float>* pBuffersDeMuestra, int max
             }
         }
     }
-    // normalizar
-    
-    
-    // Xcorr
     
     const float* ptrA = pBuffersDeMuestra->getReadPointer (0);
     const float* ptrB = pBuffersDeMuestra->getReadPointer (1);
@@ -561,10 +505,7 @@ void DlyComp_Proc::xcorrRM (juce::AudioBuffer<float>* pBuffersDeMuestra, int max
         else {
             numCalc = numSamples - (posCalc - numSamples);
             for (int calc = 0; calc < numCalc; calc++) {
-                //int asd = (numSamples-numCalc)+calc;
                 sum += ptrA[(numSamples-numCalc)+calc]*ptrB[calc];
-                //std::cout << asd;
-                //std::cout << "\n";
             }
         }
         XCorrRes.add(sum);
@@ -575,6 +516,7 @@ void DlyComp_Proc::xcorrRM (juce::AudioBuffer<float>* pBuffersDeMuestra, int max
 void DlyComp_Proc::xcorrRMVect (juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl) {
     bool normalizar = false;
     XCorrResVect.clear();
+    juce::ignoreUnused(normalizar);
 
     const float* ptrA = pBuffersDeMuestra->getReadPointer (0);
     const float* ptrB = pBuffersDeMuestra->getReadPointer (1);
@@ -606,12 +548,11 @@ void DlyComp_Proc::xcorrRMVect (juce::AudioBuffer<float>* pBuffersDeMuestra, int
 }
 
 float DlyComp_Proc::obtenerDeltaPicos (std::vector<float> inVect, std::vector<int> outVect) {
-
     float max1 = 0.0f;
     float max2 = 0.0f;
     
-    for(int i=0; i<outVect.size(); ++i) {
-        float actVal = inVect[outVect[i]];
+    for(size_t i=0; i<outVect.size(); ++i) {
+        float actVal = inVect[static_cast<size_t>(outVect[i])];
         if (actVal > max1) {
             max2 = max1;
             max1 = actVal;
@@ -627,8 +568,8 @@ float DlyComp_Proc::obtenerDeltaPicos (std::vector<float> inVect, std::vector<in
 float DlyComp_Proc::obtenerMaxPico (std::vector<float> inVect, std::vector<int> outVect) {
 
     float max1 = 0.0f;
-    for(int i=0; i<outVect.size(); ++i) {
-        float actVal = inVect[outVect[i]];
+    for(size_t i=0; i<outVect.size(); ++i) {
+        float actVal = inVect[static_cast<size_t>(outVect[i])];
         if (actVal > max1) {
             max1 = actVal;
         }
@@ -643,8 +584,8 @@ void DlyComp_Proc::obtenerinfoPicos (std::vector<float> inVect, std::vector<int>
     int pos1 = 0;
     int pos2 = 0;
     
-    for(int i=0; i<outVect.size(); ++i) {
-        float actVal = inVect[outVect[i]];
+    for(size_t i=0; i<outVect.size(); ++i) {
+        float actVal = inVect[static_cast<size_t>(outVect[i])];
         if (actVal > max1) {
             max2 = max1;
             pos2 = pos1;
@@ -684,9 +625,7 @@ void DlyComp_Proc::insertarEnCuadroEstadistico(int Ch, float deltaCorr, float fa
         
         if (DlyAct-20 < Dly && DlyAct+20 > Dly) {
             
-            //resultDly.set(i, (DlyAct+Dly)/2);
             insertarEnCuadroBidimensional(&pDlyCompVars->resultDly, Ch, i, (DlyAct+Dly)/2);
-            //resultCorr.set(i, (resultCorr.getUnchecked(i)+Corr)/2);
             insertarEnCuadroBidimensional(&pDlyCompVars->resultCorr, Ch, i, (obtenerDeCuadroBidimensional(&pDlyCompVars->resultCorr, Ch, i)+deltaCorr)/2);
             
             
@@ -700,7 +639,6 @@ void DlyComp_Proc::insertarEnCuadroEstadistico(int Ch, float deltaCorr, float fa
             float resultSumAct = obtenerDeCuadroBidimensional(&pDlyCompVars->resultSum, Ch, i);
             
             if (resultSumAct < 10) {
-                //resultSum.set(i, resultSum.getUnchecked(i)+1);
                 insertarEnCuadroBidimensional(&pDlyCompVars->resultSum, Ch, i, resultSumAct+factDeltaPicoMax);
             }
             
@@ -709,7 +647,6 @@ void DlyComp_Proc::insertarEnCuadroEstadistico(int Ch, float deltaCorr, float fa
         else {
             float resSumAct = obtenerDeCuadroBidimensional(&pDlyCompVars->resultSum, Ch, i);
             if (resSumAct > 0) {
-                //resultSum.set(i, resultSum.getUnchecked(i)-0.5f );
                 insertarEnCuadroBidimensional(&pDlyCompVars->resultSum, Ch, i, resSumAct-factDeltaPicoMax);
             }
             
@@ -735,17 +672,16 @@ void DlyComp_Proc::insertarEnCuadroEstadistico(int Ch, float deltaCorr, float fa
     
     float coutSum = 0.0f;
     float coutCorr = 0.0f;
-    //float coutFase = 0.0f;
     float coutDly = 0.0f;
     
     for (int o = 0; o < RelRingBuff; o++) {
         if (obtenerDeCuadroBidimensional(&pDlyCompVars->resultSum, Ch, o) > coutSum) {
             coutSum = obtenerDeCuadroBidimensional(&pDlyCompVars->resultSum, Ch, o);
             coutCorr = obtenerDeCuadroBidimensional(&pDlyCompVars->resultCorr, Ch, o);
-            //coutFase = resultFase.getUnchecked(o);
             coutDly = obtenerDeCuadroBidimensional(&pDlyCompVars->resultDly, Ch, o);
         }
     }
+
     float CorrSumIdxCh = pDlyCompVars->CorrSumIdx.getUnchecked(Ch);
     if (coutSum > CorrSumIdxCh) {
         pDlyCompVars->deltaSamples.set(Ch, coutDly);
@@ -769,6 +705,7 @@ void DlyComp_Proc::insertarEnCuadroEstadistico(int Ch, float deltaCorr, float fa
         
         int dlyAct = 0;
         int dlyAnt = pDlyCompVars->DelaysArrayAct.getUnchecked(Ch);
+        juce::ignoreUnused(dlyAnt);
         if (pDlyCompVars->MinDlySplVal < 0) {
             pDlyCompVars->DelaysArrayAct.set(0, std::abs(pDlyCompVars->MinDlySplVal));
             for (int i = 1; i < pDlyCompVars->deltaSamples.size(); i++) {
@@ -784,8 +721,6 @@ void DlyComp_Proc::insertarEnCuadroEstadistico(int Ch, float deltaCorr, float fa
             }
         }
         
-        //if ((dlyAct > dlyAnt+10 && dlyAct < dlyAnt-10) || dlyAnt == 0.0f) {
-        //pDlyCompVars->DelaysArrayAct.set(i, dlyAct);
         std::cout << Ch;
         std::cout << "    ";
         std::cout << coutDly;
@@ -796,11 +731,12 @@ void DlyComp_Proc::insertarEnCuadroEstadistico(int Ch, float deltaCorr, float fa
         std::cout << "    DlyCh: ";
         std::cout << pDlyCompVars->DelaysArrayAct.getUnchecked(Ch);
         std::cout << "\n";
-        //}
         if (CorrSumIdxCh <= 3) {
             pDlyCompVars->CorrSumIdx.set(Ch, CorrSumIdxCh+0.5f);
         }
     }
+
+    juce::ignoreUnused(coutCorr);
 }
 
 juce::Array<bool>* DlyComp_Proc::ObtenerPistasActivasParaAnalisis() {

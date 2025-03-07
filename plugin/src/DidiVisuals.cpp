@@ -1,22 +1,10 @@
-/*
-  ==============================================================================
+#include "DidiCompensate/DlyComp_GUI.h"
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_core/juce_core.h>
+#include <juce_audio_devices/juce_audio_devices.h>
 
-    DlyComp_GUI.cpp
-    Created: 2 Aug 2021 10:35:57am
-    Author:  Raymi Morales
-
-  ==============================================================================
-*/
-
-#include <JuceHeader.h>
-#include "DlyComp_GUI.h"
-
-//==============================================================================
 DlyComp_GUI::DlyComp_GUI(): TabComp(juce::TabbedButtonBar::TabsAtLeft)
 {
-    // In your constructor, you should add any child components, and
-    // initialise any special settings that your component needs.
-
 }
 
 DlyComp_GUI::~DlyComp_GUI()
@@ -43,30 +31,19 @@ void DlyComp_GUI::activarBotones() {
     confDSP.Inicializar(pDlyCompVars);
     configResumen.Inicializar(pDlyCompVars);
     configResumen.GenerarResumen();
-    //oscMon.repaint();
-    
 }
 
 void DlyComp_GUI::paint (juce::Graphics& g)
 {
-    
+  juce::ignoreUnused (g);
 }
 
 void DlyComp_GUI::resized()
 {
     // This method is where you should set the bounds of any child
     // components that your component contains..
-   
-    
-    // ====
-    
     TabComp.setBounds(0, 0, 251, getBounds().getHeight() - 70);
    // oscMon.setBounds(25, getBounds().getHeight() - 70, 225, 100);
-    
-    // ====
-    
-    
-    
 }
 
 
@@ -74,10 +51,8 @@ void DlyComp_GUI::resized()
 #pragma mark -
 #pragma mark ConfigResumen
 #pragma mark -
-//==============================================================================
 ConfigResumen::ConfigResumen()
 {
-    
 }
 
 ConfigResumen::~ConfigResumen()
@@ -102,13 +77,8 @@ void ConfigResumen::Inicializar (dlyCompVars* mDlyCompVars) {
     addAndMakeVisible (&cpuUsageText);
     addAndMakeVisible(medDeNivel);
     
-    /////
-    //setNivel(0.1f);
     setCPUUsage(0.0f);
-
-        GenerarResumen();
-    
-    
+    GenerarResumen();
 }
 
 void ConfigResumen::GenerarResumen() {
@@ -126,8 +96,8 @@ void ConfigResumen::setCPUUsage (float usage) {
     cpuUsageText.setText(juce::String(usage).substring(0, 4) + " %", juce::dontSendNotification);
 }
 
-void ConfigResumen::setNivel (float nivel) {
-    medDeNivel.setLevel(nivel);
+void ConfigResumen::setNivel (float newNivel) {
+    medDeNivel.setLevel(newNivel);
     medDeNivel.dibujar();
 }
 
@@ -137,7 +107,6 @@ void ConfigResumen::paint (juce::Graphics& g)
     int MargenEntreComps = 40;
     int AnchoX = 250;
     int MargenIzqTexto = 10;
-    //float entraSonido =0.7f;
     
     g.fillAll(getLookAndFeel().findColour(juce::PopupMenu::backgroundColourId));
     g.setColour (juce::Colours::white);
@@ -172,17 +141,12 @@ void ConfigResumen::resized()
     cpuUsageText.setBounds(100, getLocalBounds().getHeight() - 50, 100, 20);
 }
 
-//========
-
-
 #pragma mark -
 #pragma mark Input Level Meter
 #pragma mark -
 
 InputLevelMeter::InputLevelMeter ()
 {
-    //startTimerHz (20);
-    //inputLevelGetter = manager.getInputLevelGetter();
 }
 
 InputLevelMeter::~InputLevelMeter()
@@ -191,7 +155,6 @@ InputLevelMeter::~InputLevelMeter()
 
 void InputLevelMeter::dibujar()
 {
-    
     
     if (level > 0.005f)
     {
@@ -205,7 +168,7 @@ void InputLevelMeter::dibujar()
     }
 }
 
-void InputLevelMeter::paint (juce::Graphics& g)
+void InputLevelMeter::paint(juce::Graphics& g)
 {
     // (add a bit of a skew to make the level more obvious)
     getLookAndFeel().drawLevelMeter (g, getWidth(), getHeight(),
@@ -218,7 +181,7 @@ void InputLevelMeter::setLevel(float lev) {
 #pragma mark -
 #pragma mark ConfFuentes
 #pragma mark -
-//==============================================================================
+
 ConfFuentes::ConfFuentes()
 {
 }
@@ -230,7 +193,6 @@ ConfFuentes::~ConfFuentes()
 void ConfFuentes::Inicializar (dlyCompVars* mDlyCompVars)
 {
     pDlyCompVars = mDlyCompVars;
-    //repoblar();
     if (NumFueVir.getNumItems() > 0) {
         repoblar();
     }
@@ -239,41 +201,27 @@ void ConfFuentes::Inicializar (dlyCompVars* mDlyCompVars)
     
     addAndMakeVisible(NumFueVir);
     NumFueVir.onChange  = [this] { enviarConfiguracion(&NumFueVir); };
-    //NumFueVir.setSelectedItemIndex(pDlyCompVars->VirtualNbCh);
     
     addAndMakeVisible(NumFueReaFront);
     NumFueReaFront.onChange  = [this] { enviarConfiguracion(&NumFueReaFront); };
-    //NumFueReaFront.setSelectedItemIndex(pDlyCompVars->NumFuentes.getUnchecked(mParams.PnumFRFrontal));
     
     addAndMakeVisible(NumFueReaLat);
     NumFueReaLat.onChange  = [this] { enviarConfiguracion(&NumFueReaLat); };
-    //NumFueReaLat.setSelectedItemIndex(pDlyCompVars->NumFuentes.getUnchecked(mParams.PnumFRLateral));
     
     addAndMakeVisible(NumFueReaTras);
     NumFueReaTras.onChange  = [this] { enviarConfiguracion(&NumFueReaTras); };
-    //NumFueReaTras.setSelectedItemIndex(pWFSProcConf->NumFuentes.getUnchecked(mParams.PnumFRTrasero));
     
     addAndMakeVisible(DisEntreFueRea);
     DisEntreFueRea.onChange  = [this] { enviarConfiguracion(&DisEntreFueRea); };
-    //int idx = ((pDlyCompVars->distanciasFuentesReales.getUnchecked(mParams.PDEntreFuentesReales)*1000)-100)/5;
-    //DisEntreFueRea.setSelectedItemIndex(idx);
     
     addAndMakeVisible(DistAntenaFront);
     DistAntenaFront.onChange  = [this] { enviarConfiguracion(&DistAntenaFront); };
-    //idx = (pDlyCompVars->distanciasFuentesReales.getUnchecked(mParams.PDCentroBancoFrontal) - 1) / 0.2f;
-    //DistAntenaFront.setSelectedItemIndex(idx);
     
     addAndMakeVisible(DistAntenasLat);
     DistAntenasLat.onChange  = [this] { enviarConfiguracion(&DistAntenasLat); };
-    //idx = (pDlyCompVars->distanciasFuentesReales.getUnchecked(mParams.PDCentroBancosLaterales) - 1) / 0.1f;
-    //DBG(pWFSProcConf->distanciasFuentesReales.getUnchecked(mParams.PDCentroBancosLaterales));
-    //DistAntenasLat.setSelectedItemIndex(idx);
     
     addAndMakeVisible(DistAntenaTrasera);
     DistAntenaTrasera.onChange  = [this] { enviarConfiguracion(&DistAntenaTrasera); };
-    //idx = (pWFSProcConf->distanciasFuentesReales.getUnchecked(mParams.PDCentroBancoTrasero) - 1) / 0.2f;
-    //DistAntenaTrasera.setSelectedItemIndex(idx);
-    //NumFueVir, NumFueReaFront, NumFueReaLat, NumFueReaTras, DisEntreFueRea, DistAntenaFront, DistAntenasLat, DistAntenaTrasera;
 }
 
 
@@ -312,27 +260,6 @@ void ConfFuentes::repoblar () {
 }
 
 void ConfFuentes::actualizarSeleccion () {
-    //NumFueVir.setSelectedItemIndex(pDlyCompVars->VirtualNbCh);
-    
-    //NumFueReaLat.setSelectedItemIndex(pDlyCompVars->NumFuentes.getUnchecked(mParams.PnumFRLateral));
-    //NumFueReaTras.setSelectedItemIndex(pDlyCompVars->NumFuentes.getUnchecked(mParams.PnumFRTrasero));
-    
-    
-    //int idx = ((pDlyCompVars->distanciasFuentesReales.getUnchecked(mParams.PDEntreFuentesReales)*1000)-100)/5;
-    //DisEntreFueRea.setSelectedItemIndex(idx);
-    
-    
-    //idx = (pDlyCompVars->distanciasFuentesReales.getUnchecked(mParams.PDCentroBancoFrontal) - 1) / 0.2f;
-    //DistAntenaFront.setSelectedItemIndex(idx);
-    
-    
-    //idx = (pDlyCompVars->distanciasFuentesReales.getUnchecked(mParams.PDCentroBancosLaterales) - 1) / 0.1f;
-    
-    //DistAntenasLat.setSelectedItemIndex(idx);
-    
-    
-    //idx = (pWFSProcConf->distanciasFuentesReales.getUnchecked(mParams.PDCentroBancoTrasero) - 1) / 0.2f;
-    //DistAntenaTrasera.setSelectedItemIndex(idx);
 }
 
 void ConfFuentes::paint (juce::Graphics& g)
@@ -386,24 +313,22 @@ void ConfFuentes::resized()
 
 void ConfFuentes::flipBit (juce::BigInteger& chans, int index, int minNumber, int maxNumber)
 {
-    if (chans[index])
-    {
-        if (index >= maxNumber)
-            chans.setBit (index, 0);
-    }
-    else
-    {
-        if (index < maxNumber)
-            chans.setBit (index, true);
-    }
+  juce::ignoreUnused(minNumber);
+  if (chans[index])
+  {
+    if (index >= maxNumber)
+        chans.setBit (index, 0);
+  }
+  else
+  {
+    if (index < maxNumber)
+        chans.setBit (index, true);
+  }
 }
 
 void ConfFuentes::enviarConfiguracion(juce::ComboBox* comp) {
-    
-    //for (auto* comp: comps) {
     if (comp == &NumFueVir) {
         if (comp->getSelectedId()-1 != pDlyCompVars->inChannels) {
-            //pDlyCompVars->apagon = true;
 
             auto numInputsSelected = comp->getSelectedId()-1;
 
@@ -416,92 +341,20 @@ void ConfFuentes::enviarConfiguracion(juce::ComboBox* comp) {
 
             
             auto NumInputs = pDlyCompVars->DeviceManager->getAudioDeviceSetup().inputChannels.getHighestBit()+1;
-            // Check max ins and outs
             if (NumInputs != numInputsSelected) {
                  pDlyCompVars->inChannels = NumInputs;
                  std::cout << "Number of inputs changeg to: " << NumInputs <<"\n";
              }
             
             pDlyCompVars->inChannels = NumInputs;
-             
-            //pDlyCompVars->apagon = false;
-            
-            // reiniciar cuadros dependientes de las entradas
-            
             
         }
     }
- /*   else if (comp == &NumFueReaFront) {
-        
-        if (comp->getSelectedId()-1 != pDlyCompVars->NumFuentes.getUnchecked(mParams.PnumFRFrontal)) {
-            pDlyCompVars->apagon = true;
-            
-            pDlyCompVars->NumFuentes.set(mParams.PnumFRFrontal, comp->getSelectedId()-1);
-            pDlyCompVars->NumFuentes.set(mParams.PnumFRTotal, pWFSProcConf->NumFuentes.getUnchecked(mParams.PnumFRFrontal)+pWFSProcConf->NumFuentes.getUnchecked(mParams.PnumFRLateral)+pWFSProcConf->NumFuentes.getUnchecked(mParams.PnumFRTrasero));
-            //ver nueva
-            pWFSProcConf->recalcular.set(mParams.PRecalcCambioFuentes, true);
-            pWFSProcConf->DeltaFue.set(mParams.PRecalcFueNumFRFront, true);
-        }
-    }
-    else if (comp == &NumFueReaLat) {
-        if (comp->getSelectedId()-1 != pWFSProcConf->NumFuentes.getUnchecked(mParams.PnumFRLateral)) {
-            pWFSProcConf->apagon = true;
-            pWFSProcConf->NumFuentes.set(mParams.PnumFRLateral, comp->getSelectedId()-1);
-            pWFSProcConf->NumFuentes.set(mParams.PnumFRTotal, pWFSProcConf->NumFuentes.getUnchecked(mParams.PnumFRFrontal)+pWFSProcConf->NumFuentes.getUnchecked(mParams.PnumFRLateral)+pWFSProcConf->NumFuentes.getUnchecked(mParams.PnumFRTrasero));
-            //ver nueva
-            pWFSProcConf->recalcular.set(mParams.PRecalcCambioFuentes, true);
-            pWFSProcConf->DeltaFue.set(mParams.PRecalcFueNumFRLat, true);
-        }
-    }
-    else if (comp == &NumFueReaTras) {
-        if (comp->getSelectedId()-1 != pWFSProcConf->NumFuentes.getUnchecked(mParams.PnumFRTrasero)) {
-            pWFSProcConf->apagon = true;
-            pWFSProcConf->NumFuentes.set(mParams.PnumFRTrasero, comp->getSelectedId()-1);
-            pWFSProcConf->NumFuentes.set(mParams.PnumFRTotal, pWFSProcConf->NumFuentes.getUnchecked(mParams.PnumFRFrontal)+pWFSProcConf->NumFuentes.getUnchecked(mParams.PnumFRLateral)+pWFSProcConf->NumFuentes.getUnchecked(mParams.PnumFRTrasero));
-            //ver nueva
-            pWFSProcConf->recalcular.set(mParams.PRecalcCambioFuentes, true);
-            pWFSProcConf->DeltaFue.set(mParams.PRecalcFueNumFRTras, true);
-        }
-    }
-    else if (comp == &DisEntreFueRea) {
-        float dist = 100.0f + ((comp->getSelectedId()-1) * 5.0f);
-        if (dist != pWFSProcConf->distanciasFuentesReales.getUnchecked(mParams.PDEntreFuentesReales) * 1000) {
-            pWFSProcConf->distanciasFuentesReales.set(mParams.PDEntreFuentesReales, dist / 1000.0f);
-            pWFSProcConf->recalcular.set(mParams.PRecalcCambioFuentes, true);
-            pWFSProcConf->DeltaFue.set(mParams.PRecalcFueDistEntreFR, true);
-        }
-    }
-    else if (comp == &DistAntenaFront) {
-        float dist = 1.0f + ((comp->getSelectedId()-1) * 0.2f);
-        if (dist != pWFSProcConf->distanciasFuentesReales.getUnchecked(mParams.PDCentroBancoFrontal)) {
-            pWFSProcConf->distanciasFuentesReales.set(mParams.PDCentroBancoFrontal, dist);
-            pWFSProcConf->recalcular.set(mParams.PRecalcCambioFuentes, true);
-            pWFSProcConf->DeltaFue.set(mParams.PRecalcFueDistAntFront, true);
-        }
-    }
-    else if (comp == &DistAntenasLat) {
-        float dist = 1.0f + ((comp->getSelectedId()-1) * 0.1f);
-        if (dist != pWFSProcConf->distanciasFuentesReales.getUnchecked(mParams.PDCentroBancosLaterales)) {
-            pWFSProcConf->distanciasFuentesReales.set(mParams.PDCentroBancosLaterales, dist);
-            //pWFSProcConf->DistAntLatAuto = false;
-            pWFSProcConf->recalcular.set(mParams.PRecalcCambioFuentes, true);
-            pWFSProcConf->DeltaFue.set(mParams.PRecalcFueDistAntlat, true);
-        }
-    }
-    else if (comp == &DistAntenaTrasera) {
-        float dist = 1.0f + ((comp->getSelectedId()-1) * 0.2f);
-        if (dist != pWFSProcConf->distanciasFuentesReales.getUnchecked(mParams.PDCentroBancoTrasero)) {
-            pWFSProcConf->distanciasFuentesReales.set(mParams.PDCentroBancoTrasero, dist);
-            pWFSProcConf->recalcular.set(mParams.PRecalcCambioFuentes, true);
-            pWFSProcConf->DeltaFue.set(mParams.PRecalcFueDistAntTras, true);
-        }
-    }*/
-    
 }
 #pragma mark -
 #pragma mark ConfDSP
 #pragma mark -
-//==============================================================================
+
 ConfDSP::ConfDSP()
 {
 }
@@ -531,7 +384,6 @@ void ConfDSP::Inicializar (dlyCompVars* mDlyCompVars)
     TamDeBuffer.onChange  = [this] { enviarConfiguracion(&TamDeBuffer); };
     
     
-    //Num IO NumEntradas, NumSalidas
     addAndMakeVisible(NumEntradas);
     NumEntradas.onChange  = [this] { enviarConfiguracion(&NumEntradas); };
     
@@ -557,7 +409,6 @@ void ConfDSP::poblar () {
     FrecMuestreo.setSelectedItemIndex(pDlyCompVars->FrecsMuestreoDisponibles.indexOf(pDlyCompVars->FrecMuestreo)); //Completar
     TamDeBuffer.setSelectedItemIndex(pDlyCompVars->TamsDeBufferDisponibles.indexOf(pDlyCompVars->bufferSize)); //Completar
     
-    //Num IO NumEntradas, NumSalidas
     for (int i = 0; i < 16; ++i) {
         NumEntradas.addItem(juce::String (i), i+1);
         NumSalidas.addItem(juce::String (i), i+1);
@@ -571,7 +422,6 @@ void ConfDSP::repoblar () {
     FrecMuestreo.clear();
     TamDeBuffer.clear();
     
-    //Num IO NumEntradas, NumSalidas
     NumEntradas.clear();
     NumSalidas.clear();
     poblar();
@@ -604,8 +454,6 @@ void ConfDSP::paint (juce::Graphics& g)
     g.drawText("Frec. de muestreo:", MargenIzqTexto, (4 * MargenEntreComps) + MargenSuperior, AnchoX, 20, juce::Justification::left);
     g.drawText(juce::CharPointer_UTF8 ("Tama\xc3\xb1o de Buffer:"), MargenIzqTexto, (5 * MargenEntreComps) + MargenSuperior, AnchoX, 20, juce::Justification::left);
     
-    //Num IO NumEntradas, NumSalidas
-    
     g.setFont (14.0f);
     g.drawText("IO:", 5, 325, 190, 30, juce::Justification::centred);
     g.drawLine(10, 360, 210, 360);
@@ -628,56 +476,33 @@ void ConfDSP::resized()
     FrecMuestreo.setBounds(DisX, (4 * MargenEntreComps) + MargenSuperior, AnchoX, 20);
     TamDeBuffer.setBounds(DisX, (5 * MargenEntreComps) + MargenSuperior, AnchoX, 20);
     
-    //Num IO NumEntradas, NumSalidas
     NumEntradas.setBounds(DisX, (8 * MargenEntreComps) + MargenSuperior, AnchoX, 20);
     NumSalidas.setBounds(DisX, (9 * MargenEntreComps) + MargenSuperior, AnchoX, 20);
 }
 
 void ConfDSP::enviarConfiguracion(juce::ComboBox* comp) {
     if(configurado) {
-        //for (auto* comp: comps) {
         if (comp == &DispEntrada) {
             if (comp->getSelectedId()-1 != pDlyCompVars->IdxDispEntrada) {
                 pDlyCompVars->IdxDispEntrada = comp->getSelectedId()-1;
-                //pDlyCompVars->recalcular.set(mParams.PRecalcCambConf, true);
-                //pDlyCompVars->DeltaConf.set(mParams.PRecalcConfDispEntrada, true);
             }
         }
         else if (comp == &DispSalida) {
             if (comp->getSelectedId()-1 != pDlyCompVars->IdxDispSalida) {
                 pDlyCompVars->IdxDispSalida = comp->getSelectedId()-1;
-                //pWFSProcConf->recalcular.set(mParams.PRecalcCambConf, true);
-                //pWFSProcConf->DeltaConf.set(mParams.PRecalcConfDispSalida, true);
             }
         }
         else if (comp == &FrecMuestreo) {
             if (pDlyCompVars->FrecsMuestreoDisponibles.getUnchecked(comp->getSelectedId()-1) != pDlyCompVars->FrecMuestreo) {
                 pDlyCompVars->FrecMuestreo = pDlyCompVars->FrecsMuestreoDisponibles.getUnchecked(comp->getSelectedId()-1);
-                //pDlyCompVars->recalcular.set(mParams.PRecalcCambConf, true);
-                //pDlyCompVars->DeltaConf.set(mParams.PRecalcConfFrecMuestreo, true);
             }
         }
         else if (comp == &TamDeBuffer) {
             if (pDlyCompVars->TamsDeBufferDisponibles.getUnchecked(comp->getSelectedId()-1) != pDlyCompVars->bufferSize) {
                 pDlyCompVars->bufferSize = pDlyCompVars->TamsDeBufferDisponibles.getUnchecked(comp->getSelectedId()-1);
-                //pDlyCompVars->recalcular.set(mParams.PRecalcCambConf, true);
-                //pDlyCompVars->DeltaConf.set(mParams.PRecalcConfTamanoBuffer, true);
             }
         }
-        //Num IO NumEntradas, NumSalidas
         else if (comp == &NumEntradas) {
-           /* if (pDlyCompVars->FrecsMuestreoDisponibles.getUnchecked(comp->getSelectedId()-1) != pDlyCompVars->FrecMuestreo) {
-                pDlyCompVars->FrecMuestreo = pDlyCompVars->FrecsMuestreoDisponibles.getUnchecked(comp->getSelectedId()-1);
-                //pDlyCompVars->recalcular.set(mParams.PRecalcCambConf, true);
-                //pDlyCompVars->DeltaConf.set(mParams.PRecalcConfFrecMuestreo, true);
-            }*/
-        }
-        else if (comp == &NumSalidas) {
-           /* if (pDlyCompVars->TamsDeBufferDisponibles.getUnchecked(comp->getSelectedId()-1) != pDlyCompVars->bufferSize) {
-                pDlyCompVars->bufferSize = pDlyCompVars->TamsDeBufferDisponibles.getUnchecked(comp->getSelectedId()-1);
-                //pDlyCompVars->recalcular.set(mParams.PRecalcCambConf, true);
-                //pDlyCompVars->DeltaConf.set(mParams.PRecalcConfTamanoBuffer, true);
-            }*/
         }
     }
 }

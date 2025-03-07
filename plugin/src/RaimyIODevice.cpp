@@ -1,17 +1,10 @@
-/*
-  ==============================================================================
+#include "DidiCompensate/RM_IODevice.h"
 
-    RM_IODevice.cpp
-    Created: 26 May 2021 10:38:51am
-    Author:  Raymi Morales
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_audio_devices/juce_audio_devices.h>
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_core/juce_core.h>
 
-  ==============================================================================
-*/
-
-#include <JuceHeader.h>
-#include "RM_IODevice.h"
-
-//==============================================================================
 RM_IODevice_Gui::RM_IODevice_Gui()
 {
     // In your constructor, you should add any child components, and

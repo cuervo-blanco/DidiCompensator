@@ -1,35 +1,13 @@
-/*
-  ==============================================================================
-
-    RMRingBuffer.h
-    Created: 24 May 2021 11:14:22am
-    Author:  Raymi Morales
-
-  ==============================================================================
-*/
-
 #pragma once
 
-#include <JuceHeader.h>
+#include "DidiCompensate/DidiProcessor.h"
 
-//==============================================================================
-/*
- Declare Ring Bufer in .h
- RMRingBuffer mRingBuffer;
- 
- Allocate in .cpp   (PrepareToPlay)
- mRingBuffer.Allocate(numChannels, numSamples);
- 
- // add buffer to ringBuffer
- mRingBuffer.Store(bufferToFill.buffer, bufferToFill.buffer->getNumSamples(), 0);
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_core/juce_core.h>
+#include <atomic>
+#include <vector>
 
- // get from rinbBuffer
- mRingBuffer.Fetch(bufferToFill.buffer, bufferToFill.buffer->getNumSamples(), dlyInSamples, ChSource, ChDest);
- 
- mRingBuffer.mRingBuffer.FetchMovCrossFade(bufferToFill.buffer, bufferToFill.buffer->getNumSamples(), dlyInSamples1, dlyInSamples2, ChSource, ChDest, numSplsCrossFade);
- 
- FetchMovInterp(bufferToFill.buffer, bufferToFill.buffer->getNumSamples(), dlyInSamples1, dlyInSamples2, ChSource, ChDest, numSplsInterp);
-*/
 class Interpolation
 {
 public:
@@ -49,16 +27,9 @@ public:
     int getDifferenceVectors(float y1, float y2, float y3, float y4);
     
 private:
-    //==============================================================================
-    // Your private member variaudioBufferLengthes go here...
-
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Interpolation)
 
     juce::Array<float> BDDInterpolation;
-    
-    //using Interpolador = juce::dsp::DelayLineInterpolationTypes::Lagrange3rd;
-    //juce::dsp::DelayLine<float, Interpolador>* pDelay;
-    
 };
 
 enum {
@@ -71,7 +42,7 @@ typedef int32_t RMJuceBufferError;
 const uint32_t kGeneralRingTimeBoundsQueueSize = 32;
 const uint32_t kGeneralRingTimeBoundsQueueMask = kGeneralRingTimeBoundsQueueSize - 1;
 
-class RMRingBuffer  : public juce::Component
+class RMRingBuffer : public juce::Component 
 {
 public:
     typedef int64_t SampleTime;
@@ -99,14 +70,14 @@ public:
             uint32_t numberOfFrames, int delayInSamples, int sourceChannel, int destinationChannel);
     //Nuevo
     RMJuceBufferError    FetchMoreThanBufferSize(juce::AudioBuffer<float>* audioBufferLength, uint32_t bufferSize, uint32_t numSamplesToCopy, int delayInSamples, int ChSource, int ChDest);
-    RMJuceBufferError    Fetch(juce::AudioBuffer<float>* audioBufferLength, uint32_t numberOfFrames, int delayInSamples, int ChSource, int ChDest, float Level);
+    RMJuceBufferError    Fetch(juce::AudioBuffer<float>* audioBufferLength, uint32_t numberOfFrames, int delayInSamples, int ChSource, int ChDest, float level);
     RMJuceBufferError    FetchMovCrossFade(juce::AudioBuffer<float>* audioBufferLength, uint32_t numberOfFrames, int delayInSamples1, int delayInSamples2, int ChSource, int ChDest, int numSplsCrossFade);
     RMJuceBufferError    FetchMovCrossFadeAdd(juce::AudioBuffer<float>* audioBufferLength, uint32_t numberOfFrames, int delayInSamples1, int delayInSamples2, float amp1, float amp2, int ChSource, int ChDest, int numSplsCrossFade);
     RMJuceBufferError    FetchMovInterp(juce::AudioBuffer<float>* audioBufferLength, uint32_t numberOfFrames, int delayInSamples1, int delayInSamples2, int ChSource, int ChDest, int numSplsInterp);
     
     RMJuceBufferError    FetchAdd(juce::AudioBuffer<float>* audioBufferLength, uint32_t numberOfFrames, int delayInSamples);
     RMJuceBufferError    FetchAdd(juce::AudioBuffer<float>* audioBufferLength, uint32_t numberOfFrames, int delayInSamples, int ChSource, int ChDest);
-    RMJuceBufferError    FetchAdd(juce::AudioBuffer<float>* audioBufferLength, uint32_t numberOfFrames, int delayInSamples, int ChSource, int ChDest, float Level);
+    RMJuceBufferError    FetchAdd(juce::AudioBuffer<float>* audioBufferLength, uint32_t numberOfFrames, int delayInSamples, int ChSource, int ChDest, float level);
     RMJuceBufferError    FetchMovAdd(juce::AudioBuffer<float>* audioBufferLength, uint32_t numberOfFrames, int delayInSamples1, int delayInSamples2, int ChSource, int ChDest, int numSplsInterp);
     //Nuevo
     float getMax(int channel, int delay, int numberOfSamples, int bufferSize);

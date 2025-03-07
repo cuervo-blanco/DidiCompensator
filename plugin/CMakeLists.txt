@@ -20,10 +20,18 @@ juce_add_plugin(${PROJECT_NAME}
 
 target_sources(${PROJECT_NAME}
     PRIVATE
-        source/PluginEditor.cpp
-        source/PluginProcessor.cpp
-        ${INCLUDE_DIR}/PluginEditor.h
-        ${INCLUDE_DIR}/PluginProcessor.h
+        src/MainProcessor.cpp
+        src/DidiEditor.cpp
+        src/DidiVisuals.cpp
+        src/DidiProcessor.cpp
+        src/RaimyRingBuffer.cpp
+        src/RaymiIODevice.cpp
+        ${INCLUDE_DIR}/MainProcessor.h
+        ${INCLUDE_DIR}/DidiEditor.h
+        ${INCLUDE_DIR}/DidiVisuals.h
+        ${INCLUDE_DIR}/DidiProcessor.h
+        ${INCLUDE_DIR}/RaimyRingBuffer.h
+        ${INCLUDE_DIR}/RaimyIODevice.h
 )
 
 target_include_directories(${PROJECT_NAME}
@@ -34,6 +42,10 @@ target_include_directories(${PROJECT_NAME}
 target_link_libraries(${PROJECT_NAME}
     PRIVATE
         juce::juce_audio_utils
+        juce::juce_gui_basics
+        juce::juce_audio_devices
+        juce::juce_audio_basics
+        juce::juce_core
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags

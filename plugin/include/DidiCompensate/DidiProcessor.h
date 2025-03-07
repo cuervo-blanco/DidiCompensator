@@ -1,20 +1,10 @@
-/*
-  ==============================================================================
-
-    DlyComp_Proc.h
-    Created: 2 Aug 2021 11:13:29am
-    Author:  Raymi Morales
-
-  ==============================================================================
-*/
-
 #pragma once
 
-#include <JuceHeader.h>
-#include "DlyComp_GUI.h"
-//==============================================================================
-/*
-*/
+#include "DidiCompensate/DidiVisuals.h"
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_core/juce_core.h>
+
 class PeakFinder  : public juce::Component
 {
     const float EPS = 2.2204e-16f;
@@ -36,10 +26,7 @@ private:
     //const float EPS {2.2204e-16f};
 };
 
-//==============================================================================
-/*
-*/
-class DlyComp_Proc  : public juce::Component,
+class DlyComp_Proc : public juce::Component,
                       public juce::Timer
 {
 public:
@@ -47,7 +34,7 @@ public:
     ~DlyComp_Proc() override;
     void timerCallback() override;
     
-    void inicializar (dlyCompVars* DlyCompVars);
+    void initialize (DlyCompVars* dlyCompVars);
     
     void activarPistaParaAnalisis(int Ch);
     void desactivarPistaParaAnalisis(int Ch);
@@ -76,12 +63,11 @@ public:
 
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DlyComp_Proc)
-    //BufferDelay BuffDelay;
      juce::AudioBuffer<float> BuffersDeMuestra;
     
      juce::Array<float> XCorrRes;
      std::vector<float> XCorrResVect;
-     int dly,max1, max2, deltaMax;
+     int dly,deltaMax;
      PeakFinder fPeaks;
      
      int RelRingBuff;
@@ -93,5 +79,5 @@ private:
      
      bool libre{true};
 
-     dlyCompVars* pDlyCompVars;
+     DlyCompVars* pDlyCompVars;
 };

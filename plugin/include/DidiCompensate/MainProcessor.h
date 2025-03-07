@@ -1,6 +1,15 @@
 #pragma once
 
+#include "DidiCompensate/DidiVisuals.h"
+#include "DidiCompensate/RaimyIODevice.h"
+#include "DidiCompensate/RaimyRingBuffer.h"
+#include "DidiCompensate/DidiProcessor.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_devices/juce_audio_devices.h>
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_core/juce_core.h>
+
 
 namespace audio_plugin {
 class AudioPluginAudioProcessor : public juce::AudioProcessor {
@@ -35,18 +44,19 @@ public:
   void getStateInformation(juce::MemoryBlock& destData) override;
   void setStateInformation(const void* data, int sizeInBytes) override;
 
+  DlyComp_GUI mDlyComp_GUI;
+
+  dlyCompVars dlyVars;
+
 private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
 
-  dlyCompVars dlyVars;
-    
   juce::AudioDeviceManager DeviceManager;
   RMAudioDevice mRMAudioDevice;
   
   RMRingBuffer mRingBuffer;
   DlyComp_Proc mProc;
   
-  DlyComp_GUI mDlyComp_GUI;
 };
 }  // namespace audio_plugin
 

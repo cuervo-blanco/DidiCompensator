@@ -23,30 +23,30 @@ BreakAfterJavaFieldAnnotations: false
 BreakBeforeBinaryOperators: NonAssignment
 BreakBeforeBraces: Custom
 BraceWrapping: # Allman except for lambdas
-  AfterClass: true
-  AfterCaseLabel: true
-  AfterEnum: true
-  AfterFunction: true
-  AfterNamespace: true
-  AfterStruct: true
-  BeforeElse: true
-  AfterControlStatement: Always
-  BeforeCatch: true
+  AfterClass: false
+  AfterCaseLabel: false
+  AfterEnum: false
+  AfterFunction: false
+  AfterNamespace: false
+  AfterStruct: false
+  BeforeElse: false
+  AfterControlStatement: Never
+  BeforeCatch: false
   BeforeLambdaBody: false
 BreakBeforeTernaryOperators: true
 BreakConstructorInitializersBeforeComma: false
 BreakStringLiterals: false
 ColumnLimit: 0
 ConstructorInitializerAllOnOneLineOrOnePerLine: true
-ConstructorInitializerIndentWidth: 4
-ContinuationIndentWidth: 4
+ConstructorInitializerIndentWidth: 2
+ContinuationIndentWidth: 2
 Cpp11BracedListStyle: false
 DerivePointerAlignment: false
 DisableFormat: false
 ExperimentalAutoDetectBinPacking: false
 IndentCaseLabels: true
 IndentPPDirectives: BeforeHash
-IndentWidth: 4
+IndentWidth: 2
 IndentWrappedFunctionNames: true
 KeepEmptyLinesAtTheStartOfBlocks: false
 Language: Cpp
@@ -67,8 +67,8 @@ SpacesInCStyleCastParentheses: false
 SpacesInContainerLiterals: true
 SpacesInParentheses: false
 SpacesInSquareBrackets: false
-Standard: "c++17"
-TabWidth: 4
+Standard: "c++20"
+TabWidth: 2
 UseTab: Never
 ---
 Language: ObjC
@@ -76,13 +76,13 @@ BasedOnStyle: Chromium
 AlignTrailingComments: true
 BreakBeforeBraces: Allman
 ColumnLimit: 0
-IndentWidth: 4
+IndentWidth: 2
 KeepEmptyLinesAtTheStartOfBlocks: false
 ObjCSpaceAfterProperty: true
 ObjCSpaceBeforeProtocolList: true
 PointerAlignment: Left
 SpacesBeforeTrailingComments: 1
-TabWidth: 4
+TabWidth: 2
 UseTab: Never
 ...
 
