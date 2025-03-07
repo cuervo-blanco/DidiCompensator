@@ -12,9 +12,42 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
               .withOutput("Output", juce::AudioChannelSet::stereo(), true)
 #endif
       ) {
+      dlyVars.tresholdDetect = 0.05f;
+      dlyVars.trackRef = 0;
+      dlyVars.InterpNumSpls = 500;
+      dlyVars.inChannels = 16;
+      dlyVars.OutChannels = 2;
+      dlyVars.XcorrWindowSize = 4096;
+      dlyVars.maxDelayInSpl = 800;
+      dlyVars.ringBuffer = &mRingBuffer;
+
+      setAudioChannels (dlyVars.inChannels, dlyVars.OutChannels);
+      mRMAudioDevice.Initialise(&DeviceManager, dlyVars.inChannels, dlyVars.OutChannels);
+
+      dlyVars.DeviceManager = &DeviceManager;
+      dlyVars.DisposivosDeAudioDisponibles = mRMAudioDevice.getIODevicesArray();
+      dlyVars.FrecsMuestreoDisponibles = mRMAudioDevice.getAvailableSampleRates();
+      dlyVars.TamsDeBufferDisponibles = mRMAudioDevice.getAvailableBufferSizes();
+      dlyVars.IdxDispEntrada = mRMAudioDevice.getInputDeviceIdx();
+      dlyVars.IdxDispSalida = mRMAudioDevice.getOutputDeviceIdx();
+
+      if (mRMAudioDevice.getMaxInputNumberChannels() < dlyVars.inChannels) {
+        dlyVars.inChannels = mRMAudioDevice.getMaxInputNumberChannels();
+        std::cout << "Number of inputs changeg to: " << mRMAudioDevice.getMaxInputNumberChannels() <<"\n";
+      }
+      if (mRMAudioDevice.getMaxOutputNumberChannels() < dlyVars.OutChannels) {
+        dlyVars.OutChannels = mRMAudioDevice.getMaxOutputNumberChannels();
+        std::cout << "Number of outputs changeg to: " << mRMAudioDevice.getMaxOutputNumberChannels() <<"\n";
+      }
+
+      addAndMakeVisible(mDlyComp_GUI);
+      mDlyComp_GUI.ConfigurarVisu(&dlyVars);
 }
 
-AudioPluginAudioProcessor::~AudioPluginAudioProcessor() {}
+AudioPluginAudioProcessor::~AudioPluginAudioProcessor() {
+    shutdownAudio();
+    mRingBuffer.Deallocate();
+}
 
 const juce::String AudioPluginAudioProcessor::getName() const {
   return JucePlugin_Name;
@@ -73,6 +106,32 @@ void AudioPluginAudioProcessor::changeProgramName(int index,
 void AudioPluginAudioProcessor::prepareToPlay(double sampleRate,
                                               int samplesPerBlock) {
   juce::ignoreUnused(sampleRate, samplesPerBlock);
+    // Initialise Array´s
+    for (int Ch = 0; Ch < dlyVars.inChannels; Ch++)
+    {
+    //ultimo.set(i, slider1.getValue());  // OJOOOOO
+        dlyVars.DelaysArrayAct.set(Ch, 0);
+        dlyVars.DelaysArrayAnt.set(Ch, 0);
+        dlyVars.ampMaxInst.set(Ch, dlyVars.tresholdDetect);
+        dlyVars.ampMaxGlob.set(Ch, dlyVars.tresholdDetect);
+        dlyVars.ampProm.set(Ch, 0.0f);
+        dlyVars.CorrSumIdx.set(Ch, 0.0f);
+    }
+    
+    // Initialise Processor
+    dlyVars.bufferSize = samplesPerBlockExpected;
+    dlyVars.FrecMuestreo = sampleRate;
+    mProc.inicializar(&dlyVars);
+    mProc.activarPistaParaAnalisis(1);
+    mProc.activarPistaParaAnalisis(2);
+    
+    // Initialise Delay Line
+    mRingBuffer.Allocate(dlyVars.inChannels, 65536);
+    
+    // Initialise GUI
+    /*  OJO
+    visu.actDatosInit();
+     */
 }
 
 void AudioPluginAudioProcessor::releaseResources() {}
@@ -116,6 +175,32 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
   {
     juce::ignoreUnused(channelData);
     channelData[sample] = filter.processSample(channelData[sample]);
+    // add buffer to ringBuffer
+    mRingBuffer.Store(bufferToFill.buffer, bufferToFill.buffer->getNumSamples(), 0);
+    
+    if (dlyVars.activateCompensation) {
+        
+        for (int Ch = 0; Ch < dlyVars.inChannels; Ch++) {
+
+                
+                int dlyNuevo = dlyVars.DelaysArrayAct.getUnchecked(Ch);
+                int dlyViejo = dlyVars.DelaysArrayAnt.getUnchecked(Ch);
+                
+                if (dlyNuevo > dlyViejo+15 || dlyNuevo < dlyViejo-15) {
+                        
+                        bufferToFill.buffer->clear(Ch, 0, bufferToFill.buffer->getNumSamples());
+                        mRingBuffer.FetchMovCrossFade(bufferToFill.buffer, bufferToFill.buffer->getNumSamples(), dlyViejo, dlyNuevo, Ch, Ch, dlyVars.InterpNumSpls);
+                        
+                        dlyVars.DelaysArrayAnt.set(Ch, dlyNuevo);
+                    }
+                    else
+                    {
+                        mRingBuffer.Fetch(bufferToFill.buffer, bufferToFill.buffer->getNumSamples(), dlyViejo, Ch, Ch);
+                    }
+                
+            }
+        }
+    mProc.AnalizarCanales();
   }
 
 }

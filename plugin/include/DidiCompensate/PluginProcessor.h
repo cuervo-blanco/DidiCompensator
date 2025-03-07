@@ -37,6 +37,16 @@ public:
 
 private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
+
+  dlyCompVars dlyVars;
+    
+  juce::AudioDeviceManager DeviceManager;
+  RMAudioDevice mRMAudioDevice;
+  
+  RMRingBuffer mRingBuffer;
+  DlyComp_Proc mProc;
+  
+  DlyComp_GUI mDlyComp_GUI;
 };
 }  // namespace audio_plugin
 
