@@ -100,16 +100,16 @@ private:
     } TimeBounds;
     
     RMRingBuffer::TimeBounds mTimeBoundsQueue[kGeneralRingTimeBoundsQueueSize];
-    uint32_t mTimeBoundsQueuePtr;
+    std::atomic<uint32_t> mTimeBoundsQueuePtr;
     // these should only be called from Store.
-    SampleTime                StartTime() const { return mTimeBoundsQueue[mTimeBoundsQueuePtr & kGeneralRingTimeBoundsQueueMask].mStartTime; }
-    SampleTime                EndTime()   const { return mTimeBoundsQueue[mTimeBoundsQueuePtr & kGeneralRingTimeBoundsQueueMask].mEndTime; }
+    SampleTime                StartTime() const { return mTimeBoundsQueue[mTimeBoundsQueuePtr.load() & kGeneralRingTimeBoundsQueueMask].mStartTime; }
+    SampleTime                EndTime()   const { return mTimeBoundsQueue[mTimeBoundsQueuePtr.load() & kGeneralRingTimeBoundsQueueMask].mEndTime; }
     void                    SetTimeBounds(SampleTime startTime, SampleTime endTime);
     
     
     // == CA Atomic
     
-    inline bool CAAtomicCompareAndSwap32Barrier(int32_t oldValue, int32_t newValue, volatile int32_t *theValue);
+    inline bool CAAtomicCompareAndSwap32Barrier(uint32_t oldValue, uint32_t newValue, std::atomic<uint32_t>* theValue);
     
     // === CA Bit Operations
     inline uint32_t NextPowerOfTwo(uint32_t x);

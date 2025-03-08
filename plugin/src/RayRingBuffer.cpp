@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <vector>
 #include <cassert>
+#include <atomic>
 
 RMRingBuffer::RMRingBuffer() {
   mNumberChannels = 0;
@@ -32,7 +33,7 @@ void RMRingBuffer::Allocate (int nChannels, uint32_t capacityFrames) {
     mTimeBoundsQueue[i].mEndTime = 0;
     mTimeBoundsQueue[i].mUpdateCounter = 0;
   }
-  mTimeBoundsQueuePtr = 0;
+  mTimeBoundsQueuePtr.store(0);
 }
 
 void RMRingBuffer::Deallocate() {
@@ -53,7 +54,7 @@ inline void StoreABL (int destinationOffset, const juce::AudioBuffer<float>* abl
 }
 
 RMJuceBufferError RMRingBuffer::Store (const juce::AudioBuffer<float>* abl, uint32_t framesToWrite, int writeOffset) {
-  uint32_t startWrite = (mTimeBoundsQueuePtr * framesToWrite) + static_cast<uint32_t> (writeOffset);
+  uint32_t startWrite = (mTimeBoundsQueuePtr.load() * framesToWrite) + static_cast<uint32_t> (writeOffset);
 
   if (framesToWrite == 0)
     return kRMJuceBufferError_OK;
@@ -136,13 +137,14 @@ inline void sumarBuffer (juce::AudioBuffer<float>* dest,
   jassert (juce::isPositiveAndBelow (sourceChannel, source->getNumChannels()));
   jassert (sourceStartSample >= 0 && sourceStartSample + numSamples <= source->getNumSamples());
 
-  if (std::fabs (level - 0.0f) < EPS && numSamples > 0) {
+  if (std::fabs (level - 0.0f) < PeakFinder::EPS && numSamples > 0) {
     auto* d = dest->getWritePointer (destChannel, destStartSample);
     auto* s = source->getReadPointer (sourceChannel, sourceStartSample);
-    if (level != 1.0f)
+    if (std::fabs (level - 1.0f) < PeakFinder::EPS){
       juce::FloatVectorOperations::addWithMultiply (d, s, level, numSamples);
-    else
+    } else {
       juce::FloatVectorOperations::add (d, s, numSamples);
+    }
   }
 }
 
@@ -153,7 +155,7 @@ inline void FetchABL (juce::AudioBuffer<float>* abl, int destOffset, int srcOffs
 }
 
 RMJuceBufferError RMRingBuffer::Fetch (juce::AudioBuffer<float>* abl, uint32_t nFrames, int delayInSamples) {
-  int startRead = (static_cast<int> ((mTimeBoundsQueuePtr - 1) * nFrames) - delayInSamples) % static_cast<int> (mNumSamples);
+  int startRead = (static_cast<int> ((mTimeBoundsQueuePtr.load() - 1) * nFrames) - delayInSamples) % static_cast<int> (mNumSamples);
 
   if (nFrames == 0)
     return kRMJuceBufferError_OK;
@@ -171,7 +173,7 @@ RMJuceBufferError RMRingBuffer::Fetch (juce::AudioBuffer<float>* abl, uint32_t n
 }
 
 RMJuceBufferError RMRingBuffer::Fetch (juce::AudioBuffer<float>* abl, uint32_t nFrames, int delayInSamples, int ChSource, int ChDest) {
-  int startRead = (static_cast<int> (((mTimeBoundsQueuePtr - 1)) * nFrames) - delayInSamples) % static_cast<int> (mNumSamples);
+  int startRead = (static_cast<int> (((mTimeBoundsQueuePtr.load() - 1)) * nFrames) - delayInSamples) % static_cast<int> (mNumSamples);
 
   if (nFrames == 0)
     return kRMJuceBufferError_OK;
@@ -189,7 +191,7 @@ RMJuceBufferError RMRingBuffer::Fetch (juce::AudioBuffer<float>* abl, uint32_t n
 }
 
 RMJuceBufferError RMRingBuffer::FetchMoreThanBufferSize (juce::AudioBuffer<float>* abl, uint32_t bufferSize, uint32_t numSamplesToCopy, int delayInSamples, int ChSource, int ChDest) {
-  int startRead = ((static_cast<int> (mTimeBoundsQueuePtr - 1) * static_cast<int> (bufferSize)) - delayInSamples) % static_cast<int> (mNumSamples);
+  int startRead = ((static_cast<int> (mTimeBoundsQueuePtr.load() - 1) * static_cast<int> (bufferSize)) - delayInSamples) % static_cast<int> (mNumSamples);
 
   if (bufferSize == 0)
     return kRMJuceBufferError_OK;
@@ -207,7 +209,7 @@ RMJuceBufferError RMRingBuffer::FetchMoreThanBufferSize (juce::AudioBuffer<float
 }
 
 RMJuceBufferError RMRingBuffer::Fetch (juce::AudioBuffer<float>* abl, uint32_t nFrames, int delayInSamples, int ChSource, int ChDest, float level) {
-  int startRead = ((static_cast<int> (mTimeBoundsQueuePtr - 1) * static_cast<int> (nFrames)) - delayInSamples) % static_cast<int> (mNumSamples);
+  int startRead = ((static_cast<int> (mTimeBoundsQueuePtr.load() - 1) * static_cast<int> (nFrames)) - delayInSamples) % static_cast<int> (mNumSamples);
   if (nFrames == 0)
     return kRMJuceBufferError_OK;
   int32_t sourceOffset = (static_cast<int32_t> (mNumSamples) + static_cast<int32_t> (startRead)) % static_cast<int32_t> (mNumSamples);
@@ -221,7 +223,7 @@ RMJuceBufferError RMRingBuffer::Fetch (juce::AudioBuffer<float>* abl, uint32_t n
 }
 
 int32_t RMRingBuffer::getOffset (int dlyInSamples, int nFrames) {
-  int startRead = ((static_cast<int> (mTimeBoundsQueuePtr - 1) * nFrames) - dlyInSamples) % static_cast<int> (mNumSamples);
+  int startRead = ((static_cast<int> (mTimeBoundsQueuePtr.load() - 1) * nFrames) - dlyInSamples) % static_cast<int> (mNumSamples);
   int32_t offset = (static_cast<int32_t> (mNumSamples) + static_cast<int32_t> (startRead)) % static_cast<int32_t> (mNumSamples);
   return offset;
 }
@@ -321,7 +323,7 @@ RMJuceBufferError RMRingBuffer::FetchMovInterp (juce::AudioBuffer<float>* abl, u
     abl->setSample (ChDest, i + 2, yi);
   }
 
-  if ((sourceOffset2 + (static_cast<int32_t> (nFrames) - static_cast<int32_t> (numSplsInterp))) <= mNumSamples) {
+  if ((sourceOffset2 + (static_cast<int32_t> (nFrames) - static_cast<int32_t> (numSplsInterp))) <= static_cast<int>(mNumSamples)) {
     FetchABL (abl, numSplsInterp, static_cast<int> (sourceOffset2), static_cast<int> (nFrames) - numSplsInterp, &JuceBuffer, ChSource, ChDest);
   } else {
     FetchABL (abl, numSplsInterp, static_cast<int> (sourceOffset2), static_cast<int> (mNumSamples) - static_cast<int> (sourceOffset2), &JuceBuffer, ChSource, ChDest);
@@ -332,14 +334,14 @@ RMJuceBufferError RMRingBuffer::FetchMovInterp (juce::AudioBuffer<float>* abl, u
 }
 
 RMJuceBufferError RMRingBuffer::FetchAdd (juce::AudioBuffer<float>* abl, uint32_t nFrames, int delayInSamples) {
-  int startRead = ((static_cast<int32_t> (mTimeBoundsQueuePtr - 1) * static_cast<int32_t> (nFrames)) - delayInSamples) % static_cast<int> (mNumSamples);
+  int startRead = ((static_cast<int32_t> (mTimeBoundsQueuePtr.load() - 1) * static_cast<int32_t> (nFrames)) - delayInSamples) % static_cast<int> (mNumSamples);
 
   if (nFrames == 0)
     return kRMJuceBufferError_OK;
 
   int32_t sourceOffset = (static_cast<int32_t> (mNumSamples) + static_cast<int32_t> (startRead)) % static_cast<int32_t> (mNumSamples);
 
-  if ((sourceOffset + nFrames) <= mNumSamples) {
+  if ((sourceOffset + static_cast<int32_t>(nFrames)) <= static_cast<int32_t>(mNumSamples)) {
     FetchABLAdd (abl, 0, static_cast<int> (sourceOffset), static_cast<int> (nFrames), &JuceBuffer);
   } else {
     FetchABLAdd (abl, 0, static_cast<int> (sourceOffset), static_cast<int> (mNumSamples) - static_cast<int> (sourceOffset), &JuceBuffer);
@@ -350,14 +352,14 @@ RMJuceBufferError RMRingBuffer::FetchAdd (juce::AudioBuffer<float>* abl, uint32_
 }
 
 RMJuceBufferError RMRingBuffer::FetchAdd (juce::AudioBuffer<float>* abl, uint32_t nFrames, int delayInSamples, int ChSource, int ChDest) {
-  int startRead = ((static_cast<int> (mTimeBoundsQueuePtr - 1) * static_cast<int> (nFrames)) - delayInSamples) % static_cast<int> (mNumSamples);
+  int startRead = ((static_cast<int> (mTimeBoundsQueuePtr.load() - 1) * static_cast<int> (nFrames)) - delayInSamples) % static_cast<int> (mNumSamples);
 
   if (nFrames == 0)
     return kRMJuceBufferError_OK;
 
   int32_t sourceOffset = (static_cast<int32_t> (mNumSamples) + startRead) % static_cast<int32_t> (mNumSamples);
 
-  if ((sourceOffset + static_cast<uint32_t> (nFrames)) <= mNumSamples) {
+  if ((sourceOffset + static_cast<int32_t> (nFrames)) <= static_cast<int32_t>(mNumSamples)) {
     FetchABLAdd (abl, 0, static_cast<int> (sourceOffset), static_cast<int> (nFrames), &JuceBuffer, ChSource, ChDest);
   } else {
     FetchABLAdd (abl, 0, static_cast<int> (sourceOffset), static_cast<int> (mNumSamples) - static_cast<int> (sourceOffset), &JuceBuffer, ChSource, ChDest);
@@ -368,13 +370,13 @@ RMJuceBufferError RMRingBuffer::FetchAdd (juce::AudioBuffer<float>* abl, uint32_
 }
 
 RMJuceBufferError RMRingBuffer::FetchAdd (juce::AudioBuffer<float>* abl, uint32_t nFrames, int delayInSamples, int ChSource, int ChDest, float level) {
-  int startRead = (((mTimeBoundsQueuePtr - 1) * static_cast<int> (nFrames)) - static_cast<int> (delayInSamples)) % static_cast<int> (mNumSamples);
+  int startRead = ((static_cast<int>(mTimeBoundsQueuePtr.load() - 1) * static_cast<int> (nFrames)) - static_cast<int> (delayInSamples)) % static_cast<int> (mNumSamples);
 
   if (nFrames == 0)
     return kRMJuceBufferError_OK;
 
   int32_t sourceOffset = (static_cast<int32_t> (mNumSamples) + static_cast<int32_t> (startRead)) % static_cast<int32_t> (mNumSamples);
-  if ((sourceOffset + static_cast<int32_t> (nFrames)) <= mNumSamples) {
+  if ((sourceOffset + static_cast<int32_t> (nFrames)) <= static_cast<int32_t>(mNumSamples)) {
     FetchABL (abl, 0, static_cast<int> (sourceOffset), static_cast<int> (nFrames), &JuceBuffer, ChSource, ChDest, level);
   } else {
     FetchABL (abl, 0, static_cast<int> (sourceOffset), static_cast<int> (mNumSamples) - static_cast<int> (sourceOffset), &JuceBuffer, ChSource, ChDest, level);
@@ -387,8 +389,8 @@ RMJuceBufferError RMRingBuffer::FetchMovAdd (juce::AudioBuffer<float>* abl, uint
   if (nFrames == 0)
     return kRMJuceBufferError_OK;
 
-  int32_t sourceOffset1 = getOffset (delayInSamples1, nFrames);
-  int32_t sourceOffset2 = getOffset (delayInSamples2 - numSplsInterp, nFrames);
+  int32_t sourceOffset1 = getOffset (delayInSamples1, static_cast<int>(nFrames));
+  int32_t sourceOffset2 = getOffset (delayInSamples2 - numSplsInterp, static_cast<int>(nFrames));
   //Interpolation Samples
   auto y1 = JuceBuffer.getSample (ChSource, sourceOffset1);
   auto y2 = JuceBuffer.getSample (ChSource, sourceOffset1 + 1);
@@ -413,21 +415,21 @@ RMJuceBufferError RMRingBuffer::FetchMovAdd (juce::AudioBuffer<float>* abl, uint
 }
 
 void RMRingBuffer::SetTimeBounds (SampleTime startTime, SampleTime endTime) {
-  uint32_t nextPtr = mTimeBoundsQueuePtr + 1;
+  uint32_t nextPtr = mTimeBoundsQueuePtr.load() + 1;
   uint32_t index = nextPtr & kGeneralRingTimeBoundsQueueMask;
 
   mTimeBoundsQueue[index].mStartTime = startTime;
   mTimeBoundsQueue[index].mEndTime = endTime;
   mTimeBoundsQueue[index].mUpdateCounter = nextPtr;
-  CAAtomicCompareAndSwap32Barrier (mTimeBoundsQueuePtr, mTimeBoundsQueuePtr + 1, (int32_t*) &mTimeBoundsQueuePtr);
+  CAAtomicCompareAndSwap32Barrier (mTimeBoundsQueuePtr.load(), mTimeBoundsQueuePtr.load() + 1, &mTimeBoundsQueuePtr);
 }
 
-inline bool RMRingBuffer::CAAtomicCompareAndSwap32Barrier (int32_t oldValue, int32_t newValue, volatile int32_t* theValue) {
+inline bool RMRingBuffer::CAAtomicCompareAndSwap32Barrier (uint32_t oldValue, uint32_t newValue, std::atomic<uint32_t>* theValue) {
 #if TARGET_OS_WIN32
   long lRetVal = InterlockedCompareExchange ((volatile long*) theValue, newValue, oldValue);
   return (oldValue == lRetVal);
 #else
-  return OSAtomicCompareAndSwap32Barrier (oldValue, newValue, (volatile int32_t*) theValue);
+  return std::atomic_compare_exchange_strong(theValue, &oldValue, newValue);
 #endif
 }
 
@@ -446,7 +448,7 @@ inline uint32_t RMRingBuffer::CountLeadingZeroes (uint32_t arg) {
   if (arg == 0)
     return 32;
   #endif // TARGET_CPU_X86 || TARGET_CPU_X86_64
-  return __builtin_clz (arg);
+  return __builtin_clz (static_cast<uint32_t>(arg));
 #elif TARGET_OS_WIN32
   uint32_t tmp;
   __asm {
@@ -551,10 +553,15 @@ float Interpolation::getNextValue (int FR, int idx) {
 }
 
 bool Interpolation::isInterpolating (int FR) {
+  juce::ignoreUnused(FR);
   return false;
 }
 
 int Interpolation::getDifferenceVectors (float y1, float y2, float y3, float y4) {
+  juce::ignoreUnused(y1);
+  juce::ignoreUnused(y2);
+  juce::ignoreUnused(y3);
+  juce::ignoreUnused(y4);
   int diff = 0;
 
   return diff;
