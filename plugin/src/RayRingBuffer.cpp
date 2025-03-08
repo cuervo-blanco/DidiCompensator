@@ -520,13 +520,13 @@ void Interpolation::Interpolate (int FR, float y1, float y2, float y3, float y4,
   //pasos (T)
   //Tactual
 
-  int cantParms = 6;
-  BDDInterpolation.set ((FR * cantParms) + 0, y1);
-  BDDInterpolation.set ((FR * cantParms) + 1, y2);
-  BDDInterpolation.set ((FR * cantParms) + 2, y3);
-  BDDInterpolation.set ((FR * cantParms) + 3, y4);
-  BDDInterpolation.set ((FR * cantParms) + 4, pasos);
-  BDDInterpolation.set ((FR * cantParms) + 5, 3.0f);
+  auto cantParms = 6.0f;
+  BDDInterpolation.set (((float)FR * cantParms) + 0.0, y1);
+  BDDInterpolation.set (((float)FR * cantParms) + 1.0, y2);
+  BDDInterpolation.set (((float)FR * cantParms) + 2.0, y3);
+  BDDInterpolation.set (((float)FR * cantParms) + 3.0, y4);
+  BDDInterpolation.set (((float)FR * cantParms) + 4.0, (float)pasos);
+  BDDInterpolation.set (((float)FR * cantParms) + 5.0f, 3.0f);
 }
 
 float Interpolation::getNextValue (int FR, int idx) {
