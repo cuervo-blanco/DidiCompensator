@@ -2,11 +2,11 @@
 
 class PeakFinder  : public juce::Component
 {
-  const float EPS = 2.2204e-16f;
   public:
   PeakFinder();
   ~PeakFinder() override;
 
+  static constexpr float EPS = 2.2204e-16f;
   void findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bool includeEndpoints=true, float extrema=1);
   /*
     Inputs:

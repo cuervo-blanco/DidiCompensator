@@ -1,5 +1,4 @@
 #include "DidiCompensate/DidiProcessor.h"
-#include
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -544,7 +543,7 @@ void DidiProcessor::timerCallback() {
   stopTimer();
 }
 
-void DidiProcessor::insertarEnCuadroEstadistico (int Ch, float deltaCorr, float fase, float delay) {
+void DidiProcessor::insertarEnCuadroEstadistico (int Ch, float deltaCorr, float fase, float delayAmount) {
   bool noHubo = true;
 
   for (int i = 0; i < RelRingBuff; i++) {
@@ -557,8 +556,8 @@ void DidiProcessor::insertarEnCuadroEstadistico (int Ch, float deltaCorr, float 
     } else
       factDeltaPicoMax = 1.0f;
 
-    if (delayAct - 20 < delay && delayAct + 20 > delay) {
-      insertarEnCuadroBidimensional (&didiSettings->resultDelay, Ch, i, (delayAct + delay) / 2);
+    if (delayAct - 20 < delayAmount && delayAct + 20 > delayAmount) {
+      insertarEnCuadroBidimensional (&didiSettings->resultDelay, Ch, i, (delayAct + delayAmount) / 2);
       insertarEnCuadroBidimensional (&didiSettings->resultCorr, Ch, i, (obtenerDeCuadroBidimensional (&didiSettings->resultCorr, Ch, i) + deltaCorr) / 2);
 
       if (deltaPicoMaxAct < deltaCorr) {
@@ -595,7 +594,7 @@ void DidiProcessor::insertarEnCuadroEstadistico (int Ch, float deltaCorr, float 
     insertarEnCuadroBidimensional (&didiSettings->resultCorr, Ch, pos, deltaCorr);
     insertarEnCuadroBidimensional (&didiSettings->resultFase, Ch, pos, fase);
     insertarEnCuadroBidimensional (&didiSettings->resultSum, Ch, pos, 1.0f);
-    insertarEnCuadroBidimensional (&didiSettings->resultDelay, Ch, pos, delay);
+    insertarEnCuadroBidimensional (&didiSettings->resultDelay, Ch, pos, delayAmount);
   }
 
   float coutSum = 0.0f;
