@@ -147,7 +147,7 @@ void DidiProcessor::applyXcorr (int Ch) {
     fPeaks.findPeaks (XCorrResVect, out, false);
     obtenerinfoPicos (XCorrResVect, out);
     if (XCorrResDeltaPicos > 7) {
-      insertarEnCuadroEstadistico (Ch, XCorrResDeltaPicos, 1.0f, XCorrResPosP1);
+      insertarEnCuadroEstadistico (Ch, XCorrResDeltaPicos, 1.0f, (float)XCorrResPosP1);
     }
     startTimer (50);
   }
@@ -166,12 +166,12 @@ void DidiProcessor::normalizar (juce::AudioBuffer<float>* pBuffersDeMuestra) {
       if (pBuffersDeMuestra->getSample (Ch, smpl) > maxSample) {
         maxSample = pBuffersDeMuestra->getSample (Ch, smpl);
         if (Ch == 1) {
-          pico = smpl;
+          pico = (float)smpl;
         }
       } else if (pBuffersDeMuestra->getSample (Ch, smpl) < minSample) {
         minSample = pBuffersDeMuestra->getSample (Ch, smpl);
         if (Ch == 1) {
-          pico = smpl;
+          pico = (float)smpl;
         }
       }
     }
@@ -199,12 +199,12 @@ void DidiProcessor::xcorrRM (juce::AudioBuffer<float>* pBuffersDeMuestra, int ma
         if (pBuffersDeMuestra->getSample (Ch, smpl) > maxSample) {
           maxSample = pBuffersDeMuestra->getSample (Ch, smpl);
           if (Ch == 1) {
-            pico = smpl;
+            pico = (float)smpl;
           }
         } else if (pBuffersDeMuestra->getSample (Ch, smpl) < minSample) {
           minSample = pBuffersDeMuestra->getSample (Ch, smpl);
           if (Ch == 1) {
-            pico = smpl;
+            pico = (float)smpl;
           }
         }
       }
