@@ -298,7 +298,7 @@ RMJuceBufferError RMRingBuffer::FetchMovCrossFadeAdd (juce::AudioBuffer<float>* 
 }
 
 RMJuceBufferError RMRingBuffer::FetchMovInterp (juce::AudioBuffer<float>* abl, uint32_t nFrames, int delayInSamples1, int delayInSamples2, int ChSource, int ChDest, int numSplsInterp) {
-  assert (numSplsInterp <= nFrames);
+  assert (static_cast<uint32_t>(numSplsInterp) <= nFrames);
 
   if (nFrames == 0)
     return kRMJuceBufferError_OK;
