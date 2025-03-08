@@ -1,17 +1,17 @@
-#include "DidiCompensate/DidiVisuals.h"
+#include "DidiCompensate/Visuals.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_core/juce_core.h>
 #include <juce_audio_devices/juce_audio_devices.h>
 
-DidiVisuals::DidiVisuals()
+Visuals::Visuals()
   : visualSettings (nullptr), TabComp (juce::TabbedButtonBar::TabsAtLeft)  {
 }
 
-DidiVisuals::~DidiVisuals() {
+Visuals::~Visuals() {
 }
 
-void DidiVisuals::ConfigurarVisu (DidiSettings* newSettings) {
+void Visuals::ConfigurarVisu (Settings* newSettings) {
   visualSettings = newSettings;
   TabComp.addTab ("==  Resumen  ==", juce::Colours::transparentBlack, &configResumen, true);
   TabComp.addTab (juce::CharPointer_UTF8 ("Configuraci\xc3\xb3n de fuentes"), juce::Colours::transparentBlack, &confFuentes, true);
@@ -22,7 +22,7 @@ void DidiVisuals::ConfigurarVisu (DidiSettings* newSettings) {
   activarBotones();
 }
 
-void DidiVisuals::activarBotones() {
+void Visuals::activarBotones() {
   if (!visualSettings) {
     DBG("Error: visualSettings is NULL in activarBotones");
     return;
@@ -34,11 +34,11 @@ void DidiVisuals::activarBotones() {
   repaint();
 }
 
-void DidiVisuals::paint (juce::Graphics& g) {
+void Visuals::paint (juce::Graphics& g) {
   juce::ignoreUnused (g);
 }
 
-void DidiVisuals::resized() {
+void Visuals::resized() {
   // This method is where you should set the bounds of any child
   // components that your component contains..
   TabComp.setBounds (0, 0, 251, getBounds().getHeight() - 70);
@@ -54,7 +54,7 @@ ConfigResumen::ConfigResumen() : configSettings (nullptr) {
 ConfigResumen::~ConfigResumen() {
 }
 
-void ConfigResumen::Inicializar (DidiSettings* newSettings) {
+void ConfigResumen::Inicializar (Settings* newSettings) {
   if (!newSettings) {
     DBG("ConfigResumen::Inicializar received nullptr settings!");
     return;
@@ -202,7 +202,7 @@ ConfFuentes::ConfFuentes() : confFuentesSettings (nullptr) {
 ConfFuentes::~ConfFuentes() {
 }
 
-void ConfFuentes::Inicializar (DidiSettings* newSettings) {
+void ConfFuentes::Inicializar (Settings* newSettings) {
   confFuentesSettings = newSettings;
   if (NumFueVir.getNumItems() > 0) {
     repoblar();
@@ -356,7 +356,7 @@ ConfDSP::ConfDSP() : dspSettings (nullptr) {
 ConfDSP::~ConfDSP() {
 }
 
-void ConfDSP::Inicializar (DidiSettings* newSettings) {
+void ConfDSP::Inicializar (Settings* newSettings) {
   dspSettings = newSettings;
   repoblar();
 

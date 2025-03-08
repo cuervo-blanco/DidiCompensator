@@ -1,5 +1,5 @@
-#include "DidiCompensate/MainProcessor.h"
-#include "DidiCompensate/DidiEditor.h"
+#include "DidiCompensate/PluginProcessor.h"
+#include "DidiCompensate/PluginEditor.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -124,8 +124,8 @@ void AudioPluginAudioProcessor::prepareToPlay (double sampleRate,
   didiSettings.bufferSize = samplesPerBlock;
   didiSettings.FrecMuestreo = static_cast<int>(sampleRate);
   didiProcessor.initialize (&didiSettings);
-  didiProcessor.activarPistaParaAnalisis (1);
-  didiProcessor.activarPistaParaAnalisis (2);
+  didiProcessor.enableChannelForAnalisis (1);
+  didiProcessor.enableChannelForAnalisis (2);
 
   // Delay Line
   DBG("Allocating Ring Buffer: Channels=" + juce::String(didiSettings.inChannels) + " Frames=65536");
@@ -184,7 +184,7 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
       }
     }
   }
-  didiProcessor.AnalizarCanales();
+  didiProcessor.analyzeAudioChannels();
 }
 
 bool AudioPluginAudioProcessor::hasEditor() const {

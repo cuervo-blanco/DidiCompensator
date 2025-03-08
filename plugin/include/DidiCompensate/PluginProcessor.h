@@ -1,10 +1,10 @@
 #pragma once
 
-#include "DidiVisuals.h"
-#include "RayIODevice.h"
+#include "Visuals.h"
+#include "IODevice.h"
 #include "RayRingBuffer.h"
 #include "DidiProcessor.h"
-#include "DidiSettings.h"
+#include "Settings.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -45,8 +45,8 @@ public:
   void getStateInformation(juce::MemoryBlock& destData) override;
   void setStateInformation(const void* data, int sizeInBytes) override;
 
-  DidiVisuals didiVisuals;
-  DidiSettings didiSettings;
+  Visuals didiVisuals;
+  Settings didiSettings;
 
 private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)

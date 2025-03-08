@@ -1,5 +1,5 @@
-#include "DidiCompensate/MainProcessor.h"
-#include "DidiCompensate/DidiEditor.h"
+#include "DidiCompensate/PluginProcessor.h"
+#include "DidiCompensate/PluginEditor.h"
 
 namespace audio_plugin {
 AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor (

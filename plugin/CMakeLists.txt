@@ -20,19 +20,19 @@ juce_add_plugin(${PROJECT_NAME}
 
 target_sources(${PROJECT_NAME}
     PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/MainProcessor.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/DidiEditor.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/DidiVisuals.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Visuals.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/DidiProcessor.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/RayIODevice.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/IODevice.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/RayRingBuffer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PeakFinder.cpp
-        ${INCLUDE_DIR}/MainProcessor.h
-        ${INCLUDE_DIR}/DidiEditor.h
-        ${INCLUDE_DIR}/DidiVisuals.h
-        ${INCLUDE_DIR}/DidiSettings.h
+        ${INCLUDE_DIR}/PluginProcessor.h
+        ${INCLUDE_DIR}/PluginEditor.h
+        ${INCLUDE_DIR}/Visuals.h
+        ${INCLUDE_DIR}/Settings.h
         ${INCLUDE_DIR}/DidiProcessor.h
-        ${INCLUDE_DIR}/RayIODevice.h
+        ${INCLUDE_DIR}/IODevice.h
         ${INCLUDE_DIR}/RayRingBuffer.h
         ${INCLUDE_DIR}/PeakFinder.h
 )

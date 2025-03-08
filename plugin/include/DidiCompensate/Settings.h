@@ -1,13 +1,13 @@
 #pragma once
 
 #include "RayRingBuffer.h"
-#include "RayIODevice.h"
+#include "IODevice.h"
 
 #include <juce_core/juce_core.h>
 
 class RMRingBuffer;
 
-struct DidiSettings {
+struct Settings {
     // Settings
 
     /*

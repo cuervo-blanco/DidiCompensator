@@ -1,6 +1,6 @@
 #pragma once
 
-#include "RayIODevice.h"
+#include "IODevice.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_devices/juce_audio_devices.h>

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "DidiProcessor.h"
-#include "DidiVisuals.h"
+#include "Visuals.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 
@@ -18,7 +18,7 @@ public:
 private:
   AudioPluginAudioProcessor& processorRef;
 
-  DidiVisuals& didiVisuals;
+  Visuals& didiVisuals;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)
 };
