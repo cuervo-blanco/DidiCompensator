@@ -1,0 +1,110 @@
+name: CMake
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [macos-14, windows-latest]
+        build_type: [Debug, Release]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v4
+
+    - name: Get Version from CMakeLists.txt
+      id: get_version
+      run: echo "VERSION=$(grep -oP 'set\(PROJECT_VERSION \K[^\)]+' CMakeLists.txt)" >> $GITHUB_ENV
+
+    - name: Create AAX plugin folder on Mac and grant access
+      if: matrix.os == 'macos-14'
+      run: sudo mkdir -p "/Library/Application Support/Avid/Audio/Plug-Ins" && sudo chmod -R 777 "/Library/Application Support/Avid/Audio/Plug-Ins"
+
+    - name: List Xcode installations
+      if: matrix.os == 'macos-14'
+      run: sudo ls -1 /Applications | grep "Xcode"
+
+    - name: Select Xcode 16.2
+      if: matrix.os == 'macos-14'
+      run: sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer
+
+    - name: Cache dependencies
+      id: cache-libs
+      uses: actions/cache@v4
+      with:
+        path: ${{github.workspace}}
+        key: libs
+
+    - name: Configure CMake
+      run: cmake -S . -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+
+    - name: Build
+      run: cmake --build ${{github.workspace}}/build --config ${{ matrix.build_type }}
+
+    - name: Test
+      working-directory: ${{github.workspace}}/build
+      run: ctest -C ${{ matrix.build_type }}
+
+    - name: Package Plugins
+      run: |
+        mkdir -p ${{github.workspace}}/release
+        cp -r ${{github.workspace}}/build/plugin/AudioPlugin_artefacts/* ${{github.workspace}}/release/
+        cd ${{github.workspace}}/release
+        zip -r AudioPlugin_${{ env.VERSION }}_${{ matrix.os }}.zip .
+
+    - name: Upload Build Artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: AudioPlugin_${{ env.VERSION }}_${{ matrix.os }}
+        path: ${{github.workspace}}/release/AudioPlugin_${{ env.VERSION }}_${{ matrix.os }}.zip
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'  # Only create a release on main branch
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v4
+
+    - name: Get Version from CMakeLists.txt
+      id: get_version
+      run: echo "VERSION=$(grep -oP 'set\(PROJECT_VERSION \K[^\)]+' CMakeLists.txt)" >> $GITHUB_ENV
+
+    - name: Check for existing release
+      id: check_release
+      run: |
+        if gh release view "v${{ env.VERSION }}" &>/dev/null; then
+          echo "RELEASE_EXISTS=true" >> $GITHUB_ENV
+        else
+          echo "RELEASE_EXISTS=false" >> $GITHUB_ENV
+        fi
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Download Build Artifacts
+      uses: actions/download-artifact@v4
+      with:
+        path: ${{github.workspace}}/artifacts
+
+    - name: Create GitHub Release
+      if: env.RELEASE_EXISTS == 'false'
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: v${{ env.VERSION }}
+        name: Release v${{ env.VERSION }}
+        body: |
+          🎵 **New Release v${{ env.VERSION }}** 🎵
+          - Includes VST3, AAX, and standalone versions.
+        draft: false
+        prerelease: false
+        files: ${{github.workspace}}/artifacts/**/*.zip
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
