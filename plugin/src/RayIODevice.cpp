@@ -1,4 +1,4 @@
-#include "DidiCompensate/RaimyDevice.h"
+#include "DidiCompensate/RayIODevice.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -274,7 +274,7 @@ int RMAudioDevice::getMaxOutputNumberChannels() {
   return outputChannelsNames.size();
 }
 
-void RMAudioDevice::Initialise (juce::AudioDeviceManager* mDeviceManager, int NbInputs, int NbOutputs) {
+void RMAudioDevice::initialize (juce::AudioDeviceManager* mDeviceManager, int NbInputs, int NbOutputs) {
   pDeviceManager = mDeviceManager;
 
   auto Devs = getIODevicesArray();

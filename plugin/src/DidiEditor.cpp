@@ -1,14 +1,14 @@
-#include "DidiCompensate/DidiEditor.h"
 #include "DidiCompensate/MainProcessor.h"
+#include "DidiCompensate/DidiEditor.h"
 
 namespace audio_plugin {
 AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor (
   AudioPluginAudioProcessor& p)
-  : AudioProcessorEditor (&p), processorRef (p), mDlyComp_GUI() {
+  : AudioProcessorEditor (&p), processorRef (p), didiVisuals() {
   juce::ignoreUnused (processorRef);
   setSize (800, 600);
-  addAndMakeVisible (processorRef.mDlyComp_GUI);
-  mDlyComp_GUI.ConfigurarVisu (&processorRef.dlyVars);
+  addAndMakeVisible (processorRef.didiVisuals);
+  didiVisuals.ConfigurarVisu (&processorRef.didiSettings);
 }
 
 AudioPluginAudioProcessorEditor::~AudioPluginAudioProcessorEditor() {}
@@ -25,6 +25,6 @@ void AudioPluginAudioProcessorEditor::paint (juce::Graphics& g) {
 void AudioPluginAudioProcessorEditor::resized() {
   // This is generally where you'll want to lay out the positions of any
   // subcomponents in your editor..
-  mDlyComp_GUI.setBounds (getLocalBounds().reduced (5));
+  didiVisuals.setBounds (getLocalBounds().reduced (5));
 }
 } // namespace audio_plugin

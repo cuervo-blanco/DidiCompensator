@@ -1,53 +1,34 @@
 #pragma once
 
 #include "DidiVisuals.h"
+#include "DidiSettings.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
-class PeakFinder  : public juce::Component
-{
-    const float EPS = 2.2204e-16f;
-public:
-    PeakFinder();
-    ~PeakFinder() override;
 
-    void findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bool includeEndpoints=true, float extrema=1);
-    /*
-        Inputs
-        x0: input signal
-        extrema: 1 if maxima are desired, -1 if minima are desired
-        includeEndpoints - If true the endpoints will be included as possible extrema otherwise they will not be included
-        Output
-        peakInds: Indices of peaks in x0
-    */
-private:
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PeakFinder)
-    //const float EPS {2.2204e-16f};
-};
-
-class DlyComp_Proc : public juce::Component,
+class DidiProcessor : public juce::Component,
                       public juce::Timer
 {
 public:
-    DlyComp_Proc();
-    ~DlyComp_Proc() override;
+    DidiProcessor();
+    ~DidiProcessor() override;
     void timerCallback() override;
     
-    void initialize (DlyCompVars* dlyCompVars);
+    void initialize(DidiSettings* didiSettingsPointer);
     
     void activarPistaParaAnalisis(int Ch);
     void desactivarPistaParaAnalisis(int Ch);
-    void pushBuffer (juce::AudioBuffer<float>* inData);
+    void pushBuffer(juce::AudioBuffer<float>* inData);
     void AnalizarCanales();
     void applyXcorr(int Ch);
-    void normalizar (juce::AudioBuffer<float>* pBuffersDeMuestra);
-    void xcorrRM (juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl);
-    void xcorrRMVect (juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl);
-    float obtenerDeltaPicos (std::vector<float> inVect, std::vector<int> outVect);
-    float obtenerMaxPico (std::vector<float> inVect, std::vector<int> outVect);
-    void obtenerinfoPicos (std::vector<float> inVect, std::vector<int> outVect);
-    void insertarEnCuadroEstadistico(int Ch, float Corr, float fase, float Dly);
+    void normalizar(juce::AudioBuffer<float>* pBuffersDeMuestra);
+    void xcorrRM(juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl);
+    void xcorrRMVect(juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl);
+    float obtenerDeltaPicos(std::vector<float> inVect, std::vector<int> outVect);
+    float obtenerMaxPico(std::vector<float> inVect, std::vector<int> outVect);
+    void obtenerinfoPicos(std::vector<float> inVect, std::vector<int> outVect);
+    void insertarEnCuadroEstadistico(int Ch, float Corr, float fase, float delay);
     juce::Array<bool>* ObtenerPistasActivasParaAnalisis();
     // Herramientas
     void insertarEnCuadroBidimensional (juce::Array<float>* cuadro, int  canal, int ciclo, float val) {
@@ -62,12 +43,12 @@ public:
     }
 
 private:
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DlyComp_Proc)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DidiProcessor)
      juce::AudioBuffer<float> BuffersDeMuestra;
     
      juce::Array<float> XCorrRes;
      std::vector<float> XCorrResVect;
-     int dly,deltaMax;
+     int delay, deltaMax;
      PeakFinder fPeaks;
      
      int RelRingBuff;
@@ -79,5 +60,26 @@ private:
      
      bool libre{true};
 
-     DlyCompVars* pDlyCompVars;
+     DidiSettings* didiSettings;
+};
+
+class PeakFinder  : public juce::Component
+{
+  const float EPS = 2.2204e-16f;
+  public:
+  PeakFinder();
+  ~PeakFinder() override;
+
+  void findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bool includeEndpoints=true, float extrema=1);
+  /*
+    Inputs:
+      x0: input signal
+      extrema: 1 if maxima are desired, -1 if minima are desired
+      includeEndpoints - If true the endpoints will be included as possible extrema otherwise they will not be included
+      Output
+      peakInds: Indices of peaks in x0
+*/
+  private:
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PeakFinder)
+    //const float EPS {2.2204e-16f};
 };

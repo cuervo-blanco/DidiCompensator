@@ -1,4 +1,4 @@
-#include "DidiCompensate/RaimyRingBuffer.h"
+#include "DidiCompensate/RayRingBuffer.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
@@ -461,9 +461,9 @@ inline uint32_t RMRingBuffer::CountLeadingZeroes (uint32_t arg) {
 #endif // defined(__GNUC__)
 }
 
-float RMRingBuffer::getMax (int Ch, int Dly, int numberOfSamples, int bufferSize) {
+float RMRingBuffer::getMax (int Ch, int delay, int numberOfSamples, int bufferSize) {
   float maxSample = 0;
-  int32_t sourceOffset = getOffset (Dly, bufferSize);
+  int32_t sourceOffset = getOffset (delay, bufferSize);
 
   for (int i = 0; i < numberOfSamples; i++) {
     int off = (sourceOffset + i) % JuceBuffer.getNumSamples();
@@ -477,9 +477,9 @@ float RMRingBuffer::getMax (int Ch, int Dly, int numberOfSamples, int bufferSize
   return maxSample;
 }
 
-float RMRingBuffer::getProm (int Ch, int Dly, int numberOfSamples, int bufferSize) {
+float RMRingBuffer::getProm (int Ch, int delay, int numberOfSamples, int bufferSize) {
   float promSample = 0;
-  int32_t sourceOffset = getOffset (Dly, bufferSize);
+  int32_t sourceOffset = getOffset (delay, bufferSize);
 
   for (int i = 0; i < numberOfSamples; i++) {
     int off = (sourceOffset + i) % JuceBuffer.getNumSamples();

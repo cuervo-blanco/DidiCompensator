@@ -1,9 +1,10 @@
 #pragma once
 
 #include "DidiVisuals.h"
-#include "RaimyIODevice.h"
-#include "RaimyRingBuffer.h"
+#include "RayIODevice.h"
+#include "RayRingBuffer.h"
 #include "DidiProcessor.h"
+#include "DidiSettings.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -44,9 +45,9 @@ public:
   void getStateInformation(juce::MemoryBlock& destData) override;
   void setStateInformation(const void* data, int sizeInBytes) override;
 
-  DlyComp_GUI mDlyComp_GUI;
+  DidiVisuals didiVisuals;
 
-  dlyCompVars dlyVars;
+  DidiSettings didiSettings;
 
 private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
@@ -55,7 +56,7 @@ private:
   RMAudioDevice mRMAudioDevice;
   
   RMRingBuffer mRingBuffer;
-  DlyComp_Proc mProc;
+  DidiProcessor didiProcessor;
   
 };
 }  // namespace audio_plugin

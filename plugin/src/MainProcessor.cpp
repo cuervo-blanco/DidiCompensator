@@ -18,30 +18,30 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
       .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
 #endif
   ) {
-  dlyVars.tresholdDetect = 0.05f;
-  dlyVars.trackRef = 0;
-  dlyVars.InterpNumSpls = 500;
-  dlyVars.inChannels = 16;
-  dlyVars.OutChannels = 2;
-  dlyVars.XcorrWindowSize = 4096;
-  dlyVars.maxDelayInSpl = 800;
-  dlyVars.ringBuffer = &mRingBuffer;
+  didiSettings.tresholdDetect = 0.05f;
+  didiSettings.trackRef = 0;
+  didiSettings.InterpNumSpls = 500;
+  didiSettings.inChannels = 16;
+  didiSettings.OutChannels = 2;
+  didiSettings.XcorrWindowSize = 4096;
+  didiSettings.maxDelayInSpl = 800;
+  didiSettings.ringBuffer = &mRingBuffer;
 
-  mRMAudioDevice.Initialise (&DeviceManager, dlyVars.inChannels, dlyVars.OutChannels);
+  mRMAudioDevice.initialize (&DeviceManager, didiSettings.inChannels, didiSettings.OutChannels);
 
-  dlyVars.DeviceManager = &DeviceManager;
-  dlyVars.DisposivosDeAudioDisponibles = mRMAudioDevice.getIODevicesArray();
-  dlyVars.FrecsMuestreoDisponibles = mRMAudioDevice.getAvailableSampleRates();
-  dlyVars.TamsDeBufferDisponibles = mRMAudioDevice.getAvailableBufferSizes();
-  dlyVars.IdxDispEntrada = mRMAudioDevice.getInputDeviceIdx();
-  dlyVars.IdxDispSalida = mRMAudioDevice.getOutputDeviceIdx();
+  didiSettings.DeviceManager = &DeviceManager;
+  didiSettings.DisposivosDeAudioDisponibles = mRMAudioDevice.getIODevicesArray();
+  didiSettings.FrecsMuestreoDisponibles = mRMAudioDevice.getAvailableSampleRates();
+  didiSettings.TamsDeBufferDisponibles = mRMAudioDevice.getAvailableBufferSizes();
+  didiSettings.IdxDispEntrada = mRMAudioDevice.getInputDeviceIdx();
+  didiSettings.IdxDispSalida = mRMAudioDevice.getOutputDeviceIdx();
 
-  if (mRMAudioDevice.getMaxInputNumberChannels() < dlyVars.inChannels) {
-    dlyVars.inChannels = mRMAudioDevice.getMaxInputNumberChannels();
+  if (mRMAudioDevice.getMaxInputNumberChannels() < didiSettings.inChannels) {
+    didiSettings.inChannels = mRMAudioDevice.getMaxInputNumberChannels();
     std::cout << "Number of inputs changeg to: " << mRMAudioDevice.getMaxInputNumberChannels() << "\n";
   }
-  if (mRMAudioDevice.getMaxOutputNumberChannels() < dlyVars.OutChannels) {
-    dlyVars.OutChannels = mRMAudioDevice.getMaxOutputNumberChannels();
+  if (mRMAudioDevice.getMaxOutputNumberChannels() < didiSettings.OutChannels) {
+    didiSettings.OutChannels = mRMAudioDevice.getMaxOutputNumberChannels();
     std::cout << "Number of outputs changeg to: " << mRMAudioDevice.getMaxOutputNumberChannels() << "\n";
   }
 }
@@ -106,31 +106,25 @@ void AudioPluginAudioProcessor::changeProgramName (int index,
 
 void AudioPluginAudioProcessor::prepareToPlay (double sampleRate,
                                                int samplesPerBlock) {
-  // Initialise Array´s
-  for (int Ch = 0; Ch < dlyVars.inChannels; Ch++) {
-    //ultimo.set(i, slider1.getValue());  // OJOOOOO
-    dlyVars.DelaysArrayAct.set (Ch, 0);
-    dlyVars.DelaysArrayAnt.set (Ch, 0);
-    dlyVars.ampMaxInst.set (Ch, dlyVars.tresholdDetect);
-    dlyVars.ampMaxGlob.set (Ch, dlyVars.tresholdDetect);
-    dlyVars.ampProm.set (Ch, 0.0f);
-    dlyVars.CorrSumIdx.set (Ch, 0.0f);
+  // Array´s
+  for (int Ch = 0; Ch < didiSettings.inChannels; Ch++) {
+    didiSettings.DelaysArrayAct.set (Ch, 0);
+    didiSettings.DelaysArrayAnt.set (Ch, 0);
+    didiSettings.ampMaxInst.set (Ch, didiSettings.tresholdDetect);
+    didiSettings.ampMaxGlob.set (Ch, didiSettings.tresholdDetect);
+    didiSettings.ampProm.set (Ch, 0.0f);
+    didiSettings.CorrSumIdx.set (Ch, 0.0f);
   }
 
-  // Initialise Processor
-  dlyVars.bufferSize = samplesPerBlock;
-  dlyVars.FrecMuestreo = sampleRate;
-  mProc.inicializar (&dlyVars);
-  mProc.activarPistaParaAnalisis (1);
-  mProc.activarPistaParaAnalisis (2);
+  // Processor
+  didiSettings.bufferSize = samplesPerBlock;
+  didiSettings.FrecMuestreo = sampleRate;
+  didiProcessor.initialize (&didiSettings);
+  didiProcessor.activarPistaParaAnalisis (1);
+  didiProcessor.activarPistaParaAnalisis (2);
 
-  // Initialise Delay Line
-  mRingBuffer.Allocate (dlyVars.inChannels, 65536);
-
-  // Initialise GUI
-  /*  OJO
-    visu.actDatosInit();
-     */
+  // Delay Line
+  mRingBuffer.Allocate (didiSettings.inChannels, 65536);
 }
 
 void AudioPluginAudioProcessor::releaseResources() {}
@@ -169,22 +163,22 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
   mRingBuffer.Store (&buffer, static_cast<uint32_t> (buffer.getNumSamples()), 0);
 
-  if (dlyVars.activateCompensation) {
-    for (int Ch = 0; Ch < dlyVars.inChannels; Ch++) {
-      int dlyNuevo = dlyVars.DelaysArrayAct.getUnchecked (Ch);
-      int dlyViejo = dlyVars.DelaysArrayAnt.getUnchecked (Ch);
+  if (didiSettings.activateCompensation) {
+    for (int Ch = 0; Ch < didiSettings.inChannels; Ch++) {
+      int delayNuevo = didiSettings.DelaysArrayAct.getUnchecked (Ch);
+      int delayViejo = didiSettings.DelaysArrayAnt.getUnchecked (Ch);
 
-      if (dlyNuevo > dlyViejo + 15 || dlyNuevo < dlyViejo - 15) {
+      if (delayNuevo > delayViejo + 15 || delayNuevo < delayViejo - 15) {
         buffer.clear (Ch, 0, buffer.getNumSamples());
-        mRingBuffer.FetchMovCrossFade (&buffer, static_cast<uint32_t> (buffer.getNumSamples()), dlyViejo, dlyNuevo, Ch, Ch, dlyVars.InterpNumSpls);
+        mRingBuffer.FetchMovCrossFade (&buffer, static_cast<uint32_t> (buffer.getNumSamples()), delayViejo, delayNuevo, Ch, Ch, didiSettings.InterpNumSpls);
 
-        dlyVars.DelaysArrayAnt.set (Ch, dlyNuevo);
+        didiSettings.DelaysArrayAnt.set (Ch, delayNuevo);
       } else {
-        mRingBuffer.Fetch (&buffer, static_cast<uint32_t> (buffer.getNumSamples()), dlyViejo, Ch, Ch);
+        mRingBuffer.Fetch (&buffer, static_cast<uint32_t> (buffer.getNumSamples()), delayViejo, Ch, Ch);
       }
     }
   }
-  mProc.AnalizarCanales();
+  didiProcessor.AnalizarCanales();
 }
 
 bool AudioPluginAudioProcessor::hasEditor() const {

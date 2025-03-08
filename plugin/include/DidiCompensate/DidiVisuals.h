@@ -1,66 +1,10 @@
 #pragma once
 
-#include "RaymiRingBuffer.h"
+#include "RayRingBuffer.h"
+#include "DidiSettings.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_core/juce_core.h>
 #include <juce_audio_devices/juce_audio_devices.h>
-
-struct dlyCompVars {
-    float tresholdDetect;
-    bool activateCompensation{true};
-    juce::Array<float> ampMaxInst;
-    juce::Array<float> ampMaxGlob;
-    juce::Array<float> ampProm;
-    juce::Array<int> DelaysArrayAct;
-    juce::Array<int> DelaysArrayAnt;
-    juce::Array<float> CorrSumIdx;
-    
-    juce::Array<float> resultCorr;
-    juce::Array<float> resultFase;
-    juce::Array<float> resultSum;
-    juce::Array<float> resultDly;
-    juce::Array<float> deltaPicoMax;
-    
-    int inChannels;
-    int OutChannels;
-    
-    juce::Array<int> deltaSamples;
-    int trackRef; // referenceTrack
-    int InterpNumSpls;
-    
-    juce::Array<bool> pistasActivasParaAnalisis;
-    
-    int MinDlySplVal;
-    int MinimumDelaySPLValue;
-    
-    int XcorrWindowSize;
-    int maxDelayInSpl;
-    int bufferSize;
-    int FrecMuestreo;
-    
-    RMRingBuffer* ringBuffer;
-    
-    juce::AudioDeviceManager* DeviceManager;
-    juce::Array<int> FrecsMuestreoDisponibles;
-    juce::StringArray FrecsMuestreoDisponiblesStr;
-    juce::Array<int> TamsDeBufferDisponibles;
-    juce::StringArray TamsDeBufferDisponiblesStr;
-    juce::StringArray DisposivosDeAudioDisponibles;
-    int IdxDispEntrada {0};
-    int IdxDispSalida {0};
-    
-};
-
-struct DelayCompensationSettings {
-    float detectionThreshold{0.0f};
-    bool compensationActive{true};
-    int referenceTrack{0};
-    int interpolationSamples{0};
-    int minDelaySamples{0};
-    int crossCorrelationWindowSize{0};
-    int maxDelaySamples{0};
-};
-
 
 class InputLevelMeter  : public juce::Component
 {
@@ -79,7 +23,7 @@ public:
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (InputLevelMeter)
     float level {0};
-    dlyCompVars* pDlyCompVars; 
+    DidiSettings* didiSettings; 
    
 };
 
@@ -90,7 +34,7 @@ public:
     ~ConfigResumen();
     void paint (juce::Graphics& g) override;
     void resized() override;
-    void Inicializar (dlyCompVars* mDlyCompVars);
+    void Inicializar (DidiSettings* didiSettingsPointer);
     void setCPUUsage (float usage);
     void setNivel (float newNivel);
     void GenerarResumen();
@@ -104,7 +48,7 @@ private:
     juce::Label FrecMuestreoLabel;
     juce::Label TamBufferLabel;
     float nivel;
-    dlyCompVars* pDlyCompVars; 
+    DidiSettings* didiSettings; 
     
     
 };
@@ -116,7 +60,7 @@ public:
     ~ConfFuentes();
     void paint (juce::Graphics& g) override;
     void resized() override;
-    void Inicializar (dlyCompVars* mDlyCompVars);
+    void Inicializar (DidiSettings* didiSettingsPointer);
     void enviarConfiguracion(juce::ComboBox* comp);
     void poblar ();
     void repoblar ();
@@ -127,7 +71,7 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConfFuentes)
     
     juce::ComboBox NumFueVir, NumFueReaFront, NumFueReaLat, NumFueReaTras, DisEntreFueRea, DistAntenaFront, DistAntenasLat, DistAntenaTrasera;
-    dlyCompVars* pDlyCompVars;
+    DidiSettings* didiSettings;
     
 };
 
@@ -138,7 +82,7 @@ public:
     ~ConfDSP();
     void paint (juce::Graphics& g) override;
     void resized() override;
-    void Inicializar (dlyCompVars* mDlyCompVars);
+    void Inicializar (DidiSettings* delaySettingsPointer);
     void enviarConfiguracion(juce::ComboBox* comp);
     void poblar ();
     void repoblar ();
@@ -147,21 +91,21 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConfDSP)
     
     juce::ComboBox DispEntrada, DispSalida, FrecMuestreo, TamDeBuffer, NumEntradas, NumSalidas;
-    dlyCompVars* pDlyCompVars; 
+    DidiSettings* delaySettingsPointer; 
     
     bool configurado {false};
 };
 
-class DlyComp_GUI  : public juce::Component
+class DidiVisuals  : public juce::Component
 {
 public:
-    DlyComp_GUI();
-    ~DlyComp_GUI() override;
+    DidiVisuals();
+    ~DidiVisuals() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
     
-    void ConfigurarVisu(dlyCompVars* mDlyCompVars);
+    void ConfigurarVisu(DidiSettings* didiSettingsPointer);
     void LogCuadrodeCuadro(juce::Array<juce::Array<float>>* array, juce::String Nombre);
     void LogCuadro(juce::Array<float>* array, juce::String Nombre);
     void ActualizarVisuFuentesVirtuales();
@@ -178,10 +122,10 @@ public:
     void ConfFuentesActualizarSeleccion();
 
 private:
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DlyComp_GUI)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DidiVisuals)
     
     bool confInicial {false};
-    dlyCompVars* pDlyCompVars;
+    DidiSettings* didiSettings;
     
     juce::TabbedComponent TabComp;
     ConfigResumen configResumen;

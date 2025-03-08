@@ -20,18 +20,19 @@ juce_add_plugin(${PROJECT_NAME}
 
 target_sources(${PROJECT_NAME}
     PRIVATE
-        src/MainProcessor.cpp
-        src/DidiEditor.cpp
-        src/DidiVisuals.cpp
-        src/DidiProcessor.cpp
-        src/RaimyRingBuffer.cpp
-        src/RaymiIODevice.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/MainProcessor.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/DidiEditor.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/DidiVisuals.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/DidiProcessor.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/RayIODevice.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/RayRingBuffer.cpp
         ${INCLUDE_DIR}/MainProcessor.h
         ${INCLUDE_DIR}/DidiEditor.h
         ${INCLUDE_DIR}/DidiVisuals.h
+        ${INCLUDE_DIR}/DidiSettings.h
         ${INCLUDE_DIR}/DidiProcessor.h
-        ${INCLUDE_DIR}/RaimyRingBuffer.h
-        ${INCLUDE_DIR}/RaimyIODevice.h
+        ${INCLUDE_DIR}/RayIODevice.h
+        ${INCLUDE_DIR}/RayRingBuffer.h
 )
 
 target_include_directories(${PROJECT_NAME}

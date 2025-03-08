@@ -1,6 +1,6 @@
 #pragma once
 
-#include "RaimyIODevice.h"
+#include "RayIODevice.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -45,7 +45,7 @@ public:
     int getOutputNumberChannels();
     int getMaxOutputNumberChannels();
 
-    void Initialise(juce::AudioDeviceManager* mDeviceManager, int NbInputs, int NbOutputs);
+    void initialize(juce::AudioDeviceManager* mDeviceManager, int NbInputs, int NbOutputs);
     void setNumInputs(int numInputs);
     void setNumOutputs(int numOutputs);
     void setNumInsAndOuts(int numInputs, int numOutputs);

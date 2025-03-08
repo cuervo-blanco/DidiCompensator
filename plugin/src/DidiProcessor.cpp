@@ -228,76 +228,76 @@ void PeakFinder::findPeaks (std::vector<float> x0, std::vector<int>& peakInds, b
   }
 }
 
-DlyComp_Proc::DlyComp_Proc() {
+DidiProcessor::DidiProcessor() {
 }
 
-DlyComp_Proc::~DlyComp_Proc() {
+DidiProcessor::~DidiProcessor() {
 }
 
-void DlyComp_Proc::inicializar (dlyCompVars* DlyCompVars) {
-  pDlyCompVars = DlyCompVars;
+void DidiProcessor::initialize(DidiSettings* didiSettingsPointer) {
+  didiSettings = didiSettingsPointer;
 
-  RelRingBuff = (pDlyCompVars->XcorrWindowSize / pDlyCompVars->bufferSize) + 1;
-  pDlyCompVars->MinDlySplVal = pDlyCompVars->maxDelayInSpl;
-  pDlyCompVars->pistasActivasParaAnalisis.resize (pDlyCompVars->inChannels);
+  RelRingBuff = (didiSettings->XcorrWindowSize / didiSettings->bufferSize) + 1;
+  didiSettings->MinDelaySplVal = didiSettings->maxDelayInSpl;
+  didiSettings->pistasActivasParaAnalisis.resize (didiSettings->inChannels);
 
-  for (int k = 0; k < pDlyCompVars->inChannels; k++) {
-    pDlyCompVars->pistasActivasParaAnalisis.set (k, false);
+  for (int k = 0; k < didiSettings->inChannels; k++) {
+    didiSettings->pistasActivasParaAnalisis.set (k, false);
 
     for (int y = 0; y < RelRingBuff; y++) {
-      insertarEnCuadroBidimensional (&pDlyCompVars->resultDly, k, y, 0.0f);
-      insertarEnCuadroBidimensional (&pDlyCompVars->resultSum, k, y, 0.0f);
-      insertarEnCuadroBidimensional (&pDlyCompVars->resultCorr, k, y, 0.0f);
-      insertarEnCuadroBidimensional (&pDlyCompVars->resultFase, k, y, 0.0f);
-      insertarEnCuadroBidimensional (&pDlyCompVars->deltaPicoMax, k, y, 0.0f);
+      insertarEnCuadroBidimensional (&didiSettings->resultDelay, k, y, 0.0f);
+      insertarEnCuadroBidimensional (&didiSettings->resultSum, k, y, 0.0f);
+      insertarEnCuadroBidimensional (&didiSettings->resultCorr, k, y, 0.0f);
+      insertarEnCuadroBidimensional (&didiSettings->resultFase, k, y, 0.0f);
+      insertarEnCuadroBidimensional (&didiSettings->deltaPicoMax, k, y, 0.0f);
     }
 
-    pDlyCompVars->deltaSamples.set (k, 0);
+    didiSettings->deltaSamples.set (k, 0);
   }
-  BuffersDeMuestra.setSize (2, pDlyCompVars->bufferSize * RelRingBuff);
+  BuffersDeMuestra.setSize (2, didiSettings->bufferSize * RelRingBuff);
 }
 
-void DlyComp_Proc::activarPistaParaAnalisis (int Ch) {
-  pDlyCompVars->pistasActivasParaAnalisis.set (Ch, true);
+void DidiProcessor::activarPistaParaAnalisis (int Ch) {
+  didiSettings->pistasActivasParaAnalisis.set (Ch, true);
 }
 
-void DlyComp_Proc::desactivarPistaParaAnalisis (int Ch) {
-  pDlyCompVars->pistasActivasParaAnalisis.set (Ch, false);
+void DidiProcessor::desactivarPistaParaAnalisis (int Ch) {
+  didiSettings->pistasActivasParaAnalisis.set (Ch, false);
 }
 
-void DlyComp_Proc::pushBuffer (juce::AudioBuffer<float>* inData) {
+void DidiProcessor::pushBuffer (juce::AudioBuffer<float>* inData) {
   juce::ignoreUnused (inData);
 }
 
-void DlyComp_Proc::AnalizarCanales() {
-  for (int Ch = 0; Ch < pDlyCompVars->inChannels; Ch++) {
-    pDlyCompVars->ampMaxInst.set (Ch, 0.0f);
-    bool analizar = pDlyCompVars->pistasActivasParaAnalisis.getUnchecked (Ch);
+void DidiProcessor::AnalizarCanales() {
+  for (int Ch = 0; Ch < didiSettings->inChannels; Ch++) {
+    didiSettings->ampMaxInst.set (Ch, 0.0f);
+    bool analizar = didiSettings->pistasActivasParaAnalisis.getUnchecked (Ch);
     if (analizar && libre) {
-      dly = (pDlyCompVars->XcorrWindowSize / 2) + 1;
+      delay = (didiSettings->XcorrWindowSize / 2) + 1;
 
-      float maxDc = pDlyCompVars->ringBuffer->getMax (Ch, dly, pDlyCompVars->bufferSize, pDlyCompVars->bufferSize);
-      float maxDcAnt = pDlyCompVars->ampMaxGlob.getUnchecked (Ch); // get last peak value
+      float maxDc = didiSettings->ringBuffer->getMax (Ch, delay, didiSettings->bufferSize, didiSettings->bufferSize);
+      float maxDcAnt = didiSettings->ampMaxGlob.getUnchecked (Ch); // get last peak value
       if (maxDc > maxDcAnt) { // if new peak is bigger than last peak
-        pDlyCompVars->ampMaxGlob.set (Ch, maxDc); // add to array of peaks per channel
-      } else if (maxDcAnt > pDlyCompVars->tresholdDetect) { //else if bigger than treshold
-        pDlyCompVars->ampMaxGlob.set (Ch, maxDcAnt - 0.0005f); // reduce value from peak
+        didiSettings->ampMaxGlob.set (Ch, maxDc); // add to array of peaks per channel
+      } else if (maxDcAnt > didiSettings->tresholdDetect) { //else if bigger than treshold
+        didiSettings->ampMaxGlob.set (Ch, maxDcAnt - 0.0005f); // reduce value from peak
       }
 
-      float promDc = pDlyCompVars->ringBuffer->getProm (Ch, pDlyCompVars->XcorrWindowSize, pDlyCompVars->XcorrWindowSize, pDlyCompVars->bufferSize);
+      float promDc = didiSettings->ringBuffer->getProm (Ch, didiSettings->XcorrWindowSize, didiSettings->XcorrWindowSize, didiSettings->bufferSize);
 
-      float promDcAnt = pDlyCompVars->ampProm.getUnchecked (Ch); // get last mean value
+      float promDcAnt = didiSettings->ampProm.getUnchecked (Ch); // get last mean value
         //
       const float epsilon = 1e-6f; // const float epsilon = 1e-6f;
       if (std::abs (promDcAnt) > epsilon) { // if is not the first time
-        pDlyCompVars->ampProm.set (Ch, (promDcAnt + promDc) / 2); //set prom of two mean values
+        didiSettings->ampProm.set (Ch, (promDcAnt + promDc) / 2); //set prom of two mean values
       } else
-        pDlyCompVars->ampProm.set (Ch, promDc); // else set actual mean value
+        didiSettings->ampProm.set (Ch, promDc); // else set actual mean value
 
-      float tresholdInst = (pDlyCompVars->ampMaxGlob.getUnchecked (Ch) * 0.5f) + (pDlyCompVars->tresholdDetect * 0.5f);
+      float tresholdInst = (didiSettings->ampMaxGlob.getUnchecked (Ch) * 0.5f) + (didiSettings->tresholdDetect * 0.5f);
 
       if (maxDc > tresholdInst) { // detectar pico señal // agragar max - prom > 50% max
-        pDlyCompVars->ampMaxInst.set (Ch, maxDc);
+        didiSettings->ampMaxInst.set (Ch, maxDc);
       }
     }
   }
@@ -305,8 +305,8 @@ void DlyComp_Proc::AnalizarCanales() {
   float max = 0.0f;
   float Chann = 0;
   for (int Ch = 0; Ch < 10; Ch++) {
-    bool analizar = pDlyCompVars->pistasActivasParaAnalisis.getUnchecked (Ch);
-    float MaxAct = pDlyCompVars->ampMaxInst.getUnchecked (Ch);
+    bool analizar = didiSettings->pistasActivasParaAnalisis.getUnchecked (Ch);
+    float MaxAct = didiSettings->ampMaxInst.getUnchecked (Ch);
     if (analizar && MaxAct > max) {
       max = MaxAct;
       Chann = Ch;
@@ -317,43 +317,43 @@ void DlyComp_Proc::AnalizarCanales() {
   }
 }
 
-void DlyComp_Proc::applyXcorr (int Ch) {
-  float maxDc = pDlyCompVars->ampMaxInst.getUnchecked (Ch);
-  float promDc = pDlyCompVars->ampProm.getUnchecked (Ch);
+void DidiProcessor::applyXcorr (int Ch) {
+  float maxDc = didiSettings->ampMaxInst.getUnchecked (Ch);
+  float promDc = didiSettings->ampProm.getUnchecked (Ch);
   juce::ignoreUnused (maxDc);
   juce::ignoreUnused (promDc);
 
-  dly = (pDlyCompVars->XcorrWindowSize / 2) + 1;
-  float maxDcRef = pDlyCompVars->ringBuffer->getMax (pDlyCompVars->trackRef, dly, pDlyCompVars->bufferSize, pDlyCompVars->bufferSize);
-  float maxDcAntRef = pDlyCompVars->ampMaxGlob.getUnchecked (pDlyCompVars->trackRef);
+  delay = (didiSettings->XcorrWindowSize / 2) + 1;
+  float maxDcRef = didiSettings->ringBuffer->getMax (didiSettings->trackRef, delay, didiSettings->bufferSize, didiSettings->bufferSize);
+  float maxDcAntRef = didiSettings->ampMaxGlob.getUnchecked (didiSettings->trackRef);
   if (maxDcRef > maxDcAntRef) {
-    pDlyCompVars->ampMaxGlob.set (pDlyCompVars->trackRef, maxDcRef);
-  } else if (maxDcAntRef > pDlyCompVars->tresholdDetect) {
-    pDlyCompVars->ampMaxGlob.set (pDlyCompVars->trackRef, maxDcAntRef - 0.0005f);
+    didiSettings->ampMaxGlob.set (didiSettings->trackRef, maxDcRef);
+  } else if (maxDcAntRef > didiSettings->tresholdDetect) {
+    didiSettings->ampMaxGlob.set (didiSettings->trackRef, maxDcAntRef - 0.0005f);
   }
-  float promDcRef = pDlyCompVars->ringBuffer->getProm (pDlyCompVars->trackRef, pDlyCompVars->XcorrWindowSize, pDlyCompVars->XcorrWindowSize, pDlyCompVars->bufferSize);
-  pDlyCompVars->ampProm.set (pDlyCompVars->trackRef, promDcRef);
-  float tresholdInst = (pDlyCompVars->ampMaxGlob.getUnchecked (pDlyCompVars->trackRef) * 0.8f) + (pDlyCompVars->tresholdDetect * 0.2f);
+  float promDcRef = didiSettings->ringBuffer->getProm (didiSettings->trackRef, didiSettings->XcorrWindowSize, didiSettings->XcorrWindowSize, didiSettings->bufferSize);
+  didiSettings->ampProm.set (didiSettings->trackRef, promDcRef);
+  float tresholdInst = (didiSettings->ampMaxGlob.getUnchecked (didiSettings->trackRef) * 0.8f) + (didiSettings->tresholdDetect * 0.2f);
   juce::ignoreUnused (tresholdInst);
-  if (maxDcRef > pDlyCompVars->tresholdDetect * 0.8f) { // agragar max - prom > 50% max
+  if (maxDcRef > didiSettings->tresholdDetect * 0.8f) { // agragar max - prom > 50% max
     libre = false;
-    pDlyCompVars->ringBuffer->FetchMoreThanBufferSize (
+    didiSettings->ringBuffer->FetchMoreThanBufferSize (
       &BuffersDeMuestra,
-      static_cast<uint32_t> (pDlyCompVars->bufferSize),
+      static_cast<uint32_t> (didiSettings->bufferSize),
       static_cast<uint32_t> (BuffersDeMuestra.getNumSamples()),
       BuffersDeMuestra.getNumSamples(),
-      pDlyCompVars->trackRef,
+      didiSettings->trackRef,
       0);
-    pDlyCompVars->ringBuffer->FetchMoreThanBufferSize (
+    didiSettings->ringBuffer->FetchMoreThanBufferSize (
       &BuffersDeMuestra,
-      static_cast<uint32_t> (pDlyCompVars->bufferSize),
+      static_cast<uint32_t> (didiSettings->bufferSize),
       static_cast<uint32_t> (BuffersDeMuestra.getNumSamples()),
       BuffersDeMuestra.getNumSamples(),
       Ch,
       1);
     normalizar (&BuffersDeMuestra); // Normalizar
 
-    xcorrRMVect (&BuffersDeMuestra, pDlyCompVars->maxDelayInSpl); // Aplicar xCorr
+    xcorrRMVect (&BuffersDeMuestra, didiSettings->maxDelayInSpl); // Aplicar xCorr
 
     std::vector<int> out;
 
@@ -368,7 +368,7 @@ void DlyComp_Proc::applyXcorr (int Ch) {
   // }
 }
 
-void DlyComp_Proc::normalizar (juce::AudioBuffer<float>* pBuffersDeMuestra) {
+void DidiProcessor::normalizar (juce::AudioBuffer<float>* pBuffersDeMuestra) {
   for (int Ch = 0; Ch < pBuffersDeMuestra->getNumChannels(); Ch++) {
     float maxSample = 0;
     float minSample = 0;
@@ -396,7 +396,7 @@ void DlyComp_Proc::normalizar (juce::AudioBuffer<float>* pBuffersDeMuestra) {
   }
 }
 
-void DlyComp_Proc::xcorrRM (juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl) {
+void DidiProcessor::xcorrRM (juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl) {
   bool normalizar = false;
   juce::ignoreUnused (maxDelayInSpl);
 
@@ -456,7 +456,7 @@ void DlyComp_Proc::xcorrRM (juce::AudioBuffer<float>* pBuffersDeMuestra, int max
   }
 }
 
-void DlyComp_Proc::xcorrRMVect (juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl) {
+void DidiProcessor::xcorrRMVect (juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl) {
   bool normalizar = false;
   XCorrResVect.clear();
   juce::ignoreUnused (normalizar);
@@ -488,7 +488,7 @@ void DlyComp_Proc::xcorrRMVect (juce::AudioBuffer<float>* pBuffersDeMuestra, int
   }
 }
 
-float DlyComp_Proc::obtenerDeltaPicos (std::vector<float> inVect, std::vector<int> outVect) {
+float DidiProcessor::obtenerDeltaPicos (std::vector<float> inVect, std::vector<int> outVect) {
   float max1 = 0.0f;
   float max2 = 0.0f;
 
@@ -505,7 +505,7 @@ float DlyComp_Proc::obtenerDeltaPicos (std::vector<float> inVect, std::vector<in
   return porc;
 }
 
-float DlyComp_Proc::obtenerMaxPico (std::vector<float> inVect, std::vector<int> outVect) {
+float DidiProcessor::obtenerMaxPico (std::vector<float> inVect, std::vector<int> outVect) {
   float max1 = 0.0f;
   for (size_t i = 0; i < outVect.size(); ++i) {
     float actVal = inVect[static_cast<size_t> (outVect[i])];
@@ -516,7 +516,7 @@ float DlyComp_Proc::obtenerMaxPico (std::vector<float> inVect, std::vector<int> 
   return max1;
 }
 
-void DlyComp_Proc::obtenerinfoPicos (std::vector<float> inVect, std::vector<int> outVect) {
+void DidiProcessor::obtenerinfoPicos (std::vector<float> inVect, std::vector<int> outVect) {
   float max1 = 0.0f;
   float max2 = 0.0f;
   int pos1 = 0;
@@ -535,48 +535,48 @@ void DlyComp_Proc::obtenerinfoPicos (std::vector<float> inVect, std::vector<int>
     }
   }
   XCorrResDeltaPicos = ((max1 - max2) * 100) / max1;
-  XCorrResPosP1 = pos1 - pDlyCompVars->maxDelayInSpl;
-  XCorrResPosP2 = pos2 - pDlyCompVars->maxDelayInSpl;
+  XCorrResPosP1 = pos1 - didiSettings->maxDelayInSpl;
+  XCorrResPosP2 = pos2 - didiSettings->maxDelayInSpl;
 }
 
-void DlyComp_Proc::timerCallback() {
+void DidiProcessor::timerCallback() {
   libre = true;
   stopTimer();
 }
 
-void DlyComp_Proc::insertarEnCuadroEstadistico (int Ch, float deltaCorr, float fase, float Dly) {
+void DidiProcessor::insertarEnCuadroEstadistico (int Ch, float deltaCorr, float fase, float delay) {
   bool noHubo = true;
 
   for (int i = 0; i < RelRingBuff; i++) {
-    float DlyAct = obtenerDeCuadroBidimensional (&pDlyCompVars->resultDly, Ch, i);
+    float delayAct = obtenerDeCuadroBidimensional (&didiSettings->resultDelay, Ch, i);
     float factDeltaPicoMax = 0.0f;
 
-    float deltaPicoMaxAct = obtenerDeCuadroBidimensional (&pDlyCompVars->deltaPicoMax, Ch, i);
+    float deltaPicoMaxAct = obtenerDeCuadroBidimensional (&didiSettings->deltaPicoMax, Ch, i);
     if (deltaPicoMaxAct > 0) {
       factDeltaPicoMax = deltaCorr / deltaPicoMaxAct;
     } else
       factDeltaPicoMax = 1.0f;
 
-    if (DlyAct - 20 < Dly && DlyAct + 20 > Dly) {
-      insertarEnCuadroBidimensional (&pDlyCompVars->resultDly, Ch, i, (DlyAct + Dly) / 2);
-      insertarEnCuadroBidimensional (&pDlyCompVars->resultCorr, Ch, i, (obtenerDeCuadroBidimensional (&pDlyCompVars->resultCorr, Ch, i) + deltaCorr) / 2);
+    if (delayAct - 20 < delay && delayAct + 20 > delay) {
+      insertarEnCuadroBidimensional (&didiSettings->resultDelay, Ch, i, (delayAct + delay) / 2);
+      insertarEnCuadroBidimensional (&didiSettings->resultCorr, Ch, i, (obtenerDeCuadroBidimensional (&didiSettings->resultCorr, Ch, i) + deltaCorr) / 2);
 
       if (deltaPicoMaxAct < deltaCorr) {
-        insertarEnCuadroBidimensional (&pDlyCompVars->deltaPicoMax, Ch, i, deltaCorr);
+        insertarEnCuadroBidimensional (&didiSettings->deltaPicoMax, Ch, i, deltaCorr);
       } else
-        insertarEnCuadroBidimensional (&pDlyCompVars->deltaPicoMax, Ch, i, deltaPicoMaxAct - 0.0001f);
+        insertarEnCuadroBidimensional (&didiSettings->deltaPicoMax, Ch, i, deltaPicoMaxAct - 0.0001f);
 
-      float resultSumAct = obtenerDeCuadroBidimensional (&pDlyCompVars->resultSum, Ch, i);
+      float resultSumAct = obtenerDeCuadroBidimensional (&didiSettings->resultSum, Ch, i);
 
       if (resultSumAct < 10) {
-        insertarEnCuadroBidimensional (&pDlyCompVars->resultSum, Ch, i, resultSumAct + factDeltaPicoMax);
+        insertarEnCuadroBidimensional (&didiSettings->resultSum, Ch, i, resultSumAct + factDeltaPicoMax);
       }
 
       noHubo = false;
     } else {
-      float resSumAct = obtenerDeCuadroBidimensional (&pDlyCompVars->resultSum, Ch, i);
+      float resSumAct = obtenerDeCuadroBidimensional (&didiSettings->resultSum, Ch, i);
       if (resSumAct > 0) {
-        insertarEnCuadroBidimensional (&pDlyCompVars->resultSum, Ch, i, resSumAct - factDeltaPicoMax);
+        insertarEnCuadroBidimensional (&didiSettings->resultSum, Ch, i, resSumAct - factDeltaPicoMax);
       }
     }
   }
@@ -585,40 +585,40 @@ void DlyComp_Proc::insertarEnCuadroEstadistico (int Ch, float deltaCorr, float f
     int sumTemp = 20;
     int pos = 0;
     for (int o = 0 + 1; o < RelRingBuff; o++) {
-      float resSumAct = obtenerDeCuadroBidimensional (&pDlyCompVars->resultSum, Ch, o);
+      float resSumAct = obtenerDeCuadroBidimensional (&didiSettings->resultSum, Ch, o);
       if (sumTemp > resSumAct) {
         sumTemp = resSumAct;
         pos = o;
       }
     }
 
-    insertarEnCuadroBidimensional (&pDlyCompVars->resultCorr, Ch, pos, deltaCorr);
-    insertarEnCuadroBidimensional (&pDlyCompVars->resultFase, Ch, pos, fase);
-    insertarEnCuadroBidimensional (&pDlyCompVars->resultSum, Ch, pos, 1.0f);
-    insertarEnCuadroBidimensional (&pDlyCompVars->resultDly, Ch, pos, Dly);
+    insertarEnCuadroBidimensional (&didiSettings->resultCorr, Ch, pos, deltaCorr);
+    insertarEnCuadroBidimensional (&didiSettings->resultFase, Ch, pos, fase);
+    insertarEnCuadroBidimensional (&didiSettings->resultSum, Ch, pos, 1.0f);
+    insertarEnCuadroBidimensional (&didiSettings->resultDelay, Ch, pos, delay);
   }
 
   float coutSum = 0.0f;
   float coutCorr = 0.0f;
-  float coutDly = 0.0f;
+  float coutDelay = 0.0f;
 
   for (int o = 0; o < RelRingBuff; o++) {
-    if (obtenerDeCuadroBidimensional (&pDlyCompVars->resultSum, Ch, o) > coutSum) {
-      coutSum = obtenerDeCuadroBidimensional (&pDlyCompVars->resultSum, Ch, o);
-      coutCorr = obtenerDeCuadroBidimensional (&pDlyCompVars->resultCorr, Ch, o);
-      coutDly = obtenerDeCuadroBidimensional (&pDlyCompVars->resultDly, Ch, o);
+    if (obtenerDeCuadroBidimensional (&didiSettings->resultSum, Ch, o) > coutSum) {
+      coutSum = obtenerDeCuadroBidimensional (&didiSettings->resultSum, Ch, o);
+      coutCorr = obtenerDeCuadroBidimensional (&didiSettings->resultCorr, Ch, o);
+      coutDelay = obtenerDeCuadroBidimensional (&didiSettings->resultDelay, Ch, o);
     }
   }
 
-  float CorrSumIdxCh = pDlyCompVars->CorrSumIdx.getUnchecked (Ch);
+  float CorrSumIdxCh = didiSettings->CorrSumIdx.getUnchecked (Ch);
   if (coutSum > CorrSumIdxCh) {
-    pDlyCompVars->deltaSamples.set (Ch, coutDly);
+    didiSettings->deltaSamples.set (Ch, coutDelay);
 
     int max = 0;
     int min = 800;
 
-    for (int i = 1; i < pDlyCompVars->deltaSamples.size(); i++) {
-      int numAct = pDlyCompVars->deltaSamples.getUnchecked (i);
+    for (int i = 1; i < didiSettings->deltaSamples.size(); i++) {
+      int numAct = didiSettings->deltaSamples.getUnchecked (i);
       if (numAct > max) {
         max = numAct;
       } else if (numAct < min) {
@@ -626,45 +626,45 @@ void DlyComp_Proc::insertarEnCuadroEstadistico (int Ch, float deltaCorr, float f
       }
     }
 
-    if (pDlyCompVars->MinDlySplVal > min || pDlyCompVars->MinDlySplVal < min - 20) {
-      pDlyCompVars->MinDlySplVal = min;
+    if (didiSettings->MinDelaySplVal > min || didiSettings->MinDelaySplVal < min - 20) {
+      didiSettings->MinDelaySplVal = min;
     }
 
-    int dlyAct = 0;
-    int dlyAnt = pDlyCompVars->DelaysArrayAct.getUnchecked (Ch);
-    juce::ignoreUnused (dlyAnt);
-    if (pDlyCompVars->MinDlySplVal < 0) {
-      pDlyCompVars->DelaysArrayAct.set (0, std::abs (pDlyCompVars->MinDlySplVal));
-      for (int i = 1; i < pDlyCompVars->deltaSamples.size(); i++) {
-        dlyAct = std::abs (pDlyCompVars->deltaSamples.getUnchecked (i) - pDlyCompVars->MinDlySplVal);
-        pDlyCompVars->DelaysArrayAct.set (i, dlyAct);
+    int delayAct = 0;
+    int delayAnt = didiSettings->DelaysArrayAct.getUnchecked (Ch);
+    juce::ignoreUnused (delayAnt);
+    if (didiSettings->MinDelaySplVal < 0) {
+      didiSettings->DelaysArrayAct.set (0, std::abs (didiSettings->MinDelaySplVal));
+      for (int i = 1; i < didiSettings->deltaSamples.size(); i++) {
+        delayAct = std::abs (didiSettings->deltaSamples.getUnchecked (i) - didiSettings->MinDelaySplVal);
+        didiSettings->DelaysArrayAct.set (i, delayAct);
       }
     } else {
-      pDlyCompVars->DelaysArrayAct.set (0, 0);
-      for (int i = 1; i < pDlyCompVars->deltaSamples.size(); i++) {
-        dlyAct = pDlyCompVars->deltaSamples.getUnchecked (i);
-        pDlyCompVars->DelaysArrayAct.set (i, dlyAct);
+      didiSettings->DelaysArrayAct.set (0, 0);
+      for (int i = 1; i < didiSettings->deltaSamples.size(); i++) {
+        delayAct = didiSettings->deltaSamples.getUnchecked (i);
+        didiSettings->DelaysArrayAct.set (i, delayAct);
       }
     }
 
     std::cout << Ch;
     std::cout << "    ";
-    std::cout << coutDly;
+    std::cout << coutDelay;
     std::cout << "    countSum: ";
     std::cout << coutSum;
-    std::cout << "    DlyRef: ";
-    std::cout << pDlyCompVars->DelaysArrayAct.getUnchecked (0);
-    std::cout << "    DlyCh: ";
-    std::cout << pDlyCompVars->DelaysArrayAct.getUnchecked (Ch);
+    std::cout << "    DelayRef: ";
+    std::cout << didiSettings->DelaysArrayAct.getUnchecked (0);
+    std::cout << "    DelayCh: ";
+    std::cout << didiSettings->DelaysArrayAct.getUnchecked (Ch);
     std::cout << "\n";
     if (CorrSumIdxCh <= 3) {
-      pDlyCompVars->CorrSumIdx.set (Ch, CorrSumIdxCh + 0.5f);
+      didiSettings->CorrSumIdx.set (Ch, CorrSumIdxCh + 0.5f);
     }
   }
 
   juce::ignoreUnused (coutCorr);
 }
 
-juce::Array<bool>* DlyComp_Proc::ObtenerPistasActivasParaAnalisis() {
-  return &pDlyCompVars->pistasActivasParaAnalisis;
+juce::Array<bool>* DidiProcessor::ObtenerPistasActivasParaAnalisis() {
+  return &didiSettings->pistasActivasParaAnalisis;
 }
