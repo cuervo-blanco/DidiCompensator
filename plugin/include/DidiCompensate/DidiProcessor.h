@@ -1,66 +1,64 @@
 #pragma once
 
-#include "DidiVisuals.h"
-#include "DidiSettings.h"
+#include "Visuals.h"
+#include "Settings.h"
 #include "PeakFinder.h"
+
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
-
-class DidiProcessor : public juce::Component,
-                      public juce::Timer
-{
+class DidiProcessor : public juce::Component, public juce::Timer {
 public:
-    DidiProcessor();
-    ~DidiProcessor() override;
-    void timerCallback() override;
-    
-    void initialize(DidiSettings* didiSettingsPointer);
-    
-    void activarPistaParaAnalisis(int Ch);
-    void desactivarPistaParaAnalisis(int Ch);
-    void pushBuffer(juce::AudioBuffer<float>* inData);
-    void AnalizarCanales();
-    void applyXcorr(int Ch);
-    void normalizar(juce::AudioBuffer<float>* pBuffersDeMuestra);
-    void xcorrRM(juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl);
-    void xcorrRMVect(juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl);
-    float obtenerDeltaPicos(std::vector<float> inVect, std::vector<int> outVect);
-    float obtenerMaxPico(std::vector<float> inVect, std::vector<int> outVect);
-    void obtenerinfoPicos(std::vector<float> inVect, std::vector<int> outVect);
-    void insertarEnCuadroEstadistico(int Ch, float Corr, float fase, float delay);
-    juce::Array<bool>* ObtenerPistasActivasParaAnalisis();
-    // Herramientas
-    void insertarEnCuadroBidimensional (juce::Array<float>* cuadro, int  canal, int ciclo, float val) {
-            
-        cuadro->set((canal*RelRingBuff) + ciclo, val);
-    }
+  DidiProcessor();
+  ~DidiProcessor() override;
 
-    float obtenerDeCuadroBidimensional (juce::Array<float>* cuadro, int  canal, int ciclo) {
-        
-        return cuadro->getUnchecked((canal*RelRingBuff) + ciclo);
-        
-    }
+  void initialize(Settings* setupSettings);
+  void timerCallback() override;
+
+  void enableChannelForAnalysis(int channel);
+  void disableChannelForAnalysis(int channel);
+  juce::Array<bool>* getActiveChannelsForAnalysis();
+  void pushBuffer(juce::AudioBuffer<float>* inputData);
+
+  float getPeakDelta(std::vector<float> inputVector, std::vector<int> outputVector);
+  float getMaximumPeak(std::vector<float> inputVector, std::vector<int> outputVector);
+  void extractPeakInformation(std::vector<float> inputVector, std::vector<int> outputVector);
+  void insertIntoStatisticalTable(int channel, float correlation, float phase, float delay);
+
+  void analyzeAudioChannels();
+  void applyCrossCorrelation(int channel);
+  void normalizeAudioBuffer(juce::AudioBuffer<float>* sampleBuffer);
+  void computeCrossCorrelation(juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples);
+  void computeCrossCorrelationVectorized(juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples);
+
+  void insertIntoTwoDimensionalTable(juce::Array<float>* table, int channel, int cycle, float value) {
+    table->set((channel*relativeRingBufferSize) + cycle, value);
+  }
+  float getValueFromTwoDimensionalTable(juce::Array<float>* table, int channel, int cycle) {
+    return table->getUnchecked((channel*relativeRingBufferSize) + cycle);
+  }
 
 private:
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DidiProcessor)
-     juce::AudioBuffer<float> BuffersDeMuestra;
-    
-     juce::Array<float> XCorrRes;
-     std::vector<float> XCorrResVect;
-     int delay, deltaMax;
-     PeakFinder fPeaks;
-     
-     int RelRingBuff;
-     
-     float XCorrResDeltaPicos;
-     int XCorrResPosP1;
-     int XCorrResPosP2;
-     //int maxDelayInSpl;
-     
-     bool libre{true};
 
-     DidiSettings* didiSettings;
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DidiProcessor)
+
+  juce::AudioBuffer<float> sampleBuffers;
+  juce::Array<float> crossCorrelationResults;
+  std::vector<float> crossCorrelationResultsVector;
+    
+  int delayInSamples
+  int maxDelta;
+  PeakFinder peakFinder;
+
+  int relativeRingBufferSize;
+
+  float crossCorrelationPeakDelta;
+  int crossCorrelationPeakPosition1;
+  int crossCorrelationPeakPosition2;
+     
+  bool isFree{true};
+
+  Settings* didiSettings;
 };
 
