@@ -21,7 +21,7 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
   didiSettings.tresholdDetect = 0.05f;
   didiSettings.trackRef = 0;
   didiSettings.InterpNumSpls = 500;
-  didiSettings.inChannels = 16;
+  didiSettings.inChannels = 2;
   didiSettings.OutChannels = 2;
   didiSettings.XcorrWindowSize = 4096;
   didiSettings.maxDelayInSpl = 800;
@@ -124,7 +124,8 @@ void AudioPluginAudioProcessor::prepareToPlay (double sampleRate,
   didiProcessor.activarPistaParaAnalisis (2);
 
   // Delay Line
-  mRingBuffer.Allocate (didiSettings.inChannels, 65536);
+  DBG("Allocating Ring Buffer: Channels=" + juce::String(didiSettings.inChannels) + " Frames=65536");
+  mRingBuffer.Allocate(didiSettings.inChannels, 65536);
 }
 
 void AudioPluginAudioProcessor::releaseResources() {}
@@ -155,6 +156,7 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
   juce::ScopedNoDenormals noDenormals;
   auto totalNumInputChannels = getTotalNumInputChannels();
   auto totalNumOutputChannels = getTotalNumOutputChannels();
+  DBG("Processing Block: Channels=" + juce::String(didiSettings.inChannels));
 
   // This is here to avoid people getting screaming feedback
   for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i) {

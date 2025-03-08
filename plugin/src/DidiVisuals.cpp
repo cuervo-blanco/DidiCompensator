@@ -72,6 +72,31 @@ void ConfigResumen::Inicializar (DidiSettings* newSettings) {
 }
 
 void ConfigResumen::GenerarResumen() {
+  DBG("GenerarResumen called");
+  DBG("configSettings: " << (configSettings ? "Valid" : "NULL"));
+  if (configSettings) {
+    DBG("IdxDispEntrada: " << configSettings->IdxDispEntrada);
+    DBG("IdxDispSalida: " << configSettings->IdxDispSalida);
+    DBG("DisposivosDeAudioDisponibles size: " << configSettings->DisposivosDeAudioDisponibles.size());
+  }
+  if (!configSettings) {
+    DBG("configSettings is null! Skipping GenerarResumen()");
+    return;
+  }
+  if (configSettings->IdxDispEntrada >= configSettings->DisposivosDeAudioDisponibles.size()) {
+    DBG("IdxDispEntrada out of range!");
+    return;
+  }
+  if (configSettings->IdxDispSalida >= configSettings->DisposivosDeAudioDisponibles.size()) {
+    DBG("IdxDispSalida out of range!");
+    return;
+  }
+  if (configSettings->FrecMuestreo > 0) {
+      FrecMuestreoLabel.setText (juce::String (configSettings->FrecMuestreo), juce::dontSendNotification);
+  } else {
+      DBG("Invalid FrecMuestreo value!");
+  }
+
   DispEntradaLabel.setText (configSettings->DisposivosDeAudioDisponibles.getReference (configSettings->IdxDispEntrada), juce::dontSendNotification);
   DispSalidaLabel.setText (configSettings->DisposivosDeAudioDisponibles.getReference (configSettings->IdxDispSalida), juce::dontSendNotification);
 
