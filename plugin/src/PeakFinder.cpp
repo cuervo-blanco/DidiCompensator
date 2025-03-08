@@ -107,7 +107,7 @@ void PeakFinder::findPeaks (std::vector<float> x0, std::vector<int>& peakInds, b
     }
   }
 
-  int len = x.size();
+  int len = static_cast<int>(x.size());
 
   if (len > 2) {
     float tempMag = minMag;
@@ -151,7 +151,7 @@ void PeakFinder::findPeaks (std::vector<float> x0, std::vector<int>& peakInds, b
       ii = 1;
 
     //Preallocate max number of maxima
-    float maxPeaks = static_cast<int>(ceilf(len / 2.0));
+    float maxPeaks = static_cast<float>(ceilf(len / 2.0));
     std::vector<int> peakLoc (static_cast<size_t>(maxPeaks), 0);
     std::vector<float> peakMag (maxPeaks, 0.0);
     int cInd = 1;
