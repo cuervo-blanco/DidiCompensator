@@ -26,6 +26,7 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/DidiProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/RayIODevice.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/RayRingBuffer.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/PeakFinder.cpp
         ${INCLUDE_DIR}/MainProcessor.h
         ${INCLUDE_DIR}/DidiEditor.h
         ${INCLUDE_DIR}/DidiVisuals.h
