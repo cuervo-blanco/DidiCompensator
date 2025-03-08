@@ -5,7 +5,7 @@ project(AudioPluginTest)
 enable_testing()
 
 add_executable(${PROJECT_NAME}
-    source/AudioProcessorTest.cpp)
+    source/MainProcessorTest.cpp)
 
 target_include_directories(${PROJECT_NAME}
     PRIVATE
