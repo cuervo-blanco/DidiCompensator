@@ -46,9 +46,8 @@ void DidiVisuals::resized() {
 }
 
 //======
-#pragma mark -
-#pragma mark ConfigResumen
-#pragma mark -
+#pragma region ConfigResumen
+
 ConfigResumen::ConfigResumen() : configSettings (nullptr) {
 }
 
@@ -164,9 +163,9 @@ void ConfigResumen::resized() {
   cpuUsageText.setBounds (100, getLocalBounds().getHeight() - 50, 100, 20);
 }
 
-#pragma mark -
-#pragma mark Input Level Meter
-#pragma mark -
+#pragma endregion
+
+#pragma region Input Level Meter
 
 InputLevelMeter::InputLevelMeter() {
 }
@@ -193,9 +192,9 @@ void InputLevelMeter::paint (juce::Graphics& g) {
 void InputLevelMeter::setLevel (float lev) {
   level = lev;
 }
-#pragma mark -
-#pragma mark ConfFuentes
-#pragma mark -
+
+#pragma endregion
+#pragma region ConfFuentes
 
 ConfFuentes::ConfFuentes() : confFuentesSettings (nullptr) {
 }
@@ -349,9 +348,7 @@ void ConfFuentes::enviarConfiguracion (juce::ComboBox* comp) {
     }
   }
 }
-#pragma mark -
-#pragma mark ConfDSP
-#pragma mark -
+#pragma region ConfDSP
 
 ConfDSP::ConfDSP() : dspSettings (nullptr) {
 }
@@ -488,3 +485,4 @@ void ConfDSP::enviarConfiguracion (juce::ComboBox* comp) {
     }
   }
 }
+#pragma endregion
