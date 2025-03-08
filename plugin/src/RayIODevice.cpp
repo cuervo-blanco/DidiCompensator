@@ -42,7 +42,7 @@ void RM_IODevice_Gui::paint (juce::Graphics& g) {
 
   g.fillAll (juce::Colour::fromRGB (50, 50, 50));
   g.setColour (juce::Colours::black);
-  g.drawLine (getLocalBounds().getWidth(), 0, getLocalBounds().getWidth(), getLocalBounds().getHeight());
+  g.drawLine ((float)getLocalBounds().getWidth(), 0.0f, (float)getLocalBounds().getWidth(), (float)getLocalBounds().getHeight());
   g.setColour (juce::Colours::white);
   g.setFont (14.0f);
   g.drawText ("Dispositivos E/S:", 5, 5, 190, 30, juce::Justification::centred);
@@ -204,9 +204,9 @@ juce::Array<int> RMAudioDevice::getAvailableSampleRates() {
   juce::Array<int> splRates;
 
   juce::AudioIODevice* currentDevice = pDeviceManager->getCurrentAudioDevice();
-  juce::Array<double> SampleRates = currentDevice->getAvailableSampleRates();
-  for (int i = 0; i < SampleRates.size(); i++) {
-    splRates.set (i, int (SampleRates.getUnchecked (i)));
+  juce::Array<double> availableSampleRates = currentDevice->getAvailableSampleRates();
+  for (int i = 0; i < availableSampleRates.size(); i++) {
+    splRates.set (i, int (availableSampleRates.getUnchecked (i)));
   }
   return splRates;
 }
@@ -251,8 +251,8 @@ int RMAudioDevice::getOutputDeviceIdx() {
 int RMAudioDevice::getInputNumberChannels() {
   auto* device = pDeviceManager->getCurrentAudioDevice();
   auto activeInputChannels = device->getActiveInputChannels();
-  auto maxInputChannels = activeInputChannels.getHighestBit() + 1;
-  return maxInputChannels;
+  auto inputChannelOutput = activeInputChannels.getHighestBit() + 1;
+  return inputChannelOutput;
 }
 
 int RMAudioDevice::getMaxInputNumberChannels() {
@@ -264,8 +264,8 @@ int RMAudioDevice::getMaxInputNumberChannels() {
 int RMAudioDevice::getOutputNumberChannels() {
   auto* device = pDeviceManager->getCurrentAudioDevice();
   auto activeOutputChannels = device->getActiveOutputChannels();
-  auto maxOutputChannels = activeOutputChannels.getHighestBit() + 1;
-  return maxOutputChannels;
+  auto outputChannelCount = activeOutputChannels.getHighestBit() + 1;
+  return outputChannelCount;
 }
 
 int RMAudioDevice::getMaxOutputNumberChannels() {
@@ -312,6 +312,7 @@ void RMAudioDevice::setNumInsAndOuts (int numInputs, int numOutputs) {
 }
 
 void RMAudioDevice::flipBit (juce::BigInteger& chans, int index, int minNumber, int maxNumber) {
+  juce::ignoreUnused(minNumber);
   if (chans[index]) {
     if (index >= maxNumber)
       chans.setBit (index, 0);
