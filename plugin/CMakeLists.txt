@@ -33,6 +33,7 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/DidiProcessor.h
         ${INCLUDE_DIR}/RayIODevice.h
         ${INCLUDE_DIR}/RayRingBuffer.h
+        ${INCLUDE_DIR}/PeakFinder.h
 )
 
 target_include_directories(${PROJECT_NAME}
