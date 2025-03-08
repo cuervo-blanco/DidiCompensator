@@ -14,16 +14,14 @@ public:
     ~InputLevelMeter();
 
     void dibujar();
-
     void paint (juce::Graphics& g) override;
-
     void setLevel(float lev);
     
     
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (InputLevelMeter)
     float level {0};
-    DidiSettings* didiSettings; 
+    DidiSettings* inputLevelMeterSettings; 
    
 };
 
@@ -34,7 +32,7 @@ public:
     ~ConfigResumen();
     void paint (juce::Graphics& g) override;
     void resized() override;
-    void Inicializar (DidiSettings* didiSettingsPointer);
+    void Inicializar (DidiSettings* newSettings);
     void setCPUUsage (float usage);
     void setNivel (float newNivel);
     void GenerarResumen();
@@ -48,7 +46,7 @@ private:
     juce::Label FrecMuestreoLabel;
     juce::Label TamBufferLabel;
     float nivel;
-    DidiSettings* didiSettings; 
+    DidiSettings* configSettings; 
     
     
 };
@@ -60,7 +58,7 @@ public:
     ~ConfFuentes();
     void paint (juce::Graphics& g) override;
     void resized() override;
-    void Inicializar (DidiSettings* didiSettingsPointer);
+    void Inicializar (DidiSettings* newSettings);
     void enviarConfiguracion(juce::ComboBox* comp);
     void poblar ();
     void repoblar ();
@@ -71,7 +69,7 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConfFuentes)
     
     juce::ComboBox NumFueVir, NumFueReaFront, NumFueReaLat, NumFueReaTras, DisEntreFueRea, DistAntenaFront, DistAntenasLat, DistAntenaTrasera;
-    DidiSettings* didiSettings;
+    DidiSettings* confFuentesSettings;
     
 };
 
@@ -82,7 +80,7 @@ public:
     ~ConfDSP();
     void paint (juce::Graphics& g) override;
     void resized() override;
-    void Inicializar (DidiSettings* delaySettingsPointer);
+    void Inicializar (DidiSettings* newSettings);
     void enviarConfiguracion(juce::ComboBox* comp);
     void poblar ();
     void repoblar ();
@@ -91,7 +89,7 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConfDSP)
     
     juce::ComboBox DispEntrada, DispSalida, FrecMuestreo, TamDeBuffer, NumEntradas, NumSalidas;
-    DidiSettings* delaySettingsPointer; 
+    DidiSettings* dspSettings; 
     
     bool configurado {false};
 };
@@ -105,7 +103,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     
-    void ConfigurarVisu(DidiSettings* didiSettingsPointer);
+    void ConfigurarVisu(DidiSettings* newSettings);
     void LogCuadrodeCuadro(juce::Array<juce::Array<float>>* array, juce::String Nombre);
     void LogCuadro(juce::Array<float>* array, juce::String Nombre);
     void ActualizarVisuFuentesVirtuales();
@@ -125,7 +123,7 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DidiVisuals)
     
     bool confInicial {false};
-    DidiSettings* didiSettings;
+    DidiSettings* visualSettings;
     
     juce::TabbedComponent TabComp;
     ConfigResumen configResumen;
