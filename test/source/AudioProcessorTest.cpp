@@ -1,4 +1,4 @@
-#include <DidiCompensate/PluginProcessor.h>
+#include <DidiCompensate/MainProcessor.h>
 #include <gtest/gtest.h>
 
 namespace audio_plugin_test {
