@@ -1,10 +1,22 @@
+#pragma once
+
+#include "RayRingBuffer.h"
+#include "RayIODevice.h"
+
+#include <juce_core/juce_core.h>
+
+class RMRingBuffer;
+
 struct DidiSettings {
     // Settings
+
+    /*
     DelayCompensationSettings compensationSettings;
     DelayAnalysisResults analysisResults;
     AudioBufferSettings bufferSettings;
     AudioDeviceConfig deviceConfig;
     RingBuffer ringBuffer;
+    */
 
     float tresholdDetect;
     bool activateCompensation{true}; 
@@ -51,7 +63,7 @@ struct DidiSettings {
     int IdxDispSalida {0};
     
 };
-
+/* 
 struct DelayCompensationSettings {
     float detectionThreshold{0.0f};
     bool compensationActive{true};
@@ -109,5 +121,5 @@ struct RingBuffer {
         : buffer(std::make_unique<RMRingBuffer>(size)) {}
 };
 
-
+*/
 
