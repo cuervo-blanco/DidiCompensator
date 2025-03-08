@@ -11,7 +11,7 @@ class InputLevelMeter  : public juce::Component
 public:
     InputLevelMeter ();
 
-    ~InputLevelMeter();
+    ~InputLevelMeter() override;
 
     void dibujar();
     void paint (juce::Graphics& g) override;
@@ -29,7 +29,7 @@ class ConfigResumen    : public juce::Component
 {
 public:
     ConfigResumen();
-    ~ConfigResumen();
+    ~ConfigResumen() override;
     void paint (juce::Graphics& g) override;
     void resized() override;
     void Inicializar (DidiSettings* newSettings);
@@ -55,7 +55,7 @@ class ConfFuentes    : public juce::Component
 {
 public:
     ConfFuentes();
-    ~ConfFuentes();
+    ~ConfFuentes() override;
     void paint (juce::Graphics& g) override;
     void resized() override;
     void Inicializar (DidiSettings* newSettings);
@@ -77,7 +77,7 @@ class ConfDSP    : public juce::Component
 {
 public:
     ConfDSP();
-    ~ConfDSP();
+    ~ConfDSP() override;
     void paint (juce::Graphics& g) override;
     void resized() override;
     void Inicializar (DidiSettings* newSettings);
