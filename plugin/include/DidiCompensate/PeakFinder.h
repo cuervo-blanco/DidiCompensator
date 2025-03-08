@@ -1,13 +1,22 @@
 #pragma once
 
+#include <juce_core/juce_core.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <vector>
+#include <limits>
+
 class PeakFinder  : public juce::Component
 {
   public:
   PeakFinder();
   ~PeakFinder() override;
 
-  static constexpr float EPS = 2.2204e-16f;
+  static constexpr float EPS = std::numeric_limits<float>::epsilon();
+
+  void diff (std::vector<float> in, std::vector<float>& out);
   void findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bool includeEndpoints=true, float extrema=1);
+
   /*
     Inputs:
       x0: input signal
