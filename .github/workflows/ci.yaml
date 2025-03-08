@@ -5,6 +5,14 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Create a new GitHub Release after a successful build'
+        required: false
+        default: 'false'
+        type: choice
+        options: ['true', 'false']
 
 jobs:
   build:
@@ -72,7 +80,7 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'  # Only create a release on main branch
+    if: (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.create_release == 'true')
     steps:
     - name: Checkout Repository
       uses: actions/checkout@v4
