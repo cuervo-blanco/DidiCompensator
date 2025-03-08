@@ -23,6 +23,10 @@ void DidiVisuals::ConfigurarVisu (DidiSettings* newSettings) {
 }
 
 void DidiVisuals::activarBotones() {
+  if (!visualSettings) {
+    DBG("Error: visualSettings is NULL in activarBotones");
+    return;
+  }
   confFuentes.Inicializar (visualSettings);
   confDSP.Inicializar (visualSettings);
   configResumen.Inicializar (visualSettings);
@@ -52,6 +56,10 @@ ConfigResumen::~ConfigResumen() {
 }
 
 void ConfigResumen::Inicializar (DidiSettings* newSettings) {
+  if (!newSettings) {
+    DBG("ConfigResumen::Inicializar received nullptr settings!");
+    return;
+  }
   configSettings = newSettings;
 
   cpuUsageText.setJustificationType (juce::Justification::right);
@@ -75,34 +83,38 @@ void ConfigResumen::Inicializar (DidiSettings* newSettings) {
 void ConfigResumen::GenerarResumen() {
   DBG("GenerarResumen called");
   DBG("configSettings: " << (configSettings ? "Valid" : "NULL"));
-  if (configSettings) {
-    DBG("IdxDispEntrada: " << configSettings->IdxDispEntrada);
-    DBG("IdxDispSalida: " << configSettings->IdxDispSalida);
-    DBG("DisposivosDeAudioDisponibles size: " << configSettings->DisposivosDeAudioDisponibles.size());
-  }
+
   if (!configSettings) {
-    DBG("configSettings is null! Skipping GenerarResumen()");
-    return;
+      DBG("configSettings is null! Skipping GenerarResumen()");
+      return;
   }
-  if (configSettings->IdxDispEntrada >= configSettings->DisposivosDeAudioDisponibles.size()) {
-    DBG("IdxDispEntrada out of range!");
-    return;
+
+  DBG("IdxDispEntrada: " << configSettings->IdxDispEntrada);
+  DBG("IdxDispSalida: " << configSettings->IdxDispSalida);
+  DBG("DisposivosDeAudioDisponibles size: " << configSettings->DisposivosDeAudioDisponibles.size());
+
+  if (configSettings->IdxDispEntrada < 0 || configSettings->IdxDispEntrada >= configSettings->DisposivosDeAudioDisponibles.size()) {
+      DBG("IdxDispEntrada out of range! Skipping.");
+      return;
   }
-  if (configSettings->IdxDispSalida >= configSettings->DisposivosDeAudioDisponibles.size()) {
-    DBG("IdxDispSalida out of range!");
-    return;
+  if (configSettings->IdxDispSalida < 0 || configSettings->IdxDispSalida >= configSettings->DisposivosDeAudioDisponibles.size()) {
+      DBG("IdxDispSalida out of range! Skipping.");
+      return;
   }
+
   if (configSettings->FrecMuestreo > 0) {
       FrecMuestreoLabel.setText (juce::String (configSettings->FrecMuestreo), juce::dontSendNotification);
   } else {
       DBG("Invalid FrecMuestreo value!");
   }
+  if (configSettings->bufferSize > 0) {
+      TamBufferLabel.setText(juce::String(configSettings->bufferSize), juce::dontSendNotification);
+  } else {
+      DBG("Invalid bufferSize value!");
+  }
 
   DispEntradaLabel.setText (configSettings->DisposivosDeAudioDisponibles.getReference (configSettings->IdxDispEntrada), juce::dontSendNotification);
   DispSalidaLabel.setText (configSettings->DisposivosDeAudioDisponibles.getReference (configSettings->IdxDispSalida), juce::dontSendNotification);
-
-  FrecMuestreoLabel.setText (juce::String (configSettings->FrecMuestreo), juce::dontSendNotification);
-  TamBufferLabel.setText (juce::String (configSettings->bufferSize), juce::dontSendNotification);
 }
 
 void ConfigResumen::setCPUUsage (float usage) {
