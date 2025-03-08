@@ -46,7 +46,6 @@ public:
   void setStateInformation(const void* data, int sizeInBytes) override;
 
   DidiVisuals didiVisuals;
-
   DidiSettings didiSettings;
 
 private:

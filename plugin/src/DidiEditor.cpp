@@ -4,10 +4,9 @@
 namespace audio_plugin {
 AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor (
   AudioPluginAudioProcessor& p)
-  : AudioProcessorEditor (&p), processorRef (p), didiVisuals() {
-  juce::ignoreUnused (processorRef);
+  : AudioProcessorEditor (&p), processorRef (p), didiVisuals(p.didiVisuals) {
   setSize (800, 600);
-  addAndMakeVisible (processorRef.didiVisuals);
+  addAndMakeVisible (didiVisuals);
   didiVisuals.ConfigurarVisu (&processorRef.didiSettings);
 }
 

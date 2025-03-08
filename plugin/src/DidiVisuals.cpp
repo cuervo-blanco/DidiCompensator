@@ -27,6 +27,7 @@ void DidiVisuals::activarBotones() {
   confDSP.Inicializar (visualSettings);
   configResumen.Inicializar (visualSettings);
   configResumen.GenerarResumen();
+  repaint();
 }
 
 void DidiVisuals::paint (juce::Graphics& g) {
