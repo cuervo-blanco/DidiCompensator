@@ -31,6 +31,10 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
 
   didiSettings.DeviceManager = &DeviceManager;
   didiSettings.DisposivosDeAudioDisponibles = mRMAudioDevice.getIODevicesArray();
+  if (didiSettings.DisposivosDeAudioDisponibles.size() == 0) {
+    DBG("No audio devices found!");
+    didiSettings.DisposivosDeAudioDisponibles.add("No Device"); // Prevent empty array access
+  }
   didiSettings.FrecsMuestreoDisponibles = mRMAudioDevice.getAvailableSampleRates();
   didiSettings.TamsDeBufferDisponibles = mRMAudioDevice.getAvailableBufferSizes();
   didiSettings.IdxDispEntrada = mRMAudioDevice.getInputDeviceIdx();
@@ -118,7 +122,7 @@ void AudioPluginAudioProcessor::prepareToPlay (double sampleRate,
 
   // Processor
   didiSettings.bufferSize = samplesPerBlock;
-  didiSettings.FrecMuestreo = sampleRate;
+  didiSettings.FrecMuestreo = static_cast<int>(sampleRate);
   didiProcessor.initialize (&didiSettings);
   didiProcessor.activarPistaParaAnalisis (1);
   didiProcessor.activarPistaParaAnalisis (2);
