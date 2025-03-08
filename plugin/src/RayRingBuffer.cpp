@@ -3,6 +3,13 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
+
+#if defined(_MSC_VER)
+  #include <intrin.h>
+#elif defined(__GNUC__) || defined(__clang__) 
+  #include <x86intrin.h>
+#endif
+
 #include <atomic>
 #include <algorithm>
 #include <vector>
@@ -441,27 +448,20 @@ inline uint32_t RMRingBuffer::Log2Ceil (uint32_t x) {
   return 32 - CountLeadingZeroes (x - 1);
 }
 
-inline uint32_t RMRingBuffer::CountLeadingZeroes (uint32_t arg) {
-  // GNUC / LLVM have a builtin
-#if defined(__GNUC__) || defined(__llvm___)
-  #if (TARGET_CPU_X86 || TARGET_CPU_X86_64)
-  if (arg == 0)
-    return 32;
-  #endif // TARGET_CPU_X86 || TARGET_CPU_X86_64
-  return __builtin_clz (static_cast<uint32_t>(arg));
-#elif TARGET_OS_WIN32
-  uint32_t tmp;
-  __asm {
-        bsr eax, arg
-        mov ecx, 63
-        cmovz eax, ecx
-        xor eax, 31
-        mov tmp, eax // this moves the result in tmp to return.
-  }
-  return tmp;
+inline uint32_t RMRingBuffer::CountLeadingZeroes(uint32_t arg) {
+  if (arg <= 0) return 32;
+
+#if defined(__GNUC__) || defined(__llvm__)
+  return __builtin_clz(static_cast<uint32_t>(arg));
+
+#elif defined(_MSC_VER)  // MSVC (Windows)
+  unsigned long index;
+  _BitScanReverse(&index, arg);
+  return 31 - index;  // Convert to leading zero count
+
 #else
   #error "Unsupported architecture"
-#endif // defined(__GNUC__)
+#endif
 }
 
 float RMRingBuffer::getMax (int Ch, int delay, int numberOfSamples, int bufferSize) {
