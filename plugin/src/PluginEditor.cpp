@@ -4,10 +4,10 @@
 namespace audio_plugin {
 AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor (
   AudioPluginAudioProcessor& p)
-  : AudioProcessorEditor (&p), processorRef (p), didiVisuals (p.didiVisuals) {
+  : AudioProcessorEditor (&p), processorRef (p), didiVisualizer (p.didiVisualizer) {
   setSize (800, 600);
-  addAndMakeVisible (didiVisuals);
-  didiVisuals.ConfigurarVisu (&processorRef.didiSettings);
+  addAndMakeVisible (didiVisualizer);
+  didiVisualizer.ConfigurarVisu (&processorRef.didiSettings);
 }
 
 AudioPluginAudioProcessorEditor::~AudioPluginAudioProcessorEditor() {}
@@ -24,6 +24,6 @@ void AudioPluginAudioProcessorEditor::paint (juce::Graphics& g) {
 void AudioPluginAudioProcessorEditor::resized() {
   // This is generally where you'll want to lay out the positions of any
   // subcomponents in your editor..
-  didiVisuals.setBounds (getLocalBounds().reduced (5));
+  didiVisualizer.setBounds (getLocalBounds().reduced (5));
 }
 } // namespace audio_plugin

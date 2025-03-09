@@ -85,10 +85,10 @@ class DSPConfig : public juce::Component {
   bool configurado { false };
 };
 
-class Visuals : public juce::Component {
+class Visualizer : public juce::Component {
   public:
-  Visuals();
-  ~Visuals() override;
+  Visualizer();
+  ~Visualizer() override;
 
   void paint (juce::Graphics&) override;
   void resized() override;
@@ -110,10 +110,10 @@ class Visuals : public juce::Component {
   void SourceConfigActualizarSeleccion();
 
   private:
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Visuals)
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Visualizer)
 
   bool confInicial { false };
-  Settings* visualSettings;
+  Settings* visualizerSettings;
 
   juce::TabbedComponent TabComp;
   ConfigSummary configSummary;

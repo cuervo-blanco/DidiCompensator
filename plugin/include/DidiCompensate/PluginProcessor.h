@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Visuals.h"
+#include "Visualizer.h"
 #include "AudioDeviceManager.h"
 #include "RingBuffer.h"
 #include "DidiProcessor.h"
@@ -44,7 +44,7 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
   void getStateInformation (juce::MemoryBlock& destData) override;
   void setStateInformation (const void* data, int sizeInBytes) override;
 
-  Visuals didiVisuals;
+  Visualizer didiVisualizer;
   Settings didiSettings;
 
   private:

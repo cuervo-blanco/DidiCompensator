@@ -22,14 +22,14 @@ target_sources(${PROJECT_NAME}
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/Visuals.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Visualizer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/DidiProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/AudioDeviceManager.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/RingBuffer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PeakFinder.cpp
         ${INCLUDE_DIR}/PluginProcessor.h
         ${INCLUDE_DIR}/PluginEditor.h
-        ${INCLUDE_DIR}/Visuals.h
+        ${INCLUDE_DIR}/Visualizer.h
         ${INCLUDE_DIR}/Settings.h
         ${INCLUDE_DIR}/DidiProcessor.h
         ${INCLUDE_DIR}/AudioDeviceManager.h

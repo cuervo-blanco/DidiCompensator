@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Visuals.h"
+#include "Visualizer.h"
 #include "Settings.h"
 #include "PeakFinder.h"
 

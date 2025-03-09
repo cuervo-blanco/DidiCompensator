@@ -1,18 +1,18 @@
-#include "DidiCompensate/Visuals.h"
+#include "DidiCompensate/Visualizer.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_core/juce_core.h>
 #include <juce_audio_devices/juce_audio_devices.h>
 
-Visuals::Visuals()
-  : visualSettings (nullptr), TabComp (juce::TabbedButtonBar::TabsAtLeft) {
+Visualizer::Visualizer()
+  : visualizerSettings (nullptr), TabComp (juce::TabbedButtonBar::TabsAtLeft) {
 }
 
-Visuals::~Visuals() {
+Visualizer::~Visualizer() {
 }
 
-void Visuals::ConfigurarVisu (Settings* newSettings) {
-  visualSettings = newSettings;
+void Visualizer::ConfigurarVisu (Settings* newSettings) {
+  visualizerSettings = newSettings;
   TabComp.addTab ("==  Resumen  ==", juce::Colours::transparentBlack, &configSummary, true);
   TabComp.addTab (juce::CharPointer_UTF8 ("Configuraci\xc3\xb3n de fuentes"), juce::Colours::transparentBlack, &sourceConfig, true);
   TabComp.addTab (juce::CharPointer_UTF8 ("Configuraci\xc3\xb3n de DSP"), juce::Colours::transparentBlack, &dspConfig, true);
@@ -22,23 +22,23 @@ void Visuals::ConfigurarVisu (Settings* newSettings) {
   activarBotones();
 }
 
-void Visuals::activarBotones() {
-  if (! visualSettings) {
-    DBG ("Error: visualSettings is NULL in activarBotones");
+void Visualizer::activarBotones() {
+  if (!visualizerSettings) {
+    DBG ("Error: visualizerSettings is NULL in activarBotones");
     return;
   }
-  sourceConfig.Inicializar (visualSettings);
-  dspConfig.Inicializar (visualSettings);
-  configSummary.Inicializar (visualSettings);
+  sourceConfig.Inicializar (visualizerSettings);
+  dspConfig.Inicializar (visualizerSettings);
+  configSummary.Inicializar (visualizerSettings);
   configSummary.GenerarResumen();
   repaint();
 }
 
-void Visuals::paint (juce::Graphics& g) {
+void Visualizer::paint (juce::Graphics& g) {
   juce::ignoreUnused (g);
 }
 
-void Visuals::resized() {
+void Visualizer::resized() {
   // This method is where you should set the bounds of any child
   // components that your component contains..
   TabComp.setBounds (0, 0, 251, getBounds().getHeight() - 70);
