@@ -5,7 +5,7 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 
 Visuals::Visuals()
-  : visualSettings (nullptr), TabComp (juce::TabbedButtonBar::TabsAtLeft)  {
+  : visualSettings (nullptr), TabComp (juce::TabbedButtonBar::TabsAtLeft) {
 }
 
 Visuals::~Visuals() {
@@ -23,8 +23,8 @@ void Visuals::ConfigurarVisu (Settings* newSettings) {
 }
 
 void Visuals::activarBotones() {
-  if (!visualSettings) {
-    DBG("Error: visualSettings is NULL in activarBotones");
+  if (! visualSettings) {
+    DBG ("Error: visualSettings is NULL in activarBotones");
     return;
   }
   confFuentes.Inicializar (visualSettings);
@@ -48,15 +48,16 @@ void Visuals::resized() {
 //======
 #pragma region ConfigResumen
 
-ConfigResumen::ConfigResumen() : configSettings (nullptr) {
+ConfigResumen::ConfigResumen()
+  : configSettings (nullptr) {
 }
 
 ConfigResumen::~ConfigResumen() {
 }
 
 void ConfigResumen::Inicializar (Settings* newSettings) {
-  if (!newSettings) {
-    DBG("ConfigResumen::Inicializar received nullptr settings!");
+  if (! newSettings) {
+    DBG ("ConfigResumen::Inicializar received nullptr settings!");
     return;
   }
   configSettings = newSettings;
@@ -80,36 +81,36 @@ void ConfigResumen::Inicializar (Settings* newSettings) {
 }
 
 void ConfigResumen::GenerarResumen() {
-  DBG("GenerarResumen called");
-  DBG("configSettings: " << (configSettings ? "Valid" : "NULL"));
+  DBG ("GenerarResumen called");
+  DBG ("configSettings: " << (configSettings ? "Valid" : "NULL"));
 
-  if (!configSettings) {
-      DBG("configSettings is null! Skipping GenerarResumen()");
-      return;
+  if (! configSettings) {
+    DBG ("configSettings is null! Skipping GenerarResumen()");
+    return;
   }
 
-  DBG("inputDeviceIndex: " << configSettings->inputDeviceIndex);
-  DBG("outputDeviceIndex: " << configSettings->outputDeviceIndex);
-  DBG("availableAudioDevices size: " << configSettings->availableAudioDevices.size());
+  DBG ("inputDeviceIndex: " << configSettings->inputDeviceIndex);
+  DBG ("outputDeviceIndex: " << configSettings->outputDeviceIndex);
+  DBG ("availableAudioDevices size: " << configSettings->availableAudioDevices.size());
 
   if (configSettings->inputDeviceIndex < 0 || configSettings->inputDeviceIndex >= configSettings->availableAudioDevices.size()) {
-      DBG("inputDeviceIndex out of range! Skipping.");
-      return;
+    DBG ("inputDeviceIndex out of range! Skipping.");
+    return;
   }
   if (configSettings->outputDeviceIndex < 0 || configSettings->outputDeviceIndex >= configSettings->availableAudioDevices.size()) {
-      DBG("outputDeviceIndex out of range! Skipping.");
-      return;
+    DBG ("outputDeviceIndex out of range! Skipping.");
+    return;
   }
 
   if (configSettings->sampleRate > 0) {
-      FrecMuestreoLabel.setText (juce::String (configSettings->sampleRate), juce::dontSendNotification);
+    FrecMuestreoLabel.setText (juce::String (configSettings->sampleRate), juce::dontSendNotification);
   } else {
-      DBG("Invalid sampleRate value!");
+    DBG ("Invalid sampleRate value!");
   }
   if (configSettings->bufferSize > 0) {
-      TamBufferLabel.setText(juce::String(configSettings->bufferSize), juce::dontSendNotification);
+    TamBufferLabel.setText (juce::String (configSettings->bufferSize), juce::dontSendNotification);
   } else {
-      DBG("Invalid bufferSize value!");
+    DBG ("Invalid bufferSize value!");
   }
 
   DispEntradaLabel.setText (configSettings->availableAudioDevices.getReference (configSettings->inputDeviceIndex), juce::dontSendNotification);
@@ -196,7 +197,8 @@ void InputLevelMeter::setLevel (float lev) {
 #pragma endregion
 #pragma region ConfFuentes
 
-ConfFuentes::ConfFuentes() : confFuentesSettings (nullptr) {
+ConfFuentes::ConfFuentes()
+  : confFuentesSettings (nullptr) {
 }
 
 ConfFuentes::~ConfFuentes() {
@@ -350,7 +352,8 @@ void ConfFuentes::enviarConfiguracion (juce::ComboBox* comp) {
 }
 #pragma region ConfDSP
 
-ConfDSP::ConfDSP() : dspSettings (nullptr) {
+ConfDSP::ConfDSP()
+  : dspSettings (nullptr) {
 }
 
 ConfDSP::~ConfDSP() {

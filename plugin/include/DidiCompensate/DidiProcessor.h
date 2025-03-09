@@ -9,44 +9,43 @@
 #include <juce_core/juce_core.h>
 
 class DidiProcessor : public juce::Component, public juce::Timer {
-public:
+  public:
   DidiProcessor();
   ~DidiProcessor() override;
 
-  void initialize(Settings* setupSettings);
+  void initialize (Settings* setupSettings);
   void timerCallback() override;
 
-  void enableChannelForAnalysis(int channel);
-  void disableChannelForAnalysis(int channel);
+  void enableChannelForAnalysis (int channel);
+  void disableChannelForAnalysis (int channel);
   juce::Array<bool>* getActiveChannelsForAnalysis();
-  void pushBuffer(juce::AudioBuffer<float>* inputData);
+  void pushBuffer (juce::AudioBuffer<float>* inputData);
 
-  float getDeltaPeak(std::vector<float> inputVector, std::vector<int> outputVector);
-  float getMaximumPeak(std::vector<float> inputVector, std::vector<int> outputVector);
-  void extractPeakInformation(std::vector<float> inputVector, std::vector<int> outputVector);
-  void insertIntoStatisticalTable(int channel, float correlation, float phase, float delay);
+  float getDeltaPeak (std::vector<float> inputVector, std::vector<int> outputVector);
+  float getMaximumPeak (std::vector<float> inputVector, std::vector<int> outputVector);
+  void extractPeakInformation (std::vector<float> inputVector, std::vector<int> outputVector);
+  void insertIntoStatisticalTable (int channel, float correlation, float phase, float delay);
 
   void analyzeAudioChannels();
-  void applyCrossCorrelation(int channel);
-  void normalizeAudioBuffer(juce::AudioBuffer<float>* sampleBuffer);
-  void computeCrossCorrelation(juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples);
-  void computeCrossCorrelationVectorized(juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples);
+  void applyCrossCorrelation (int channel);
+  void normalizeAudioBuffer (juce::AudioBuffer<float>* sampleBuffer);
+  void computeCrossCorrelation (juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples);
+  void computeCrossCorrelationVectorized (juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples);
 
-  void insertIntoTwoDimensionalTable(juce::Array<float>* table, int channel, int cycle, float value) {
-    table->set((channel*relativeRingBufferSize) + cycle, value);
+  void insertIntoTwoDimensionalTable (juce::Array<float>* table, int channel, int cycle, float value) {
+    table->set ((channel * relativeRingBufferSize) + cycle, value);
   }
-  float getValueFromTwoDimensionalTable(juce::Array<float>* table, int channel, int cycle) {
-    return table->getUnchecked((channel*relativeRingBufferSize) + cycle);
+  float getValueFromTwoDimensionalTable (juce::Array<float>* table, int channel, int cycle) {
+    return table->getUnchecked ((channel * relativeRingBufferSize) + cycle);
   }
 
-private:
-
+  private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DidiProcessor)
 
   juce::AudioBuffer<float> sampleBuffers;
   juce::Array<float> crossCorrelationResults;
   std::vector<float> crossCorrelationResultsVector;
-    
+
   int delayInSamples;
   int maxDelta;
   PeakFinder peakFinder;
@@ -56,9 +55,8 @@ private:
   float crossCorrelationPeakDelta;
   int crossCorrelationPeakPosition1;
   int crossCorrelationPeakPosition2;
-     
-  bool isFree{true};
+
+  bool isFree { true };
 
   Settings* didiSettings;
 };
-

@@ -4,7 +4,7 @@
 namespace audio_plugin {
 AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor (
   AudioPluginAudioProcessor& p)
-  : AudioProcessorEditor (&p), processorRef (p), didiVisuals(p.didiVisuals) {
+  : AudioProcessorEditor (&p), processorRef (p), didiVisuals (p.didiVisuals) {
   setSize (800, 600);
   addAndMakeVisible (didiVisuals);
   didiVisuals.ConfigurarVisu (&processorRef.didiSettings);

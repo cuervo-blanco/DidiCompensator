@@ -31,7 +31,7 @@ void vectorElementsProduct (std::vector<float> a, std::vector<float> b, std::vec
 void findIndicesLessThan (std::vector<float> in, float threshold, std::vector<int>& indices) {
   for (size_t i = 0; i < in.size(); ++i)
     if (in[i] < threshold)
-      indices.push_back (static_cast<int>(i + 1));
+      indices.push_back (static_cast<int> (i + 1));
 }
 
 void selectElementsFromIndices (std::vector<float> in, std::vector<int> indices, std::vector<float>& out) {
@@ -69,7 +69,7 @@ void PeakFinder::findPeaks (std::vector<float> x0, std::vector<int>& peakInds, b
   auto maxIdx = distance (x0.begin(), max_element (x0.begin(), x0.end()));
 
   float sel = (x0[static_cast<size_t> (maxIdx)] - x0[static_cast<size_t> (minIdx)]) / 4.0f;
-  int len0 = static_cast<int>(x0.size());
+  int len0 = static_cast<int> (x0.size());
 
   scalarProduct (extrema, x0, x0);
 
@@ -95,19 +95,19 @@ void PeakFinder::findPeaks (std::vector<float> x0, std::vector<int>& peakInds, b
     x.insert (x.end(), x0[x0.size() - 1]);
     ind.insert (ind.begin(), 1);
     ind.insert (ind.end(), len0);
-    minMagIdx = static_cast<int>(distance (x.begin(), std::min_element (x.begin(), x.end())));
+    minMagIdx = static_cast<int> (distance (x.begin(), std::min_element (x.begin(), x.end())));
     minMag = x[static_cast<size_t> (minMagIdx)];
     leftMin = minMag;
   } else {
     selectElementsFromIndices (x0, ind, x);
     if (x.size() > 2) {
-      minMagIdx = static_cast<int>(distance (x.begin(), std::min_element (x.begin(), x.end())));
+      minMagIdx = static_cast<int> (distance (x.begin(), std::min_element (x.begin(), x.end())));
       minMag = x[static_cast<size_t> (minMagIdx)];
       leftMin = x[0] < x0[0] ? x[0] : x0[0];
     }
   }
 
-  int len = static_cast<int>(x.size());
+  int len = static_cast<int> (x.size());
 
   if (len > 2) {
     float tempMag = minMag;
@@ -151,9 +151,9 @@ void PeakFinder::findPeaks (std::vector<float> x0, std::vector<int>& peakInds, b
       ii = 1;
 
     //Preallocate max number of maxima
-    float maxPeaks = static_cast<float>(ceilf(static_cast<float>(len) / 2.0f));
-    std::vector<int> peakLoc (static_cast<size_t>(maxPeaks), 0);
-    std::vector<float> peakMag (static_cast<float>(maxPeaks), 0.0);
+    float maxPeaks = static_cast<float> (ceilf (static_cast<float> (len) / 2.0f));
+    std::vector<int> peakLoc (static_cast<size_t> (maxPeaks), 0);
+    std::vector<float> peakMag (static_cast<float> (maxPeaks), 0.0);
     int cInd = 1;
     int tempLoc = 0;
 
@@ -224,4 +224,3 @@ void PeakFinder::findPeaks (std::vector<float> x0, std::vector<int>& peakInds, b
     }
   }
 }
-

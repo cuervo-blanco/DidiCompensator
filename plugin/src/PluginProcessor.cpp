@@ -27,13 +27,13 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
   didiSettings.maxDelaySamples = 800;
   didiSettings.ringBuffer = &mRingBuffer;
 
-  mRMAudioDevice.initialize(&deviceManager, didiSettings.inputChannels, didiSettings.outputChannels);
+  mRMAudioDevice.initialize (&deviceManager, didiSettings.inputChannels, didiSettings.outputChannels);
 
-  didiSettings.deviceManager= &deviceManager;
+  didiSettings.deviceManager = &deviceManager;
   didiSettings.availableAudioDevices = mRMAudioDevice.getIODevicesArray();
   if (didiSettings.availableAudioDevices.size() == 0) {
-    DBG("No audio devices found!");
-    didiSettings.availableAudioDevices.add("No Device"); // Prevent empty array access
+    DBG ("No audio devices found!");
+    didiSettings.availableAudioDevices.add ("No Device"); // Prevent empty array access
   }
   didiSettings.availableSampleRates = mRMAudioDevice.getAvailableSampleRates();
   didiSettings.availableBufferSizes = mRMAudioDevice.getAvailableBufferSizes();
@@ -122,14 +122,14 @@ void AudioPluginAudioProcessor::prepareToPlay (double sampleRate,
 
   // Processor
   didiSettings.bufferSize = samplesPerBlock;
-  didiSettings.sampleRate = static_cast<int>(sampleRate);
-  didiProcessor.initialize(&didiSettings);
+  didiSettings.sampleRate = static_cast<int> (sampleRate);
+  didiProcessor.initialize (&didiSettings);
   didiProcessor.enableChannelForAnalysis (1);
   didiProcessor.enableChannelForAnalysis (2);
 
   // Delay Line
-  DBG("Allocating Ring Buffer: Channels=" + juce::String(didiSettings.inputChannels) + " Frames=65536");
-  mRingBuffer.Allocate(didiSettings.inputChannels, 65536);
+  DBG ("Allocating Ring Buffer: Channels=" + juce::String (didiSettings.inputChannels) + " Frames=65536");
+  mRingBuffer.Allocate (didiSettings.inputChannels, 65536);
 }
 
 void AudioPluginAudioProcessor::releaseResources() {}
@@ -160,7 +160,7 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
   juce::ScopedNoDenormals noDenormals;
   auto totalNumInputChannels = getTotalNumInputChannels();
   auto totalNumOutputChannels = getTotalNumOutputChannels();
-  DBG("Processing Block: Channels=" + juce::String(didiSettings.inputChannels));
+  DBG ("Processing Block: Channels=" + juce::String (didiSettings.inputChannels));
 
   // This is here to avoid people getting screaming feedback
   for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i) {

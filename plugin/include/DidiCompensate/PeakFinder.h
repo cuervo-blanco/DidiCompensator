@@ -6,8 +6,7 @@
 #include <vector>
 #include <limits>
 
-class PeakFinder  : public juce::Component
-{
+class PeakFinder : public juce::Component {
   public:
   PeakFinder();
   ~PeakFinder() override;
@@ -15,7 +14,7 @@ class PeakFinder  : public juce::Component
   static constexpr float EPS = std::numeric_limits<float>::epsilon();
 
   void diff (std::vector<float> in, std::vector<float>& out);
-  void findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bool includeEndpoints=true, float extrema=1);
+  void findPeaks (std::vector<float> x0, std::vector<int>& peakInds, bool includeEndpoints = true, float extrema = 1);
 
   /*
     Inputs:
@@ -28,4 +27,3 @@ class PeakFinder  : public juce::Component
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PeakFinder)
 };
-

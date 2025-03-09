@@ -6,7 +6,7 @@
 
 #if defined(_MSC_VER)
   #include <intrin.h>
-#elif defined(__GNUC__) || defined(__clang__) 
+#elif defined(__GNUC__) || defined(__clang__)
   #include <x86intrin.h>
 #endif
 
@@ -40,7 +40,7 @@ void RMRingBuffer::Allocate (int nChannels, uint32_t capacityFrames) {
     mTimeBoundsQueue[i].mEndTime = 0;
     mTimeBoundsQueue[i].mUpdateCounter = 0;
   }
-  mTimeBoundsQueuePtr.store(0);
+  mTimeBoundsQueuePtr.store (0);
 }
 
 void RMRingBuffer::Deallocate() {
@@ -147,7 +147,7 @@ inline void sumarBuffer (juce::AudioBuffer<float>* dest,
   if (std::fabs (level - 0.0f) < PeakFinder::EPS && numSamples > 0) {
     auto* d = dest->getWritePointer (destChannel, destStartSample);
     auto* s = source->getReadPointer (sourceChannel, sourceStartSample);
-    if (std::fabs (level - 1.0f) < PeakFinder::EPS){
+    if (std::fabs (level - 1.0f) < PeakFinder::EPS) {
       juce::FloatVectorOperations::addWithMultiply (d, s, level, numSamples);
     } else {
       juce::FloatVectorOperations::add (d, s, numSamples);
@@ -305,7 +305,7 @@ RMJuceBufferError RMRingBuffer::FetchMovCrossFadeAdd (juce::AudioBuffer<float>* 
 }
 
 RMJuceBufferError RMRingBuffer::FetchMovInterp (juce::AudioBuffer<float>* abl, uint32_t nFrames, int delayInSamples1, int delayInSamples2, int ChSource, int ChDest, int numSplsInterp) {
-  assert (static_cast<uint32_t>(numSplsInterp) <= nFrames);
+  assert (static_cast<uint32_t> (numSplsInterp) <= nFrames);
 
   if (nFrames == 0)
     return kRMJuceBufferError_OK;
@@ -330,7 +330,7 @@ RMJuceBufferError RMRingBuffer::FetchMovInterp (juce::AudioBuffer<float>* abl, u
     abl->setSample (ChDest, i + 2, yi);
   }
 
-  if ((sourceOffset2 + (static_cast<int32_t> (nFrames) - static_cast<int32_t> (numSplsInterp))) <= static_cast<int>(mNumSamples)) {
+  if ((sourceOffset2 + (static_cast<int32_t> (nFrames) - static_cast<int32_t> (numSplsInterp))) <= static_cast<int> (mNumSamples)) {
     FetchABL (abl, numSplsInterp, static_cast<int> (sourceOffset2), static_cast<int> (nFrames) - numSplsInterp, &JuceBuffer, ChSource, ChDest);
   } else {
     FetchABL (abl, numSplsInterp, static_cast<int> (sourceOffset2), static_cast<int> (mNumSamples) - static_cast<int> (sourceOffset2), &JuceBuffer, ChSource, ChDest);
@@ -348,7 +348,7 @@ RMJuceBufferError RMRingBuffer::FetchAdd (juce::AudioBuffer<float>* abl, uint32_
 
   int32_t sourceOffset = (static_cast<int32_t> (mNumSamples) + static_cast<int32_t> (startRead)) % static_cast<int32_t> (mNumSamples);
 
-  if ((sourceOffset + static_cast<int32_t>(nFrames)) <= static_cast<int32_t>(mNumSamples)) {
+  if ((sourceOffset + static_cast<int32_t> (nFrames)) <= static_cast<int32_t> (mNumSamples)) {
     FetchABLAdd (abl, 0, static_cast<int> (sourceOffset), static_cast<int> (nFrames), &JuceBuffer);
   } else {
     FetchABLAdd (abl, 0, static_cast<int> (sourceOffset), static_cast<int> (mNumSamples) - static_cast<int> (sourceOffset), &JuceBuffer);
@@ -366,7 +366,7 @@ RMJuceBufferError RMRingBuffer::FetchAdd (juce::AudioBuffer<float>* abl, uint32_
 
   int32_t sourceOffset = (static_cast<int32_t> (mNumSamples) + startRead) % static_cast<int32_t> (mNumSamples);
 
-  if ((sourceOffset + static_cast<int32_t> (nFrames)) <= static_cast<int32_t>(mNumSamples)) {
+  if ((sourceOffset + static_cast<int32_t> (nFrames)) <= static_cast<int32_t> (mNumSamples)) {
     FetchABLAdd (abl, 0, static_cast<int> (sourceOffset), static_cast<int> (nFrames), &JuceBuffer, ChSource, ChDest);
   } else {
     FetchABLAdd (abl, 0, static_cast<int> (sourceOffset), static_cast<int> (mNumSamples) - static_cast<int> (sourceOffset), &JuceBuffer, ChSource, ChDest);
@@ -377,13 +377,13 @@ RMJuceBufferError RMRingBuffer::FetchAdd (juce::AudioBuffer<float>* abl, uint32_
 }
 
 RMJuceBufferError RMRingBuffer::FetchAdd (juce::AudioBuffer<float>* abl, uint32_t nFrames, int delayInSamples, int ChSource, int ChDest, float level) {
-  int startRead = ((static_cast<int>(mTimeBoundsQueuePtr.load() - 1) * static_cast<int> (nFrames)) - static_cast<int> (delayInSamples)) % static_cast<int> (mNumSamples);
+  int startRead = ((static_cast<int> (mTimeBoundsQueuePtr.load() - 1) * static_cast<int> (nFrames)) - static_cast<int> (delayInSamples)) % static_cast<int> (mNumSamples);
 
   if (nFrames == 0)
     return kRMJuceBufferError_OK;
 
   int32_t sourceOffset = (static_cast<int32_t> (mNumSamples) + static_cast<int32_t> (startRead)) % static_cast<int32_t> (mNumSamples);
-  if ((sourceOffset + static_cast<int32_t> (nFrames)) <= static_cast<int32_t>(mNumSamples)) {
+  if ((sourceOffset + static_cast<int32_t> (nFrames)) <= static_cast<int32_t> (mNumSamples)) {
     FetchABL (abl, 0, static_cast<int> (sourceOffset), static_cast<int> (nFrames), &JuceBuffer, ChSource, ChDest, level);
   } else {
     FetchABL (abl, 0, static_cast<int> (sourceOffset), static_cast<int> (mNumSamples) - static_cast<int> (sourceOffset), &JuceBuffer, ChSource, ChDest, level);
@@ -396,8 +396,8 @@ RMJuceBufferError RMRingBuffer::FetchMovAdd (juce::AudioBuffer<float>* abl, uint
   if (nFrames == 0)
     return kRMJuceBufferError_OK;
 
-  int32_t sourceOffset1 = getOffset (delayInSamples1, static_cast<int>(nFrames));
-  int32_t sourceOffset2 = getOffset (delayInSamples2 - numSplsInterp, static_cast<int>(nFrames));
+  int32_t sourceOffset1 = getOffset (delayInSamples1, static_cast<int> (nFrames));
+  int32_t sourceOffset2 = getOffset (delayInSamples2 - numSplsInterp, static_cast<int> (nFrames));
   //Interpolation Samples
   auto y1 = JuceBuffer.getSample (ChSource, sourceOffset1);
   auto y2 = JuceBuffer.getSample (ChSource, sourceOffset1 + 1);
@@ -436,7 +436,7 @@ inline bool RMRingBuffer::CAAtomicCompareAndSwap32Barrier (uint32_t oldValue, ui
   long lRetVal = InterlockedCompareExchange ((volatile long*) theValue, newValue, oldValue);
   return (oldValue == lRetVal);
 #else
-  return std::atomic_compare_exchange_strong(theValue, &oldValue, newValue);
+  return std::atomic_compare_exchange_strong (theValue, &oldValue, newValue);
 #endif
 }
 
@@ -448,16 +448,17 @@ inline uint32_t RMRingBuffer::Log2Ceil (uint32_t x) {
   return 32 - CountLeadingZeroes (x - 1);
 }
 
-inline uint32_t RMRingBuffer::CountLeadingZeroes(uint32_t arg) {
-  if (arg <= 0) return 32;
+inline uint32_t RMRingBuffer::CountLeadingZeroes (uint32_t arg) {
+  if (arg <= 0)
+    return 32;
 
 #if defined(__GNUC__) || defined(__llvm__)
-  return __builtin_clz(static_cast<uint32_t>(arg));
+  return __builtin_clz (static_cast<uint32_t> (arg));
 
-#elif defined(_MSC_VER)  // MSVC (Windows)
+#elif defined(_MSC_VER) // MSVC (Windows)
   unsigned long index;
-  _BitScanReverse(&index, arg);
-  return 31 - index;  // Convert to leading zero count
+  _BitScanReverse (&index, arg);
+  return 31 - index; // Convert to leading zero count
 
 #else
   #error "Unsupported architecture"
@@ -521,12 +522,12 @@ void Interpolation::Interpolate (int FR, float y1, float y2, float y3, float y4,
   //Tactual
 
   auto cantParms = 6.0f;
-  BDDInterpolation.set (((float)FR * cantParms) + 0.0, y1);
-  BDDInterpolation.set (((float)FR * cantParms) + 1.0, y2);
-  BDDInterpolation.set (((float)FR * cantParms) + 2.0, y3);
-  BDDInterpolation.set (((float)FR * cantParms) + 3.0, y4);
-  BDDInterpolation.set (((float)FR * cantParms) + 4.0, (float)pasos);
-  BDDInterpolation.set (((float)FR * cantParms) + 5.0f, 3.0f);
+  BDDInterpolation.set (((float) FR * cantParms) + 0.0, y1);
+  BDDInterpolation.set (((float) FR * cantParms) + 1.0, y2);
+  BDDInterpolation.set (((float) FR * cantParms) + 2.0, y3);
+  BDDInterpolation.set (((float) FR * cantParms) + 3.0, y4);
+  BDDInterpolation.set (((float) FR * cantParms) + 4.0, (float) pasos);
+  BDDInterpolation.set (((float) FR * cantParms) + 5.0f, 3.0f);
 }
 
 float Interpolation::getNextValue (int FR, int idx) {
@@ -553,15 +554,15 @@ float Interpolation::getNextValue (int FR, int idx) {
 }
 
 bool Interpolation::isInterpolating (int FR) {
-  juce::ignoreUnused(FR);
+  juce::ignoreUnused (FR);
   return false;
 }
 
 int Interpolation::getDifferenceVectors (float y1, float y2, float y3, float y4) {
-  juce::ignoreUnused(y1);
-  juce::ignoreUnused(y2);
-  juce::ignoreUnused(y3);
-  juce::ignoreUnused(y4);
+  juce::ignoreUnused (y1);
+  juce::ignoreUnused (y2);
+  juce::ignoreUnused (y3);
+  juce::ignoreUnused (y4);
   int diff = 0;
 
   return diff;
