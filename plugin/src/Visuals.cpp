@@ -13,9 +13,9 @@ Visuals::~Visuals() {
 
 void Visuals::ConfigurarVisu (Settings* newSettings) {
   visualSettings = newSettings;
-  TabComp.addTab ("==  Resumen  ==", juce::Colours::transparentBlack, &configResumen, true);
-  TabComp.addTab (juce::CharPointer_UTF8 ("Configuraci\xc3\xb3n de fuentes"), juce::Colours::transparentBlack, &confFuentes, true);
-  TabComp.addTab (juce::CharPointer_UTF8 ("Configuraci\xc3\xb3n de DSP"), juce::Colours::transparentBlack, &confDSP, true);
+  TabComp.addTab ("==  Resumen  ==", juce::Colours::transparentBlack, &configSummary, true);
+  TabComp.addTab (juce::CharPointer_UTF8 ("Configuraci\xc3\xb3n de fuentes"), juce::Colours::transparentBlack, &sourceConfig, true);
+  TabComp.addTab (juce::CharPointer_UTF8 ("Configuraci\xc3\xb3n de DSP"), juce::Colours::transparentBlack, &dspConfig, true);
 
   addAndMakeVisible (TabComp);
 
@@ -27,10 +27,10 @@ void Visuals::activarBotones() {
     DBG ("Error: visualSettings is NULL in activarBotones");
     return;
   }
-  confFuentes.Inicializar (visualSettings);
-  confDSP.Inicializar (visualSettings);
-  configResumen.Inicializar (visualSettings);
-  configResumen.GenerarResumen();
+  sourceConfig.Inicializar (visualSettings);
+  dspConfig.Inicializar (visualSettings);
+  configSummary.Inicializar (visualSettings);
+  configSummary.GenerarResumen();
   repaint();
 }
 
@@ -45,19 +45,18 @@ void Visuals::resized() {
   // oscMon.setBounds(25, getBounds().getHeight() - 70, 225, 100);
 }
 
-//======
-#pragma region ConfigResumen
+#pragma region ConfigSummary
 
-ConfigResumen::ConfigResumen()
+ConfigSummary::ConfigSummary()
   : configSettings (nullptr) {
 }
 
-ConfigResumen::~ConfigResumen() {
+ConfigSummary::~ConfigSummary() {
 }
 
-void ConfigResumen::Inicializar (Settings* newSettings) {
+void ConfigSummary::Inicializar (Settings* newSettings) {
   if (! newSettings) {
-    DBG ("ConfigResumen::Inicializar received nullptr settings!");
+    DBG ("ConfigSummary::Inicializar received nullptr settings!");
     return;
   }
   configSettings = newSettings;
@@ -80,7 +79,7 @@ void ConfigResumen::Inicializar (Settings* newSettings) {
   GenerarResumen();
 }
 
-void ConfigResumen::GenerarResumen() {
+void ConfigSummary::GenerarResumen() {
   DBG ("GenerarResumen called");
   DBG ("configSettings: " << (configSettings ? "Valid" : "NULL"));
 
@@ -117,16 +116,16 @@ void ConfigResumen::GenerarResumen() {
   DispSalidaLabel.setText (configSettings->availableAudioDevices.getReference (configSettings->outputDeviceIndex), juce::dontSendNotification);
 }
 
-void ConfigResumen::setCPUUsage (float usage) {
+void ConfigSummary::setCPUUsage (float usage) {
   cpuUsageText.setText (juce::String (usage).substring (0, 4) + " %", juce::dontSendNotification);
 }
 
-void ConfigResumen::setNivel (float newNivel) {
+void ConfigSummary::setNivel (float newNivel) {
   medDeNivel.setLevel (newNivel);
   medDeNivel.dibujar();
 }
 
-void ConfigResumen::paint (juce::Graphics& g) {
+void ConfigSummary::paint (juce::Graphics& g) {
   int MargenSuperior = 50;
   int MargenEntreComps = 40;
   int AnchoX = 250;
@@ -150,7 +149,7 @@ void ConfigResumen::paint (juce::Graphics& g) {
   g.setColour (juce::Colours::white);
 }
 
-void ConfigResumen::resized() {
+void ConfigSummary::resized() {
   int MargenSuperior = 50;
   int MargenEntreComps = 40;
   int AnchoX = 120;
@@ -195,17 +194,17 @@ void InputLevelMeter::setLevel (float lev) {
 }
 
 #pragma endregion
-#pragma region ConfFuentes
+#pragma region SourceConfig
 
-ConfFuentes::ConfFuentes()
-  : confFuentesSettings (nullptr) {
+SourceConfig::SourceConfig()
+  : sourceConfigSettings (nullptr) {
 }
 
-ConfFuentes::~ConfFuentes() {
+SourceConfig::~SourceConfig() {
 }
 
-void ConfFuentes::Inicializar (Settings* newSettings) {
-  confFuentesSettings = newSettings;
+void SourceConfig::Inicializar (Settings* newSettings) {
+  sourceConfigSettings = newSettings;
   if (NumFueVir.getNumItems() > 0) {
     repoblar();
   } else
@@ -236,7 +235,7 @@ void ConfFuentes::Inicializar (Settings* newSettings) {
   DistAntenaTrasera.onChange = [this] { enviarConfiguracion (&DistAntenaTrasera); };
 }
 
-void ConfFuentes::poblar() {
+void SourceConfig::poblar() {
   for (int i = 0; i < 65; ++i) {
     NumFueVir.addItem (juce::String (i), i + 1);
     NumFueReaFront.addItem (juce::String (i), i + 1);
@@ -255,7 +254,7 @@ void ConfFuentes::poblar() {
   }
 }
 
-void ConfFuentes::repoblar() {
+void SourceConfig::repoblar() {
   NumFueVir.clear();
   NumFueReaFront.clear();
   NumFueReaLat.clear();
@@ -268,10 +267,10 @@ void ConfFuentes::repoblar() {
   poblar();
 }
 
-void ConfFuentes::actualizarSeleccion() {
+void SourceConfig::actualizarSeleccion() {
 }
 
-void ConfFuentes::paint (juce::Graphics& g) {
+void SourceConfig::paint (juce::Graphics& g) {
   int MargenSuperior = 50;
   int MargenEntreComps = 40;
   int AnchoX = 140;
@@ -300,7 +299,7 @@ void ConfFuentes::paint (juce::Graphics& g) {
   g.drawText ("Dist. antena trasera:", MargenIzqTexto, (7 * MargenEntreComps) + (MargenSuperior * 3), AnchoX, 20, juce::Justification::left);
 }
 
-void ConfFuentes::resized() {
+void SourceConfig::resized() {
   int MargenSuperior = 50;
   int MargenEntreComps = 40;
   int DisX = 130;
@@ -317,7 +316,7 @@ void ConfFuentes::resized() {
   DistAntenaTrasera.setBounds (DisX, (7 * MargenEntreComps) + (MargenSuperior * 3), AnchoX, 20);
 }
 
-void ConfFuentes::flipBit (juce::BigInteger& chans, int index, int minNumber, int maxNumber) {
+void SourceConfig::flipBit (juce::BigInteger& chans, int index, int minNumber, int maxNumber) {
   juce::ignoreUnused (minNumber);
   if (chans[index]) {
     if (index >= maxNumber)
@@ -328,38 +327,38 @@ void ConfFuentes::flipBit (juce::BigInteger& chans, int index, int minNumber, in
   }
 }
 
-void ConfFuentes::enviarConfiguracion (juce::ComboBox* comp) {
+void SourceConfig::enviarConfiguracion (juce::ComboBox* comp) {
   if (comp == &NumFueVir) {
-    if (comp->getSelectedId() - 1 != confFuentesSettings->inputChannels) {
+    if (comp->getSelectedId() - 1 != sourceConfigSettings->inputChannels) {
       auto numInputsSelected = comp->getSelectedId() - 1;
 
-      auto deviceSetup = confFuentesSettings->deviceManager->getAudioDeviceSetup();
+      auto deviceSetup = sourceConfigSettings->deviceManager->getAudioDeviceSetup();
 
       for (int p = 0; p < 256; p++) {
         flipBit (deviceSetup.inputChannels, p, 2, numInputsSelected);
       }
-      confFuentesSettings->deviceManager->initialise(numInputsSelected, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
+      sourceConfigSettings->deviceManager->initialise(numInputsSelected, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
 
-      auto NumInputs = confFuentesSettings->deviceManager->getAudioDeviceSetup().inputChannels.getHighestBit() + 1;
+      auto NumInputs = sourceConfigSettings->deviceManager->getAudioDeviceSetup().inputChannels.getHighestBit() + 1;
       if (NumInputs != numInputsSelected) {
-        confFuentesSettings->inputChannels = NumInputs;
+        sourceConfigSettings->inputChannels = NumInputs;
         std::cout << "Number of inputs changeg to: " << NumInputs << "\n";
       }
 
-      confFuentesSettings->inputChannels = NumInputs;
+      sourceConfigSettings->inputChannels = NumInputs;
     }
   }
 }
-#pragma region ConfDSP
+#pragma region DSPConfig
 
-ConfDSP::ConfDSP()
+DSPConfig::DSPConfig()
   : dspSettings (nullptr) {
 }
 
-ConfDSP::~ConfDSP() {
+DSPConfig::~DSPConfig() {
 }
 
-void ConfDSP::Inicializar (Settings* newSettings) {
+void DSPConfig::Inicializar (Settings* newSettings) {
   dspSettings = newSettings;
   repoblar();
 
@@ -382,7 +381,7 @@ void ConfDSP::Inicializar (Settings* newSettings) {
   NumSalidas.onChange = [this] { enviarConfiguracion (&NumSalidas); };
 }
 
-void ConfDSP::poblar() {
+void DSPConfig::poblar() {
   DispEntrada.addItemList (dspSettings->availableAudioDevices, 1);
   DispSalida.addItemList (dspSettings->availableAudioDevices, 1);
 
@@ -404,7 +403,7 @@ void ConfDSP::poblar() {
   }
 }
 
-void ConfDSP::repoblar() {
+void DSPConfig::repoblar() {
   configurado = false;
   DispEntrada.clear();
   DispSalida.clear();
@@ -418,7 +417,7 @@ void ConfDSP::repoblar() {
   configurado = true;
 }
 
-void ConfDSP::paint (juce::Graphics& g) {
+void DSPConfig::paint (juce::Graphics& g) {
   int MargenSuperior = 50;
   int MargenEntreComps = 40;
   int AnchoX = 140;
@@ -450,7 +449,7 @@ void ConfDSP::paint (juce::Graphics& g) {
   g.drawText (juce::CharPointer_UTF8 ("Salidas:"), MargenIzqTexto, (9 * MargenEntreComps) + (MargenSuperior), AnchoX, 20, juce::Justification::left);
 }
 
-void ConfDSP::resized() {
+void DSPConfig::resized() {
   int MargenSuperior = 50;
   int MargenEntreComps = 40;
   int DisX = 110;
@@ -466,7 +465,7 @@ void ConfDSP::resized() {
   NumSalidas.setBounds (DisX, (9 * MargenEntreComps) + MargenSuperior, AnchoX, 20);
 }
 
-void ConfDSP::enviarConfiguracion (juce::ComboBox* comp) {
+void DSPConfig::enviarConfiguracion (juce::ComboBox* comp) {
   if (configurado) {
     if (comp == &DispEntrada) {
       if (comp->getSelectedId() - 1 != dspSettings->inputDeviceIndex) {

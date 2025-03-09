@@ -22,10 +22,10 @@ class InputLevelMeter : public juce::Component {
   Settings* inputLevelMeterSettings;
 };
 
-class ConfigResumen : public juce::Component {
+class ConfigSummary : public juce::Component {
   public:
-  ConfigResumen();
-  ~ConfigResumen() override;
+  ConfigSummary();
+  ~ConfigSummary() override;
   void paint (juce::Graphics& g) override;
   void resized() override;
   void Inicializar (Settings* newSettings);
@@ -34,7 +34,7 @@ class ConfigResumen : public juce::Component {
   void GenerarResumen();
 
   private:
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConfigResumen)
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConfigSummary)
   InputLevelMeter medDeNivel;
   juce::Label cpuUsageText;
   juce::Label DispEntradaLabel;
@@ -45,10 +45,10 @@ class ConfigResumen : public juce::Component {
   Settings* configSettings;
 };
 
-class ConfFuentes : public juce::Component {
+class SourceConfig : public juce::Component {
   public:
-  ConfFuentes();
-  ~ConfFuentes() override;
+  SourceConfig();
+  ~SourceConfig() override;
   void paint (juce::Graphics& g) override;
   void resized() override;
   void Inicializar (Settings* newSettings);
@@ -59,16 +59,16 @@ class ConfFuentes : public juce::Component {
   void flipBit (juce::BigInteger& chans, int index, int minNumber, int maxNumber);
 
   private:
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConfFuentes)
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SourceConfig)
 
   juce::ComboBox NumFueVir, NumFueReaFront, NumFueReaLat, NumFueReaTras, DisEntreFueRea, DistAntenaFront, DistAntenasLat, DistAntenaTrasera;
-  Settings* confFuentesSettings;
+  Settings* sourceConfigSettings;
 };
 
-class ConfDSP : public juce::Component {
+class DSPConfig : public juce::Component {
   public:
-  ConfDSP();
-  ~ConfDSP() override;
+  DSPConfig();
+  ~DSPConfig() override;
   void paint (juce::Graphics& g) override;
   void resized() override;
   void Inicializar (Settings* newSettings);
@@ -77,7 +77,7 @@ class ConfDSP : public juce::Component {
   void repoblar();
 
   private:
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConfDSP)
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DSPConfig)
 
   juce::ComboBox DispEntrada, DispSalida, FrecMuestreo, TamDeBuffer, NumEntradas, NumSalidas;
   Settings* dspSettings;
@@ -100,14 +100,14 @@ class Visuals : public juce::Component {
   void activarBotones();
   void desactivarBotones();
   void moverFuenteVirtual (int idxFuente, float PosXenM, float PosYenM);
-  void confDSPRepoblar();
+  void dspConfigRepoblar();
   void confFueRepoblar();
   void setCPUUsageAndLevel (float cpu, float level);
   void generarResumen();
   void ObtenerRelPxM();
   void ActualizarPosFuenteVirtual (int IdxFuente);
   void inicializarFuentesVirtuales();
-  void ConfFuentesActualizarSeleccion();
+  void SourceConfigActualizarSeleccion();
 
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Visuals)
@@ -116,7 +116,7 @@ class Visuals : public juce::Component {
   Settings* visualSettings;
 
   juce::TabbedComponent TabComp;
-  ConfigResumen configResumen;
-  ConfFuentes confFuentes;
-  ConfDSP confDSP;
+  ConfigSummary configSummary;
+  SourceConfig sourceConfig;
+  DSPConfig dspConfig;
 };
