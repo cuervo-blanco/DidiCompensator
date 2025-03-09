@@ -453,7 +453,7 @@ inline uint32_t RMRingBuffer::CountLeadingZeroes (uint32_t arg) {
     return 32;
 
 #if defined(__GNUC__) || defined(__llvm__)
-  return __builtin_clz (static_cast<uint32_t> (arg));
+  return static_cast<uint32_t>(__builtin_clz (static_cast<uint32_t> (arg)));
 
 #elif defined(_MSC_VER) // MSVC (Windows)
   unsigned long index;

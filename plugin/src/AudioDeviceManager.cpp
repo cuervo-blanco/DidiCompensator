@@ -1,0 +1,334 @@
+#include "DidiCompensate/AudioDeviceManager.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_audio_devices/juce_audio_devices.h>
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_core/juce_core.h>
+
+AudioDeviceGUI::AudioDeviceGUI() {
+  inputDevices.set (0, "NULL");
+  outputDevices.set (0, "NULL");
+  sampleRates.set (0, "NULL");
+  bufferSizes.set (0, "NULL");
+
+  inputDeviceSelector.addItem ("Null", 1);
+  outputDeviceSelector.addItem ("Null", 1);
+  sampleRateSelector.addItem ("Null", 1);
+  bufferSizeSelector.addItem ("Null", 1);
+
+  addAndMakeVisible (inputDeviceSelector);
+  inputDeviceSelector.onChange = [this] { updateSettings (&inputDeviceSelector); };
+
+  addAndMakeVisible (outputDeviceSelector);
+  outputDeviceSelector.onChange = [this] { updateSettings (&outputDeviceSelector); };
+
+  addAndMakeVisible (sampleRateSelector);
+  sampleRateSelector.onChange = [this] { updateSettings (&sampleRateSelector); };
+
+  addAndMakeVisible (bufferSizeSelector);
+  bufferSizeSelector.onChange = [this] { updateSettings (&bufferSizeSelector); };
+}
+
+AudioDeviceGUI::~AudioDeviceGUI() {
+  inputDeviceSelector.onChange = nullptr;
+  outputDeviceSelector.onChange = nullptr;
+  sampleRateSelector.onChange = nullptr;
+  bufferSizeSelector.onChange = nullptr;
+
+  inputDeviceSelector.clear();
+  outputDeviceSelector.clear();
+  sampleRateSelector.clear();
+  bufferSizeSelector.clear();
+
+  deviceManager = nullptr;
+}
+
+void AudioDeviceGUI::paint (juce::Graphics& g) {
+  int MargenSuperior = 50;
+  int MargenEntreComps = 40;
+  int AnchoX = 140;
+  int MargenIzqTexto = 10;
+
+  g.fillAll (juce::Colour::fromRGB (50, 50, 50));
+  g.setColour (juce::Colours::black);
+  g.drawLine ((float) getLocalBounds().getWidth(), 0.0f, (float) getLocalBounds().getWidth(), (float) getLocalBounds().getHeight());
+  g.setColour (juce::Colours::white);
+  g.setFont (14.0f);
+  g.drawText ("Dispositivos E/S:", 5, 5, 190, 30, juce::Justification::centred);
+  g.drawLine (10, 40, 210, 40);
+
+  g.setFont (13.0f);
+  g.drawText ("Disp. de entrada:", MargenIzqTexto, (0 * MargenEntreComps) + MargenSuperior, AnchoX, 20, juce::Justification::left);
+  g.drawText ("Disp. de salida:", MargenIzqTexto, (1 * MargenEntreComps) + MargenSuperior, AnchoX, 20, juce::Justification::left);
+
+  g.setFont (14.0f);
+  g.drawText ("Preferencia de dispositivos:", 5, 205, 190, 30, juce::Justification::centred);
+  g.drawLine (10, 240, 210, 240);
+
+  g.setFont (13.0f);
+  g.drawText ("Frec. de muestreo:", MargenIzqTexto, (4 * MargenEntreComps) + (MargenSuperior * 2), AnchoX, 20, juce::Justification::left);
+  g.drawText (juce::CharPointer_UTF8 ("Tama\xc3\xb1o de Buffer:"), MargenIzqTexto, (5 * MargenEntreComps) + (MargenSuperior * 2), AnchoX, 20, juce::Justification::left);
+}
+
+void AudioDeviceGUI::resized() {
+  int MargenSuperior = 50;
+  int MargenEntreComps = 40;
+  int DisX = 110;
+  int AnchoX = 105;
+
+  inputDeviceSelector.setBounds (DisX, (0 * MargenEntreComps) + MargenSuperior, AnchoX, 20);
+  outputDeviceSelector.setBounds (DisX, (1 * MargenEntreComps) + MargenSuperior, AnchoX, 20);
+
+  sampleRateSelector.setBounds (DisX, (4 * MargenEntreComps) + (MargenSuperior * 2), AnchoX, 20);
+  bufferSizeSelector.setBounds (DisX, (5 * MargenEntreComps) + (MargenSuperior * 2), AnchoX, 20);
+}
+
+void AudioDeviceGUI::setInputDevices (juce::AudioDeviceManager* deviceManagerRef, juce::StringArray inputDeviceList) {
+  deviceManager = deviceManagerRef;
+  inputDeviceSelector.clear();
+  inputDeviceSelector.addItemList (inputDeviceList, 1);
+}
+
+void AudioDeviceGUI::setOutputDevices (juce::AudioDeviceManager* deviceManagerRef, juce::StringArray outputDeviceList) {
+  deviceManager = deviceManagerRef;
+  outputDeviceSelector.clear();
+  outputDeviceSelector.addItemList (outputDeviceList, 1);
+}
+
+void AudioDeviceGUI::setDeviceConfiguration(juce::AudioDeviceManager* deviceManagerRef, juce::StringArray inputDeviceList, juce::StringArray outputDeviceList, juce::StringArray sampleRatesList, juce::StringArray bufferSizesList) {
+  deviceManager = deviceManagerRef;
+  inputDeviceSelector.clear();
+  outputDeviceSelector.clear();
+  sampleRateSelector.clear();
+  bufferSizeSelector.clear();
+
+  inputDeviceSelector.addItemList(inputDeviceList, 1);
+  inputDevices = inputDeviceList;
+  outputDeviceSelector.addItemList(outputDeviceList, 1);
+  outputDevices = outputDeviceList;
+  sampleRateSelector.addItemList(sampleRatesList, 1);
+  sampleRates = sampleRatesList;
+  bufferSizeSelector.addItemList(bufferSizesList, 1);
+  bufferSizes = bufferSizesList;
+
+  int in = inputDevices.indexOf (deviceManager->getAudioDeviceSetup().inputDeviceName);
+  int out = outputDevices.indexOf (deviceManager->getAudioDeviceSetup().outputDeviceName);
+  int Freq = sampleRates.indexOf (juce::String (deviceManager->getAudioDeviceSetup().sampleRate));
+  int Buff = bufferSizes.indexOf (juce::String (deviceManager->getAudioDeviceSetup().bufferSize));
+
+  inputDeviceSelector.setSelectedItemIndex (in);
+  outputDeviceSelector.setSelectedItemIndex (out);
+  sampleRateSelector.setSelectedItemIndex (Freq);
+  bufferSizeSelector.setSelectedItemIndex (Buff);
+}
+
+void AudioDeviceGUI::updateSettings(juce::ComboBox* comboBox) {
+  if (comboBox == &inputDeviceSelector) {
+    auto SelectedDevice = comboBox->getText();
+    auto ActualDevice = deviceManager->getAudioDeviceSetup().inputDeviceName;
+    if (SelectedDevice != ActualDevice) {
+      //Change IOdevice setup
+      auto deviceSetup = deviceManager->getAudioDeviceSetup();
+      deviceSetup.inputDeviceName = SelectedDevice;
+      deviceManager->initialise (deviceSetup.inputChannels.getHighestBit() + 1, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
+    }
+  } else if (comboBox == &outputDeviceSelector) {
+    auto SelectedDevice = comboBox->getText();
+    auto ActualDevice = deviceManager->getAudioDeviceSetup().outputDeviceName;
+    if (SelectedDevice != ActualDevice) {
+      //Change IOdevice setup
+      auto deviceSetup = deviceManager->getAudioDeviceSetup();
+      deviceSetup.outputDeviceName = SelectedDevice;
+      deviceManager->initialise (deviceSetup.inputChannels.getHighestBit() + 1, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
+    }
+  }
+
+  else if (comboBox == &sampleRateSelector) {
+    auto SelectedFreq = comboBox->getText();
+    auto ActualFreq = juce::String (deviceManager->getAudioDeviceSetup().sampleRate);
+    if (SelectedFreq != ActualFreq) {
+      //Change IOdevice setup
+      auto deviceSetup = deviceManager->getAudioDeviceSetup();
+      deviceSetup.sampleRate = SelectedFreq.getIntValue();
+      deviceManager->initialise (deviceSetup.inputChannels.getHighestBit() + 1, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
+    }
+  }
+
+  else if (comboBox == &bufferSizeSelector) {
+    auto SelectedBuffSize = comboBox->getText();
+    auto ActualBuff = juce::String (deviceManager->getAudioDeviceSetup().bufferSize);
+    if (SelectedBuffSize != ActualBuff) {
+      //Change IOdevice setup
+      auto deviceSetup = deviceManager->getAudioDeviceSetup();
+      deviceSetup.bufferSize = SelectedBuffSize.getIntValue();
+      deviceManager->initialise(deviceSetup.inputChannels.getHighestBit() + 1, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
+    }
+  }
+}
+
+AudioDeviceHandler::AudioDeviceHandler() {
+}
+AudioDeviceHandler::~AudioDeviceHandler() {
+  if (deviceManager) {
+        deviceManager->closeAudioDevice();
+        deviceManager = nullptr;
+    }
+
+    IODevices.clear();
+    sampleRates.clear();
+    bufferSizes.clear();
+    availableInputDevices.clear();
+    availableOutputDevices.clear();
+}
+
+const juce::OwnedArray<juce::AudioIODeviceType>& AudioDeviceHandler::getDeviceTypes() {
+  const juce::OwnedArray<juce::AudioIODeviceType>& types = deviceManager->getAvailableDeviceTypes();
+  return types;
+}
+
+juce::StringArray AudioDeviceHandler::getDeviceList() {
+  IODevices.clear();
+
+  const juce::OwnedArray<juce::AudioIODeviceType>& types = deviceManager->getAvailableDeviceTypes();
+
+  if (types.size() > 0) {
+    for (int i = 0; i < types.size(); ++i) {
+      IODevices.addArray (types.getUnchecked (i)->getDeviceNames());
+    }
+  }
+  return IODevices;
+}
+
+juce::StringArray AudioDeviceHandler::getAvailableSampleRatesList() {
+  sampleRates.clear();
+  juce::StringArray SampleRatesStrArr;
+  juce::AudioIODevice* currentDevice = deviceManager->getCurrentAudioDevice();
+
+  sampleRates = currentDevice->getAvailableSampleRates();
+
+  for (int i = 0; i < sampleRates.size(); i++) {
+    SampleRatesStrArr.add (juce::String (sampleRates.getUnchecked (i)));
+  }
+
+  return SampleRatesStrArr;
+}
+
+juce::Array<int> AudioDeviceHandler::getAvailableSampleRates() {
+  juce::Array<int> splRates;
+
+  juce::AudioIODevice* currentDevice = deviceManager->getCurrentAudioDevice();
+  juce::Array<double> availableSampleRates = currentDevice->getAvailableSampleRates();
+  for (int i = 0; i < availableSampleRates.size(); i++) {
+    splRates.set (i, int (availableSampleRates.getUnchecked (i)));
+  }
+  return splRates;
+}
+
+juce::StringArray AudioDeviceHandler::getAvailableBufferSizesList() {
+  bufferSizes.clear();
+  juce::StringArray BufferSizesStrArr;
+  juce::AudioIODevice* currentDevice = deviceManager->getCurrentAudioDevice();
+
+  bufferSizes = currentDevice->getAvailableBufferSizes();
+
+  for (int i = 0; i < bufferSizes.size(); i++) {
+    BufferSizesStrArr.add (juce::String (bufferSizes.getUnchecked (i)));
+  }
+
+  return BufferSizesStrArr;
+}
+
+juce::Array<int> AudioDeviceHandler::getAvailableBufferSizes() {
+  juce::AudioIODevice* currentDevice = deviceManager->getCurrentAudioDevice();
+  return currentDevice->getAvailableBufferSizes();
+}
+
+juce::String AudioDeviceHandler::getInputDeviceName() {
+  auto config = deviceManager->getAudioDeviceSetup();
+  return config.inputDeviceName;
+}
+
+int AudioDeviceHandler::getInputDeviceIndex() {
+  return IODevices.indexOf (getInputDeviceName());
+}
+
+juce::String AudioDeviceHandler::getOutputDeviceName() {
+  auto config = deviceManager->getAudioDeviceSetup();
+  return config.outputDeviceName;
+}
+
+int AudioDeviceHandler::getOutputDeviceIndex() {
+  return IODevices.indexOf (getOutputDeviceName());
+}
+
+int AudioDeviceHandler::getInputChannelCount() {
+  auto* device = deviceManager->getCurrentAudioDevice();
+  auto activeInputChannels = device->getActiveInputChannels();
+  auto inputChannelOutput = activeInputChannels.getHighestBit() + 1;
+  return inputChannelOutput;
+}
+
+int AudioDeviceHandler::getMaxInputChannelCount() {
+  auto* device = deviceManager->getCurrentAudioDevice();
+  auto inputChannelsNames = device->getInputChannelNames();
+  return inputChannelsNames.size();
+}
+
+int AudioDeviceHandler::getOutputChannelCount() {
+  auto* device = deviceManager->getCurrentAudioDevice();
+  auto activeOutputChannels = device->getActiveOutputChannels();
+  auto outputChannelCount = activeOutputChannels.getHighestBit() + 1;
+  return outputChannelCount;
+}
+
+int AudioDeviceHandler::getMaxOutputChannelCount() {
+  auto* device = deviceManager->getCurrentAudioDevice();
+  auto outputChannelsNames = device->getOutputChannelNames();
+  return outputChannelsNames.size();
+}
+
+void AudioDeviceHandler::initialize(juce::AudioDeviceManager* newDeviceManager, int numInputs, int numOutputs) {
+  deviceManager = newDeviceManager;
+  auto devices = getDeviceList();
+  deviceManager->initialise (numInputs, numOutputs, nullptr, true);
+}
+
+void AudioDeviceHandler::setNumInputs (int numInputs) {
+  auto deviceSetup = deviceManager->getAudioDeviceSetup();
+
+  for (int p = 0; p < 256; p++) {
+    flipBit (deviceSetup.inputChannels, p, 2, numInputs);
+  }
+
+  deviceManager->initialise (numInputs, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
+}
+
+void AudioDeviceHandler::setNumOutputs (int numOutputs) {
+  auto deviceSetup = deviceManager->getAudioDeviceSetup();
+
+  for (int p = 0; p < 256; p++) {
+    flipBit (deviceSetup.outputChannels, p, 2, numOutputs);
+  }
+  deviceManager->initialise (deviceSetup.inputChannels.getHighestBit() + 1, numOutputs, nullptr, true, " ", &deviceSetup);
+}
+
+void AudioDeviceHandler::setNumInputsAndOutputs(int numInputs, int numOutputs) {
+  auto deviceSetup = deviceManager->getAudioDeviceSetup();
+
+  for (int p = 0; p < 256; p++) {
+    flipBit (deviceSetup.inputChannels, p, 2, numInputs);
+    flipBit (deviceSetup.outputChannels, p, 2, numOutputs);
+  }
+  deviceManager->initialise (numInputs, numOutputs, nullptr, true, " ", &deviceSetup);
+}
+
+void AudioDeviceHandler::flipBit (juce::BigInteger& channels, int index, int minNumber, int maxNumber) {
+  juce::ignoreUnused (minNumber);
+  if (channels[index]) {
+    if (index >= maxNumber)
+      channels.setBit (index, 0);
+  } else {
+    if (index < maxNumber)
+      channels.setBit (index, true);
+  }
+}

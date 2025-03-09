@@ -30,23 +30,23 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
   mRMAudioDevice.initialize (&deviceManager, didiSettings.inputChannels, didiSettings.outputChannels);
 
   didiSettings.deviceManager = &deviceManager;
-  didiSettings.availableAudioDevices = mRMAudioDevice.getIODevicesArray();
+  didiSettings.availableAudioDevices = mRMAudioDevice.getDeviceList();
   if (didiSettings.availableAudioDevices.size() == 0) {
     DBG ("No audio devices found!");
     didiSettings.availableAudioDevices.add ("No Device"); // Prevent empty array access
   }
   didiSettings.availableSampleRates = mRMAudioDevice.getAvailableSampleRates();
   didiSettings.availableBufferSizes = mRMAudioDevice.getAvailableBufferSizes();
-  didiSettings.inputDeviceIndex = mRMAudioDevice.getInputDeviceIdx();
-  didiSettings.outputDeviceIndex = mRMAudioDevice.getOutputDeviceIdx();
+  didiSettings.inputDeviceIndex = mRMAudioDevice.getInputDeviceIndex();
+  didiSettings.outputDeviceIndex = mRMAudioDevice.getOutputDeviceIndex();
 
-  if (mRMAudioDevice.getMaxInputNumberChannels() < didiSettings.inputChannels) {
-    didiSettings.inputChannels = mRMAudioDevice.getMaxInputNumberChannels();
-    std::cout << "Number of inputs changeg to: " << mRMAudioDevice.getMaxInputNumberChannels() << "\n";
+  if (mRMAudioDevice.getMaxInputChannelCount() < didiSettings.inputChannels) {
+    didiSettings.inputChannels = mRMAudioDevice.getMaxInputChannelCount();
+    std::cout << "Number of inputs changeg to: " << mRMAudioDevice.getMaxInputChannelCount() << "\n";
   }
-  if (mRMAudioDevice.getMaxOutputNumberChannels() < didiSettings.outputChannels) {
-    didiSettings.outputChannels = mRMAudioDevice.getMaxOutputNumberChannels();
-    std::cout << "Number of outputs changeg to: " << mRMAudioDevice.getMaxOutputNumberChannels() << "\n";
+  if (mRMAudioDevice.getMaxOutputChannelCount() < didiSettings.outputChannels) {
+    didiSettings.outputChannels = mRMAudioDevice.getMaxOutputChannelCount();
+    std::cout << "Number of outputs changeg to: " << mRMAudioDevice.getMaxOutputChannelCount() << "\n";
   }
 }
 

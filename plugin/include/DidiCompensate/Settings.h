@@ -1,7 +1,7 @@
 #pragma once
 
 #include "RayRingBuffer.h"
-#include "IODevice.h"
+#include "AudioDeviceManager.h"
 
 #include <juce_core/juce_core.h>
 #include <memory>

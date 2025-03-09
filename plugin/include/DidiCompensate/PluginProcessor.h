@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Visuals.h"
-#include "IODevice.h"
+#include "AudioDeviceManager.h"
 #include "RayRingBuffer.h"
 #include "DidiProcessor.h"
 #include "Settings.h"
@@ -51,7 +51,7 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioPluginAudioProcessor)
 
   juce::AudioDeviceManager deviceManager;
-  RMAudioDevice mRMAudioDevice;
+  AudioDeviceHandler mRMAudioDevice;
 
   RMRingBuffer mRingBuffer;
   DidiProcessor didiProcessor;
