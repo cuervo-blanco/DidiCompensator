@@ -51,9 +51,9 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioPluginAudioProcessor)
 
   juce::AudioDeviceManager deviceManager;
-  AudioDeviceHandler mRMAudioDevice;
+  AudioDeviceHandler audioDeviceHandler;
 
-  RMRingBuffer mRingBuffer;
+  RMRingBuffer ringBuffer;
   DidiProcessor didiProcessor;
 };
 } // namespace audio_plugin
