@@ -25,7 +25,7 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Visuals.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/DidiProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/AudioDeviceManager.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/RayRingBuffer.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/RingBuffer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PeakFinder.cpp
         ${INCLUDE_DIR}/PluginProcessor.h
         ${INCLUDE_DIR}/PluginEditor.h
@@ -33,7 +33,7 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/Settings.h
         ${INCLUDE_DIR}/DidiProcessor.h
         ${INCLUDE_DIR}/AudioDeviceManager.h
-        ${INCLUDE_DIR}/RayRingBuffer.h
+        ${INCLUDE_DIR}/RingBuffer.h
         ${INCLUDE_DIR}/PeakFinder.h
 )
 

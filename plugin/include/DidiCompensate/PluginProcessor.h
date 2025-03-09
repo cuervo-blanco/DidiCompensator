@@ -2,7 +2,7 @@
 
 #include "Visuals.h"
 #include "AudioDeviceManager.h"
-#include "RayRingBuffer.h"
+#include "RingBuffer.h"
 #include "DidiProcessor.h"
 #include "Settings.h"
 
@@ -53,7 +53,7 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
   juce::AudioDeviceManager deviceManager;
   AudioDeviceHandler audioDeviceHandler;
 
-  RMRingBuffer ringBuffer;
+  RingBuffer ringBuffer;
   DidiProcessor didiProcessor;
 };
 } // namespace audio_plugin

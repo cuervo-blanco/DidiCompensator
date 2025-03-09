@@ -10,11 +10,9 @@
 
 class Interpolation {
   public:
-  //==============================================================================
   Interpolation();
   ~Interpolation();
 
-  //==============================================================================
   void Interpolate (int FR, float y1, float y2, float y3, float y4, int pasos);
 
   void initialise (int numCh);
@@ -41,11 +39,11 @@ typedef int32_t RMJuceBufferError;
 const uint32_t kGeneralRingTimeBoundsQueueSize = 32;
 const uint32_t kGeneralRingTimeBoundsQueueMask = kGeneralRingTimeBoundsQueueSize - 1;
 
-class RMRingBuffer : public juce::Component {
+class RingBuffer : public juce::Component {
   public:
   typedef int64_t SampleTime;
-  RMRingBuffer();
-  ~RMRingBuffer() override;
+  RingBuffer();
+  ~RingBuffer() override;
   void Allocate (int nChannels, uint32_t capacityFrames); // capacityFrames will be rounded up to a power of 2
   void Deallocate();
 
@@ -87,10 +85,9 @@ class RMRingBuffer : public juce::Component {
   int32_t getOffset (int delayInSamples, int numberOfFrames);
 
   private:
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RMRingBuffer)
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RingBuffer)
   int mNumberChannels;
   uint32_t mNumSamples; // per channel, must be a power of 2
-  //uint32_t                    mCapacityFramesMask;
   juce::AudioBuffer<float> JuceBuffer;
   int StartWriteFrame;
 
@@ -101,7 +98,7 @@ class RMRingBuffer : public juce::Component {
     volatile uint32_t mUpdateCounter;
   } TimeBounds;
 
-  RMRingBuffer::TimeBounds mTimeBoundsQueue[kGeneralRingTimeBoundsQueueSize];
+  RingBuffer::TimeBounds mTimeBoundsQueue[kGeneralRingTimeBoundsQueueSize];
   std::atomic<uint32_t> mTimeBoundsQueuePtr;
   // these should only be called from Store.
   SampleTime StartTime() const {
@@ -112,11 +109,9 @@ class RMRingBuffer : public juce::Component {
   }
   void SetTimeBounds (SampleTime startTime, SampleTime endTime);
 
-  // == CA Atomic
 
   inline bool CAAtomicCompareAndSwap32Barrier (uint32_t oldValue, uint32_t newValue, std::atomic<uint32_t>* theValue);
 
-  // === CA Bit Operations
   inline uint32_t NextPowerOfTwo (uint32_t x);
   inline uint32_t Log2Ceil (uint32_t x);
   inline uint32_t CountLeadingZeroes (uint32_t arg);

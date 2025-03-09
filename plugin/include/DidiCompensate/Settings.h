@@ -1,12 +1,12 @@
 #pragma once
 
-#include "RayRingBuffer.h"
+#include "RingBuffer.h"
 #include "AudioDeviceManager.h"
 
 #include <juce_core/juce_core.h>
 #include <memory>
 
-class RMRingBuffer;
+class RingBuffer;
 
 struct DelayCompensationSettings {
   float detectionThreshold { 0.0f };
@@ -60,10 +60,10 @@ struct AudioDeviceConfig {
 
 /*
 struct RingBuffer {
-    std::unique_ptr<RMRingBuffer> buffer;
+    std::unique_ptr<RingBuffer> buffer;
 
     RingBuffer(size_t size)
-        : buffer(std::make_unique<RMRingBuffer>(size)) {}
+        : buffer(std::make_unique<RingBuffer>(size)) {}
 };
 */
 
@@ -117,7 +117,7 @@ class Settings {
   int inputChannels;
   int outputChannels;
 
-  RMRingBuffer* ringBuffer;
+  RingBuffer* ringBuffer;
 
   private:
 };
