@@ -24,7 +24,7 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
   didiSettings.inChannels = 2;
   didiSettings.OutChannels = 2;
   didiSettings.XcorrWindowSize = 4096;
-  didiSettings.maxDelayInSpl = 800;
+  didiSettings.maxDelayInSamples = 800;
   didiSettings.ringBuffer = &mRingBuffer;
 
   mRMAudioDevice.initialize (&DeviceManager, didiSettings.inChannels, didiSettings.OutChannels);
@@ -124,8 +124,8 @@ void AudioPluginAudioProcessor::prepareToPlay (double sampleRate,
   didiSettings.bufferSize = samplesPerBlock;
   didiSettings.FrecMuestreo = static_cast<int>(sampleRate);
   didiProcessor.initialize (&didiSettings);
-  didiProcessor.enableChannelForAnalisis (1);
-  didiProcessor.enableChannelForAnalisis (2);
+  didiProcessor.enableChannelForAnalysis (1);
+  didiProcessor.enableChannelForAnalysis (2);
 
   // Delay Line
   DBG("Allocating Ring Buffer: Channels=" + juce::String(didiSettings.inChannels) + " Frames=65536");

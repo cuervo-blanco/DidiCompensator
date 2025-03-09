@@ -21,7 +21,7 @@ public:
   juce::Array<bool>* getActiveChannelsForAnalysis();
   void pushBuffer(juce::AudioBuffer<float>* inputData);
 
-  float getPeakDelta(std::vector<float> inputVector, std::vector<int> outputVector);
+  float getDeltaPeak(std::vector<float> inputVector, std::vector<int> outputVector);
   float getMaximumPeak(std::vector<float> inputVector, std::vector<int> outputVector);
   void extractPeakInformation(std::vector<float> inputVector, std::vector<int> outputVector);
   void insertIntoStatisticalTable(int channel, float correlation, float phase, float delay);
@@ -47,7 +47,7 @@ private:
   juce::Array<float> crossCorrelationResults;
   std::vector<float> crossCorrelationResultsVector;
     
-  int delayInSamples
+  int delayInSamples;
   int maxDelta;
   PeakFinder peakFinder;
 
