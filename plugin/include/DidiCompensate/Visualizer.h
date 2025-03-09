@@ -12,9 +12,9 @@ class InputLevelMeter : public juce::Component {
 
   ~InputLevelMeter() override;
 
-  void dibujar();
   void paint (juce::Graphics& g) override;
   void setLevel (float lev);
+  void draw();
 
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (InputLevelMeter)
@@ -26,22 +26,29 @@ class ConfigSummary : public juce::Component {
   public:
   ConfigSummary();
   ~ConfigSummary() override;
+
   void paint (juce::Graphics& g) override;
   void resized() override;
-  void Inicializar (Settings* newSettings);
+
+  void initialize(Settings* newSettings);
   void setCPUUsage (float usage);
-  void setNivel (float newNivel);
-  void GenerarResumen();
+  void setLevel (float newLevel);
+
+  void generateSummary();
 
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConfigSummary)
-  InputLevelMeter medDeNivel;
+
+  InputLevelMeter levelMeter;
+
   juce::Label cpuUsageText;
-  juce::Label DispEntradaLabel;
-  juce::Label DispSalidaLabel;
-  juce::Label FrecMuestreoLabel;
-  juce::Label TamBufferLabel;
-  float nivel;
+  juce::Label inputDeviceLabel;
+  juce::Label outputDeviceLabel;
+  juce::Label sampleRateLabel;
+  juce::Label bufferSizeLabel;
+
+  float level;
+
   Settings* configSettings;
 };
 
@@ -49,19 +56,21 @@ class SourceConfig : public juce::Component {
   public:
   SourceConfig();
   ~SourceConfig() override;
+
   void paint (juce::Graphics& g) override;
   void resized() override;
-  void Inicializar (Settings* newSettings);
-  void enviarConfiguracion (juce::ComboBox* comp);
-  void poblar();
-  void repoblar();
-  void actualizarSeleccion();
-  void flipBit (juce::BigInteger& chans, int index, int minNumber, int maxNumber);
+  void initialize(Settings* newSettings);
+  void sendConfiguration(juce::ComboBox* comboBox);
+  void populate();
+  void repopulate();
+  void updateSelection();
 
   private:
+  void flipBit (juce::BigInteger& channels, int index, int minNumber, int maxNumber);
+
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SourceConfig)
 
-  juce::ComboBox NumFueVir, NumFueReaFront, NumFueReaLat, NumFueReaTras, DisEntreFueRea, DistAntenaFront, DistAntenasLat, DistAntenaTrasera;
+  juce::ComboBox numVirtualSources, numRealFront, numRealSide, numRealBack, spacingRealSources, frontAntennaSpacing, sideAntennaSpacing, backAntennaSpacing;
   Settings* sourceConfigSettings;
 };
 
@@ -71,18 +80,18 @@ class DSPConfig : public juce::Component {
   ~DSPConfig() override;
   void paint (juce::Graphics& g) override;
   void resized() override;
-  void Inicializar (Settings* newSettings);
-  void enviarConfiguracion (juce::ComboBox* comp);
-  void poblar();
-  void repoblar();
+  void initialize(Settings* newSettings);
+  void sendConfiguration(juce::ComboBox* comboBox);
+  void populate();
+  void repopulate();
 
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DSPConfig)
 
-  juce::ComboBox DispEntrada, DispSalida, FrecMuestreo, TamDeBuffer, NumEntradas, NumSalidas;
+  juce::ComboBox inputDevice, outputDevice, sampleRate, bufferSize, numInputs, numOutputs;
   Settings* dspSettings;
 
-  bool configurado { false };
+  bool configured { false };
 };
 
 class Visualizer : public juce::Component {
@@ -93,30 +102,31 @@ class Visualizer : public juce::Component {
   void paint (juce::Graphics&) override;
   void resized() override;
 
-  void ConfigurarVisu (Settings* newSettings);
-  void LogCuadrodeCuadro (juce::Array<juce::Array<float>>* array, juce::String Nombre);
-  void LogCuadro (juce::Array<float>* array, juce::String Nombre);
-  void ActualizarVisuFuentesVirtuales();
-  void activarBotones();
-  void desactivarBotones();
-  void moverFuenteVirtual (int idxFuente, float PosXenM, float PosYenM);
-  void dspConfigRepoblar();
-  void confFueRepoblar();
+  void configureVisualizer(Settings* newSettings);
+  void logFrameData(juce::Array<juce::Array<float>>* array, juce::String name);
+  void logFrame(juce::Array<float>* array, juce::String name);
+  void updateVirtualSourceVisualizer();
+  void activateButtons();
+  void deactivateButtons();
+  void moveVirtualSource(int sourceIndex, float posX, float posY);
+  void dspConfigRepopulate();
+  void sourceConfigRepopulate();
   void setCPUUsageAndLevel (float cpu, float level);
-  void generarResumen();
-  void ObtenerRelPxM();
-  void ActualizarPosFuenteVirtual (int IdxFuente);
-  void inicializarFuentesVirtuales();
-  void SourceConfigActualizarSeleccion();
+  void generateSummary();
 
   private:
+  void calculatePxToMeterRatio();
+  void updateVirtualSourcePosition(int sourceIndex);
+  void initializeVirtualSources();
+  void updateSourceConfigSelection();
+
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Visualizer)
 
   bool confInicial { false };
   Settings* visualizerSettings;
 
-  juce::TabbedComponent TabComp;
   ConfigSummary configSummary;
+  juce::TabbedComponent tabComponent;
   SourceConfig sourceConfig;
   DSPConfig dspConfig;
 };

@@ -7,7 +7,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor (
   : AudioProcessorEditor (&p), processorRef (p), didiVisualizer (p.didiVisualizer) {
   setSize (800, 600);
   addAndMakeVisible (didiVisualizer);
-  didiVisualizer.ConfigurarVisu (&processorRef.didiSettings);
+  didiVisualizer.configureVisualizer(&processorRef.didiSettings);
 }
 
 AudioPluginAudioProcessorEditor::~AudioPluginAudioProcessorEditor() {}
