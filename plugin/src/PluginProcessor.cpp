@@ -18,34 +18,34 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
       .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
 #endif
   ) {
-  didiSettings.tresholdDetect = 0.05f;
-  didiSettings.trackRef = 0;
-  didiSettings.InterpNumSpls = 500;
-  didiSettings.inChannels = 2;
-  didiSettings.OutChannels = 2;
-  didiSettings.XcorrWindowSize = 4096;
-  didiSettings.maxDelayInSamples = 800;
+  didiSettings.detectionThreshold = 0.05f;
+  didiSettings.referenceTrack = 0;
+  didiSettings.interpolationSamples = 500;
+  didiSettings.inputChannels = 2;
+  didiSettings.outputChannels = 2;
+  didiSettings.crossCorrelationWindowSize = 4096;
+  didiSettings.maxDelaySamples = 800;
   didiSettings.ringBuffer = &mRingBuffer;
 
-  mRMAudioDevice.initialize (&DeviceManager, didiSettings.inChannels, didiSettings.OutChannels);
+  mRMAudioDevice.initialize(&deviceManager, didiSettings.inputChannels, didiSettings.outputChannels);
 
-  didiSettings.DeviceManager = &DeviceManager;
-  didiSettings.DisposivosDeAudioDisponibles = mRMAudioDevice.getIODevicesArray();
-  if (didiSettings.DisposivosDeAudioDisponibles.size() == 0) {
+  didiSettings.deviceManager= &deviceManager;
+  didiSettings.availableAudioDevices = mRMAudioDevice.getIODevicesArray();
+  if (didiSettings.availableAudioDevices.size() == 0) {
     DBG("No audio devices found!");
-    didiSettings.DisposivosDeAudioDisponibles.add("No Device"); // Prevent empty array access
+    didiSettings.availableAudioDevices.add("No Device"); // Prevent empty array access
   }
-  didiSettings.FrecsMuestreoDisponibles = mRMAudioDevice.getAvailableSampleRates();
-  didiSettings.TamsDeBufferDisponibles = mRMAudioDevice.getAvailableBufferSizes();
-  didiSettings.IdxDispEntrada = mRMAudioDevice.getInputDeviceIdx();
-  didiSettings.IdxDispSalida = mRMAudioDevice.getOutputDeviceIdx();
+  didiSettings.availableSampleRates = mRMAudioDevice.getAvailableSampleRates();
+  didiSettings.availableBufferSizes = mRMAudioDevice.getAvailableBufferSizes();
+  didiSettings.inputDeviceIndex = mRMAudioDevice.getInputDeviceIdx();
+  didiSettings.outputDeviceIndex = mRMAudioDevice.getOutputDeviceIdx();
 
-  if (mRMAudioDevice.getMaxInputNumberChannels() < didiSettings.inChannels) {
-    didiSettings.inChannels = mRMAudioDevice.getMaxInputNumberChannels();
+  if (mRMAudioDevice.getMaxInputNumberChannels() < didiSettings.inputChannels) {
+    didiSettings.inputChannels = mRMAudioDevice.getMaxInputNumberChannels();
     std::cout << "Number of inputs changeg to: " << mRMAudioDevice.getMaxInputNumberChannels() << "\n";
   }
-  if (mRMAudioDevice.getMaxOutputNumberChannels() < didiSettings.OutChannels) {
-    didiSettings.OutChannels = mRMAudioDevice.getMaxOutputNumberChannels();
+  if (mRMAudioDevice.getMaxOutputNumberChannels() < didiSettings.outputChannels) {
+    didiSettings.outputChannels = mRMAudioDevice.getMaxOutputNumberChannels();
     std::cout << "Number of outputs changeg to: " << mRMAudioDevice.getMaxOutputNumberChannels() << "\n";
   }
 }
@@ -111,25 +111,25 @@ void AudioPluginAudioProcessor::changeProgramName (int index,
 void AudioPluginAudioProcessor::prepareToPlay (double sampleRate,
                                                int samplesPerBlock) {
   // Array´s
-  for (int Ch = 0; Ch < didiSettings.inChannels; Ch++) {
-    didiSettings.DelaysArrayAct.set (Ch, 0);
-    didiSettings.DelaysArrayAnt.set (Ch, 0);
-    didiSettings.ampMaxInst.set (Ch, didiSettings.tresholdDetect);
-    didiSettings.ampMaxGlob.set (Ch, didiSettings.tresholdDetect);
-    didiSettings.ampProm.set (Ch, 0.0f);
-    didiSettings.CorrSumIdx.set (Ch, 0.0f);
+  for (int Ch = 0; Ch < didiSettings.inputChannels; Ch++) {
+    didiSettings.activeDelaySamples.set (Ch, 0);
+    didiSettings.previousDelaySamples.set (Ch, 0);
+    didiSettings.instantaneousMaxAmplitude.set (Ch, didiSettings.detectionThreshold);
+    didiSettings.globalMaxAmplitude.set (Ch, didiSettings.detectionThreshold);
+    didiSettings.averageAmplitude.set (Ch, 0.0f);
+    didiSettings.correlationSums.set (Ch, 0.0f);
   }
 
   // Processor
   didiSettings.bufferSize = samplesPerBlock;
-  didiSettings.FrecMuestreo = static_cast<int>(sampleRate);
-  didiProcessor.initialize (&didiSettings);
+  didiSettings.sampleRate = static_cast<int>(sampleRate);
+  didiProcessor.initialize(&didiSettings);
   didiProcessor.enableChannelForAnalysis (1);
   didiProcessor.enableChannelForAnalysis (2);
 
   // Delay Line
-  DBG("Allocating Ring Buffer: Channels=" + juce::String(didiSettings.inChannels) + " Frames=65536");
-  mRingBuffer.Allocate(didiSettings.inChannels, 65536);
+  DBG("Allocating Ring Buffer: Channels=" + juce::String(didiSettings.inputChannels) + " Frames=65536");
+  mRingBuffer.Allocate(didiSettings.inputChannels, 65536);
 }
 
 void AudioPluginAudioProcessor::releaseResources() {}
@@ -160,7 +160,7 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
   juce::ScopedNoDenormals noDenormals;
   auto totalNumInputChannels = getTotalNumInputChannels();
   auto totalNumOutputChannels = getTotalNumOutputChannels();
-  DBG("Processing Block: Channels=" + juce::String(didiSettings.inChannels));
+  DBG("Processing Block: Channels=" + juce::String(didiSettings.inputChannels));
 
   // This is here to avoid people getting screaming feedback
   for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i) {
@@ -169,16 +169,16 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
   mRingBuffer.Store (&buffer, static_cast<uint32_t> (buffer.getNumSamples()), 0);
 
-  if (didiSettings.activateCompensation) {
-    for (int Ch = 0; Ch < didiSettings.inChannels; Ch++) {
-      int delayNuevo = didiSettings.DelaysArrayAct.getUnchecked (Ch);
-      int delayViejo = didiSettings.DelaysArrayAnt.getUnchecked (Ch);
+  if (didiSettings.compensationActive) {
+    for (int Ch = 0; Ch < didiSettings.inputChannels; Ch++) {
+      int delayNuevo = didiSettings.activeDelaySamples.getUnchecked (Ch);
+      int delayViejo = didiSettings.previousDelaySamples.getUnchecked (Ch);
 
       if (delayNuevo > delayViejo + 15 || delayNuevo < delayViejo - 15) {
         buffer.clear (Ch, 0, buffer.getNumSamples());
-        mRingBuffer.FetchMovCrossFade (&buffer, static_cast<uint32_t> (buffer.getNumSamples()), delayViejo, delayNuevo, Ch, Ch, didiSettings.InterpNumSpls);
+        mRingBuffer.FetchMovCrossFade (&buffer, static_cast<uint32_t> (buffer.getNumSamples()), delayViejo, delayNuevo, Ch, Ch, didiSettings.interpolationSamples);
 
-        didiSettings.DelaysArrayAnt.set (Ch, delayNuevo);
+        didiSettings.previousDelaySamples.set (Ch, delayNuevo);
       } else {
         mRingBuffer.Fetch (&buffer, static_cast<uint32_t> (buffer.getNumSamples()), delayViejo, Ch, Ch);
       }

@@ -76,48 +76,46 @@ struct Settings {
   RingBuffer ringBuffer;
   */
 
-  float tresholdDetect;
-  bool activateCompensation{true}; 
-  int trackRef;
-  int InterpNumSpls;
+  float detectionThreshold{0.0f};
+  bool compensationActive{true};
+  int referenceTrack{0};
+  int interpolationSamples{0};
+  int minDelaySamples{0};
+  int crossCorrelationWindowSize{0};
+  int maxDelaySamples{0};
 
-  juce::Array<float> ampMaxInst;
-  juce::Array<float> ampMaxGlob;
-  juce::Array<float> ampProm;
-  juce::Array<int> DelaysArrayAct;
-  juce::Array<int> DelaysArrayAnt;
-  juce::Array<float> CorrSumIdx;
+  int bufferSize{0};
+  int sampleRate{44100};
+  juce::Array<int> availableSampleRates;
+  juce::Array<int> availableBufferSizes;
 
-  juce::Array<float> resultCorr;
-  juce::Array<float> resultFase;
-  juce::Array<float> resultSum;
-  juce::Array<float> resultDelay;
-  juce::Array<float> deltaPicoMax;
+  juce::Array<float> instantaneousMaxAmplitude;
+  juce::Array<float> globalMaxAmplitude;
+  juce::Array<float> averageAmplitude;
 
-  int inChannels;
-  int OutChannels;
-
+  juce::Array<int> activeDelaySamples;
+  juce::Array<int> previousDelaySamples;
+    
+  juce::Array<float> correlationSums;
+  juce::Array<float> correlationResults;
+  juce::Array<float> phaseResults;
+  juce::Array<float> summedResults;
+  juce::Array<float> delayResults;
+  juce::Array<float> deltaPeakMaxValues;
   juce::Array<int> deltaSamples;
 
-  juce::Array<bool> pistasActivasParaAnalisis;
+  juce::Array<bool> activeChannelsForAnalysis;
 
-  int MinDelaySplVal;
-  int MinimumDelaySPLValue;
+  int inputDeviceIndex{0};
+  int outputDeviceIndex{0};
 
-  int XcorrWindowSize;
-  int maxDelayInSamples;
-  int bufferSize;
-  int FrecMuestreo;
+  juce::StringArray availableAudioDevices;
+
+  juce::AudioDeviceManager* deviceManager;
+
+  int inputChannels;
+  int outputChannels;
 
   RMRingBuffer* ringBuffer;
-
-  juce::AudioDeviceManager* DeviceManager;
-  juce::Array<int> FrecsMuestreoDisponibles;
-  juce::StringArray FrecsMuestreoDisponiblesStr;
-  juce::Array<int> TamsDeBufferDisponibles;
-  juce::StringArray TamsDeBufferDisponiblesStr;
-  juce::StringArray DisposivosDeAudioDisponibles;
-  int IdxDispEntrada {0};
-  int IdxDispSalida {0};
 };
 

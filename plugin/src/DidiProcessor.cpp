@@ -17,19 +17,19 @@ DidiProcessor::~DidiProcessor() {
 void DidiProcessor::initialize(Settings* settingsConfig) {
   didiSettings = settingsConfig;
 
-  relativeRingBufferSize = (didiSettings->XcorrWindowSize / didiSettings->bufferSize) + 1;
-  didiSettings->MinDelaySplVal = didiSettings->maxDelayInSamples;
-  didiSettings->pistasActivasParaAnalisis.resize (didiSettings->inChannels);
+  relativeRingBufferSize = (didiSettings->crossCorrelationWindowSize / didiSettings->bufferSize) + 1;
+  didiSettings->minDelaySamples = didiSettings->maxDelaySamples;
+  didiSettings->activeChannelsForAnalysis.resize (didiSettings->inputChannels);
 
-  for (int k = 0; k < didiSettings->inChannels; k++) {
-    didiSettings->pistasActivasParaAnalisis.set (k, false);
+  for (int k = 0; k < didiSettings->inputChannels; k++) {
+    didiSettings->activeChannelsForAnalysis.set (k, false);
 
     for (int y = 0; y < relativeRingBufferSize; y++) {
-      insertIntoTwoDimensionalTable (&didiSettings->resultDelay, k, y, 0.0f);
-      insertIntoTwoDimensionalTable (&didiSettings->resultSum, k, y, 0.0f);
-      insertIntoTwoDimensionalTable (&didiSettings->resultCorr, k, y, 0.0f);
-      insertIntoTwoDimensionalTable (&didiSettings->resultFase, k, y, 0.0f);
-      insertIntoTwoDimensionalTable (&didiSettings->deltaPicoMax, k, y, 0.0f);
+      insertIntoTwoDimensionalTable (&didiSettings->delayResults, k, y, 0.0f);
+      insertIntoTwoDimensionalTable (&didiSettings->summedResults, k, y, 0.0f);
+      insertIntoTwoDimensionalTable (&didiSettings->correlationResults, k, y, 0.0f);
+      insertIntoTwoDimensionalTable (&didiSettings->phaseResults, k, y, 0.0f);
+      insertIntoTwoDimensionalTable (&didiSettings->deltaPeakMaxValues, k, y, 0.0f);
     }
 
     didiSettings->deltaSamples.set (k, 0);
@@ -38,11 +38,11 @@ void DidiProcessor::initialize(Settings* settingsConfig) {
 }
 
 void DidiProcessor::enableChannelForAnalysis (int channel) {
-  didiSettings->pistasActivasParaAnalisis.set (channel, true);
+  didiSettings->activeChannelsForAnalysis.set (channel, true);
 }
 
 void DidiProcessor::disableChannelForAnalysis (int channel) {
-  didiSettings->pistasActivasParaAnalisis.set (channel, false);
+  didiSettings->activeChannelsForAnalysis.set (channel, false);
 }
 
 void DidiProcessor::pushBuffer (juce::AudioBuffer<float>* inputData) {
@@ -50,50 +50,50 @@ void DidiProcessor::pushBuffer (juce::AudioBuffer<float>* inputData) {
 }
 
 void DidiProcessor::analyzeAudioChannels() {
-  for (int channel = 0; channel < didiSettings->inChannels; ++channel) {
-    didiSettings->ampMaxInst.set (channel, 0.0f);
-    bool analizar = didiSettings->pistasActivasParaAnalisis.getUnchecked (channel);
+  for (int channel = 0; channel < didiSettings->inputChannels; ++channel) {
+    didiSettings->instantaneousMaxAmplitude.set (channel, 0.0f);
+    bool analizar = didiSettings->activeChannelsForAnalysis.getUnchecked (channel);
     if (analizar && isFree) {
-      delayInSamples = (didiSettings->XcorrWindowSize / 2) + 1;
+      delayInSamples = (didiSettings->crossCorrelationWindowSize / 2) + 1;
 
       float maxDc = didiSettings->ringBuffer->getMax (channel, delayInSamples, didiSettings->bufferSize, didiSettings->bufferSize);
-      float maxDcAnt = didiSettings->ampMaxGlob.getUnchecked (channel); // get last peak value
+      float maxDcAnt = didiSettings->globalMaxAmplitude.getUnchecked (channel); // get last peak value
       if (maxDc > maxDcAnt) { // if new peak is bigger than last peak
-        didiSettings->ampMaxGlob.set (channel, maxDc); // add to array of peaks per channel
-      } else if (maxDcAnt > didiSettings->tresholdDetect) { //else if bigger than treshold
-        didiSettings->ampMaxGlob.set (channel, maxDcAnt - 0.0005f); // reduce value from peak
+        didiSettings->globalMaxAmplitude.set (channel, maxDc); // add to array of peaks per channel
+      } else if (maxDcAnt > didiSettings->detectionThreshold) { //else if bigger than treshold
+        didiSettings->globalMaxAmplitude.set (channel, maxDcAnt - 0.0005f); // reduce value from peak
       }
 
-      float promDc = didiSettings->ringBuffer->getProm (channel, didiSettings->XcorrWindowSize, didiSettings->XcorrWindowSize, didiSettings->bufferSize);
+      float promDc = didiSettings->ringBuffer->getProm (channel, didiSettings->crossCorrelationWindowSize, didiSettings->crossCorrelationWindowSize, didiSettings->bufferSize);
 
-      float promDcAnt = didiSettings->ampProm.getUnchecked (channel); // get last mean value
+      float promDcAnt = didiSettings->averageAmplitude.getUnchecked (channel); // get last mean value
         //
       const float epsilon = 1e-6f; // const float epsilon = 1e-6f;
       if (std::abs (promDcAnt) > epsilon) { // if is not the first time
-        didiSettings->ampProm.set (channel, (promDcAnt + promDc) / 2); //set prom of two mean values
+        didiSettings->averageAmplitude.set (channel, (promDcAnt + promDc) / 2); //set prom of two mean values
       } else
-        didiSettings->ampProm.set (channel, promDc); // else set actual mean value
+        didiSettings->averageAmplitude.set (channel, promDc); // else set actual mean value
 
-      float tresholdInst = (didiSettings->ampMaxGlob.getUnchecked (channel) * 0.5f) + (didiSettings->tresholdDetect * 0.5f);
+      float tresholdInst = (didiSettings->globalMaxAmplitude.getUnchecked (channel) * 0.5f) + (didiSettings->detectionThreshold * 0.5f);
 
       if (maxDc > tresholdInst) { // detectar pico señal // agragar max - prom > 50% max
-        didiSettings->ampMaxInst.set (channel, maxDc);
+        didiSettings->instantaneousMaxAmplitude.set (channel, maxDc);
       }
     }
   }
 
   float max = 0.0f;
   int channel = 0;
-  int numChannels = didiSettings->pistasActivasParaAnalisis.size();
+  int numChannels = didiSettings->activeChannelsForAnalysis.size();
   for (int ch = 0; ch < numChannels; ++ch) {
-    DBG("Checking ampMaxInst: size=" << didiSettings->ampMaxInst.size() << ", ch=" << ch);
-    DBG("Checking pistasActivasParaAnalisis: size=" << didiSettings->pistasActivasParaAnalisis.size() << ", ch=" << ch);
-    if (ch >= didiSettings->ampMaxInst.size()) {
-      DBG("Skipping ch=" << ch << " as ampMaxInst is too small!");
+    DBG("Checking instantaneousMaxAmplitude: size=" << didiSettings->instantaneousMaxAmplitude.size() << ", ch=" << ch);
+    DBG("Checking activeChannelsForAnalysis: size=" << didiSettings->activeChannelsForAnalysis.size() << ", ch=" << ch);
+    if (ch >= didiSettings->instantaneousMaxAmplitude.size()) {
+      DBG("Skipping ch=" << ch << " as instantaneousMaxAmplitude is too small!");
       continue;
     }
-    bool analizar = didiSettings->pistasActivasParaAnalisis.getUnchecked (ch);
-    float MaxAct = didiSettings->ampMaxInst.getUnchecked(ch);
+    bool analizar = didiSettings->activeChannelsForAnalysis.getUnchecked (ch);
+    float MaxAct = didiSettings->instantaneousMaxAmplitude.getUnchecked(ch);
     if (analizar && MaxAct > max) {
       max = MaxAct;
       channel = ch;
@@ -105,31 +105,31 @@ void DidiProcessor::analyzeAudioChannels() {
 }
 
 void DidiProcessor::applyCrossCorrelation(int channel) {
-  float maxDc = didiSettings->ampMaxInst.getUnchecked (channel);
-  float promDc = didiSettings->ampProm.getUnchecked (channel);
+  float maxDc = didiSettings->instantaneousMaxAmplitude.getUnchecked (channel);
+  float promDc = didiSettings->averageAmplitude.getUnchecked (channel);
   juce::ignoreUnused (maxDc);
   juce::ignoreUnused (promDc);
 
-  delayInSamples = (didiSettings->XcorrWindowSize / 2) + 1;
-  float maxDcRef = didiSettings->ringBuffer->getMax (didiSettings->trackRef, delayInSamples, didiSettings->bufferSize, didiSettings->bufferSize);
-  float maxDcAntRef = didiSettings->ampMaxGlob.getUnchecked (didiSettings->trackRef);
+  delayInSamples = (didiSettings->crossCorrelationWindowSize / 2) + 1;
+  float maxDcRef = didiSettings->ringBuffer->getMax (didiSettings->referenceTrack, delayInSamples, didiSettings->bufferSize, didiSettings->bufferSize);
+  float maxDcAntRef = didiSettings->globalMaxAmplitude.getUnchecked (didiSettings->referenceTrack);
   if (maxDcRef > maxDcAntRef) {
-    didiSettings->ampMaxGlob.set (didiSettings->trackRef, maxDcRef);
-  } else if (maxDcAntRef > didiSettings->tresholdDetect) {
-    didiSettings->ampMaxGlob.set (didiSettings->trackRef, maxDcAntRef - 0.0005f);
+    didiSettings->globalMaxAmplitude.set (didiSettings->referenceTrack, maxDcRef);
+  } else if (maxDcAntRef > didiSettings->detectionThreshold) {
+    didiSettings->globalMaxAmplitude.set (didiSettings->referenceTrack, maxDcAntRef - 0.0005f);
   }
-  float promDcRef = didiSettings->ringBuffer->getProm (didiSettings->trackRef, didiSettings->XcorrWindowSize, didiSettings->XcorrWindowSize, didiSettings->bufferSize);
-  didiSettings->ampProm.set (didiSettings->trackRef, promDcRef);
-  float tresholdInst = (didiSettings->ampMaxGlob.getUnchecked (didiSettings->trackRef) * 0.8f) + (didiSettings->tresholdDetect * 0.2f);
+  float promDcRef = didiSettings->ringBuffer->getProm (didiSettings->referenceTrack, didiSettings->crossCorrelationWindowSize, didiSettings->crossCorrelationWindowSize, didiSettings->bufferSize);
+  didiSettings->averageAmplitude.set (didiSettings->referenceTrack, promDcRef);
+  float tresholdInst = (didiSettings->globalMaxAmplitude.getUnchecked (didiSettings->referenceTrack) * 0.8f) + (didiSettings->detectionThreshold * 0.2f);
   juce::ignoreUnused (tresholdInst);
-  if (maxDcRef > didiSettings->tresholdDetect * 0.8f) { // agragar max - prom > 50% max
+  if (maxDcRef > didiSettings->detectionThreshold * 0.8f) { // agragar max - prom > 50% max
     isFree = false;
     didiSettings->ringBuffer->FetchMoreThanBufferSize (
       &sampleBuffers,
       static_cast<uint32_t> (didiSettings->bufferSize),
       static_cast<uint32_t> (sampleBuffers.getNumSamples()),
       sampleBuffers.getNumSamples(),
-      didiSettings->trackRef,
+      didiSettings->referenceTrack,
       0);
     didiSettings->ringBuffer->FetchMoreThanBufferSize (
       &sampleBuffers,
@@ -140,7 +140,7 @@ void DidiProcessor::applyCrossCorrelation(int channel) {
       1);
     normalizeAudioBuffer (&sampleBuffers);
 
-    computeCrossCorrelationVectorized (&sampleBuffers, didiSettings->maxDelayInSamples);
+    computeCrossCorrelationVectorized (&sampleBuffers, didiSettings->maxDelaySamples);
 
     std::vector<int> out;
 
@@ -321,8 +321,8 @@ void DidiProcessor::extractPeakInformation(std::vector<float> inputVector, std::
     }
   }
   crossCorrelationPeakDelta = ((max1 - max2) * 100) / max1;
-  crossCorrelationPeakPosition1 = pos1 - didiSettings->maxDelayInSamples;
-  crossCorrelationPeakPosition2 = pos2 - didiSettings->maxDelayInSamples;
+  crossCorrelationPeakPosition1 = pos1 - didiSettings->maxDelaySamples;
+  crossCorrelationPeakPosition2 = pos2 - didiSettings->maxDelaySamples;
 }
 
 void DidiProcessor::timerCallback() {
@@ -334,35 +334,36 @@ void DidiProcessor::insertIntoStatisticalTable(int channel, float correlation, f
   bool noHubo = true;
 
   for (int i = 0; i < relativeRingBufferSize; i++) {
-    float delayAct = getValueFromTwoDimensionalTable (&didiSettings->resultDelay, channel, i);
+    float delayAct = getValueFromTwoDimensionalTable (&didiSettings->delayResults, channel, i);
     float factDeltaPicoMax = 0.0f;
 
-    float deltaPicoMaxAct = getValueFromTwoDimensionalTable (&didiSettings->deltaPicoMax, channel, i);
+    float deltaPicoMaxAct = getValueFromTwoDimensionalTable (&didiSettings->deltaPeakMaxValues, channel, i);
     if (deltaPicoMaxAct > 0) {
       factDeltaPicoMax = correlation / deltaPicoMaxAct;
     } else
       factDeltaPicoMax = 1.0f;
 
     if (delayAct - 20 < delayAmount && delayAct + 20 > delayAmount) {
-      insertIntoTwoDimensionalTable (&didiSettings->resultDelay, channel, i, (delayAct + delayAmount) / 2);
-      insertIntoTwoDimensionalTable (&didiSettings->resultCorr, channel, i, (getValueFromTwoDimensionalTable (&didiSettings->resultCorr, channel, i) + correlation) / 2);
+      insertIntoTwoDimensionalTable(&didiSettings->delayResults, channel, i, (delayAct + delayAmount) / 2);
+      insertIntoTwoDimensionalTable(&didiSettings->correlationResults, channel, i, (getValueFromTwoDimensionalTable(&didiSettings->correlationResults, channel, i) + correlation) / 2);
 
       if (deltaPicoMaxAct < correlation) {
-        insertIntoTwoDimensionalTable (&didiSettings->deltaPicoMax, channel, i, correlation);
-      } else
-        insertIntoTwoDimensionalTable (&didiSettings->deltaPicoMax, channel, i, deltaPicoMaxAct - 0.0001f);
+        insertIntoTwoDimensionalTable(&didiSettings->deltaPeakMaxValues, channel, i, correlation);
+      } else{
+        insertIntoTwoDimensionalTable(&didiSettings->deltaPeakMaxValues, channel, i, deltaPicoMaxAct - 0.0001f);
+      }
 
-      float resultSumAct = getValueFromTwoDimensionalTable (&didiSettings->resultSum, channel, i);
+      float resultSumAct = getValueFromTwoDimensionalTable (&didiSettings->summedResults, channel, i);
 
       if (resultSumAct < 10) {
-        insertIntoTwoDimensionalTable (&didiSettings->resultSum, channel, i, resultSumAct + factDeltaPicoMax);
+        insertIntoTwoDimensionalTable (&didiSettings->summedResults, channel, i, resultSumAct + factDeltaPicoMax);
       }
 
       noHubo = false;
     } else {
-      float resSumAct = getValueFromTwoDimensionalTable (&didiSettings->resultSum, channel, i);
+      float resSumAct = getValueFromTwoDimensionalTable (&didiSettings->summedResults, channel, i);
       if (resSumAct > 0) {
-        insertIntoTwoDimensionalTable (&didiSettings->resultSum, channel, i, resSumAct - factDeltaPicoMax);
+        insertIntoTwoDimensionalTable (&didiSettings->summedResults, channel, i, resSumAct - factDeltaPicoMax);
       }
     }
   }
@@ -371,17 +372,17 @@ void DidiProcessor::insertIntoStatisticalTable(int channel, float correlation, f
     float sumTemp = 20.0f;
     int pos = 0;
     for (int o = 0 + 1; o < relativeRingBufferSize; o++) {
-      float resSumAct = getValueFromTwoDimensionalTable (&didiSettings->resultSum, channel, o);
+      float resSumAct = getValueFromTwoDimensionalTable (&didiSettings->summedResults, channel, o);
       if (sumTemp > resSumAct) {
         sumTemp = resSumAct;
         pos = o;
       }
     }
 
-    insertIntoTwoDimensionalTable(&didiSettings->resultCorr, channel, pos, correlation);
-    insertIntoTwoDimensionalTable(&didiSettings->resultFase, channel, pos, phase);
-    insertIntoTwoDimensionalTable(&didiSettings->resultSum, channel, pos, 1.0f);
-    insertIntoTwoDimensionalTable(&didiSettings->resultDelay, channel, pos, delayAmount);
+    insertIntoTwoDimensionalTable(&didiSettings->correlationResults, channel, pos, correlation);
+    insertIntoTwoDimensionalTable(&didiSettings->phaseResults, channel, pos, phase);
+    insertIntoTwoDimensionalTable(&didiSettings->summedResults, channel, pos, 1.0f);
+    insertIntoTwoDimensionalTable(&didiSettings->delayResults, channel, pos, delayAmount);
   }
 
   float coutSum = 0.0f;
@@ -389,14 +390,14 @@ void DidiProcessor::insertIntoStatisticalTable(int channel, float correlation, f
   float coutDelay = 0.0f;
 
   for (int o = 0; o < relativeRingBufferSize; o++) {
-    if (getValueFromTwoDimensionalTable (&didiSettings->resultSum, channel, o) > coutSum) {
-      coutSum = getValueFromTwoDimensionalTable (&didiSettings->resultSum, channel, o);
-      coutCorr = getValueFromTwoDimensionalTable (&didiSettings->resultCorr, channel, o);
-      coutDelay = getValueFromTwoDimensionalTable (&didiSettings->resultDelay, channel, o);
+    if (getValueFromTwoDimensionalTable(&didiSettings->summedResults, channel, o) > coutSum) {
+      coutSum = getValueFromTwoDimensionalTable(&didiSettings->summedResults, channel, o);
+      coutCorr = getValueFromTwoDimensionalTable(&didiSettings->correlationResults, channel, o);
+      coutDelay = getValueFromTwoDimensionalTable(&didiSettings->delayResults, channel, o);
     }
   }
 
-  float CorrSumIdxCh = didiSettings->CorrSumIdx.getUnchecked (channel);
+  float CorrSumIdxCh = didiSettings->correlationSums.getUnchecked (channel);
   if (coutSum > CorrSumIdxCh) {
     didiSettings->deltaSamples.set (channel,  static_cast<int>(coutDelay));
 
@@ -412,24 +413,24 @@ void DidiProcessor::insertIntoStatisticalTable(int channel, float correlation, f
       }
     }
 
-    if (didiSettings->MinDelaySplVal > min || didiSettings->MinDelaySplVal < min - 20) {
-      didiSettings->MinDelaySplVal = min;
+    if (didiSettings->minDelaySamples > min || didiSettings->minDelaySamples < min - 20) {
+      didiSettings->minDelaySamples = min;
     }
 
     int delayAct = 0;
-    int delayAnt = didiSettings->DelaysArrayAct.getUnchecked (channel);
+    int delayAnt = didiSettings->activeDelaySamples.getUnchecked (channel);
     juce::ignoreUnused (delayAnt);
-    if (didiSettings->MinDelaySplVal < 0) {
-      didiSettings->DelaysArrayAct.set (0, std::abs (didiSettings->MinDelaySplVal));
+    if (didiSettings->minDelaySamples < 0) {
+      didiSettings->activeDelaySamples.set (0, std::abs (didiSettings->minDelaySamples));
       for (int i = 1; i < didiSettings->deltaSamples.size(); i++) {
-        delayAct = std::abs (didiSettings->deltaSamples.getUnchecked (i) - didiSettings->MinDelaySplVal);
-        didiSettings->DelaysArrayAct.set (i, delayAct);
+        delayAct = std::abs (didiSettings->deltaSamples.getUnchecked (i) - didiSettings->minDelaySamples);
+        didiSettings->activeDelaySamples.set (i, delayAct);
       }
     } else {
-      didiSettings->DelaysArrayAct.set (0, 0);
+      didiSettings->activeDelaySamples.set (0, 0);
       for (int i = 1; i < didiSettings->deltaSamples.size(); i++) {
         delayAct = didiSettings->deltaSamples.getUnchecked (i);
-        didiSettings->DelaysArrayAct.set (i, delayAct);
+        didiSettings->activeDelaySamples.set (i, delayAct);
       }
     }
 
@@ -439,12 +440,12 @@ void DidiProcessor::insertIntoStatisticalTable(int channel, float correlation, f
     std::cout << "    countSum: ";
     std::cout << coutSum;
     std::cout << "    DelayRef: ";
-    std::cout << didiSettings->DelaysArrayAct.getUnchecked (0);
+    std::cout << didiSettings->activeDelaySamples.getUnchecked (0);
     std::cout << "    Delaychannel: ";
-    std::cout << didiSettings->DelaysArrayAct.getUnchecked (channel);
+    std::cout << didiSettings->activeDelaySamples.getUnchecked (channel);
     std::cout << "\n";
     if (CorrSumIdxCh <= 3) {
-      didiSettings->CorrSumIdx.set (channel, CorrSumIdxCh + 0.5f);
+      didiSettings->correlationSums.set (channel, CorrSumIdxCh + 0.5f);
     }
   }
 
@@ -452,5 +453,5 @@ void DidiProcessor::insertIntoStatisticalTable(int channel, float correlation, f
 }
 
 juce::Array<bool>* DidiProcessor::getActiveChannelsForAnalysis() {
-  return &didiSettings->pistasActivasParaAnalisis;
+  return &didiSettings->activeChannelsForAnalysis;
 }

@@ -51,7 +51,7 @@ public:
 private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
 
-  juce::AudioDeviceManager DeviceManager;
+  juce::AudioDeviceManager deviceManager;
   RMAudioDevice mRMAudioDevice;
   
   RMRingBuffer mRingBuffer;

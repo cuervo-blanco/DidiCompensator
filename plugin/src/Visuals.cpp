@@ -88,23 +88,23 @@ void ConfigResumen::GenerarResumen() {
       return;
   }
 
-  DBG("IdxDispEntrada: " << configSettings->IdxDispEntrada);
-  DBG("IdxDispSalida: " << configSettings->IdxDispSalida);
-  DBG("DisposivosDeAudioDisponibles size: " << configSettings->DisposivosDeAudioDisponibles.size());
+  DBG("inputDeviceIndex: " << configSettings->inputDeviceIndex);
+  DBG("outputDeviceIndex: " << configSettings->outputDeviceIndex);
+  DBG("availableAudioDevices size: " << configSettings->availableAudioDevices.size());
 
-  if (configSettings->IdxDispEntrada < 0 || configSettings->IdxDispEntrada >= configSettings->DisposivosDeAudioDisponibles.size()) {
-      DBG("IdxDispEntrada out of range! Skipping.");
+  if (configSettings->inputDeviceIndex < 0 || configSettings->inputDeviceIndex >= configSettings->availableAudioDevices.size()) {
+      DBG("inputDeviceIndex out of range! Skipping.");
       return;
   }
-  if (configSettings->IdxDispSalida < 0 || configSettings->IdxDispSalida >= configSettings->DisposivosDeAudioDisponibles.size()) {
-      DBG("IdxDispSalida out of range! Skipping.");
+  if (configSettings->outputDeviceIndex < 0 || configSettings->outputDeviceIndex >= configSettings->availableAudioDevices.size()) {
+      DBG("outputDeviceIndex out of range! Skipping.");
       return;
   }
 
-  if (configSettings->FrecMuestreo > 0) {
-      FrecMuestreoLabel.setText (juce::String (configSettings->FrecMuestreo), juce::dontSendNotification);
+  if (configSettings->sampleRate > 0) {
+      FrecMuestreoLabel.setText (juce::String (configSettings->sampleRate), juce::dontSendNotification);
   } else {
-      DBG("Invalid FrecMuestreo value!");
+      DBG("Invalid sampleRate value!");
   }
   if (configSettings->bufferSize > 0) {
       TamBufferLabel.setText(juce::String(configSettings->bufferSize), juce::dontSendNotification);
@@ -112,8 +112,8 @@ void ConfigResumen::GenerarResumen() {
       DBG("Invalid bufferSize value!");
   }
 
-  DispEntradaLabel.setText (configSettings->DisposivosDeAudioDisponibles.getReference (configSettings->IdxDispEntrada), juce::dontSendNotification);
-  DispSalidaLabel.setText (configSettings->DisposivosDeAudioDisponibles.getReference (configSettings->IdxDispSalida), juce::dontSendNotification);
+  DispEntradaLabel.setText (configSettings->availableAudioDevices.getReference (configSettings->inputDeviceIndex), juce::dontSendNotification);
+  DispSalidaLabel.setText (configSettings->availableAudioDevices.getReference (configSettings->outputDeviceIndex), juce::dontSendNotification);
 }
 
 void ConfigResumen::setCPUUsage (float usage) {
@@ -328,23 +328,23 @@ void ConfFuentes::flipBit (juce::BigInteger& chans, int index, int minNumber, in
 
 void ConfFuentes::enviarConfiguracion (juce::ComboBox* comp) {
   if (comp == &NumFueVir) {
-    if (comp->getSelectedId() - 1 != confFuentesSettings->inChannels) {
+    if (comp->getSelectedId() - 1 != confFuentesSettings->inputChannels) {
       auto numInputsSelected = comp->getSelectedId() - 1;
 
-      auto deviceSetup = confFuentesSettings->DeviceManager->getAudioDeviceSetup();
+      auto deviceSetup = confFuentesSettings->deviceManager->getAudioDeviceSetup();
 
       for (int p = 0; p < 256; p++) {
         flipBit (deviceSetup.inputChannels, p, 2, numInputsSelected);
       }
-      confFuentesSettings->DeviceManager->initialise (numInputsSelected, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
+      confFuentesSettings->deviceManager->initialise (numInputsSelected, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
 
-      auto NumInputs = confFuentesSettings->DeviceManager->getAudioDeviceSetup().inputChannels.getHighestBit() + 1;
+      auto NumInputs = confFuentesSettings->deviceManager->getAudioDeviceSetup().inputChannels.getHighestBit() + 1;
       if (NumInputs != numInputsSelected) {
-        confFuentesSettings->inChannels = NumInputs;
+        confFuentesSettings->inputChannels = NumInputs;
         std::cout << "Number of inputs changeg to: " << NumInputs << "\n";
       }
 
-      confFuentesSettings->inChannels = NumInputs;
+      confFuentesSettings->inputChannels = NumInputs;
     }
   }
 }
@@ -380,20 +380,20 @@ void ConfDSP::Inicializar (Settings* newSettings) {
 }
 
 void ConfDSP::poblar() {
-  DispEntrada.addItemList (dspSettings->DisposivosDeAudioDisponibles, 1);
-  DispSalida.addItemList (dspSettings->DisposivosDeAudioDisponibles, 1);
+  DispEntrada.addItemList (dspSettings->availableAudioDevices, 1);
+  DispSalida.addItemList (dspSettings->availableAudioDevices, 1);
 
-  for (int i = 0; i < dspSettings->FrecsMuestreoDisponibles.size(); i++) {
-    FrecMuestreo.addItem (juce::String (dspSettings->FrecsMuestreoDisponibles.getUnchecked (i)), i + 1);
+  for (int i = 0; i < dspSettings->availableSampleRates.size(); i++) {
+    FrecMuestreo.addItem (juce::String (dspSettings->availableSampleRates.getUnchecked (i)), i + 1);
   }
-  for (int i = 0; i < dspSettings->TamsDeBufferDisponibles.size(); i++) {
-    TamDeBuffer.addItem (juce::String (dspSettings->TamsDeBufferDisponibles.getUnchecked (i)), i + 1);
+  for (int i = 0; i < dspSettings->availableBufferSizes.size(); i++) {
+    TamDeBuffer.addItem (juce::String (dspSettings->availableBufferSizes.getUnchecked (i)), i + 1);
   }
 
-  DispEntrada.setSelectedItemIndex (dspSettings->IdxDispEntrada); //Completar
-  DispSalida.setSelectedItemIndex (dspSettings->IdxDispSalida); //Completar
-  FrecMuestreo.setSelectedItemIndex (dspSettings->FrecsMuestreoDisponibles.indexOf (dspSettings->FrecMuestreo)); //Completar
-  TamDeBuffer.setSelectedItemIndex (dspSettings->TamsDeBufferDisponibles.indexOf (dspSettings->bufferSize)); //Completar
+  DispEntrada.setSelectedItemIndex (dspSettings->inputDeviceIndex); //Completar
+  DispSalida.setSelectedItemIndex (dspSettings->outputDeviceIndex); //Completar
+  FrecMuestreo.setSelectedItemIndex (dspSettings->availableSampleRates.indexOf (dspSettings->sampleRate)); //Completar
+  TamDeBuffer.setSelectedItemIndex (dspSettings->availableBufferSizes.indexOf (dspSettings->bufferSize)); //Completar
 
   for (int i = 0; i < 16; ++i) {
     NumEntradas.addItem (juce::String (i), i + 1);
@@ -466,20 +466,20 @@ void ConfDSP::resized() {
 void ConfDSP::enviarConfiguracion (juce::ComboBox* comp) {
   if (configurado) {
     if (comp == &DispEntrada) {
-      if (comp->getSelectedId() - 1 != dspSettings->IdxDispEntrada) {
-        dspSettings->IdxDispEntrada = comp->getSelectedId() - 1;
+      if (comp->getSelectedId() - 1 != dspSettings->inputDeviceIndex) {
+        dspSettings->inputDeviceIndex = comp->getSelectedId() - 1;
       }
     } else if (comp == &DispSalida) {
-      if (comp->getSelectedId() - 1 != dspSettings->IdxDispSalida) {
-        dspSettings->IdxDispSalida = comp->getSelectedId() - 1;
+      if (comp->getSelectedId() - 1 != dspSettings->outputDeviceIndex) {
+        dspSettings->outputDeviceIndex = comp->getSelectedId() - 1;
       }
     } else if (comp == &FrecMuestreo) {
-      if (dspSettings->FrecsMuestreoDisponibles.getUnchecked (comp->getSelectedId() - 1) != dspSettings->FrecMuestreo) {
-        dspSettings->FrecMuestreo = dspSettings->FrecsMuestreoDisponibles.getUnchecked (comp->getSelectedId() - 1);
+      if (dspSettings->availableSampleRates.getUnchecked (comp->getSelectedId() - 1) != dspSettings->sampleRate) {
+        dspSettings->sampleRate = dspSettings->availableSampleRates.getUnchecked (comp->getSelectedId() - 1);
       }
     } else if (comp == &TamDeBuffer) {
-      if (dspSettings->TamsDeBufferDisponibles.getUnchecked (comp->getSelectedId() - 1) != dspSettings->bufferSize) {
-        dspSettings->bufferSize = dspSettings->TamsDeBufferDisponibles.getUnchecked (comp->getSelectedId() - 1);
+      if (dspSettings->availableBufferSizes.getUnchecked (comp->getSelectedId() - 1) != dspSettings->bufferSize) {
+        dspSettings->bufferSize = dspSettings->availableBufferSizes.getUnchecked (comp->getSelectedId() - 1);
       }
     } else if (comp == &NumEntradas) {
     }
