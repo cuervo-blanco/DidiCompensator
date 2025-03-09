@@ -14,64 +14,64 @@ PeakFinder::PeakFinder() {
 PeakFinder::~PeakFinder() {
 }
 
-void PeakFinder::diff (std::vector<float> in, std::vector<float>& out) {
-  out = std::vector<float> (in.size() - 1);
+void PeakFinder::diff (std::vector<float> input, std::vector<float>& output) {
+  output = std::vector<float> (input.size() - 1);
 
-  for (size_t i = 1; i < in.size(); ++i)
-    out[i - 1] = in[i] - in[i - 1];
+  for (size_t i = 1; i < input.size(); ++i)
+    output[i - 1] = input[i] - input[i - 1];
 }
 
-void vectorElementsProduct (std::vector<float> a, std::vector<float> b, std::vector<float>& out) {
-  out = std::vector<float> (a.size());
+void vectorElementsProduct (std::vector<float> a, std::vector<float> b, std::vector<float>& product) {
+  product = std::vector<float> (a.size());
 
   for (size_t i = 0; i < a.size(); ++i)
-    out[i] = a[i] * b[i];
+    product[i] = a[i] * b[i];
 }
 
-void findIndicesLessThan (std::vector<float> in, float threshold, std::vector<int>& indices) {
-  for (size_t i = 0; i < in.size(); ++i)
-    if (in[i] < threshold)
+void PeakFinder::findIndicesLessThan (std::vector<float> input, float threshold, std::vector<int>& indices) {
+  for (size_t i = 0; i < input.size(); ++i)
+    if (input[i] < threshold)
       indices.push_back (static_cast<int> (i + 1));
 }
 
-void selectElementsFromIndices (std::vector<float> in, std::vector<int> indices, std::vector<float>& out) {
+void PeakFinder::selectElementsFromIndices (std::vector<float> input, std::vector<int> indices, std::vector<float>& output) {
   for (size_t i = 0; i < indices.size(); ++i)
-    out.push_back (in[static_cast<size_t> (indices[i])]);
+    output.push_back (input[static_cast<size_t> (indices[i])]);
 }
 
-void selectElementsFromIndices (std::vector<int> in, std::vector<int> indices, std::vector<int>& out) {
+void PeakFinder::selectElementsFromIndices (std::vector<int> input, std::vector<int> indices, std::vector<int>& output) {
   for (size_t i = 0; i < indices.size(); ++i)
-    out.push_back (in[static_cast<size_t> (indices[i])]);
+    output.push_back (input[static_cast<size_t> (indices[i])]);
 }
 
-void signVector (std::vector<float> in, std::vector<int>& out) {
-  out = std::vector<int> (in.size());
+void PeakFinder::signVector (std::vector<float> input, std::vector<int>& output) {
+  output = std::vector<int> (input.size());
 
-  for (size_t i = 0; i < in.size(); ++i) {
-    if (in[i] > 0)
-      out[i] = 1;
-    else if (in[i] < 0)
-      out[i] = -1;
+  for (size_t i = 0; i < input.size(); ++i) {
+    if (input[i] > 0)
+      output[i] = 1;
+    else if (input[i] < 0)
+      output[i] = -1;
     else
-      out[i] = 0;
+      output[i] = 0;
   }
 }
 
-void scalarProduct (float scalar, std::vector<float> in, std::vector<float>& out) {
-  out = std::vector<float> (in.size());
+void scalarProduct (float scalar, std::vector<float> input, std::vector<float>& output) {
+  output = std::vector<float> (input.size());
 
-  for (size_t i = 0; i < in.size(); ++i)
-    out[i] = scalar * in[i];
+  for (size_t i = 0; i < input.size(); ++i)
+    output[i] = scalar * input[i];
 }
 
-void PeakFinder::findPeaks (std::vector<float> x0, std::vector<int>& peakInds, bool includeEndpoints, float extrema) {
+void PeakFinder::findPeaks (std::vector<float> x0, std::vector<int>& peakIndices, bool includeEndpoints, float extremaType) {
   auto minIdx = distance (x0.begin(), min_element (x0.begin(), x0.end()));
   auto maxIdx = distance (x0.begin(), max_element (x0.begin(), x0.end()));
 
   float sel = (x0[static_cast<size_t> (maxIdx)] - x0[static_cast<size_t> (minIdx)]) / 4.0f;
   int len0 = static_cast<int> (x0.size());
 
-  scalarProduct (extrema, x0, x0);
+  scalarProduct (extremaType, x0, x0);
 
   std::vector<float> dx;
   this->diff (x0, dx);
@@ -118,8 +118,8 @@ void PeakFinder::findPeaks (std::vector<float> x0, std::vector<int>& peakInds, b
       // Deal with first point a little differently since tacked it on
       // Calculate the sign of the derivative since we tacked the first
       //  point on it does not neccessarily alternate like the rest.
-      std::vector<float> xSub0 (x.begin(), x.begin() + 3); //tener cuidado subvector
-      std::vector<float> xDiff; //tener cuidado subvector
+      std::vector<float> xSub0 (x.begin(), x.begin() + 3);
+      std::vector<float> xDiff;
       this->diff (xSub0, xDiff);
 
       std::vector<int> signDx;
@@ -220,7 +220,7 @@ void PeakFinder::findPeaks (std::vector<float> x0, std::vector<int>& peakInds, b
     //Create output
     if (cInd > 0) {
       std::vector<int> peakLocTmp (peakLoc.begin(), peakLoc.begin() + cInd - 1);
-      selectElementsFromIndices (ind, peakLocTmp, peakInds);
+      selectElementsFromIndices (ind, peakLocTmp, peakIndices);
     }
   }
 }
