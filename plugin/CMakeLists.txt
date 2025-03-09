@@ -23,16 +23,17 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Visualizer.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/DidiProcessor.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/AudioDeviceManager.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/DelayProcessor.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/DeviceManager.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/RingBuffer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PeakFinder.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Settings.cpp
         ${INCLUDE_DIR}/PluginProcessor.h
         ${INCLUDE_DIR}/PluginEditor.h
         ${INCLUDE_DIR}/Visualizer.h
         ${INCLUDE_DIR}/Settings.h
-        ${INCLUDE_DIR}/DidiProcessor.h
-        ${INCLUDE_DIR}/AudioDeviceManager.h
+        ${INCLUDE_DIR}/DelayProcessor.h
+        ${INCLUDE_DIR}/DeviceManager.h
         ${INCLUDE_DIR}/RingBuffer.h
         ${INCLUDE_DIR}/PeakFinder.h
 )
