@@ -1,7 +1,7 @@
 #pragma once
 
 #include "RingBuffer.h"
-#include "AudioDeviceManager.h"
+#include "DeviceManager.h"
 
 #include <juce_core/juce_core.h>
 #include <memory>
@@ -68,6 +68,8 @@ struct RingBuffer {
 */
 
 class Settings {
+  public:
+
   /*
   DelayCompensationSettings compensationSettings;
   DelayAnalysisResults analysisResults;
@@ -75,8 +77,7 @@ class Settings {
   AudioDeviceConfig deviceConfig;
   RingBuffer ringBuffer;
   */
-
-  public:
+    
   float detectionThreshold { 0.0f };
   bool compensationActive { true };
   int referenceTrack { 0 };
@@ -118,6 +119,8 @@ class Settings {
   int outputChannels;
 
   RingBuffer* ringBuffer;
+
+  void initialize(RingBuffer* initialBuffer);
 
   private:
 };

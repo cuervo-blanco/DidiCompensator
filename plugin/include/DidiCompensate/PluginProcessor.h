@@ -1,9 +1,9 @@
 #pragma once
 
 #include "Visualizer.h"
-#include "AudioDeviceManager.h"
+#include "DeviceManager.h"
 #include "RingBuffer.h"
-#include "DidiProcessor.h"
+#include "DelayProcessor.h"
 #include "Settings.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -46,14 +46,14 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
 
   Visualizer didiVisualizer;
   Settings didiSettings;
+  RingBuffer ringBuffer;
 
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioPluginAudioProcessor)
 
+    AudioDeviceHandler audioDeviceHandler;
   juce::AudioDeviceManager deviceManager;
-  AudioDeviceHandler audioDeviceHandler;
 
-  RingBuffer ringBuffer;
-  DidiProcessor didiProcessor;
+  DelayProcessor delayProcessor;
 };
 } // namespace audio_plugin

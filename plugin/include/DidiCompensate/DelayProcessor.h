@@ -8,10 +8,10 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
-class DidiProcessor : public juce::Component, public juce::Timer {
+class DelayProcessor : public juce::Component, public juce::Timer {
   public:
-  DidiProcessor();
-  ~DidiProcessor() override;
+  DelayProcessor();
+  ~DelayProcessor() override;
 
   void initialize (Settings* setupSettings);
   void timerCallback() override;
@@ -40,7 +40,7 @@ class DidiProcessor : public juce::Component, public juce::Timer {
   }
 
   private:
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DidiProcessor)
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DelayProcessor)
 
   juce::AudioBuffer<float> sampleBuffers;
   juce::Array<float> crossCorrelationResults;
@@ -58,5 +58,5 @@ class DidiProcessor : public juce::Component, public juce::Timer {
 
   bool isFree { true };
 
-  Settings* didiSettings;
+  Settings* delaySettings;
 };

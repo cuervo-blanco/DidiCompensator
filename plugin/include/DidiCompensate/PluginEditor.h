@@ -1,6 +1,6 @@
 #pragma once
 
-#include "DidiProcessor.h"
+#include "DelayProcessor.h"
 #include "Visualizer.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
