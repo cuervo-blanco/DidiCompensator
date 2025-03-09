@@ -18,22 +18,14 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
       .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
 #endif
   ) {
-  didiSettings.detectionThreshold = 0.05f;
-  didiSettings.referenceTrack = 0;
-  didiSettings.interpolationSamples = 500;
-  didiSettings.inputChannels = 2;
-  didiSettings.outputChannels = 2;
-  didiSettings.crossCorrelationWindowSize = 4096;
-  didiSettings.maxDelaySamples = 800;
-  didiSettings.ringBuffer = &ringBuffer;
 
-  audioDeviceHandler.initialize (&deviceManager, didiSettings.inputChannels, didiSettings.outputChannels);
-
+  didiSettings.initialize(&ringBuffer);
+  audioDeviceHandler.initialize(&deviceManager, didiSettings.inputChannels, didiSettings.outputChannels);
   didiSettings.deviceManager = &deviceManager;
   didiSettings.availableAudioDevices = audioDeviceHandler.getDeviceList();
   if (didiSettings.availableAudioDevices.size() == 0) {
     DBG ("No audio devices found!");
-    didiSettings.availableAudioDevices.add ("No Device"); // Prevent empty array access
+    didiSettings.availableAudioDevices.add("No Device");
   }
   didiSettings.availableSampleRates = audioDeviceHandler.getAvailableSampleRates();
   didiSettings.availableBufferSizes = audioDeviceHandler.getAvailableBufferSizes();
@@ -123,9 +115,9 @@ void AudioPluginAudioProcessor::prepareToPlay (double sampleRate,
   // Processor
   didiSettings.bufferSize = samplesPerBlock;
   didiSettings.sampleRate = static_cast<int> (sampleRate);
-  didiProcessor.initialize (&didiSettings);
-  didiProcessor.enableChannelForAnalysis (1);
-  didiProcessor.enableChannelForAnalysis (2);
+  delayProcessor.initialize (&didiSettings);
+  delayProcessor.enableChannelForAnalysis (1);
+  delayProcessor.enableChannelForAnalysis (2);
 
   // Delay Line
   DBG ("Allocating Ring Buffer: Channels=" + juce::String (didiSettings.inputChannels) + " Frames=65536");
@@ -184,7 +176,7 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
       }
     }
   }
-  didiProcessor.analyzeAudioChannels();
+  delayProcessor.analyzeAudioChannels();
 }
 
 bool AudioPluginAudioProcessor::hasEditor() const {

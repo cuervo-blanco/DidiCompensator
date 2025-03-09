@@ -6,6 +6,8 @@
 #include <juce_core/juce_core.h>
 #include <juce_audio_devices/juce_audio_devices.h>
 
+class Settings;
+
 class InputLevelMeter : public juce::Component {
   public:
   InputLevelMeter();
