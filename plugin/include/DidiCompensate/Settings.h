@@ -67,7 +67,7 @@ struct RingBuffer {
 };
 */
 
-struct Settings {
+class Settings {
   /*
   DelayCompensationSettings compensationSettings;
   DelayAnalysisResults analysisResults;
@@ -76,6 +76,7 @@ struct Settings {
   RingBuffer ringBuffer;
   */
 
+  public:
   float detectionThreshold{0.0f};
   bool compensationActive{true};
   int referenceTrack{0};
@@ -117,5 +118,6 @@ struct Settings {
   int outputChannels;
 
   RMRingBuffer* ringBuffer;
+  private:
 };
 
