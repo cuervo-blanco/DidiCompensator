@@ -56,7 +56,7 @@ void DidiProcessor::analyzeAudioChannels() {
     if (analizar && isFree) {
       delayInSamples = (didiSettings->crossCorrelationWindowSize / 2) + 1;
 
-      float maxDc = didiSettings->ringBuffer->getMax (channel, delayInSamples, didiSettings->bufferSize, didiSettings->bufferSize);
+      float maxDc = didiSettings->ringBuffer->getMaxAmplitude(channel, delayInSamples, didiSettings->bufferSize, didiSettings->bufferSize);
       float maxDcAnt = didiSettings->globalMaxAmplitude.getUnchecked (channel); // get last peak value
       if (maxDc > maxDcAnt) { // if new peak is bigger than last peak
         didiSettings->globalMaxAmplitude.set (channel, maxDc); // add to array of peaks per channel
@@ -64,7 +64,7 @@ void DidiProcessor::analyzeAudioChannels() {
         didiSettings->globalMaxAmplitude.set (channel, maxDcAnt - 0.0005f); // reduce value from peak
       }
 
-      float promDc = didiSettings->ringBuffer->getProm (channel, didiSettings->crossCorrelationWindowSize, didiSettings->crossCorrelationWindowSize, didiSettings->bufferSize);
+      float promDc = didiSettings->ringBuffer->getAverageAmplitude(channel, didiSettings->crossCorrelationWindowSize, didiSettings->crossCorrelationWindowSize, didiSettings->bufferSize);
 
       float promDcAnt = didiSettings->averageAmplitude.getUnchecked (channel); // get last mean value
         //
@@ -111,27 +111,27 @@ void DidiProcessor::applyCrossCorrelation (int channel) {
   juce::ignoreUnused (promDc);
 
   delayInSamples = (didiSettings->crossCorrelationWindowSize / 2) + 1;
-  float maxDcRef = didiSettings->ringBuffer->getMax (didiSettings->referenceTrack, delayInSamples, didiSettings->bufferSize, didiSettings->bufferSize);
+  float maxDcRef = didiSettings->ringBuffer->getMaxAmplitude(didiSettings->referenceTrack, delayInSamples, didiSettings->bufferSize, didiSettings->bufferSize);
   float maxDcAntRef = didiSettings->globalMaxAmplitude.getUnchecked (didiSettings->referenceTrack);
   if (maxDcRef > maxDcAntRef) {
     didiSettings->globalMaxAmplitude.set (didiSettings->referenceTrack, maxDcRef);
   } else if (maxDcAntRef > didiSettings->detectionThreshold) {
     didiSettings->globalMaxAmplitude.set (didiSettings->referenceTrack, maxDcAntRef - 0.0005f);
   }
-  float promDcRef = didiSettings->ringBuffer->getProm (didiSettings->referenceTrack, didiSettings->crossCorrelationWindowSize, didiSettings->crossCorrelationWindowSize, didiSettings->bufferSize);
+  float promDcRef = didiSettings->ringBuffer->getAverageAmplitude(didiSettings->referenceTrack, didiSettings->crossCorrelationWindowSize, didiSettings->crossCorrelationWindowSize, didiSettings->bufferSize);
   didiSettings->averageAmplitude.set (didiSettings->referenceTrack, promDcRef);
   float tresholdInst = (didiSettings->globalMaxAmplitude.getUnchecked (didiSettings->referenceTrack) * 0.8f) + (didiSettings->detectionThreshold * 0.2f);
   juce::ignoreUnused (tresholdInst);
   if (maxDcRef > didiSettings->detectionThreshold * 0.8f) { // agragar max - prom > 50% max
     isFree = false;
-    didiSettings->ringBuffer->FetchMoreThanBufferSize (
+    didiSettings->ringBuffer->fetchLargerBuffer(
       &sampleBuffers,
       static_cast<uint32_t> (didiSettings->bufferSize),
       static_cast<uint32_t> (sampleBuffers.getNumSamples()),
       sampleBuffers.getNumSamples(),
       didiSettings->referenceTrack,
       0);
-    didiSettings->ringBuffer->FetchMoreThanBufferSize (
+    didiSettings->ringBuffer->fetchLargerBuffer(
       &sampleBuffers,
       static_cast<uint32_t> (didiSettings->bufferSize),
       static_cast<uint32_t> (sampleBuffers.getNumSamples()),

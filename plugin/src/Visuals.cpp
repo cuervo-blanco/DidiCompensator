@@ -338,7 +338,7 @@ void ConfFuentes::enviarConfiguracion (juce::ComboBox* comp) {
       for (int p = 0; p < 256; p++) {
         flipBit (deviceSetup.inputChannels, p, 2, numInputsSelected);
       }
-      confFuentesSettings->deviceManager->initialise (numInputsSelected, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
+      confFuentesSettings->deviceManager->initialise(numInputsSelected, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
 
       auto NumInputs = confFuentesSettings->deviceManager->getAudioDeviceSetup().inputChannels.getHighestBit() + 1;
       if (NumInputs != numInputsSelected) {

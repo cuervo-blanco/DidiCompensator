@@ -51,7 +51,7 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
 }
 
 AudioPluginAudioProcessor::~AudioPluginAudioProcessor() {
-  ringBuffer.Deallocate();
+  ringBuffer.deallocateBuffer();
 }
 
 const juce::String AudioPluginAudioProcessor::getName() const {
@@ -129,7 +129,7 @@ void AudioPluginAudioProcessor::prepareToPlay (double sampleRate,
 
   // Delay Line
   DBG ("Allocating Ring Buffer: Channels=" + juce::String (didiSettings.inputChannels) + " Frames=65536");
-  ringBuffer.Allocate (didiSettings.inputChannels, 65536);
+  ringBuffer.allocateBuffer(didiSettings.inputChannels, 65536);
 }
 
 void AudioPluginAudioProcessor::releaseResources() {}
@@ -167,7 +167,7 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     buffer.clear (i, 0, buffer.getNumSamples());
   }
 
-  ringBuffer.Store (&buffer, static_cast<uint32_t> (buffer.getNumSamples()), 0);
+  ringBuffer.storeAudioData(&buffer, static_cast<uint32_t> (buffer.getNumSamples()), 0);
 
   if (didiSettings.compensationActive) {
     for (int Ch = 0; Ch < didiSettings.inputChannels; Ch++) {
@@ -176,11 +176,11 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
       if (delayNuevo > delayViejo + 15 || delayNuevo < delayViejo - 15) {
         buffer.clear (Ch, 0, buffer.getNumSamples());
-        ringBuffer.FetchMovCrossFade (&buffer, static_cast<uint32_t> (buffer.getNumSamples()), delayViejo, delayNuevo, Ch, Ch, didiSettings.interpolationSamples);
+        ringBuffer.fetchCrossFade(&buffer, static_cast<uint32_t> (buffer.getNumSamples()), delayViejo, delayNuevo, Ch, Ch, didiSettings.interpolationSamples);
 
         didiSettings.previousDelaySamples.set (Ch, delayNuevo);
       } else {
-        ringBuffer.Fetch (&buffer, static_cast<uint32_t> (buffer.getNumSamples()), delayViejo, Ch, Ch);
+        ringBuffer.fetchAudioData(&buffer, static_cast<uint32_t> (buffer.getNumSamples()), delayViejo, Ch, Ch);
       }
     }
   }
