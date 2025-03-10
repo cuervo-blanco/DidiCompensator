@@ -85,15 +85,15 @@ void ConfigSummary::generateSummary() {
     return;
   }
 
-  DBG ("inputDeviceIndex: " << configSettings->inputDeviceIndex);
-  DBG ("outputDeviceIndex: " << configSettings->outputDeviceIndex);
-  DBG ("availableAudioDevices size: " << configSettings->availableAudioDevices.size());
+  DBG ("inputDeviceIndex: " << configSettings->deviceConfig.inputDeviceIndex);
+  DBG ("outputDeviceIndex: " << configSettings->deviceConfig.outputDeviceIndex);
+  DBG ("availableAudioDevices size: " << configSettings->deviceConfig.availableAudioDevices.size());
 
-  if (configSettings->inputDeviceIndex < 0 || configSettings->inputDeviceIndex >= configSettings->availableAudioDevices.size()) {
+  if (configSettings->deviceConfig.inputDeviceIndex < 0 || configSettings->deviceConfig.inputDeviceIndex >= configSettings->deviceConfig.availableAudioDevices.size()) {
     DBG ("inputDeviceIndex out of range! Skipping.");
     return;
   }
-  if (configSettings->outputDeviceIndex < 0 || configSettings->outputDeviceIndex >= configSettings->availableAudioDevices.size()) {
+  if (configSettings->deviceConfig.outputDeviceIndex < 0 || configSettings->deviceConfig.outputDeviceIndex >= configSettings->deviceConfig.availableAudioDevices.size()) {
     DBG ("outputDeviceIndex out of range! Skipping.");
     return;
   }
@@ -109,8 +109,8 @@ void ConfigSummary::generateSummary() {
     DBG ("Invalid bufferSize value!");
   }
 
-  inputDeviceLabel.setText (configSettings->availableAudioDevices.getReference (configSettings->inputDeviceIndex), juce::dontSendNotification);
-  outputDeviceLabel.setText (configSettings->availableAudioDevices.getReference (configSettings->outputDeviceIndex), juce::dontSendNotification);
+  inputDeviceLabel.setText (configSettings->deviceConfig.availableAudioDevices.getReference (configSettings->deviceConfig.inputDeviceIndex), juce::dontSendNotification);
+  outputDeviceLabel.setText (configSettings->deviceConfig.availableAudioDevices.getReference (configSettings->deviceConfig.outputDeviceIndex), juce::dontSendNotification);
 }
 
 void ConfigSummary::setCPUUsage (float usage) {
@@ -329,14 +329,14 @@ void SourceConfig::sendConfiguration (juce::ComboBox* comboBox) {
     if (comboBox->getSelectedId() - 1 != sourceConfigSettings->inputChannels) {
       auto numInputsSelected = comboBox->getSelectedId() - 1;
 
-      auto deviceSetup = sourceConfigSettings->deviceManager->getAudioDeviceSetup();
+      auto deviceSetup = sourceConfigSettings->deviceConfig.deviceManager->getAudioDeviceSetup();
 
       for (int p = 0; p < 256; p++) {
         flipBit (deviceSetup.inputChannels, p, 2, numInputsSelected);
       }
-      sourceConfigSettings->deviceManager->initialise(numInputsSelected, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
+      sourceConfigSettings->deviceConfig.deviceManager->initialise(numInputsSelected, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
 
-      auto NumInputs = sourceConfigSettings->deviceManager->getAudioDeviceSetup().inputChannels.getHighestBit() + 1;
+      auto NumInputs = sourceConfigSettings->deviceConfig.deviceManager->getAudioDeviceSetup().inputChannels.getHighestBit() + 1;
       if (NumInputs != numInputsSelected) {
         sourceConfigSettings->inputChannels = NumInputs;
         std::cout << "Number of inputs changeg to: " << NumInputs << "\n";
@@ -379,8 +379,8 @@ void DSPConfig::initialize(Settings* newSettings) {
 }
 
 void DSPConfig::populate() {
-  inputDevice.addItemList (dspSettings->availableAudioDevices, 1);
-  outputDevice.addItemList (dspSettings->availableAudioDevices, 1);
+  inputDevice.addItemList (dspSettings->deviceConfig.availableAudioDevices, 1);
+  outputDevice.addItemList (dspSettings->deviceConfig.availableAudioDevices, 1);
 
   for (int i = 0; i < dspSettings->bufferSettings.availableSampleRates.size(); i++) {
     sampleRate.addItem (juce::String (dspSettings->bufferSettings.availableSampleRates.getUnchecked (i)), i + 1);
@@ -389,8 +389,8 @@ void DSPConfig::populate() {
     bufferSize.addItem (juce::String (dspSettings->bufferSettings.availableBufferSizes.getUnchecked (i)), i + 1);
   }
 
-  inputDevice.setSelectedItemIndex (dspSettings->inputDeviceIndex); //Completar
-  outputDevice.setSelectedItemIndex (dspSettings->outputDeviceIndex); //Completar
+  inputDevice.setSelectedItemIndex (dspSettings->deviceConfig.inputDeviceIndex); //Completar
+  outputDevice.setSelectedItemIndex (dspSettings->deviceConfig.outputDeviceIndex); //Completar
   sampleRate.setSelectedItemIndex (dspSettings->bufferSettings.availableSampleRates.indexOf (dspSettings->bufferSettings.sampleRate)); //Completar
   bufferSize.setSelectedItemIndex (dspSettings->bufferSettings.availableBufferSizes.indexOf (dspSettings->bufferSettings.bufferSize)); //Completar
 
@@ -465,12 +465,12 @@ void DSPConfig::resized() {
 void DSPConfig::sendConfiguration (juce::ComboBox* comboBox) {
   if (configured) {
     if (comboBox == &inputDevice) {
-      if (comboBox->getSelectedId() - 1 != dspSettings->inputDeviceIndex) {
-        dspSettings->inputDeviceIndex = comboBox->getSelectedId() - 1;
+      if (comboBox->getSelectedId() - 1 != dspSettings->deviceConfig.inputDeviceIndex) {
+        dspSettings->deviceConfig.inputDeviceIndex = comboBox->getSelectedId() - 1;
       }
     } else if (comboBox == &outputDevice) {
-      if (comboBox->getSelectedId() - 1 != dspSettings->outputDeviceIndex) {
-        dspSettings->outputDeviceIndex = comboBox->getSelectedId() - 1;
+      if (comboBox->getSelectedId() - 1 != dspSettings->deviceConfig.outputDeviceIndex) {
+        dspSettings->deviceConfig.outputDeviceIndex = comboBox->getSelectedId() - 1;
       }
     } else if (comboBox == &sampleRate) {
       if (dspSettings->bufferSettings.availableSampleRates.getUnchecked (comboBox->getSelectedId() - 1) != dspSettings->bufferSettings.sampleRate) {

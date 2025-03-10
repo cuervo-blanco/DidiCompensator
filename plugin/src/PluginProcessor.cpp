@@ -23,18 +23,18 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
 
   audioDeviceHandler.initialize(&deviceManager, didiSettings.inputChannels, didiSettings.outputChannels);
 
-  didiSettings.deviceManager = &deviceManager;
-  didiSettings.availableAudioDevices = audioDeviceHandler.getDeviceList();
+  didiSettings.deviceConfig.deviceManager = &deviceManager;
+  didiSettings.deviceConfig.availableAudioDevices = audioDeviceHandler.getDeviceList();
 
-  if (didiSettings.availableAudioDevices.size() == 0) {
+  if (didiSettings.deviceConfig.availableAudioDevices.size() == 0) {
     DBG ("No audio devices found!");
-    didiSettings.availableAudioDevices.add("No Device");
+    didiSettings.deviceConfig.availableAudioDevices.add("No Device");
   }
 
   didiSettings.bufferSettings.availableSampleRates = audioDeviceHandler.getAvailableSampleRates();
   didiSettings.bufferSettings.availableBufferSizes = audioDeviceHandler.getAvailableBufferSizes();
-  didiSettings.inputDeviceIndex = audioDeviceHandler.getInputDeviceIndex();
-  didiSettings.outputDeviceIndex = audioDeviceHandler.getOutputDeviceIndex();
+  didiSettings.deviceConfig.inputDeviceIndex = audioDeviceHandler.getInputDeviceIndex();
+  didiSettings.deviceConfig.outputDeviceIndex = audioDeviceHandler.getOutputDeviceIndex();
 
   if (audioDeviceHandler.getMaxInputChannelCount() < didiSettings.inputChannels) {
     didiSettings.inputChannels = audioDeviceHandler.getMaxInputChannelCount();

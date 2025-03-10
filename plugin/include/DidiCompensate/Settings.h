@@ -51,10 +51,9 @@ struct AudioDeviceConfig {
 
   juce::StringArray availableAudioDevices;
 
-  std::unique_ptr<juce::AudioDeviceManager> deviceManager;
+  juce::AudioDeviceManager* deviceManager = nullptr;
 
-  AudioDeviceConfig()
-    : deviceManager (std::make_unique<juce::AudioDeviceManager>()) {}
+  AudioDeviceConfig() = default;
 };
 
 /*
@@ -71,9 +70,9 @@ class Settings {
 
   DelayCompensationSettings compensationSettings;
   AudioBufferSettings bufferSettings;
+  AudioDeviceConfig deviceConfig;
   /*
   DelayAnalysisResults analysisResults;
-  AudioDeviceConfig deviceConfig;
   RingBuffer ringBuffer;
   */
 
@@ -93,13 +92,6 @@ class Settings {
   juce::Array<int> deltaSamples;
 
   juce::Array<bool> activeChannelsForAnalysis;
-
-  int inputDeviceIndex { 0 };
-  int outputDeviceIndex { 0 };
-
-  juce::StringArray availableAudioDevices;
-
-  juce::AudioDeviceManager* deviceManager;
 
   int inputChannels;
   int outputChannels;
