@@ -32,12 +32,15 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   void computeCrossCorrelation (juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples);
   void computeCrossCorrelationVectorized (juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples);
 
-  void insertIntoTwoDimensionalTable (juce::Array<float>* table, int channel, int cycle, float value) {
-    table->set ((channel * relativeRingBufferSize) + cycle, value);
+  void insertIntoTwoDimensionalTable (juce::Array<float>* table, int channel, int delayStep, float value) {
+    table->set ((channel * relativeRingBufferSize) + delayStep, value);
   }
   float getValueFromTwoDimensionalTable (juce::Array<float>* table, int channel, int cycle) {
     return table->getUnchecked ((channel * relativeRingBufferSize) + cycle);
   }
+
+  Settings* getDelaySettings() const { return delaySettings; }
+  void setRelativeRingBufferSize(int newRelativeBufferSize) { relativeRingBufferSize = newRelativeBufferSize; }
 
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DelayProcessor)

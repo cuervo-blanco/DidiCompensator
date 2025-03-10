@@ -16,26 +16,30 @@ DelayProcessor::~DelayProcessor() {
 
 void DelayProcessor::initialize (Settings* settingsConfig) {
   delaySettings = settingsConfig;
-  auto& compSettings = delaySettings->compensationSettings;
+  auto& cS = delaySettings->compensationSettings;
+  auto& bS = delaySettings->bufferSettings;
+  auto& aR = delaySettings->analysisResults;
+  auto& cR = delaySettings->analysisResults.correlationResults;
+  auto& inputChannels = delaySettings->inputChannels;
 
-  relativeRingBufferSize = (compSettings.crossCorrelationWindowSize / delaySettings->bufferSettings.bufferSize) + 1;
-  compSettings.minDelaySamples = compSettings.maxDelaySamples;
-  delaySettings->analysisResults.activeChannelsForAnalysis.resize (delaySettings->inputChannels);
+  relativeRingBufferSize = (cS.crossCorrelationWindowSize / bS.bufferSize) + 1;
+  cS.minDelaySamples = cS.maxDelaySamples;
+  aR.activeChannelsForAnalysis.resize (inputChannels);
 
-  for (int k = 0; k < delaySettings->inputChannels; k++) {
-    delaySettings->analysisResults.activeChannelsForAnalysis.set (k, false);
+  for (int ch = 0; ch < inputChannels; ch++) {
+    aR.activeChannelsForAnalysis.set(ch, false);
 
-    for (int y = 0; y < relativeRingBufferSize; y++) {
-      insertIntoTwoDimensionalTable (&delaySettings->analysisResults.correlationResults.delayResults, k, y, 0.0f);
-      insertIntoTwoDimensionalTable (&delaySettings->analysisResults.correlationResults.summedResults, k, y, 0.0f);
-      insertIntoTwoDimensionalTable (&delaySettings->analysisResults.correlationResults.correlationResults, k, y, 0.0f);
-      insertIntoTwoDimensionalTable (&delaySettings->analysisResults.correlationResults.phaseResults, k, y, 0.0f);
-      insertIntoTwoDimensionalTable (&delaySettings->analysisResults.correlationResults.deltaPeakMaxValues, k, y, 0.0f);
+    for (int delayStep = 0; delayStep < relativeRingBufferSize; delayStep++) {
+      insertIntoTwoDimensionalTable(&cR.delayResults, ch, delayStep, 0.0f);
+      insertIntoTwoDimensionalTable(&cR.summedResults, ch, delayStep, 0.0f);
+      insertIntoTwoDimensionalTable(&cR.correlationResults, ch, delayStep, 0.0f);
+      insertIntoTwoDimensionalTable(&cR.phaseResults, ch, delayStep, 0.0f);
+      insertIntoTwoDimensionalTable(&cR.deltaPeakMaxValues, ch, delayStep, 0.0f);
     }
 
-    delaySettings->analysisResults.trackingResults.deltaSamples.set (k, 0);
+    aR.trackingResults.deltaSamples.set(ch, 0);
   }
-  sampleBuffers.setSize (2, delaySettings->bufferSettings.bufferSize * relativeRingBufferSize);
+  sampleBuffers.setSize (2, bS.bufferSize * relativeRingBufferSize);
 }
 
 void DelayProcessor::enableChannelForAnalysis (int channel) {
@@ -51,26 +55,31 @@ void DelayProcessor::pushBuffer (juce::AudioBuffer<float>* inputData) {
 }
 
 void DelayProcessor::detectAndUpdatePeaks(int channel) {
-    auto& compSettings = delaySettings->compensationSettings;
-    delayInSamples = (compSettings.crossCorrelationWindowSize / 2) + 1;
+  auto& cS = delaySettings->compensationSettings;
+  auto& bS = delaySettings->bufferSettings;
+  auto& amplitudeResults = delaySettings->analysisResults.amplitudeResults;
+  auto& ringBuffer = delaySettings->ringBuffer;
+  delayInSamples = (cS.crossCorrelationWindowSize / 2) + 1;
 
-    float newPeak = delaySettings->ringBuffer->getMaxAmplitude(channel, delayInSamples, delaySettings->bufferSettings.bufferSize, delaySettings->bufferSettings.bufferSize);
-    float lastPeak = delaySettings->analysisResults.amplitudeResults.globalMaxAmplitude.getUnchecked(channel);
+  float newPeak = ringBuffer->getMaxAmplitude(channel, delayInSamples, bS.bufferSize, bS.bufferSize);
+  float lastPeak = amplitudeResults.globalMaxAmplitude.getUnchecked(channel);
 
-    if (newPeak > lastPeak) {
-        delaySettings->analysisResults.amplitudeResults.globalMaxAmplitude.set(channel, newPeak);
-    } else if (lastPeak > compSettings.detectionThreshold) {
-        delaySettings->analysisResults.amplitudeResults.globalMaxAmplitude.set(channel, lastPeak - 0.0005f);
-    }
+  if (newPeak > lastPeak) {
+      amplitudeResults.globalMaxAmplitude.set(channel, newPeak);
+  } else if (lastPeak > cS.detectionThreshold) {
+      amplitudeResults.globalMaxAmplitude.set(channel, lastPeak - 0.0005f);
+  }
 
-    float currentAvgAmplitude = delaySettings->ringBuffer->getAverageAmplitude(channel, compSettings.crossCorrelationWindowSize, compSettings.crossCorrelationWindowSize, delaySettings->bufferSettings.bufferSize);
-    float previousAvgAmplitude = delaySettings->analysisResults.amplitudeResults.averageAmplitude.getUnchecked(channel);
+  float currentAvgAmplitude = ringBuffer->getAverageAmplitude(
+      channel,cS.crossCorrelationWindowSize, cS.crossCorrelationWindowSize, bS.bufferSize
+  );
+  float previousAvgAmplitude = amplitudeResults.averageAmplitude.getUnchecked(channel);
 
-    if (std::abs(previousAvgAmplitude) > PeakFinder::EPS) {
-        delaySettings->analysisResults.amplitudeResults.averageAmplitude.set(channel, (previousAvgAmplitude + currentAvgAmplitude) / 2);
-    } else {
-        delaySettings->analysisResults.amplitudeResults.averageAmplitude.set(channel, currentAvgAmplitude);
-    }
+  if (std::abs(previousAvgAmplitude) > PeakFinder::EPS) {
+      amplitudeResults.averageAmplitude.set(channel, (previousAvgAmplitude + currentAvgAmplitude) / 2);
+  } else {
+      amplitudeResults.averageAmplitude.set(channel, currentAvgAmplitude);
+  }
 }
 
 void DelayProcessor::updateInstantenousPeak(int channel) {
