@@ -21,7 +21,7 @@ void PeakFinder::diff (std::vector<float> input, std::vector<float>& output) {
     output[i - 1] = input[i] - input[i - 1];
 }
 
-void vectorElementsProduct (std::vector<float> a, std::vector<float> b, std::vector<float>& product) {
+void PeakFinder::vectorElementsProduct (std::vector<float> a, std::vector<float> b, std::vector<float>& product) {
   product = std::vector<float> (a.size());
 
   for (size_t i = 0; i < a.size(); ++i)
@@ -57,7 +57,7 @@ void PeakFinder::signVector (std::vector<float> input, std::vector<int>& output)
   }
 }
 
-void scalarProduct (float scalar, std::vector<float> input, std::vector<float>& output) {
+void PeakFinder::scalarProduct (float scalar, std::vector<float> input, std::vector<float>& output) {
   output = std::vector<float> (input.size());
 
   for (size_t i = 0; i < input.size(); ++i)
@@ -152,8 +152,8 @@ void PeakFinder::findPeaks (std::vector<float> x0, std::vector<int>& peakIndices
 
     //Preallocate max number of maxima
     float maxPeaks = static_cast<float> (ceilf (static_cast<float> (len) / 2.0f));
-    std::vector<int> peakLoc (static_cast<size_t> (maxPeaks), 0);
-    std::vector<float> peakMag (static_cast<float> (maxPeaks), 0.0);
+    std::vector<int> peakLoc(static_cast<size_t> (maxPeaks), 0);
+    std::vector<float> peakMag(static_cast<std::vector<float>::size_type>(std::ceil(len / 2.0f)), 0.0);
     int cInd = 1;
     int tempLoc = 0;
 

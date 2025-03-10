@@ -51,7 +51,6 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   std::vector<float> crossCorrelationResultsVector;
 
   int delayInSamples;
-  int maxDelta;
   PeakFinder peakFinder;
 
   int relativeRingBufferSize;

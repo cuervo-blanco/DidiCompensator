@@ -43,9 +43,6 @@ class AudioDeviceHandler {
       
     juce::StringArray availableInputDevices;
     juce::StringArray availableOutputDevices;
-      
-    int maxInputChannels;
-    int maxOutputChannels;
 };
 
 class AudioDeviceGUI : public juce::Component {

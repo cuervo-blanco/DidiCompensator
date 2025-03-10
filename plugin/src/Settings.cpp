@@ -10,4 +10,4 @@ void Settings::initialize(RingBuffer* ringBufferSystem) {
   inputChannels = 2;
   outputChannels = 2;
   ringBuffer = ringBufferSystem;
-};
+}

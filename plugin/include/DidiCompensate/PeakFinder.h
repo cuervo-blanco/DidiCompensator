@@ -19,6 +19,8 @@ class PeakFinder : public juce::Component {
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PeakFinder)
 
   void diff (std::vector<float> input, std::vector<float>& output);
+  void vectorElementsProduct(std::vector<float> a, std::vector<float> b, std::vector<float>& product);
+  void scalarProduct(float scalar, std::vector<float> input, std::vector<float>& output);
   void findIndicesLessThan (std::vector<float> input, float threshold, std::vector<int>& indices);
   void selectElementsFromIndices (std::vector<float> input, std::vector<int> indices, std::vector<float>& output);
   void selectElementsFromIndices (std::vector<int> input, std::vector<int> indices, std::vector<int>& output);

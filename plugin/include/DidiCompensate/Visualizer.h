@@ -21,7 +21,6 @@ class InputLevelMeter : public juce::Component {
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (InputLevelMeter)
   float level { 0 };
-  Settings* inputLevelMeterSettings;
 };
 
 class ConfigSummary : public juce::Component {
@@ -48,8 +47,6 @@ class ConfigSummary : public juce::Component {
   juce::Label outputDeviceLabel;
   juce::Label sampleRateLabel;
   juce::Label bufferSizeLabel;
-
-  float level;
 
   Settings* configSettings;
 };

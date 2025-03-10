@@ -520,12 +520,12 @@ void Interpolation::initialize(int numChannels) {
 
 void Interpolation::interpolate (int frameRate, float y1, float y2, float y3, float y4, int steps) {
   auto cantParms = 6.0f;
-  interpolationBuffer.set (((float) frameRate * cantParms) + 0.0, y1);
-  interpolationBuffer.set (((float) frameRate * cantParms) + 1.0, y2);
-  interpolationBuffer.set (((float) frameRate * cantParms) + 2.0, y3);
-  interpolationBuffer.set (((float) frameRate * cantParms) + 3.0, y4);
-  interpolationBuffer.set (((float) frameRate * cantParms) + 4.0, (float) steps);
-  interpolationBuffer.set (((float) frameRate * cantParms) + 5.0f, 3.0f);
+  interpolationBuffer.set(static_cast<int>(frameRate * cantParms + 0.0f), y1);
+  interpolationBuffer.set(static_cast<int>(frameRate * cantParms + 1.0f), y2);
+  interpolationBuffer.set(static_cast<int>(frameRate * cantParms + 2.0f), y3);
+  interpolationBuffer.set(static_cast<int>(frameRate * cantParms + 3.0f), y4);
+  interpolationBuffer.set(static_cast<int>(frameRate * cantParms + 4.0f), static_cast<float>(steps));
+  interpolationBuffer.set(static_cast<int>(frameRate * cantParms + 5.0f), 3.0f);
 }
 
 float Interpolation::computeNextValue(int frameRate, int index) {
