@@ -42,9 +42,7 @@ struct AudioBufferSettings {
   int bufferSize { 0 };
   int sampleRate { 44100 };
   juce::Array<int> availableSampleRates;
-  juce::StringArray availableSampleRatesStr;
   juce::Array<int> availableBufferSizes;
-  juce::StringArray availableBufferSizesStr;
 };
 
 struct AudioDeviceConfig {
@@ -72,17 +70,12 @@ class Settings {
   public:
 
   DelayCompensationSettings compensationSettings;
+  AudioBufferSettings bufferSettings;
   /*
   DelayAnalysisResults analysisResults;
-  AudioBufferSettings bufferSettings;
   AudioDeviceConfig deviceConfig;
   RingBuffer ringBuffer;
   */
-
-  int bufferSize { 0 };
-  int sampleRate { 44100 };
-  juce::Array<int> availableSampleRates;
-  juce::Array<int> availableBufferSizes;
 
   juce::Array<float> instantaneousMaxAmplitude;
   juce::Array<float> globalMaxAmplitude;

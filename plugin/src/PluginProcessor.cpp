@@ -31,8 +31,8 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
     didiSettings.availableAudioDevices.add("No Device");
   }
 
-  didiSettings.availableSampleRates = audioDeviceHandler.getAvailableSampleRates();
-  didiSettings.availableBufferSizes = audioDeviceHandler.getAvailableBufferSizes();
+  didiSettings.bufferSettings.availableSampleRates = audioDeviceHandler.getAvailableSampleRates();
+  didiSettings.bufferSettings.availableBufferSizes = audioDeviceHandler.getAvailableBufferSizes();
   didiSettings.inputDeviceIndex = audioDeviceHandler.getInputDeviceIndex();
   didiSettings.outputDeviceIndex = audioDeviceHandler.getOutputDeviceIndex();
 
@@ -116,8 +116,8 @@ void AudioPluginAudioProcessor::prepareToPlay (double sampleRate,
     didiSettings.correlationSums.set (ch, 0.0f);
   }
 
-  didiSettings.bufferSize = samplesPerBlock;
-  didiSettings.sampleRate = static_cast<int>(sampleRate);
+  didiSettings.bufferSettings.bufferSize = samplesPerBlock;
+  didiSettings.bufferSettings.sampleRate = static_cast<int>(sampleRate);
   delayProcessor.initialize(&didiSettings);
   delayProcessor.enableChannelForAnalysis(1);
   delayProcessor.enableChannelForAnalysis(2);

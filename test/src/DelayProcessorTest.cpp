@@ -20,7 +20,7 @@ protected:
 
   void SetUp() override {
     settings.inputChannels = 2;
-    settings.bufferSize = 1024;
+    settings.bufferSettings.bufferSize = 1024;
     settings.compensationSettings.crossCorrelationWindowSize = 512;
     settings.compensationSettings.detectionThreshold = 0.2f;
 

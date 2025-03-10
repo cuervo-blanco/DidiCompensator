@@ -18,7 +18,7 @@ void DelayProcessor::initialize (Settings* settingsConfig) {
   delaySettings = settingsConfig;
   auto& compSettings = delaySettings->compensationSettings;
 
-  relativeRingBufferSize = (compSettings.crossCorrelationWindowSize / delaySettings->bufferSize) + 1;
+  relativeRingBufferSize = (compSettings.crossCorrelationWindowSize / delaySettings->bufferSettings.bufferSize) + 1;
   compSettings.minDelaySamples = compSettings.maxDelaySamples;
   delaySettings->activeChannelsForAnalysis.resize (delaySettings->inputChannels);
 
@@ -35,7 +35,7 @@ void DelayProcessor::initialize (Settings* settingsConfig) {
 
     delaySettings->deltaSamples.set (k, 0);
   }
-  sampleBuffers.setSize (2, delaySettings->bufferSize * relativeRingBufferSize);
+  sampleBuffers.setSize (2, delaySettings->bufferSettings.bufferSize * relativeRingBufferSize);
 }
 
 void DelayProcessor::enableChannelForAnalysis (int channel) {
@@ -54,7 +54,7 @@ void DelayProcessor::detectAndUpdatePeaks(int channel) {
     auto& compSettings = delaySettings->compensationSettings;
     delayInSamples = (compSettings.crossCorrelationWindowSize / 2) + 1;
 
-    float newPeak = delaySettings->ringBuffer->getMaxAmplitude(channel, delayInSamples, delaySettings->bufferSize, delaySettings->bufferSize);
+    float newPeak = delaySettings->ringBuffer->getMaxAmplitude(channel, delayInSamples, delaySettings->bufferSettings.bufferSize, delaySettings->bufferSettings.bufferSize);
     float lastPeak = delaySettings->globalMaxAmplitude.getUnchecked(channel);
 
     if (newPeak > lastPeak) {
@@ -63,7 +63,7 @@ void DelayProcessor::detectAndUpdatePeaks(int channel) {
         delaySettings->globalMaxAmplitude.set(channel, lastPeak - 0.0005f);
     }
 
-    float currentAvgAmplitude = delaySettings->ringBuffer->getAverageAmplitude(channel, compSettings.crossCorrelationWindowSize, compSettings.crossCorrelationWindowSize, delaySettings->bufferSize);
+    float currentAvgAmplitude = delaySettings->ringBuffer->getAverageAmplitude(channel, compSettings.crossCorrelationWindowSize, compSettings.crossCorrelationWindowSize, delaySettings->bufferSettings.bufferSize);
     float previousAvgAmplitude = delaySettings->averageAmplitude.getUnchecked(channel);
 
     if (std::abs(previousAvgAmplitude) > PeakFinder::EPS) {
@@ -129,14 +129,14 @@ void DelayProcessor::applyCrossCorrelation (int channel) {
   juce::ignoreUnused (promDc);
 
   delayInSamples = (delaySettings->compensationSettings.crossCorrelationWindowSize / 2) + 1;
-  float maxDcRef = delaySettings->ringBuffer->getMaxAmplitude(delaySettings->compensationSettings.referenceTrack, delayInSamples, delaySettings->bufferSize, delaySettings->bufferSize);
+  float maxDcRef = delaySettings->ringBuffer->getMaxAmplitude(delaySettings->compensationSettings.referenceTrack, delayInSamples, delaySettings->bufferSettings.bufferSize, delaySettings->bufferSettings.bufferSize);
   float maxDcAntRef = delaySettings->globalMaxAmplitude.getUnchecked (delaySettings->compensationSettings.referenceTrack);
   if (maxDcRef > maxDcAntRef) {
     delaySettings->globalMaxAmplitude.set (delaySettings->compensationSettings.referenceTrack, maxDcRef);
   } else if (maxDcAntRef > delaySettings->compensationSettings.detectionThreshold) {
     delaySettings->globalMaxAmplitude.set (delaySettings->compensationSettings.referenceTrack, maxDcAntRef - 0.0005f);
   }
-  float promDcRef = delaySettings->ringBuffer->getAverageAmplitude(delaySettings->compensationSettings.referenceTrack, delaySettings->compensationSettings.crossCorrelationWindowSize, delaySettings->compensationSettings.crossCorrelationWindowSize, delaySettings->bufferSize);
+  float promDcRef = delaySettings->ringBuffer->getAverageAmplitude(delaySettings->compensationSettings.referenceTrack, delaySettings->compensationSettings.crossCorrelationWindowSize, delaySettings->compensationSettings.crossCorrelationWindowSize, delaySettings->bufferSettings.bufferSize);
   delaySettings->averageAmplitude.set (delaySettings->compensationSettings.referenceTrack, promDcRef);
   float tresholdInst = (delaySettings->globalMaxAmplitude.getUnchecked (delaySettings->compensationSettings.referenceTrack) * 0.8f) + (delaySettings->compensationSettings.detectionThreshold * 0.2f);
   juce::ignoreUnused (tresholdInst);
@@ -144,14 +144,14 @@ void DelayProcessor::applyCrossCorrelation (int channel) {
     isFree = false;
     delaySettings->ringBuffer->fetchLargerBuffer(
       &sampleBuffers,
-      static_cast<uint32_t> (delaySettings->bufferSize),
+      static_cast<uint32_t> (delaySettings->bufferSettings.bufferSize),
       static_cast<uint32_t> (sampleBuffers.getNumSamples()),
       sampleBuffers.getNumSamples(),
       delaySettings->compensationSettings.referenceTrack,
       0);
     delaySettings->ringBuffer->fetchLargerBuffer(
       &sampleBuffers,
-      static_cast<uint32_t> (delaySettings->bufferSize),
+      static_cast<uint32_t> (delaySettings->bufferSettings.bufferSize),
       static_cast<uint32_t> (sampleBuffers.getNumSamples()),
       sampleBuffers.getNumSamples(),
       channel,

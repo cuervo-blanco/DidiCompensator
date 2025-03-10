@@ -98,13 +98,13 @@ void ConfigSummary::generateSummary() {
     return;
   }
 
-  if (configSettings->sampleRate > 0) {
-    sampleRateLabel.setText (juce::String (configSettings->sampleRate), juce::dontSendNotification);
+  if (configSettings->bufferSettings.sampleRate > 0) {
+    sampleRateLabel.setText (juce::String (configSettings->bufferSettings.sampleRate), juce::dontSendNotification);
   } else {
     DBG ("Invalid sampleRate value!");
   }
-  if (configSettings->bufferSize > 0) {
-    bufferSizeLabel.setText (juce::String (configSettings->bufferSize), juce::dontSendNotification);
+  if (configSettings->bufferSettings.bufferSize > 0) {
+    bufferSizeLabel.setText (juce::String (configSettings->bufferSettings.bufferSize), juce::dontSendNotification);
   } else {
     DBG ("Invalid bufferSize value!");
   }
@@ -382,17 +382,17 @@ void DSPConfig::populate() {
   inputDevice.addItemList (dspSettings->availableAudioDevices, 1);
   outputDevice.addItemList (dspSettings->availableAudioDevices, 1);
 
-  for (int i = 0; i < dspSettings->availableSampleRates.size(); i++) {
-    sampleRate.addItem (juce::String (dspSettings->availableSampleRates.getUnchecked (i)), i + 1);
+  for (int i = 0; i < dspSettings->bufferSettings.availableSampleRates.size(); i++) {
+    sampleRate.addItem (juce::String (dspSettings->bufferSettings.availableSampleRates.getUnchecked (i)), i + 1);
   }
-  for (int i = 0; i < dspSettings->availableBufferSizes.size(); i++) {
-    bufferSize.addItem (juce::String (dspSettings->availableBufferSizes.getUnchecked (i)), i + 1);
+  for (int i = 0; i < dspSettings->bufferSettings.availableBufferSizes.size(); i++) {
+    bufferSize.addItem (juce::String (dspSettings->bufferSettings.availableBufferSizes.getUnchecked (i)), i + 1);
   }
 
   inputDevice.setSelectedItemIndex (dspSettings->inputDeviceIndex); //Completar
   outputDevice.setSelectedItemIndex (dspSettings->outputDeviceIndex); //Completar
-  sampleRate.setSelectedItemIndex (dspSettings->availableSampleRates.indexOf (dspSettings->sampleRate)); //Completar
-  bufferSize.setSelectedItemIndex (dspSettings->availableBufferSizes.indexOf (dspSettings->bufferSize)); //Completar
+  sampleRate.setSelectedItemIndex (dspSettings->bufferSettings.availableSampleRates.indexOf (dspSettings->bufferSettings.sampleRate)); //Completar
+  bufferSize.setSelectedItemIndex (dspSettings->bufferSettings.availableBufferSizes.indexOf (dspSettings->bufferSettings.bufferSize)); //Completar
 
   for (int i = 0; i < 16; ++i) {
     numInputs.addItem (juce::String (i), i + 1);
@@ -473,12 +473,12 @@ void DSPConfig::sendConfiguration (juce::ComboBox* comboBox) {
         dspSettings->outputDeviceIndex = comboBox->getSelectedId() - 1;
       }
     } else if (comboBox == &sampleRate) {
-      if (dspSettings->availableSampleRates.getUnchecked (comboBox->getSelectedId() - 1) != dspSettings->sampleRate) {
-        dspSettings->sampleRate = dspSettings->availableSampleRates.getUnchecked (comboBox->getSelectedId() - 1);
+      if (dspSettings->bufferSettings.availableSampleRates.getUnchecked (comboBox->getSelectedId() - 1) != dspSettings->bufferSettings.sampleRate) {
+        dspSettings->bufferSettings.sampleRate = dspSettings->bufferSettings.availableSampleRates.getUnchecked (comboBox->getSelectedId() - 1);
       }
     } else if (comboBox == &bufferSize) {
-      if (dspSettings->availableBufferSizes.getUnchecked (comboBox->getSelectedId() - 1) != dspSettings->bufferSize) {
-        dspSettings->bufferSize = dspSettings->availableBufferSizes.getUnchecked (comboBox->getSelectedId() - 1);
+      if (dspSettings->bufferSettings.availableBufferSizes.getUnchecked (comboBox->getSelectedId() - 1) != dspSettings->bufferSettings.bufferSize) {
+        dspSettings->bufferSettings.bufferSize = dspSettings->bufferSettings.availableBufferSizes.getUnchecked (comboBox->getSelectedId() - 1);
       }
     } else if (comboBox == &numInputs) {
     }
