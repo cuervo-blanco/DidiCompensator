@@ -42,6 +42,10 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DelayProcessor)
 
+  void detectAndUpdatePeaks(int channel);
+  void updateInstantenousPeak(int channel);
+  void selectMaxPeakForCrossCorrelation();
+
   juce::AudioBuffer<float> sampleBuffers;
   juce::Array<float> crossCorrelationResults;
   std::vector<float> crossCorrelationResultsVector;

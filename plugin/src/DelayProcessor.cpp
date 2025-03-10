@@ -16,9 +16,10 @@ DelayProcessor::~DelayProcessor() {
 
 void DelayProcessor::initialize (Settings* settingsConfig) {
   delaySettings = settingsConfig;
+  auto& compSettings = delaySettings->compensationSettings;
 
-  relativeRingBufferSize = (delaySettings->compensationSettings.crossCorrelationWindowSize / delaySettings->bufferSize) + 1;
-  delaySettings->compensationSettings.minDelaySamples = delaySettings->compensationSettings.maxDelaySamples;
+  relativeRingBufferSize = (compSettings.crossCorrelationWindowSize / delaySettings->bufferSize) + 1;
+  compSettings.minDelaySamples = compSettings.maxDelaySamples;
   delaySettings->activeChannelsForAnalysis.resize (delaySettings->inputChannels);
 
   for (int k = 0; k < delaySettings->inputChannels; k++) {
@@ -49,59 +50,76 @@ void DelayProcessor::pushBuffer (juce::AudioBuffer<float>* inputData) {
   juce::ignoreUnused (inputData);
 }
 
+void DelayProcessor::detectAndUpdatePeaks(int channel) {
+    auto& compSettings = delaySettings->compensationSettings;
+    delayInSamples = (compSettings.crossCorrelationWindowSize / 2) + 1;
+
+    float newPeak = delaySettings->ringBuffer->getMaxAmplitude(channel, delayInSamples, delaySettings->bufferSize, delaySettings->bufferSize);
+    float lastPeak = delaySettings->globalMaxAmplitude.getUnchecked(channel);
+
+    if (newPeak > lastPeak) {
+        delaySettings->globalMaxAmplitude.set(channel, newPeak);
+    } else if (lastPeak > compSettings.detectionThreshold) {
+        delaySettings->globalMaxAmplitude.set(channel, lastPeak - 0.0005f);
+    }
+
+    float currentAvgAmplitude = delaySettings->ringBuffer->getAverageAmplitude(channel, compSettings.crossCorrelationWindowSize, compSettings.crossCorrelationWindowSize, delaySettings->bufferSize);
+    float previousAvgAmplitude = delaySettings->averageAmplitude.getUnchecked(channel);
+
+    if (std::abs(previousAvgAmplitude) > PeakFinder::EPS) {
+        delaySettings->averageAmplitude.set(channel, (previousAvgAmplitude + currentAvgAmplitude) / 2);
+    } else {
+        delaySettings->averageAmplitude.set(channel, currentAvgAmplitude);
+    }
+}
+
+void DelayProcessor::updateInstantenousPeak(int channel) {
+    auto& compSettings = delaySettings->compensationSettings;
+
+    float peakDetectionThreshold = (delaySettings->globalMaxAmplitude.getUnchecked(channel) * 0.5f) +
+                         (compSettings.detectionThreshold * 0.5f);
+
+    float newPeak = delaySettings->globalMaxAmplitude.getUnchecked(channel);
+    if (newPeak > peakDetectionThreshold) {
+        delaySettings->instantaneousMaxAmplitude.set(channel, newPeak);
+    }
+}
+
+void DelayProcessor::selectMaxPeakForCrossCorrelation() {
+    float maxPeak = 0.0f;
+    int channel = 0;
+    int numChannels = delaySettings->activeChannelsForAnalysis.size();
+
+    for (int ch = 0; ch < numChannels; ++ch) {
+        if (ch >= delaySettings->instantaneousMaxAmplitude.size()) {
+            DBG("Skipping ch=" << ch << " as instantaneousMaxAmplitude is too small!");
+            continue;
+        }
+
+        bool isChannelActive = delaySettings->activeChannelsForAnalysis.getUnchecked(ch);
+        float currentPeakAmplitude = delaySettings->instantaneousMaxAmplitude.getUnchecked(ch);
+        if (isChannelActive && currentPeakAmplitude > maxPeak) {
+            maxPeak = currentPeakAmplitude;
+            channel = ch;
+        }
+    }
+
+    if (maxPeak > 0.000f) {
+        applyCrossCorrelation(channel);
+    }
+}
+
 void DelayProcessor::analyzeAudioChannels() {
   for (int channel = 0; channel < delaySettings->inputChannels; ++channel) {
-    delaySettings->instantaneousMaxAmplitude.set (channel, 0.0f);
-    bool analizar = delaySettings->activeChannelsForAnalysis.getUnchecked (channel);
-    if (analizar && isFree) {
-      delayInSamples = (delaySettings->compensationSettings.crossCorrelationWindowSize / 2) + 1;
+    delaySettings->instantaneousMaxAmplitude.set(channel, 0.0f);
+    bool isActive = delaySettings->activeChannelsForAnalysis.getUnchecked(channel);
 
-      float maxDc = delaySettings->ringBuffer->getMaxAmplitude(channel, delayInSamples, delaySettings->bufferSize, delaySettings->bufferSize);
-      float maxDcAnt = delaySettings->globalMaxAmplitude.getUnchecked (channel); // get last peak value
-      if (maxDc > maxDcAnt) { // if new peak is bigger than last peak
-        delaySettings->globalMaxAmplitude.set (channel, maxDc); // add to array of peaks per channel
-      } else if (maxDcAnt > delaySettings->compensationSettings.detectionThreshold) { //else if bigger than treshold
-        delaySettings->globalMaxAmplitude.set (channel, maxDcAnt - 0.0005f); // reduce value from peak
-      }
-
-      float promDc = delaySettings->ringBuffer->getAverageAmplitude(channel, delaySettings->compensationSettings.crossCorrelationWindowSize, delaySettings->compensationSettings.crossCorrelationWindowSize, delaySettings->bufferSize);
-
-      float promDcAnt = delaySettings->averageAmplitude.getUnchecked (channel); // get last mean value
-        //
-      const float epsilon = 1e-6f; // const float epsilon = 1e-6f;
-      if (std::abs (promDcAnt) > epsilon) { // if is not the first time
-        delaySettings->averageAmplitude.set (channel, (promDcAnt + promDc) / 2); //set prom of two mean values
-      } else
-        delaySettings->averageAmplitude.set (channel, promDc); // else set actual mean value
-
-      float tresholdInst = (delaySettings->globalMaxAmplitude.getUnchecked (channel) * 0.5f) + (delaySettings->compensationSettings.detectionThreshold * 0.5f);
-
-      if (maxDc > tresholdInst) { // detectar pico señal // agragar max - prom > 50% max
-        delaySettings->instantaneousMaxAmplitude.set (channel, maxDc);
-      }
+    if (isActive && isFree) {
+      detectAndUpdatePeaks(channel);
+      updateInstantenousPeak(channel);
     }
   }
-
-  float max = 0.0f;
-  int channel = 0;
-  int numChannels = delaySettings->activeChannelsForAnalysis.size();
-  for (int ch = 0; ch < numChannels; ++ch) {
-    DBG ("Checking instantaneousMaxAmplitude: size=" << delaySettings->instantaneousMaxAmplitude.size() << ", ch=" << ch);
-    DBG ("Checking activeChannelsForAnalysis: size=" << delaySettings->activeChannelsForAnalysis.size() << ", ch=" << ch);
-    if (ch >= delaySettings->instantaneousMaxAmplitude.size()) {
-      DBG ("Skipping ch=" << ch << " as instantaneousMaxAmplitude is too small!");
-      continue;
-    }
-    bool analizar = delaySettings->activeChannelsForAnalysis.getUnchecked (ch);
-    float MaxAct = delaySettings->instantaneousMaxAmplitude.getUnchecked (ch);
-    if (analizar && MaxAct > max) {
-      max = MaxAct;
-      channel = ch;
-    }
-  }
-  if (max > 0.000f) {
-    applyCrossCorrelation (channel);
-  }
+  selectMaxPeakForCrossCorrelation();
 }
 
 void DelayProcessor::applyCrossCorrelation (int channel) {
