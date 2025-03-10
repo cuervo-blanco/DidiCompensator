@@ -47,13 +47,12 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
   Visualizer didiVisualizer;
   Settings didiSettings;
   RingBuffer ringBuffer;
+  juce::AudioDeviceManager deviceManager;
 
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioPluginAudioProcessor)
 
-    AudioDeviceHandler audioDeviceHandler;
-  juce::AudioDeviceManager deviceManager;
-
+  AudioDeviceHandler audioDeviceHandler;
   DelayProcessor delayProcessor;
 };
 } // namespace audio_plugin

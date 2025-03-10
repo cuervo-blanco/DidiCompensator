@@ -20,13 +20,17 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
   ) {
 
   didiSettings.initialize(&ringBuffer);
+
   audioDeviceHandler.initialize(&deviceManager, didiSettings.inputChannels, didiSettings.outputChannels);
+
   didiSettings.deviceManager = &deviceManager;
   didiSettings.availableAudioDevices = audioDeviceHandler.getDeviceList();
+
   if (didiSettings.availableAudioDevices.size() == 0) {
     DBG ("No audio devices found!");
     didiSettings.availableAudioDevices.add("No Device");
   }
+
   didiSettings.availableSampleRates = audioDeviceHandler.getAvailableSampleRates();
   didiSettings.availableBufferSizes = audioDeviceHandler.getAvailableBufferSizes();
   didiSettings.inputDeviceIndex = audioDeviceHandler.getInputDeviceIndex();
@@ -36,6 +40,7 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
     didiSettings.inputChannels = audioDeviceHandler.getMaxInputChannelCount();
     std::cout << "Number of inputs changeg to: " << audioDeviceHandler.getMaxInputChannelCount() << "\n";
   }
+
   if (audioDeviceHandler.getMaxOutputChannelCount() < didiSettings.outputChannels) {
     didiSettings.outputChannels = audioDeviceHandler.getMaxOutputChannelCount();
     std::cout << "Number of outputs changeg to: " << audioDeviceHandler.getMaxOutputChannelCount() << "\n";
@@ -102,24 +107,21 @@ void AudioPluginAudioProcessor::changeProgramName (int index,
 
 void AudioPluginAudioProcessor::prepareToPlay (double sampleRate,
                                                int samplesPerBlock) {
-  // Array´s
-  for (int Ch = 0; Ch < didiSettings.inputChannels; Ch++) {
-    didiSettings.activeDelaySamples.set (Ch, 0);
-    didiSettings.previousDelaySamples.set (Ch, 0);
-    didiSettings.instantaneousMaxAmplitude.set (Ch, didiSettings.detectionThreshold);
-    didiSettings.globalMaxAmplitude.set (Ch, didiSettings.detectionThreshold);
-    didiSettings.averageAmplitude.set (Ch, 0.0f);
-    didiSettings.correlationSums.set (Ch, 0.0f);
+  for (int ch = 0; ch < didiSettings.inputChannels; ch++) {
+    didiSettings.activeDelaySamples.set (ch, 0);
+    didiSettings.previousDelaySamples.set (ch, 0);
+    didiSettings.instantaneousMaxAmplitude.set (ch, didiSettings.compensationSettings.detectionThreshold);
+    didiSettings.globalMaxAmplitude.set (ch, didiSettings.compensationSettings.detectionThreshold);
+    didiSettings.averageAmplitude.set (ch, 0.0f);
+    didiSettings.correlationSums.set (ch, 0.0f);
   }
 
-  // Processor
   didiSettings.bufferSize = samplesPerBlock;
-  didiSettings.sampleRate = static_cast<int> (sampleRate);
-  delayProcessor.initialize (&didiSettings);
-  delayProcessor.enableChannelForAnalysis (1);
-  delayProcessor.enableChannelForAnalysis (2);
+  didiSettings.sampleRate = static_cast<int>(sampleRate);
+  delayProcessor.initialize(&didiSettings);
+  delayProcessor.enableChannelForAnalysis(1);
+  delayProcessor.enableChannelForAnalysis(2);
 
-  // Delay Line
   DBG ("Allocating Ring Buffer: Channels=" + juce::String (didiSettings.inputChannels) + " Frames=65536");
   ringBuffer.allocateBuffer(didiSettings.inputChannels, 65536);
 }
@@ -161,14 +163,14 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
   ringBuffer.storeAudioData(&buffer, static_cast<uint32_t> (buffer.getNumSamples()), 0);
 
-  if (didiSettings.compensationActive) {
+  if (didiSettings.compensationSettings.compensationActive) {
     for (int Ch = 0; Ch < didiSettings.inputChannels; Ch++) {
       int delayNuevo = didiSettings.activeDelaySamples.getUnchecked (Ch);
       int delayViejo = didiSettings.previousDelaySamples.getUnchecked (Ch);
 
       if (delayNuevo > delayViejo + 15 || delayNuevo < delayViejo - 15) {
         buffer.clear (Ch, 0, buffer.getNumSamples());
-        ringBuffer.fetchCrossFade(&buffer, static_cast<uint32_t> (buffer.getNumSamples()), delayViejo, delayNuevo, Ch, Ch, didiSettings.interpolationSamples);
+        ringBuffer.fetchCrossFade(&buffer, static_cast<uint32_t> (buffer.getNumSamples()), delayViejo, delayNuevo, Ch, Ch, didiSettings.compensationSettings.interpolationSamples);
 
         didiSettings.previousDelaySamples.set (Ch, delayNuevo);
       } else {

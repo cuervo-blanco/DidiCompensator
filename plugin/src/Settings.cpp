@@ -1,12 +1,13 @@
 #include "DidiCompensate/Settings.h" 
 
 void Settings::initialize(RingBuffer* ringBufferSystem) {
-  detectionThreshold = 0.05f;
-  referenceTrack = 0;
-  interpolationSamples = 500;
+  compensationSettings.detectionThreshold = 0.05f;
+  compensationSettings.referenceTrack = 0;
+  compensationSettings.interpolationSamples = 500;
+  compensationSettings.crossCorrelationWindowSize = 4096;
+  compensationSettings.maxDelaySamples = 800;
+
   inputChannels = 2;
   outputChannels = 2;
-  crossCorrelationWindowSize = 4096;
-  maxDelaySamples = 800;
   ringBuffer = ringBufferSystem;
 };

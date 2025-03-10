@@ -14,9 +14,10 @@ struct DelayCompensationSettings {
   int referenceTrack { 0 };
   int interpolationSamples { 0 };
   int minDelaySamples { 0 };
-  int crossCorrelationWindowSize { 0 };
   int maxDelaySamples { 0 };
+  int crossCorrelationWindowSize { 0 };
 };
+
 struct DelayAnalysisResults {
   juce::Array<float> instantaneousMaxAmplitude;
   juce::Array<float> globalMaxAmplitude;
@@ -70,21 +71,13 @@ struct RingBuffer {
 class Settings {
   public:
 
-  /*
   DelayCompensationSettings compensationSettings;
+  /*
   DelayAnalysisResults analysisResults;
   AudioBufferSettings bufferSettings;
   AudioDeviceConfig deviceConfig;
   RingBuffer ringBuffer;
   */
-    
-  float detectionThreshold { 0.0f };
-  bool compensationActive { true };
-  int referenceTrack { 0 };
-  int interpolationSamples { 0 };
-  int minDelaySamples { 0 };
-  int crossCorrelationWindowSize { 0 };
-  int maxDelaySamples { 0 };
 
   int bufferSize { 0 };
   int sampleRate { 44100 };
