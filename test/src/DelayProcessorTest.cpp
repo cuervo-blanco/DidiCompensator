@@ -30,39 +30,39 @@ protected:
 
 TEST_F(DelayProcessorTest, DetectsNewPeakAndUpdatesGlobalMax) {
   processor.analyzeAudioChannels();
-  EXPECT_GT(settings.globalMaxAmplitude.getUnchecked(0), 0.8f); 
+  EXPECT_GT(settings.analysisResults.amplitudeResults.globalMaxAmplitude.getUnchecked(0), 0.8f); 
 }
 
 TEST_F(DelayProcessorTest, ReducesPeakWhenNoNewPeakIsDetected) {
-  settings.globalMaxAmplitude.set(0, 0.8f);
+  settings.analysisResults.amplitudeResults.globalMaxAmplitude.set(0, 0.8f);
   processor.analyzeAudioChannels();
 
   // Peak should decay
-  EXPECT_LT(settings.globalMaxAmplitude.getUnchecked(0), 0.8f); 
+  EXPECT_LT(settings.analysisResults.amplitudeResults.globalMaxAmplitude.getUnchecked(0), 0.8f); 
 }
 
 TEST_F(DelayProcessorTest, UpdatesInstantaneousMaxWhenThresholdIsCrossed) {
-  settings.globalMaxAmplitude.set(0, 1.0f);
+  settings.analysisResults.amplitudeResults.globalMaxAmplitude.set(0, 1.0f);
   processor.analyzeAudioChannels();
 
   // Instantaneous peak detected
-  EXPECT_GT(settings.instantaneousMaxAmplitude.getUnchecked(0), 0.0f); 
+  EXPECT_GT(settings.analysisResults.amplitudeResults.instantaneousMaxAmplitude.getUnchecked(0), 0.0f); 
 }
 
 TEST_F(DelayProcessorTest, ComputesSmoothedAverageAmplitude) {
-  settings.averageAmplitude.set(0, 0.5f);
+  settings.analysisResults.amplitudeResults.averageAmplitude.set(0, 0.5f);
   processor.analyzeAudioChannels();
 
   // Should be smoothed
-  EXPECT_NEAR(settings.averageAmplitude.getUnchecked(0), 0.45f, 0.1f); 
+  EXPECT_NEAR(settings.analysisResults.amplitudeResults.averageAmplitude.getUnchecked(0), 0.45f, 0.1f); 
 }
 
 TEST_F(DelayProcessorTest, SelectsCorrectPeakForCrossCorrelation) {
-  settings.instantaneousMaxAmplitude.set(0, 0.8f);
-  settings.instantaneousMaxAmplitude.set(1, 0.9f);
+  settings.analysisResults.amplitudeResults.instantaneousMaxAmplitude.set(0, 0.8f);
+  settings.analysisResults.amplitudeResults.instantaneousMaxAmplitude.set(1, 0.9f);
 
   processor.analyzeAudioChannels();
   
-  EXPECT_EQ(settings.activeChannelsForAnalysis.getUnchecked(1), true);
+  EXPECT_EQ(settings.analysisResults.activeChannelsForAnalysis.getUnchecked(1), true);
 }
 

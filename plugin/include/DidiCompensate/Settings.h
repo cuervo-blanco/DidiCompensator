@@ -18,24 +18,32 @@ struct DelayCompensationSettings {
   int crossCorrelationWindowSize { 0 };
 };
 
+struct DelayAmplitudeResults {
+    juce::Array<float> instantaneousMaxAmplitude;
+    juce::Array<float> globalMaxAmplitude;
+    juce::Array<float> averageAmplitude;
+};
+
+struct DelayTrackingResults {
+    juce::Array<int> activeDelaySamples;
+    juce::Array<int> previousDelaySamples;
+    juce::Array<int> deltaSamples;
+};
+
+struct DelayCorrelationResults {
+    juce::Array<float> correlationSums;
+    juce::Array<float> correlationResults;
+    juce::Array<float> phaseResults;
+    juce::Array<float> summedResults;
+    juce::Array<float> delayResults;
+    juce::Array<float> deltaPeakMaxValues;
+};
+
 struct DelayAnalysisResults {
-  juce::Array<float> instantaneousMaxAmplitude;
-  juce::Array<float> globalMaxAmplitude;
-  juce::Array<float> averageAmplitude;
-
-  juce::Array<int> activeDelaySamples;
-  juce::Array<int> previousDelaySamples;
-
-  juce::Array<float> correlationSums;
-
-  juce::Array<float> correlationResults;
-  juce::Array<float> phaseResults;
-  juce::Array<float> summedResults;
-  juce::Array<float> delayResults;
-  juce::Array<float> deltaPeakMaxValues;
-  juce::Array<int> deltaSamples;
-
-  juce::Array<bool> activeTracksForAnalysis;
+    DelayAmplitudeResults amplitudeResults;
+    DelayTrackingResults trackingResults;
+    DelayCorrelationResults correlationResults;
+    juce::Array<bool> activeChannelsForAnalysis;
 };
 
 struct AudioBufferSettings {
@@ -56,42 +64,13 @@ struct AudioDeviceConfig {
   AudioDeviceConfig() = default;
 };
 
-/*
-struct RingBuffer {
-    std::unique_ptr<RingBuffer> buffer;
-
-    RingBuffer(size_t size)
-        : buffer(std::make_unique<RingBuffer>(size)) {}
-};
-*/
-
 class Settings {
   public:
 
   DelayCompensationSettings compensationSettings;
   AudioBufferSettings bufferSettings;
   AudioDeviceConfig deviceConfig;
-  /*
   DelayAnalysisResults analysisResults;
-  RingBuffer ringBuffer;
-  */
-
-  juce::Array<float> instantaneousMaxAmplitude;
-  juce::Array<float> globalMaxAmplitude;
-  juce::Array<float> averageAmplitude;
-
-  juce::Array<int> activeDelaySamples;
-  juce::Array<int> previousDelaySamples;
-
-  juce::Array<float> correlationSums;
-  juce::Array<float> correlationResults;
-  juce::Array<float> phaseResults;
-  juce::Array<float> summedResults;
-  juce::Array<float> delayResults;
-  juce::Array<float> deltaPeakMaxValues;
-  juce::Array<int> deltaSamples;
-
-  juce::Array<bool> activeChannelsForAnalysis;
 
   int inputChannels;
   int outputChannels;

@@ -108,12 +108,12 @@ void AudioPluginAudioProcessor::changeProgramName (int index,
 void AudioPluginAudioProcessor::prepareToPlay (double sampleRate,
                                                int samplesPerBlock) {
   for (int ch = 0; ch < didiSettings.inputChannels; ch++) {
-    didiSettings.activeDelaySamples.set (ch, 0);
-    didiSettings.previousDelaySamples.set (ch, 0);
-    didiSettings.instantaneousMaxAmplitude.set (ch, didiSettings.compensationSettings.detectionThreshold);
-    didiSettings.globalMaxAmplitude.set (ch, didiSettings.compensationSettings.detectionThreshold);
-    didiSettings.averageAmplitude.set (ch, 0.0f);
-    didiSettings.correlationSums.set (ch, 0.0f);
+    didiSettings.analysisResults.trackingResults.activeDelaySamples.set (ch, 0);
+    didiSettings.analysisResults.trackingResults.previousDelaySamples.set (ch, 0);
+    didiSettings.analysisResults.amplitudeResults.instantaneousMaxAmplitude.set (ch, didiSettings.compensationSettings.detectionThreshold);
+    didiSettings.analysisResults.amplitudeResults.globalMaxAmplitude.set (ch, didiSettings.compensationSettings.detectionThreshold);
+    didiSettings.analysisResults.amplitudeResults.averageAmplitude.set (ch, 0.0f);
+    didiSettings.analysisResults.correlationResults.correlationSums.set (ch, 0.0f);
   }
 
   didiSettings.bufferSettings.bufferSize = samplesPerBlock;
@@ -165,14 +165,14 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
   if (didiSettings.compensationSettings.compensationActive) {
     for (int Ch = 0; Ch < didiSettings.inputChannels; Ch++) {
-      int delayNuevo = didiSettings.activeDelaySamples.getUnchecked (Ch);
-      int delayViejo = didiSettings.previousDelaySamples.getUnchecked (Ch);
+      int delayNuevo = didiSettings.analysisResults.trackingResults.activeDelaySamples.getUnchecked (Ch);
+      int delayViejo = didiSettings.analysisResults.trackingResults.previousDelaySamples.getUnchecked (Ch);
 
       if (delayNuevo > delayViejo + 15 || delayNuevo < delayViejo - 15) {
         buffer.clear (Ch, 0, buffer.getNumSamples());
         ringBuffer.fetchCrossFade(&buffer, static_cast<uint32_t> (buffer.getNumSamples()), delayViejo, delayNuevo, Ch, Ch, didiSettings.compensationSettings.interpolationSamples);
 
-        didiSettings.previousDelaySamples.set (Ch, delayNuevo);
+        didiSettings.analysisResults.trackingResults.previousDelaySamples.set (Ch, delayNuevo);
       } else {
         ringBuffer.fetchAudioData(&buffer, static_cast<uint32_t> (buffer.getNumSamples()), delayViejo, Ch, Ch);
       }
