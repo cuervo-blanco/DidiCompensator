@@ -7,7 +7,7 @@
 
 class AudioDeviceHandler {
   public:
-  AudioDeviceHandler();
+  AudioDeviceHandler(juce::AudioDeviceManager* newDeviceManager);
   ~AudioDeviceHandler();
 
   const juce::OwnedArray<juce::AudioIODeviceType>& getDeviceTypes();
@@ -28,10 +28,17 @@ class AudioDeviceHandler {
   int getOutputChannelCount();
   int getMaxOutputChannelCount();
 
-  void initialize(juce::AudioDeviceManager* newDeviceManager, int numInputs, int numOutputs);
+  struct IOSetup {
+    int numInputs;
+    int numOutputs;
+    IOSetup(int inputs, int outputs)
+        : numInputs(inputs), numOutputs(outputs) {}
+  };
+
+  void initialize(IOSetup initialSetup);
   void setNumInputs(int numInputs);
   void setNumOutputs(int numOutputs);
-  void setNumInputsAndOutputs(int numInputs, int numOutputs);
+  void setNumInputsAndOutputs(IOSetup initialSetup);
 
   private:
   void flipBit(juce::BigInteger& channels, int index, int minNumber, int maxNumber);

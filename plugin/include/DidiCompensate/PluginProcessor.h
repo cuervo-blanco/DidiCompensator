@@ -6,6 +6,7 @@
 #include "DelayProcessor.h"
 #include "Settings.h"
 
+
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -53,11 +54,11 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
 
-  RingBuffer ringBuffer;
-  Settings didiSettings;
   juce::AudioDeviceManager deviceManager;
-
+  RingBuffer ringBuffer;
   AudioDeviceHandler audioDeviceHandler;
+  Settings didiSettings;
+
   DelayProcessor delayProcessor;
 };
 } // namespace audio_plugin

@@ -166,7 +166,12 @@ void AudioDeviceGUI::updateSettings(juce::ComboBox* comboBox) {
   }
 }
 
-AudioDeviceHandler::AudioDeviceHandler() {
+AudioDeviceHandler::AudioDeviceHandler(juce::AudioDeviceManager* newDeviceManager) {
+  if (!newDeviceManager){
+    DBG("No Device Manager Found!");
+    return;
+  }
+  deviceManager = newDeviceManager;
 }
 AudioDeviceHandler::~AudioDeviceHandler() {
   if(deviceManager) {
@@ -287,9 +292,10 @@ int AudioDeviceHandler::getMaxOutputChannelCount() {
   return outputChannelsNames.size();
 }
 
-void AudioDeviceHandler::initialize(juce::AudioDeviceManager* newDeviceManager, int numInputs, int numOutputs) {
-  deviceManager = newDeviceManager;
+void AudioDeviceHandler::initialize(IOSetup initialSetup) {
   auto devices = getDeviceList();
+  auto numInputs = initialSetup.numInputs;
+  auto numOutputs = initialSetup.numOutputs;
   deviceManager->initialise(numInputs, numOutputs, nullptr, true);
 }
 
@@ -312,14 +318,14 @@ void AudioDeviceHandler::setNumOutputs(int numOutputs) {
   deviceManager->initialise(deviceSetup.inputChannels.getHighestBit() + 1, numOutputs, nullptr, true, " ", &deviceSetup);
 }
 
-void AudioDeviceHandler::setNumInputsAndOutputs(int numInputs, int numOutputs) {
+void AudioDeviceHandler::setNumInputsAndOutputs(IOSetup setup) {
   auto deviceSetup = deviceManager->getAudioDeviceSetup();
-
-  for(int p = 0; p < 256; p++) {
-    flipBit(deviceSetup.inputChannels, p, 2, numInputs);
-    flipBit(deviceSetup.outputChannels, p, 2, numOutputs);
+  int maxChannels = std::max(setup.numInputs, setup.numOutputs);
+  for (int ch = 0; ch < maxChannels; ch++) {
+      flipBit(deviceSetup.inputChannels, ch, 2, setup.numInputs);
+      flipBit(deviceSetup.outputChannels, ch, 2, setup.numOutputs);
   }
-  deviceManager->initialise(numInputs, numOutputs, nullptr, true, " ", &deviceSetup);
+  deviceManager->initialise(setup.numInputs, setup.numOutputs, nullptr, true, " ", &deviceSetup);
 }
 
 void AudioDeviceHandler::flipBit(juce::BigInteger& channels, int index, int minNumber, int maxNumber) {

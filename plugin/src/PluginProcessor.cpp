@@ -19,35 +19,15 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
 #endif
       ),
     ringBuffer(),
-    didiSettings(&ringBuffer) {
+    audioDeviceHandler(&deviceManager),
+    didiSettings(&ringBuffer, &audioDeviceHandler) {
 
-  audioDeviceHandler.initialize(&deviceManager, didiSettings.inputChannels(), didiSettings.outputChannels());
-
-  auto& deviceConfig = didiSettings.deviceConfig();
-  auto& bufferSettings = didiSettings.bufferSettings();
-
-  deviceConfig.deviceManager = &deviceManager;
-  deviceConfig.availableAudioDevices = audioDeviceHandler.getDeviceList();
-
-  if(deviceConfig.availableAudioDevices.size() == 0) {
-    DBG("No audio devices found!");
-    deviceConfig.availableAudioDevices.add("No Device");
-  }
-
-  bufferSettings.availableSampleRates = audioDeviceHandler.getAvailableSampleRates();
-  bufferSettings.availableBufferSizes = audioDeviceHandler.getAvailableBufferSizes();
-  deviceConfig.inputDeviceIndex = audioDeviceHandler.getInputDeviceIndex();
-  deviceConfig.outputDeviceIndex = audioDeviceHandler.getOutputDeviceIndex();
-
-  if(audioDeviceHandler.getMaxInputChannelCount() < didiSettings.inputChannels()) {
-    didiSettings.inputChannels() = audioDeviceHandler.getMaxInputChannelCount();
-    std::cout << "Number of inputs changeg to: " << audioDeviceHandler.getMaxInputChannelCount() << "\n";
-  }
-
-  if(audioDeviceHandler.getMaxOutputChannelCount() < didiSettings.outputChannels()) {
-    didiSettings.outputChannels() = audioDeviceHandler.getMaxOutputChannelCount();
-    std::cout << "Number of outputs changeg to: " << audioDeviceHandler.getMaxOutputChannelCount() << "\n";
-  }
+    AudioDeviceHandler::IOSetup initialSetup = {
+    didiSettings.inputChannels(),
+    didiSettings.outputChannels()
+  };
+  audioDeviceHandler.initialize(initialSetup);
+  didiSettings.setDeviceConfig(deviceManager);
 }
 
 AudioPluginAudioProcessor::~AudioPluginAudioProcessor() {

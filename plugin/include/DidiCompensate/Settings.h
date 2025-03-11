@@ -67,7 +67,7 @@ struct AudioDeviceConfig {
 
 class Settings {
   public:
-  Settings(RingBuffer* ringBufferSystem);
+  Settings(RingBuffer* ringBufferSystem, AudioDeviceHandler* audioDeviceHandler);
   ~Settings();
 
   DelayCompensationSettings& compensationSettings();
@@ -82,6 +82,7 @@ class Settings {
 
   void setDefaultResults();
   void setDefaultBufferSettings(double sampleRate, int samplesPerBlock);
+  void setDeviceConfig(juce::AudioDeviceManager& deviceManager);
 
   int& inputChannels();
   int& outputChannels();
@@ -90,6 +91,11 @@ class Settings {
   [[nodiscard]] RingBuffer*& ringBuffer();
 
   private:
+  void initializeDeviceConfig(juce::AudioDeviceManager* deviceManager);
+  void initializeBufferSettings();
+  void updateDeviceIndices();
+  void validateChannelCounts();
+
   DelayCompensationSettings didiCompensationSettings;
   AudioBufferSettings didiBufferSettings;
   AudioDeviceConfig didiDeviceConfig;
@@ -99,5 +105,6 @@ class Settings {
   int didiOutputChannels;
   int didiChannelsToAnalyze;
 
+  AudioDeviceHandler* didiDeviceHandler;
   RingBuffer* didiRingBuffer;
 };

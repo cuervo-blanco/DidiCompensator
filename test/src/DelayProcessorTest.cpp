@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 #include <DidiCompensate/DelayProcessor.h>
+#include <DidiCompensate/PluginProcessor.h>
 #include <DidiCompensate/Utilities/PeakFinder.h>
 #include <DidiCompensate/Settings.h>
 
@@ -27,9 +28,10 @@ class TestDelayProcessor {
 };
 
 TEST_CASE("DelayProcessor initializes correctly") {
+  audio_plugin::AudioPluginAudioProcessor processor;
   DelayProcessor dp;
   RingBuffer* ringBuffer = new RingBuffer();
-  Settings settings(ringBuffer);
+  Settings settings(ringBuffer, &processor.getAudioDeviceHandler());
   dp.initialize(&settings);
 
   auto compensationSettings = settings.compensationSettings();
@@ -41,9 +43,10 @@ TEST_CASE("DelayProcessor initializes correctly") {
 }
 
 TEST_CASE("Enable and disable channel for analysis") {
+  audio_plugin::AudioPluginAudioProcessor processor;
   DelayProcessor dp;
   RingBuffer* ringBuffer = new RingBuffer();
-  Settings settings(ringBuffer);
+  Settings settings(ringBuffer, &processor.getAudioDeviceHandler());
   dp.initialize(&settings);
 
   int testChannel = 1;
@@ -55,10 +58,11 @@ TEST_CASE("Enable and disable channel for analysis") {
 }
 
 TEST_CASE("detectAndUpdatePeaks updates peaks correctly") {
+  audio_plugin::AudioPluginAudioProcessor processor;
   DelayProcessor dp;
   RingBuffer* ringBuffer = new RingBuffer();
   ringBuffer->allocateBuffer(2, 512);
-  Settings settings(ringBuffer);
+  Settings settings(ringBuffer, &processor.getAudioDeviceHandler());
 
   auto& amplitudeResults = settings.amplitudeResults();
 
@@ -77,10 +81,11 @@ TEST_CASE("detectAndUpdatePeaks updates peaks correctly") {
 }
 
 TEST_CASE("updateInstantaneousPeak updates correctly") {
+  audio_plugin::AudioPluginAudioProcessor processor;
   DelayProcessor dp;
   RingBuffer* ringBuffer = new RingBuffer();
   ringBuffer->allocateBuffer(2, 512);
-  Settings settings(ringBuffer);
+  Settings settings(ringBuffer, &processor.getAudioDeviceHandler());
 
   auto& amplitudeResults = settings.amplitudeResults();
   auto& detectionThreshold = settings.compensationSettings().detectionThreshold;
@@ -96,10 +101,11 @@ TEST_CASE("updateInstantaneousPeak updates correctly") {
 }
 
 TEST_CASE("applyCrossCorrelation fetches buffer correctly") {
+  audio_plugin::AudioPluginAudioProcessor processor;
   DelayProcessor dp;
   RingBuffer* ringBuffer = new RingBuffer();
   ringBuffer->allocateBuffer(2, 512);
-  Settings settings(ringBuffer);
+  Settings settings(ringBuffer, &processor.getAudioDeviceHandler());
 
   auto& amplitudeResults = settings.amplitudeResults();
   auto& compensationSettings = settings.compensationSettings();
