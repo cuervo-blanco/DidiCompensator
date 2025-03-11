@@ -13,6 +13,7 @@ class AudioPluginAudioProcessorEditor : public juce::AudioProcessorEditor {
 
   void paint (juce::Graphics&) override;
   void resized() override;
+  Visualizer& getVisualizer();
 
   private:
   AudioPluginAudioProcessor& processorRef;

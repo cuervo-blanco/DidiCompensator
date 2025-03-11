@@ -44,13 +44,20 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
   void getStateInformation (juce::MemoryBlock& destData) override;
   void setStateInformation (const void* data, int sizeInBytes) override;
 
-  Visualizer didiVisualizer;
-  Settings didiSettings;
-  RingBuffer ringBuffer;
-  juce::AudioDeviceManager deviceManager;
+  Visualizer& getVisualizer();
+  Settings& getSettings();
+  RingBuffer& getRingBuffer();
+  juce::AudioDeviceManager& getDeviceManager();
+  AudioDeviceHandler& getAudioDeviceHandler();
+  DelayProcessor& getDelayProcessor();
 
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioPluginAudioProcessor)
+
+  Visualizer didiVisualizer;
+  RingBuffer ringBuffer;
+  Settings didiSettings;
+  juce::AudioDeviceManager deviceManager;
 
   AudioDeviceHandler audioDeviceHandler;
   DelayProcessor delayProcessor;
