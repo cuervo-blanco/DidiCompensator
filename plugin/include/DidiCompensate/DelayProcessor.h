@@ -15,43 +15,47 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   DelayProcessor();
   ~DelayProcessor() override;
 
-  void initialize (Settings* setupSettings);
+  void initialize(Settings* setupSettings);
   void timerCallback() override;
 
-  void enableChannelForAnalysis (int channel);
-  void disableChannelForAnalysis (int channel);
-  void pushBuffer (juce::AudioBuffer<float>* inputData);
+  void enableChannelForAnalysis(int channel);
+  void disableChannelForAnalysis(int channel);
+  void pushBuffer(juce::AudioBuffer<float>* inputData);
 
-  float getDeltaPeak (std::vector<float> inputVector, std::vector<int> outputVector);
-  float getMaximumPeak (std::vector<float> inputVector, std::vector<int> outputVector);
-  void extractPeakInformation (std::vector<float> inputVector, std::vector<int> outputVector);
-  void insertIntoStatisticalTable (int channel, float correlation, float phase, float delay);
+  float getDeltaPeak(std::vector<float> inputVector, std::vector<int> outputVector);
+  float getMaximumPeak(std::vector<float> inputVector, std::vector<int> outputVector);
+  void extractPeakInformation(std::vector<float> inputVector, std::vector<int> outputVector);
+  void insertIntoStatisticalTable(int channel, float correlation, float phase, float delay);
 
   void analyzeAudioChannels();
-  void applyCrossCorrelation (int channel);
-  void normalizeAudioBuffer (juce::AudioBuffer<float>* sampleBuffer);
-  void computeCrossCorrelation (juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples);
-  void computeCrossCorrelationVectorized (juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples);
+  void applyCrossCorrelation(int channel);
+  void normalizeAudioBuffer(juce::AudioBuffer<float>* sampleBuffer);
+  void computeCrossCorrelation(juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples);
+  void computeCrossCorrelationVectorized(juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples);
 
-  void insertIntoTwoDimensionalTable (juce::Array<float>* table, int channel, int delayStep, float value) {
-    table->set ((channel * relativeRingBufferSize) + delayStep, value);
+  void insertIntoTwoDimensionalTable(juce::Array<float>* table, int channel, int delayStep, float value) {
+    table->set((channel * relativeRingBufferSize) + delayStep, value);
   }
-  float getValueFromTwoDimensionalTable (juce::Array<float>* table, int channel, int cycle) {
-    return table->getUnchecked ((channel * relativeRingBufferSize) + cycle);
+  float getValueFromTwoDimensionalTable(juce::Array<float>* table, int channel, int cycle) {
+    return table->getUnchecked((channel * relativeRingBufferSize) + cycle);
   }
 
-  Settings* getDelaySettings() const { return delaySettings; }
-  void setRelativeRingBufferSize(int newRelativeBufferSize) { relativeRingBufferSize = newRelativeBufferSize; }
+  Settings* getDelaySettings() const {
+    return delaySettings;
+  }
+  void setRelativeRingBufferSize(int newRelativeBufferSize) {
+    relativeRingBufferSize = newRelativeBufferSize;
+  }
   int getRelativeRingBufferSize() const;
   bool isChannelEnabledForAnalysis(int channel) const;
 
   private:
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DelayProcessor)
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DelayProcessor)
 
   friend class TestDelayProcessor;
 
   void detectAndUpdatePeaks(int channel);
-  void updateInstantenousPeak(int channel);
+  void updateInstantaneousPeak(int channel);
   void selectMaxPeakForCrossCorrelation();
 
   juce::AudioBuffer<float> sampleBuffers;
@@ -70,5 +74,4 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   bool isFree { true };
 
   Settings* delaySettings;
-
 };

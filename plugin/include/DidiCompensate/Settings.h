@@ -19,31 +19,31 @@ struct DelayCompensationSettings {
 };
 
 struct DelayAmplitudeResults {
-    juce::Array<float> instantaneousMaxAmplitude;
-    juce::Array<float> globalMaxAmplitude;
-    juce::Array<float> averageAmplitude;
+  juce::Array<float> instantaneousMaxAmplitude;
+  juce::Array<float> globalMaxAmplitude;
+  juce::Array<float> averageAmplitude;
 };
 
 struct DelayTrackingResults {
-    juce::Array<int> activeDelaySamples;
-    juce::Array<int> previousDelaySamples;
-    juce::Array<int> deltaSamples;
+  juce::Array<int> activeDelaySamples;
+  juce::Array<int> previousDelaySamples;
+  juce::Array<int> deltaSamples;
 };
 
 struct DelayCorrelationResults {
-    juce::Array<float> correlationSums;
-    juce::Array<float> correlationResults;
-    juce::Array<float> phaseResults;
-    juce::Array<float> summedResults;
-    juce::Array<float> delayResults;
-    juce::Array<float> deltaPeakMaxValues;
+  juce::Array<float> correlationSums;
+  juce::Array<float> correlationResults;
+  juce::Array<float> phaseResults;
+  juce::Array<float> summedResults;
+  juce::Array<float> delayResults;
+  juce::Array<float> deltaPeakMaxValues;
 };
 
 struct DelayAnalysisResults {
-    DelayAmplitudeResults amplitudeResults;
-    DelayTrackingResults trackingResults;
-    DelayCorrelationResults correlationResults;
-    juce::Array<bool> activeChannelsForAnalysis;
+  DelayAmplitudeResults amplitudeResults;
+  DelayTrackingResults trackingResults;
+  DelayCorrelationResults correlationResults;
+  juce::Array<bool> activeChannelsForAnalysis;
 };
 
 struct AudioBufferSettings {

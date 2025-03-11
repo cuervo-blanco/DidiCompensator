@@ -17,12 +17,12 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
   AudioPluginAudioProcessor();
   ~AudioPluginAudioProcessor() override;
 
-  void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+  void prepareToPlay(double sampleRate, int samplesPerBlock) override;
   void releaseResources() override;
 
-  bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+  bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
 
-  void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+  void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
   using AudioProcessor::processBlock;
 
   juce::AudioProcessorEditor* createEditor() override;
@@ -37,14 +37,13 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
 
   int getNumPrograms() override;
   int getCurrentProgram() override;
-  void setCurrentProgram (int index) override;
-  const juce::String getProgramName (int index) override;
-  void changeProgramName (int index, const juce::String& newName) override;
+  void setCurrentProgram(int index) override;
+  const juce::String getProgramName(int index) override;
+  void changeProgramName(int index, const juce::String& newName) override;
 
-  void getStateInformation (juce::MemoryBlock& destData) override;
-  void setStateInformation (const void* data, int sizeInBytes) override;
+  void getStateInformation(juce::MemoryBlock& destData) override;
+  void setStateInformation(const void* data, int sizeInBytes) override;
 
-  Visualizer& getVisualizer();
   Settings& getSettings();
   RingBuffer& getRingBuffer();
   juce::AudioDeviceManager& getDeviceManager();
@@ -52,9 +51,8 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
   DelayProcessor& getDelayProcessor();
 
   private:
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioPluginAudioProcessor)
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
 
-  Visualizer didiVisualizer;
   RingBuffer ringBuffer;
   Settings didiSettings;
   juce::AudioDeviceManager deviceManager;

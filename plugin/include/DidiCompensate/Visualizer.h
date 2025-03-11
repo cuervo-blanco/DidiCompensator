@@ -14,12 +14,12 @@ class InputLevelMeter : public juce::Component {
 
   ~InputLevelMeter() override;
 
-  void paint (juce::Graphics& g) override;
-  void setLevel (float lev);
+  void paint(juce::Graphics& g) override;
+  void setLevel(float lev);
   void draw();
 
   private:
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (InputLevelMeter)
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(InputLevelMeter)
   float level { 0 };
 };
 
@@ -28,17 +28,17 @@ class ConfigSummary : public juce::Component {
   ConfigSummary();
   ~ConfigSummary() override;
 
-  void paint (juce::Graphics& g) override;
+  void paint(juce::Graphics& g) override;
   void resized() override;
 
   void initialize(Settings* newSettings);
-  void setCPUUsage (float usage);
-  void setLevel (float newLevel);
+  void setCPUUsage(float usage);
+  void setLevel(float newLevel);
 
   void generateSummary();
 
   private:
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConfigSummary)
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ConfigSummary)
 
   InputLevelMeter levelMeter;
 
@@ -56,7 +56,7 @@ class SourceConfig : public juce::Component {
   SourceConfig();
   ~SourceConfig() override;
 
-  void paint (juce::Graphics& g) override;
+  void paint(juce::Graphics& g) override;
   void resized() override;
   void initialize(Settings* newSettings);
   void sendConfiguration(juce::ComboBox* comboBox);
@@ -65,9 +65,9 @@ class SourceConfig : public juce::Component {
   void updateSelection();
 
   private:
-  void flipBit (juce::BigInteger& channels, int index, int minNumber, int maxNumber);
+  void flipBit(juce::BigInteger& channels, int index, int minNumber, int maxNumber);
 
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SourceConfig)
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SourceConfig)
 
   juce::ComboBox numVirtualSources, numRealFront, numRealSide, numRealBack, spacingRealSources, frontAntennaSpacing, sideAntennaSpacing, backAntennaSpacing;
   Settings* sourceConfigSettings;
@@ -77,7 +77,7 @@ class DSPConfig : public juce::Component {
   public:
   DSPConfig();
   ~DSPConfig() override;
-  void paint (juce::Graphics& g) override;
+  void paint(juce::Graphics& g) override;
   void resized() override;
   void initialize(Settings* newSettings);
   void sendConfiguration(juce::ComboBox* comboBox);
@@ -85,7 +85,7 @@ class DSPConfig : public juce::Component {
   void repopulate();
 
   private:
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DSPConfig)
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DSPConfig)
 
   juce::ComboBox inputDevice, outputDevice, sampleRate, bufferSize, numInputs, numOutputs;
   Settings* dspSettings;
@@ -98,7 +98,7 @@ class Visualizer : public juce::Component {
   Visualizer();
   ~Visualizer() override;
 
-  void paint (juce::Graphics&) override;
+  void paint(juce::Graphics&) override;
   void resized() override;
 
   void configureVisualizer(Settings* newSettings);
@@ -110,7 +110,7 @@ class Visualizer : public juce::Component {
   void moveVirtualSource(int sourceIndex, float posX, float posY);
   void dspConfigRepopulate();
   void sourceConfigRepopulate();
-  void setCPUUsageAndLevel (float cpu, float level);
+  void setCPUUsageAndLevel(float cpu, float level);
   void generateSummary();
 
   private:
@@ -119,7 +119,7 @@ class Visualizer : public juce::Component {
   void initializeVirtualSources();
   void updateSourceConfigSelection();
 
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Visualizer)
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Visualizer)
 
   bool confInicial { false };
   Settings* visualizerSettings;

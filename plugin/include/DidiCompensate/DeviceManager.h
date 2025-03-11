@@ -7,66 +7,66 @@
 
 class AudioDeviceHandler {
   public:
-    AudioDeviceHandler();
-    ~AudioDeviceHandler();
+  AudioDeviceHandler();
+  ~AudioDeviceHandler();
 
-    const juce::OwnedArray<juce::AudioIODeviceType>& getDeviceTypes();
-    juce::StringArray getDeviceList();
-      
-    juce::StringArray getAvailableSampleRatesList();
-    juce::Array<int> getAvailableSampleRates();
-    juce::StringArray getAvailableBufferSizesList();
-    juce::Array<int> getAvailableBufferSizes();
+  const juce::OwnedArray<juce::AudioIODeviceType>& getDeviceTypes();
+  juce::StringArray getDeviceList();
 
-    juce::String getInputDeviceName();
-    int getInputDeviceIndex();
-    juce::String getOutputDeviceName();
-    int getOutputDeviceIndex();
+  juce::StringArray getAvailableSampleRatesList();
+  juce::Array<int> getAvailableSampleRates();
+  juce::StringArray getAvailableBufferSizesList();
+  juce::Array<int> getAvailableBufferSizes();
 
-    int getInputChannelCount();
-    int getMaxInputChannelCount();
-    int getOutputChannelCount();
-    int getMaxOutputChannelCount();
+  juce::String getInputDeviceName();
+  int getInputDeviceIndex();
+  juce::String getOutputDeviceName();
+  int getOutputDeviceIndex();
 
-    void initialize(juce::AudioDeviceManager* newDeviceManager, int numInputs, int numOutputs);
-    void setNumInputs (int numInputs);
-    void setNumOutputs (int numOutputs);
-    void setNumInputsAndOutputs(int numInputs, int numOutputs);
+  int getInputChannelCount();
+  int getMaxInputChannelCount();
+  int getOutputChannelCount();
+  int getMaxOutputChannelCount();
 
-    private:
-    void flipBit(juce::BigInteger& channels, int index, int minNumber, int maxNumber);
+  void initialize(juce::AudioDeviceManager* newDeviceManager, int numInputs, int numOutputs);
+  void setNumInputs(int numInputs);
+  void setNumOutputs(int numOutputs);
+  void setNumInputsAndOutputs(int numInputs, int numOutputs);
 
-    juce::AudioDeviceManager* deviceManager;
-    juce::StringArray IODevices { "Null" };
-    juce::Array<double> sampleRates {0.0f};
-    juce::Array<int> bufferSizes {0};
-      
-    juce::StringArray availableInputDevices;
-    juce::StringArray availableOutputDevices;
+  private:
+  void flipBit(juce::BigInteger& channels, int index, int minNumber, int maxNumber);
+
+  juce::AudioDeviceManager* deviceManager;
+  juce::StringArray IODevices { "Null" };
+  juce::Array<double> sampleRates { 0.0f };
+  juce::Array<int> bufferSizes { 0 };
+
+  juce::StringArray availableInputDevices;
+  juce::StringArray availableOutputDevices;
 };
 
 class AudioDeviceGUI : public juce::Component {
   public:
-    AudioDeviceGUI();
-    ~AudioDeviceGUI() override;
+  AudioDeviceGUI();
+  ~AudioDeviceGUI() override;
 
-    void paint (juce::Graphics&) override;
-    void resized() override;
+  void paint(juce::Graphics&) override;
+  void resized() override;
 
-    void setInputDevices(juce::AudioDeviceManager* deviceManagerRef, juce::StringArray inputDeviceList);
-    void setOutputDevices(juce::AudioDeviceManager* deviceManagerRef, juce::StringArray outputDeviceList);
-    void setDeviceConfiguration(juce::AudioDeviceManager* deviceManagerRef, juce::StringArray inputDeviceList, juce::StringArray outputDeviceList, juce::StringArray sampleRatesList, juce::StringArray bufferSizesList);
+  void setInputDevices(juce::AudioDeviceManager* deviceManagerRef, juce::StringArray inputDeviceList);
+  void setOutputDevices(juce::AudioDeviceManager* deviceManagerRef, juce::StringArray outputDeviceList);
+  void setDeviceConfiguration(juce::AudioDeviceManager* deviceManagerRef, juce::StringArray inputDeviceList, juce::StringArray outputDeviceList, juce::StringArray sampleRatesList, juce::StringArray bufferSizesList);
 
   private:
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioDeviceGUI)
-    void updateSettings (juce::ComboBox* comboBox);
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioDeviceGUI)
+  void updateSettings(juce::ComboBox* comboBox);
 
-    juce::ComboBox inputDeviceSelector, outputDeviceSelector, sampleRateSelector, bufferSizeSelector;
+  juce::ComboBox inputDeviceSelector, outputDeviceSelector, sampleRateSelector, bufferSizeSelector;
 
-    juce::AudioDeviceManager* deviceManager;
+  juce::AudioDeviceManager* deviceManager;
 
-    juce::StringArray inputDevices;
-    juce::StringArray outputDevices;
-    juce::StringArray sampleRates;
-    juce::StringArray bufferSizes;
+  juce::StringArray inputDevices;
+  juce::StringArray outputDevices;
+  juce::StringArray sampleRates;
+  juce::StringArray bufferSizes;
 };
