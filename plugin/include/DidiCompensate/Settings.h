@@ -8,6 +8,8 @@
 
 class RingBuffer;
 
+namespace DidiCompensate {
+
 struct DelayCompensationSettings {
   float detectionThreshold { 0.0f };
   bool compensationActive { true };
@@ -64,20 +66,21 @@ struct AudioDeviceConfig {
 
   AudioDeviceConfig() = default;
 };
+} // namespace DidiCompensate
 
 class Settings {
   public:
   Settings(RingBuffer* ringBufferSystem, AudioDeviceHandler* audioDeviceHandler);
   ~Settings();
 
-  DelayCompensationSettings& compensationSettings();
-  AudioBufferSettings& bufferSettings();
-  AudioDeviceConfig& deviceConfig();
-  DelayAnalysisResults& analysisResults();
+  DidiCompensate::DelayCompensationSettings& compensationSettings();
+  DidiCompensate::AudioBufferSettings& bufferSettings();
+  DidiCompensate::AudioDeviceConfig& deviceConfig();
+  DidiCompensate::DelayAnalysisResults& analysisResults();
 
-  DelayAmplitudeResults& amplitudeResults();
-  DelayTrackingResults& trackingResults();
-  DelayCorrelationResults& correlationResults();
+  DidiCompensate::DelayAmplitudeResults& amplitudeResults();
+  DidiCompensate::DelayTrackingResults& trackingResults();
+  DidiCompensate::DelayCorrelationResults& correlationResults();
   juce::Array<bool>& activeChannelsForAnalysis();
 
   void setDefaultResults();
@@ -96,10 +99,10 @@ class Settings {
   void updateDeviceIndices();
   void validateChannelCounts();
 
-  DelayCompensationSettings didiCompensationSettings;
-  AudioBufferSettings didiBufferSettings;
-  AudioDeviceConfig didiDeviceConfig;
-  DelayAnalysisResults didiAnalysisResults;
+  DidiCompensate::DelayCompensationSettings didiCompensationSettings;
+  DidiCompensate::AudioBufferSettings didiBufferSettings;
+  DidiCompensate::AudioDeviceConfig didiDeviceConfig;
+  DidiCompensate::DelayAnalysisResults didiAnalysisResults;
 
   int didiInputChannels;
   int didiOutputChannels;

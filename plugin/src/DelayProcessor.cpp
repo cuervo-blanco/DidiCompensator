@@ -1,5 +1,6 @@
 #include "DidiCompensate/DelayProcessor.h"
 #include "DidiCompensate/Utilities/PeakFinder.h"
+#include "DidiCompensate/Settings.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -15,31 +16,51 @@ DelayProcessor::~DelayProcessor() {
 }
 
 void DelayProcessor::initialize(Settings* settingsConfig) {
-  delaySettings = settingsConfig;
-  auto cS = delaySettings->compensationSettings();
-  auto bS = delaySettings->bufferSettings();
-  auto aR = delaySettings->analysisResults();
-  auto cR = aR.correlationResults;
-  auto inputChannels = delaySettings->inputChannels();
+    delaySettings = settingsConfig;
 
-  relativeRingBufferSize = (cS.crossCorrelationWindowSize / bS.bufferSize) + 1;
-  cS.minDelaySamples = cS.maxDelaySamples;
-  aR.activeChannelsForAnalysis.resize(inputChannels);
-
-  for(int ch = 0; ch < inputChannels; ch++) {
-    aR.activeChannelsForAnalysis.set(ch, false);
-
-    for(int delayStep = 0; delayStep < relativeRingBufferSize; delayStep++) {
-      insertIntoTwoDimensionalTable(&cR.delayResults, ch, delayStep, 0.0f);
-      insertIntoTwoDimensionalTable(&cR.summedResults, ch, delayStep, 0.0f);
-      insertIntoTwoDimensionalTable(&cR.correlationResults, ch, delayStep, 0.0f);
-      insertIntoTwoDimensionalTable(&cR.phaseResults, ch, delayStep, 0.0f);
-      insertIntoTwoDimensionalTable(&cR.deltaPeakMaxValues, ch, delayStep, 0.0f);
+    initializeCompensationSettings();
+    initializeAnalysisResults();
+    initializeSampleBuffers();
+    for (int ch = 0; ch < delaySettings->channelsToAnalyze(); ++ch) {
+        enableChannelForAnalysis(ch);
     }
+}
 
-    aR.trackingResults.deltaSamples.set(ch, 0);
-  }
-  sampleBuffers.setSize(2, bS.bufferSize * relativeRingBufferSize);
+void DelayProcessor::initializeCompensationSettings() {
+    auto& cS = delaySettings->compensationSettings();
+    auto& bS = delaySettings->bufferSettings();
+
+    relativeRingBufferSize = (cS.crossCorrelationWindowSize / bS.bufferSize) + 1;
+    cS.minDelaySamples = cS.maxDelaySamples;
+}
+
+void DelayProcessor::initializeAnalysisResults() {
+    auto& aR = delaySettings->analysisResults();
+    auto& cR = aR.correlationResults;
+    int inputChannels = delaySettings->inputChannels();
+
+    aR.activeChannelsForAnalysis.resize(inputChannels);
+    
+    for (int ch = 0; ch < inputChannels; ch++) {
+        aR.activeChannelsForAnalysis.set(ch, false);
+        initializeCorrelationResults(cR, ch);
+        aR.trackingResults.deltaSamples.set(ch, 0);
+    }
+}
+
+void DelayProcessor::initializeCorrelationResults(DidiCompensate::DelayCorrelationResults& results, int channel) {
+    for (int delayStep = 0; delayStep < relativeRingBufferSize; delayStep++) {
+        insertIntoTwoDimensionalTable(&results.delayResults, channel, delayStep, 0.0f);
+        insertIntoTwoDimensionalTable(&results.summedResults, channel, delayStep, 0.0f);
+        insertIntoTwoDimensionalTable(&results.correlationResults, channel, delayStep, 0.0f);
+        insertIntoTwoDimensionalTable(&results.phaseResults, channel, delayStep, 0.0f);
+        insertIntoTwoDimensionalTable(&results.deltaPeakMaxValues, channel, delayStep, 0.0f);
+    }
+}
+
+void DelayProcessor::initializeSampleBuffers() {
+    auto& bS = delaySettings->bufferSettings();
+    sampleBuffers.setSize(2, bS.bufferSize * relativeRingBufferSize);
 }
 
 void DelayProcessor::enableChannelForAnalysis(int channel) {

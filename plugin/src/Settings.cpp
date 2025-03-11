@@ -70,31 +70,31 @@ void Settings::validateChannelCounts() {
     }
 }
 
-DelayCompensationSettings& Settings::compensationSettings() {
+DidiCompensate::DelayCompensationSettings& Settings::compensationSettings() {
   return didiCompensationSettings;
 }
 
-AudioBufferSettings& Settings::bufferSettings() {
+DidiCompensate::AudioBufferSettings& Settings::bufferSettings() {
   return didiBufferSettings;
 }
 
-AudioDeviceConfig& Settings::deviceConfig() {
+DidiCompensate::AudioDeviceConfig& Settings::deviceConfig() {
   return didiDeviceConfig;
 }
 
-DelayAnalysisResults& Settings::analysisResults() {
+DidiCompensate::DelayAnalysisResults& Settings::analysisResults() {
   return didiAnalysisResults;
 }
 
-DelayAmplitudeResults& Settings::amplitudeResults() {
+DidiCompensate::DelayAmplitudeResults& Settings::amplitudeResults() {
   return didiAnalysisResults.amplitudeResults;
 }
 
-DelayTrackingResults& Settings::trackingResults() {
+DidiCompensate::DelayTrackingResults& Settings::trackingResults() {
   return didiAnalysisResults.trackingResults;
 }
 
-DelayCorrelationResults& Settings::correlationResults() {
+DidiCompensate::DelayCorrelationResults& Settings::correlationResults() {
   return didiAnalysisResults.correlationResults;
 }
 

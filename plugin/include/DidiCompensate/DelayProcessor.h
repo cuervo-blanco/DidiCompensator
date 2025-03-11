@@ -1,12 +1,16 @@
 #pragma once
 
-#include "Visualizer.h"
 #include "Settings.h"
+#include "Visualizer.h"
 #include "Utilities/PeakFinder.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
+
+namespace DidiCompensate {
+  struct DelayCorrelationResults;
+}
 
 class TestDelayProcessor;
 
@@ -53,6 +57,11 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DelayProcessor)
 
   friend class TestDelayProcessor;
+
+  void initializeCompensationSettings();
+  void initializeAnalysisResults();
+  void initializeCorrelationResults(DidiCompensate::DelayCorrelationResults& results, int channel);
+  void initializeSampleBuffers();
 
   void detectAndUpdatePeaks(int channel);
   void updateInstantaneousPeak(int channel);

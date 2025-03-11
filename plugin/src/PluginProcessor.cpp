@@ -92,12 +92,7 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate,
                                               int samplesPerBlock) {
   didiSettings.setDefaultResults();
   didiSettings.setDefaultBufferSettings(sampleRate, samplesPerBlock);
-
   delayProcessor.initialize(&didiSettings);
-  for (int ch = 0; ch < didiSettings.channelsToAnalyze(); ++ch){
-    delayProcessor.enableChannelForAnalysis(ch);
-  }
-
   DBG("Allocating Ring Buffer: Channels=" + juce::String(didiSettings.inputChannels()) + " Frames=65536");
   ringBuffer.allocateBuffer(didiSettings.inputChannels(), RingBuffer::RING_BUFFER_SIZE);
 }
