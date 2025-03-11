@@ -110,25 +110,16 @@ void AudioPluginAudioProcessor::changeProgramName(int index,
 
 void AudioPluginAudioProcessor::prepareToPlay(double sampleRate,
                                               int samplesPerBlock) {
-  for(int ch = 0; ch < didiSettings.inputChannels(); ch++) {
-    auto& compensationSettings = didiSettings.compensationSettings();
-    didiSettings.trackingResults().activeDelaySamples.set(ch, 0);
-    didiSettings.trackingResults().previousDelaySamples.set(ch, 0);
-    didiSettings.amplitudeResults().instantaneousMaxAmplitude.set(ch, compensationSettings.detectionThreshold);
-    didiSettings.amplitudeResults().globalMaxAmplitude.set(ch, compensationSettings.detectionThreshold);
-    didiSettings.amplitudeResults().averageAmplitude.set(ch, 0.0f);
-    didiSettings.correlationResults().correlationSums.set(ch, 0.0f);
-  }
-
-  didiSettings.bufferSettings().bufferSize = samplesPerBlock;
-  didiSettings.bufferSettings().sampleRate = static_cast<int>(sampleRate);
+  didiSettings.setDefaultResults();
+  didiSettings.setDefaultBufferSettings(sampleRate, samplesPerBlock);
 
   delayProcessor.initialize(&didiSettings);
-  delayProcessor.enableChannelForAnalysis(1);
-  delayProcessor.enableChannelForAnalysis(2);
+  for (int ch = 0; ch < didiSettings.channelsToAnalyze(); ++ch){
+    delayProcessor.enableChannelForAnalysis(ch);
+  }
 
   DBG("Allocating Ring Buffer: Channels=" + juce::String(didiSettings.inputChannels()) + " Frames=65536");
-  ringBuffer.allocateBuffer(didiSettings.inputChannels(), 65536);
+  ringBuffer.allocateBuffer(didiSettings.inputChannels(), RingBuffer::RING_BUFFER_SIZE);
 }
 
 void AudioPluginAudioProcessor::releaseResources() {}

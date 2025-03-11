@@ -2,12 +2,31 @@
 
 Settings::Settings(RingBuffer* ringBufferSystem)
   : didiCompensationSettings({ 0.05f, true, 0, 500, 0, 800, 4096 }),
-    didiBufferSettings({ 512, 44100, { 44100, 48000 }, { 256, 512, 1024 } }),
+    didiBufferSettings({ 512, 44100,{ 44100, 48000 }, { 256, 512, 1024 } }),
     didiInputChannels(2),
     didiOutputChannels(2),
+    didiChannelsToAnalyze(2),
     didiRingBuffer(ringBufferSystem) {}
 
 Settings::~Settings() {}
+
+void Settings::setDefaultResults() {
+  for(int ch = 0; ch < didiInputChannels; ch++) {
+    trackingResults().activeDelaySamples.set(ch, 0);
+    trackingResults().previousDelaySamples.set(ch, 0);
+
+    amplitudeResults().instantaneousMaxAmplitude.set(ch, compensationSettings().detectionThreshold);
+    amplitudeResults().globalMaxAmplitude.set(ch, compensationSettings().detectionThreshold);
+    amplitudeResults().averageAmplitude.set(ch, 0.0f);
+
+    correlationResults().correlationSums.set(ch, 0.0f);
+  }
+}
+
+void Settings::setDefaultBufferSettings(double sampleRate, int samplesPerBlock) {
+  bufferSettings().bufferSize = samplesPerBlock;
+  bufferSettings().sampleRate = static_cast<int>(sampleRate);
+}
 
 DelayCompensationSettings& Settings::compensationSettings() {
   return didiCompensationSettings;
@@ -47,6 +66,10 @@ int& Settings::inputChannels() {
 
 int& Settings::outputChannels() {
   return didiOutputChannels;
+}
+
+int& Settings::channelsToAnalyze() {
+  return didiChannelsToAnalyze;
 }
 
 RingBuffer*& Settings::ringBuffer() {

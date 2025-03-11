@@ -51,6 +51,7 @@ struct AudioBufferSettings {
   int sampleRate { 44100 };
   juce::Array<int> availableSampleRates;
   juce::Array<int> availableBufferSizes;
+
 };
 
 struct AudioDeviceConfig {
@@ -79,8 +80,12 @@ class Settings {
   DelayCorrelationResults& correlationResults();
   juce::Array<bool>& activeChannelsForAnalysis();
 
+  void setDefaultResults();
+  void setDefaultBufferSettings(double sampleRate, int samplesPerBlock);
+
   int& inputChannels();
   int& outputChannels();
+  int& channelsToAnalyze();
 
   [[nodiscard]] RingBuffer*& ringBuffer();
 
@@ -92,6 +97,7 @@ class Settings {
 
   int didiInputChannels;
   int didiOutputChannels;
+  int didiChannelsToAnalyze;
 
   RingBuffer* didiRingBuffer;
 };
