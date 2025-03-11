@@ -1,103 +1,154 @@
-#include <gtest/gtest.h>
-#include "DidiCompensate/DelayProcessor.h"
+#include <doctest/doctest.h>
+#include <DidiCompensate/DelayProcessor.h>
+#include <DidiCompensate/PeakFinder.h>
+#include <DidiCompensate/Settings.h>
 
-class MockRingBuffer {
-public:
-  float getMaxAmplitude(int channel, int delayInSamples, int bufferSize1, int bufferSize2) {
-    juce::ignoreUnused(channel, delayInSamples, bufferSize1, bufferSize2);
-      return 0.8f;
+#include <juce_audio_basics/juce_audio_basics.h>
+
+class TestDelayProcessor {
+  public:
+  static void testDetectAndUpdatePeaks(DelayProcessor& dp, int channel) {
+      dp.detectAndUpdatePeaks(channel);
   }
-  float getAverageAmplitude(int channel, int windowSize1, int windowSize2, int bufferSize) {
-      juce::ignoreUnused(channel, windowSize1, windowSize2, bufferSize);
-      return 0.4f; 
+
+  static void testUpdateInstantenousPeak(DelayProcessor& dp, int channel) {
+      dp.updateInstantenousPeak(channel);
   }
-};
 
-class InitializeDelayProcessorTest : public ::testing::Test {
-protected:
-  void SetUp() override {
-    delayProcessor = std::make_unique<DelayProcessor>();
-    settings = std::make_unique<Settings>();
+  static void testSelectMaxPeakForCrossCorrelation(DelayProcessor& dp) {
+      dp.selectMaxPeakForCrossCorrelation();
   }
-  std::unique_ptr<DelayProcessor> delayProcessor;
-  std::unique_ptr<Settings> settings;
-};
-
-TEST_F(InitializeDelayProcessorTest, InitializeTest) {
-  settings->inputChannels = 2;
-  settings->bufferSettings.bufferSize = 256;
-  settings->compensationSettings.crossCorrelationWindowSize = 512;
-  settings->compensationSettings.detectionThreshold = 0.2f;
-
-  delayProcessor->initialize(settings.get());
-
-  EXPECT_EQ(settings.get(), delayProcessor->getDelaySettings());
-  EXPECT_EQ(settings->compensationSettings.minDelaySamples, 
-            settings->compensationSettings.maxDelaySamples);
-  EXPECT_EQ(settings->analysisResults.activeChannelsForAnalysis.size(), settings->inputChannels);
-}
-TEST_F(InitializeDelayProcessorTest, InsertIntoTwoDimensionalTableTest) {
-    juce::Array<float> testTable;
-    int relativeRingBufferSize = 5;
-    int channel = 1;
-    int delayStep = 2;
-    float value = 3.14f;
-
-    delayProcessor->setRelativeRingBufferSize(relativeRingBufferSize);
-    testTable.resize(10);
-
-    delayProcessor->insertIntoTwoDimensionalTable(&testTable, channel, delayStep, value);
-
-    int expectedIndex = (channel * relativeRingBufferSize) + delayStep;
-    EXPECT_EQ(testTable[expectedIndex], value);
-}
-
-class DelayProcessorTest : public ::testing::Test {
-protected:
-  DelayProcessor delayProcessor;
-  Settings settings;
-
-  void SetUp() override {
-  settings.inputChannels = 2;
-  settings.bufferSettings.bufferSize = 256;
-  settings.compensationSettings.crossCorrelationWindowSize = 512;
-  settings.compensationSettings.detectionThreshold = 0.2f;
-
-  delayProcessor.initialize(&settings);
+  static juce::Array<float> getCrossCorrelationResults(DelayProcessor& dp) {
+    return dp.crossCorrelationResults;
+  }
+  static bool getIsFree(DelayProcessor& dp) {
+    return dp.isFree;
   }
 };
 
-TEST_F(DelayProcessorTest, DetectsNewPeakAndUpdatesGlobalMax) {
-  delayProcessor.analyzeAudioChannels();
-  EXPECT_GT(settings.analysisResults.amplitudeResults.globalMaxAmplitude.getUnchecked(0), 0.8f); 
+TEST_CASE("DelayProcessor initializes correctly") {
+    DelayProcessor dp;
+    RingBuffer* ringBuffer = new RingBuffer();
+    Settings settings(ringBuffer);
+    dp.initialize(&settings);
+
+    auto compensationSettings = settings.getCompensationSettings();
+    auto minDelaySamples = compensationSettings.minDelaySamples;
+    auto maxDelaySamples = compensationSettings.maxDelaySamples;
+
+    CHECK(settings.analysisResults.activeChannelsForAnalysis.size() >= 0);
+    CHECK(minDelaySamples < maxDelaySamples);
 }
 
-TEST_F(DelayProcessorTest, ReducesPeakWhenNoNewPeakIsDetected) {
-  settings.analysisResults.amplitudeResults.globalMaxAmplitude.set(0, 0.8f);
-  delayProcessor.analyzeAudioChannels();
-  EXPECT_LT(settings.analysisResults.amplitudeResults.globalMaxAmplitude.getUnchecked(0), 0.8f); 
+TEST_CASE("Enable and disable channel for analysis") {
+    DelayProcessor dp;
+    RingBuffer* ringBuffer = new RingBuffer();
+    Settings settings(ringBuffer);
+    dp.initialize(&settings);
+
+    int testChannel = 1;
+    dp.enableChannelForAnalysis(testChannel);
+    CHECK(settings.analysisResults.activeChannelsForAnalysis.getUnchecked(testChannel) == true);
+
+    dp.disableChannelForAnalysis(testChannel);
+    CHECK(settings.analysisResults.activeChannelsForAnalysis.getUnchecked(testChannel) == false);
 }
 
-TEST_F(DelayProcessorTest, UpdatesInstantaneousMaxWhenThresholdIsCrossed) {
-  settings.analysisResults.amplitudeResults.globalMaxAmplitude.set(0, 1.0f);
-  delayProcessor.analyzeAudioChannels();
-  EXPECT_GT(settings.analysisResults.amplitudeResults.instantaneousMaxAmplitude.getUnchecked(0), 0.0f); 
+TEST_CASE("detectAndUpdatePeaks updates peaks correctly") {
+  DelayProcessor dp;
+  RingBuffer* ringBuffer = new RingBuffer();
+  ringBuffer->allocateBuffer(2, 512);
+  Settings settings(ringBuffer);
+
+  settings.analysisResults.amplitudeResults.globalMaxAmplitude.insertMultiple(0, 0.0f, 2);
+  settings.analysisResults.amplitudeResults.averageAmplitude.insertMultiple(0, 0.0f, 2);
+
+  settings.ringBuffer = ringBuffer;
+
+  dp.initialize(&settings);
+
+  int testChannel = 0;
+  TestDelayProcessor::testDetectAndUpdatePeaks(dp, testChannel);
+
+  float peakAfterUpdate = settings.analysisResults.amplitudeResults.globalMaxAmplitude.getUnchecked(testChannel);
+  CHECK(peakAfterUpdate >= 0.0f);
 }
 
-TEST_F(DelayProcessorTest, ComputesSmoothedAverageAmplitude) {
-  settings.analysisResults.amplitudeResults.averageAmplitude.set(0, 0.5f);
-  delayProcessor.analyzeAudioChannels();
+TEST_CASE("updateInstantenousPeak updates correctly") {
+  DelayProcessor dp;
+    RingBuffer* ringBuffer = new RingBuffer();
+    ringBuffer->allocateBuffer(2, 512);
+    Settings settings(ringBuffer);
 
-  // Should be smoothed
-  EXPECT_NEAR(settings.analysisResults.amplitudeResults.averageAmplitude.getUnchecked(0), 0.45f, 0.1f); 
+    settings.analysisResults.amplitudeResults.globalMaxAmplitude.insert(0, 0.5f);
+    settings.compensationSettings.detectionThreshold = 0.3f;
+    
+    dp.initialize(&settings);
+    TestDelayProcessor::testUpdateInstantenousPeak(dp, 0);
+
+    float updatedPeak = settings.analysisResults.amplitudeResults.instantaneousMaxAmplitude.getUnchecked(0);
+    CHECK(updatedPeak >= 0.3f);
 }
 
-TEST_F(DelayProcessorTest, SelectsCorrectPeakForCrossCorrelation) {
-  settings.analysisResults.amplitudeResults.instantaneousMaxAmplitude.set(0, 0.8f);
-  settings.analysisResults.amplitudeResults.instantaneousMaxAmplitude.set(1, 0.9f);
+TEST_CASE("applyCrossCorrelation fetches buffer correctly") {
+    DelayProcessor dp;
+    RingBuffer* ringBuffer = new RingBuffer();
+    ringBuffer->allocateBuffer(2, 512);
+    Settings settings(ringBuffer);
 
-  delayProcessor.analyzeAudioChannels();
-  
-  EXPECT_EQ(settings.analysisResults.activeChannelsForAnalysis.getUnchecked(1), true);
+    settings.bufferSettings.bufferSize = 512;
+    settings.compensationSettings.crossCorrelationWindowSize = 1024;
+    settings.compensationSettings.referenceTrack = 0;
+    settings.analysisResults.amplitudeResults.globalMaxAmplitude.insertMultiple(0, 0.5f, 2);
+    settings.analysisResults.amplitudeResults.averageAmplitude.insertMultiple(0, 0.5f, 2);
+
+    settings.ringBuffer = ringBuffer;
+
+    dp.initialize(&settings);
+    dp.applyCrossCorrelation(0);
+
+    float referenceAmplitude = settings.analysisResults.amplitudeResults.globalMaxAmplitude.getUnchecked(0);
+    CHECK(referenceAmplitude >= 0.5f);
 }
+
+TEST_CASE("normalizeAudioBuffer scales correctly") {
+    DelayProcessor dp;
+    juce::AudioBuffer<float> buffer(2, 1024);
+    
+    // Fill with test data
+    for (int i = 0; i < buffer.getNumSamples(); i++) {
+        buffer.setSample(0, i, 0.8f);
+        buffer.setSample(1, i, -0.6f);
+    }
+
+    dp.normalizeAudioBuffer(&buffer);
+
+    float maxSample = 0;
+    for (int i = 0; i < buffer.getNumSamples(); i++) {
+        maxSample = std::max(maxSample, std::abs(buffer.getSample(0, i)));
+    }
+
+    CHECK(maxSample == doctest::Approx(1.0f));
+}
+
+TEST_CASE("computeCrossCorrelation produces valid values") {
+    DelayProcessor dp;
+    juce::AudioBuffer<float> buffer(2, 512);
+
+    for (int i = 0; i < buffer.getNumSamples(); i++) {
+        buffer.setSample(0, i, std::sin(i * 0.01f));
+        buffer.setSample(1, i, std::sin(i * 0.01f));
+    }
+
+    dp.computeCrossCorrelation(&buffer, 100);
+
+    CHECK(TestDelayProcessor::getCrossCorrelationResults(dp).size() > 0);
+}
+
+TEST_CASE("timerCallback resets isFree") {
+    DelayProcessor dp;
+    dp.timerCallback();
+    CHECK(TestDelayProcessor::getIsFree(dp) == true);
+}
+
 

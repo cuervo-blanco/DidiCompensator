@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(DidiCompensate VERSION 0.0.0)
+project(DidiCompensate VERSION 0.3.0)
 
 set(CMAKE_CXX_STANDARD 20)
 
@@ -17,14 +17,11 @@ CPMAddPackage(
 )
 
 CPMAddPackage(
-    NAME GOOGLETEST
-    GITHUB_REPOSITORY google/googletest
-    GIT_TAG v1.15.2
-    VERSION 1.15.2
-    SOURCE_DIR ${LIB_DIR}/googletest
-    OPTIONS
-        "INSTALL_GTEST OFF"
-        "gtest_force_shared_crt ON"
+    NAME DOCTEST
+    GIT_TAG v2.4.11
+    VERSION 2.4.11
+    GITHUB_REPOSITORY doctest/doctest
+    SOURCE_DIR ${LIB_DIR}/doctest
 )
 
 enable_testing()
