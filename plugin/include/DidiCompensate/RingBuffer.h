@@ -27,6 +27,7 @@ class Interpolation {
 
 enum {
   RMJuceBufferError_OK = 0,
+  RMJuceBufferError_FAIL = 1,
   RMJuceBufferError_TooMuch = 3, // Fetch range exceeds buffer limits
   RMJuceBufferError_CPUOverload = 4 // Insufficient CPU resources to process buffer
 };

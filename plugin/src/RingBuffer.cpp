@@ -26,10 +26,18 @@ RingBuffer::~RingBuffer() {
 }
 
 void RingBuffer::allocateBuffer(int numChannels, uint32_t capacityFrames) {
+  DBG("Allocating buffer with numChannels=" << numChannels << " and capacityFrames=" << juce::String(capacityFrames));
   deallocateBuffer();
-  capacityFrames = nextPowerOfTwo (capacityFrames);
+  capacityFrames = nextPowerOfTwo(capacityFrames);
 
   internalBuffer.setSize (numChannels, static_cast<int> (capacityFrames));
+  DBG("internalBuffer after setSize: channels=" << internalBuffer.getNumChannels() 
+      << ", samples=" <<  internalBuffer.getNumSamples());
+
+  if (internalBuffer.getNumSamples() == 0) {
+    DBG("Error: internalBuffer allocation failed!");
+  }
+
   internalBuffer.clear();
   channelCount = numChannels;
   sampleCount = capacityFrames;
@@ -41,6 +49,8 @@ void RingBuffer::allocateBuffer(int numChannels, uint32_t capacityFrames) {
     timeBoundsQueue[i].updateCounter = 0;
   }
   timeBoundsQueuePtr.store (0);
+
+  DBG("After allocation: internalBuffer samples=" << internalBuffer.getNumSamples()<< ", sampleCount=" << juce::String(sampleCount));
 }
 
 void RingBuffer::deallocateBuffer() {
@@ -162,21 +172,35 @@ inline void FetchABL (juce::AudioBuffer<float>* audioBuffer, int destOffset, int
 }
 
 RMJuceBufferError RingBuffer::fetchAudioData(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples) {
-  int startRead = (static_cast<int> ((timeBoundsQueuePtr.load() - 1) * frameCount) - delaySamples) % static_cast<int> (sampleCount);
-
-  if (frameCount == 0)
-    return RMJuceBufferError_OK;
-
-  int32_t sourceOffset = (static_cast<int32_t> (sampleCount) + static_cast<int32_t> (startRead)) % static_cast<int32_t> (sampleCount);
-
-  if ((static_cast<int> (sourceOffset) + static_cast<int> (frameCount)) <= static_cast<int> (sampleCount)) {
-    FetchABL (audioBuffer, 0, static_cast<int> (sourceOffset), static_cast<int> (frameCount), &internalBuffer);
-  } else {
-    FetchABL (audioBuffer, 0, static_cast<int> (sourceOffset), static_cast<int> (sampleCount) - static_cast<int> (sourceOffset), &internalBuffer);
-    FetchABL (audioBuffer, static_cast<int> (sampleCount) - static_cast<int> (sourceOffset), 0, static_cast<int> (frameCount) - (static_cast<int> (sampleCount) - static_cast<int> (sourceOffset)), &internalBuffer);
+  if (sampleCount == 0) {
+      DBG("Error: sampleCount is 0! Preventing modulo crash.");
+      return RMJuceBufferError_FAIL;
   }
 
-  return RMJuceBufferError_OK;
+  int64_t timeBounds = timeBoundsQueuePtr.load();
+  int64_t computedOffset = (timeBounds - 1) * static_cast<int64_t>(frameCount) - delaySamples;
+  int startRead = (computedOffset % static_cast<int>(sampleCount) + static_cast<int>(sampleCount)) % static_cast<int>(sampleCount);
+
+  if (frameCount == 0){
+    return RMJuceBufferError_OK;
+  }
+
+  int32_t sourceOffset = (static_cast<int32_t>(sampleCount) + startRead) % static_cast<int32_t>(sampleCount);
+  if (sourceOffset < 0 || sourceOffset >= static_cast<int>(sampleCount)) {
+      DBG("Error: Computed sourceOffset is out of range: " << sourceOffset);
+      return RMJuceBufferError_FAIL;
+  }
+
+  if ((static_cast<uint32_t>(sourceOffset) + frameCount) <= static_cast<uint32_t>(sampleCount)) {
+      FetchABL(audioBuffer, 0, static_cast<int>(sourceOffset), static_cast<int>(frameCount), &internalBuffer);
+  } else {
+      int firstChunk = static_cast<int>(sampleCount) - sourceOffset;
+      uint32_t secondChunk = frameCount > static_cast<uint32_t>(firstChunk) ? frameCount - static_cast<uint32_t>(firstChunk) : 0;
+
+      FetchABL(audioBuffer, 0, static_cast<int>(sourceOffset), firstChunk, &internalBuffer);
+      FetchABL(audioBuffer, firstChunk, 0, static_cast<int>(secondChunk), &internalBuffer);
+  }
+    return RMJuceBufferError_OK;
 }
 
 RMJuceBufferError RingBuffer::fetchAudioData(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples, int sourceChannel, int destinationChannel) {
@@ -230,9 +254,20 @@ RMJuceBufferError RingBuffer::fetchWithGain(juce::AudioBuffer<float>* audioBuffe
 }
 
 int32_t RingBuffer::computeBufferOffset(int delaySamples, int frameCount) {
-  int startRead = ((static_cast<int> (timeBoundsQueuePtr.load() - 1) * frameCount) - delaySamples) % static_cast<int> (sampleCount);
-  int32_t offset = (static_cast<int32_t> (sampleCount) + static_cast<int32_t> (startRead)) % static_cast<int32_t> (sampleCount);
-  return offset;
+  if (sampleCount == 0) {
+    DBG("Error: sampleCount is 0! Preventing modulo crash.");
+    return 0; 
+  }
+
+  int64_t computedOffset = (timeBoundsQueuePtr.load() - 1) * static_cast<int64_t>(frameCount) - delaySamples;
+  if (sampleCount > 0) {
+      int startRead = (computedOffset % static_cast<int>(sampleCount) + static_cast<int>(sampleCount)) % static_cast<int>(sampleCount);
+      int32_t offset = (static_cast<int32_t> (sampleCount) + static_cast<int32_t> (startRead)) % static_cast<int32_t> (sampleCount);
+      return offset;
+  } else {
+      DBG("Error: sampleCount is zero, cannot compute startRead.");
+      return 0;
+  }
 }
 
 RMJuceBufferError RingBuffer::fetchCrossFade(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples1, int delaySamples2, int sourceChannel, int destinationChannel, int numSamplesCrossFade) {
@@ -476,6 +511,11 @@ float RingBuffer::getMaxAmplitude(int channel, int delay, int numSamples, int bu
   float maxSample = 0;
   int32_t sourceOffset = computeBufferOffset (delay, bufferSize);
 
+  if (internalBuffer.getNumSamples() == 0) {
+    DBG("Error: internalBuffer has zero samples! Preventing modulo crash.");
+    return 0.0f;
+  }
+
   for (int i = 0; i < numSamples; i++) {
     int off = (sourceOffset + i) % internalBuffer.getNumSamples();
     float sample = internalBuffer.getSample (channel, off);
@@ -491,6 +531,10 @@ float RingBuffer::getMaxAmplitude(int channel, int delay, int numSamples, int bu
 float RingBuffer::getAverageAmplitude(int channel, int delay, int numSamples, int bufferSize) {
   float promSample = 0;
   int32_t sourceOffset = computeBufferOffset (delay, bufferSize);
+  if (internalBuffer.getNumSamples() == 0) {
+    DBG("Error: internalBuffer has zero samples! Preventing modulo crash.");
+    return 0.0f;
+  }
 
   for (int i = 0; i < numSamples; i++) {
     int off = (sourceOffset + i) % internalBuffer.getNumSamples();
