@@ -13,7 +13,7 @@ class PeakFinder : public juce::Component {
 
   static constexpr float EPS = std::numeric_limits<float>::epsilon();
 
-  void findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bool includeEndpoints = true, float extrema = 1);
+  void findPeaks(std::vector<float> x0, std::vector<int>& peakIndices, bool includeEndpoints = true, float extrema = 1);
 
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PeakFinder)

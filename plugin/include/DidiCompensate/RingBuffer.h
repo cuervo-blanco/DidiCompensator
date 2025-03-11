@@ -35,8 +35,8 @@ using RMJuceBufferError = int32_t;
 
 class RingBuffer : public juce::Component {
   public:
-  constexpr uint32_t GENERAL_RING_TIME_BOUNDS_QUEUE_SIZE = 32;
-  constexpr uint32_t GENERAL_RING_TIME_BOUNDS_QUEUE_MASK = GENERAL_RING_TIME_BOUNDS_QUEUE_SIZE - 1;
+  inline static constexpr uint32_t GENERAL_RING_TIME_BOUNDS_QUEUE_SIZE = 32;
+  inline static constexpr uint32_t GENERAL_RING_TIME_BOUNDS_QUEUE_MASK = GENERAL_RING_TIME_BOUNDS_QUEUE_SIZE - 1;
 
   using SampleTime = int64_t;
 

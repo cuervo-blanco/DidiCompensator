@@ -111,7 +111,7 @@ void DelayProcessor::selectMaxPeakForCrossCorrelation() {
   int numChannels = activeChannelsForAnalysis.size();
 
   for(int ch = 0; ch < numChannels; ++ch) {
-    if(ch >= instantMaxAmplitude.size()) {
+    if(ch >= instantaneousMaxAmplitude.size()) {
       DBG("Skipping ch=" << ch << " as instantaneousMaxAmplitude is too small!");
       continue;
     }
