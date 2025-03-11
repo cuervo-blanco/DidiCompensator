@@ -1,5 +1,6 @@
 #include "DidiCompensate/RingBuffer.h"
-#include "DidiCompensate/PeakFinder.h"
+#include "DidiCompensate/Utilities/PeakFinder.h"
+#include "DidiCompensate/Utilities/Interpolation.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
@@ -46,7 +47,7 @@ void RingBuffer::allocateBuffer(int numChannels, uint32_t capacityFrames) {
   for(uint32_t i = 0; i < GENERAL_RING_TIME_BOUNDS_QUEUE_SIZE; ++i) {
     timeBoundsQueue[i].startTime = 0;
     timeBoundsQueue[i].endTime = 0;
-    timeBoundsQueue[i].updateCounter = 0;
+    timeBoundsQueue[i].writeCounter = 0;
   }
   timeBoundsQueuePtr.store(0);
 
@@ -70,42 +71,69 @@ inline void StoreABL(int destinationOffset, const juce::AudioBuffer<float>* audi
   }
 }
 
-RMJuceBufferError RingBuffer::storeAudioData(const juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int writeOffset) {
-  uint32_t startWrite = (timeBoundsQueuePtr.load() * frameCount) + static_cast<uint32_t>(writeOffset);
+RMJuceBufferError RingBuffer::storeAudioData(const juce::AudioBuffer<float>* audioBuffer, SampleTime durationInFrames, int writeOffset) {
+    if (durationInFrames == 0){
+      return RMJuceBufferError_OK;
+    } 
+    if (durationInFrames > sampleCount){
+      return RMJuceBufferError_TooMuch; 
+    } 
 
-  if(frameCount == 0)
+    SampleTime startWrite = computeStartWrite(durationInFrames, writeOffset);
+    SampleTime endWrite = adjustWriteBounds(startWrite, durationInFrames);
+
+    SampleTime destinationWriteOffset = computeWriteOffset(startWrite);
+    WriteBounds writeBounds = {
+      startWrite, 
+      destinationWriteOffset, 
+      durationInFrames
+    };
+    writeAudioData(writeBounds, audioBuffer);
+
+    updateTimeBounds(getStartTime(), endWrite);
     return RMJuceBufferError_OK;
+}
 
-  if(frameCount > sampleCount)
-    return RMJuceBufferError_TooMuch; // too big!
+RingBuffer::SampleTime RingBuffer::computeStartWrite(SampleTime durationInFrames, int writeOffset) {
+    SampleTime startWrite = (timeBoundsQueuePtr.load() * durationInFrames);
+    SampleTime wrappedOffset;
+    if (writeOffset < 0) {
+        wrappedOffset = sampleCount - static_cast<SampleTime>(-writeOffset);
+    } else {
+        wrappedOffset = static_cast<SampleTime>(writeOffset);
+    }
+    return (startWrite + wrappedOffset) % sampleCount;
+}
 
-  SampleTime endWrite = startWrite + frameCount;
+RingBuffer::SampleTime RingBuffer::adjustWriteBounds(SampleTime& startWrite, SampleTime durationInFrames) {
+    SampleTime endWrite = startWrite + durationInFrames;
 
-  if(startWrite < getEndTime()) {
-    // going backwards, throw everything out
-    updateTimeBounds(startWrite, startWrite);
-  } else if(endWrite - getStartTime() <= sampleCount) {
-    // the buffer has not yet wrapped and will not need to
+    if (startWrite < getEndTime()) {
+        updateTimeBounds(startWrite, startWrite);
+    } else if (endWrite - getStartTime() > sampleCount) {
+        startWrite = startWrite % sampleCount;
+        endWrite = startWrite + durationInFrames;
+    }
+    return endWrite;
+}
+
+RingBuffer::SampleTime RingBuffer::computeWriteOffset(SampleTime startWrite) {
+    return (sampleCount - startWrite) % sampleCount;
+}
+
+void RingBuffer::writeAudioData(WriteBounds writeBounds, const juce::AudioBuffer<float>* audioBuffer) {
+  auto startWrite = writeBounds.startWrite;
+  auto durationInFrames = writeBounds.durationInFrames;
+  auto writeOffset = writeBounds.writeOffset;
+
+  if ((startWrite + durationInFrames) <= sampleCount) {
+      StoreABL(static_cast<int>(startWrite), audioBuffer, 0, static_cast<int>(durationInFrames), &internalBuffer);
+      writeStartFrame = static_cast<int>(startWrite);
   } else {
-    // advance the start time past the region we are about to overwrite
-    startWrite = startWrite % sampleCount; // one buffer of time behind where we're writing
-    endWrite = startWrite + frameCount;
+      StoreABL(static_cast<int>(sampleCount) - static_cast<int>(writeOffset), audioBuffer, 0, static_cast<int>(writeOffset), &internalBuffer);
+      StoreABL(0, audioBuffer, static_cast<int>(writeOffset), static_cast<int>(durationInFrames) - static_cast<int>(writeOffset), &internalBuffer);
+      writeStartFrame = static_cast<int>(sampleCount) - static_cast<int>(writeOffset);
   }
-
-  uint32_t destOffset = (sampleCount - startWrite) % sampleCount;
-
-  if((startWrite + frameCount) <= sampleCount) {
-    StoreABL(static_cast<int>(startWrite), audioBuffer, 0, static_cast<int>(frameCount), &internalBuffer);
-    writeStartFrame = static_cast<int>(startWrite);
-  } else {
-    StoreABL((static_cast<int>(sampleCount) - static_cast<int>(destOffset)), audioBuffer, 0, static_cast<int>(destOffset), &internalBuffer);
-    StoreABL(0, audioBuffer, static_cast<int>(destOffset), static_cast<int>(frameCount) - static_cast<int>(destOffset), &internalBuffer);
-    writeStartFrame = static_cast<int>(sampleCount) - static_cast<int>(destOffset);
-  }
-
-  updateTimeBounds(getStartTime(), endWrite);
-
-  return RMJuceBufferError_OK; // success
 }
 
 inline void FetchABL(juce::AudioBuffer<float>* audioBuffer, int destOffset, int srcOffset, int nbytes, juce::AudioBuffer<float>* JBuffer) {
@@ -462,7 +490,7 @@ void RingBuffer::updateTimeBounds(SampleTime startTime, SampleTime endTime) {
 
   timeBoundsQueue[index].startTime = startTime;
   timeBoundsQueue[index].endTime = endTime;
-  timeBoundsQueue[index].updateCounter = nextPtr;
+  timeBoundsQueue[index].writeCounter = nextPtr;
   atomicCompareAndSwap(timeBoundsQueuePtr.load(), timeBoundsQueuePtr.load() + 1, &timeBoundsQueuePtr);
 }
 
@@ -545,67 +573,3 @@ float RingBuffer::getAverageAmplitude(int channel, int delay, int numSamples, in
   return promSample;
 }
 
-Interpolation::Interpolation() {
-}
-Interpolation::~Interpolation() {
-}
-
-void Interpolation::initialize(int numChannels) {
-  constexpr int numParametersPerChannel = 6;
-  const float defaultValues[numParametersPerChannel] = {0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f};
-
-  for(int ch = 0; ch < numChannels; ch++) {
-    int baseIndex = ch * numParametersPerChannel;
-    for (int param = 0; param < numParametersPerChannel; param++) {
-      interpolationBuffer.set(baseIndex + param, defaultValues[param]);
-    }
-  }
-}
-
-void Interpolation::interpolate(int frameRate, float y1, float y2, float y3, float y4, int steps) {
-  constexpr int numParametersPerChannel = 6;
-  float values[numParametersPerChannel] = {y1, y2, y3, y4, static_cast<float>(steps), 3.0f};
-
-  int baseIndex = frameRate * numParametersPerChannel;
-  for (int param = 0; param < numParametersPerChannel; param++) {
-    interpolationBuffer.set(baseIndex + param, values[param]);
-  }
-}
-
-float Interpolation::computeNextValue(int frameRate, int index) {
-  int n = 4;
-  int cantParms = 6;
-  juce::Array<float> x;
-  x.add(1, 2, interpolationBuffer.getUnchecked((frameRate * cantParms) + 4) + 3, interpolationBuffer.getUnchecked((frameRate * cantParms) + 4) + 4);
-
-  /* Implementing Lagrange Interpolation */
-
-  float yp = 0;
-
-  for(int i = 0; i < n; i++) {
-    float p = 1;
-    for(int j = 0; j < n; j++) {
-      if(i != j) {
-        p = p * ((index + 3) - x.getUnchecked(j)) / (x.getUnchecked(i) - x.getUnchecked(j));
-      }
-    }
-    yp = yp + p * interpolationBuffer.getUnchecked((frameRate * cantParms) + i);
-  }
-
-  return yp;
-}
-
-bool Interpolation::isInterpolationActive(int frameRate) {
-  juce::ignoreUnused(frameRate);
-  return false;
-}
-
-int Interpolation::computeDifferenceVectors(float y1, float y2, float y3, float y4) {
-  juce::ignoreUnused(y1);
-  juce::ignoreUnused(y2);
-  juce::ignoreUnused(y3);
-  juce::ignoreUnused(y4);
-  int diff = 0;
-
-  return diff;
-}

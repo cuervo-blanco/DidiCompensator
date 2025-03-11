@@ -1,6 +1,6 @@
 #include <doctest/doctest.h>
 #include <DidiCompensate/DelayProcessor.h>
-#include <DidiCompensate/PeakFinder.h>
+#include <DidiCompensate/Utilities/PeakFinder.h>
 #include <DidiCompensate/Settings.h>
 
 #include <juce_audio_basics/juce_audio_basics.h>

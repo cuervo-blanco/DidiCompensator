@@ -1,5 +1,5 @@
 #include "DidiCompensate/DelayProcessor.h"
-#include "DidiCompensate/PeakFinder.h"
+#include "DidiCompensate/Utilities/PeakFinder.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -128,9 +128,11 @@ void DelayProcessor::selectMaxPeakForCrossCorrelation() {
 }
 
 void DelayProcessor::analyzeAudioChannels() {
+  auto& activeChannelsForAnalysis = delaySettings->activeChannelsForAnalysis();
   for(int channel = 0; channel < delaySettings->inputChannels(); ++channel) {
     delaySettings->amplitudeResults().instantaneousMaxAmplitude.set(channel, 0.0f);
-    bool isActive = delaySettings->activeChannelsForAnalysis().getUnchecked(channel);
+    bool isActive = activeChannelsForAnalysis.getUnchecked(channel);
+    DBG("Number of channels to analyze:" << activeChannelsForAnalysis.size());
 
     if(isActive && isFree) {
       detectAndUpdatePeaks(channel);

@@ -130,7 +130,6 @@ bool AudioPluginAudioProcessor::isBusesLayoutSupported(
   juce::ignoreUnused(layouts);
   return true;
 #else
-  // Two Channels: ReferenceChannel & CompensatedChannel
   if(layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
     return false;
 
@@ -146,8 +145,8 @@ bool AudioPluginAudioProcessor::isBusesLayoutSupported(
 void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
                                              juce::MidiBuffer& midiMessages) {
   juce::ignoreUnused(midiMessages);
-
   juce::ScopedNoDenormals noDenormals;
+
   auto totalNumInputChannels = getTotalNumInputChannels();
   auto totalNumOutputChannels = getTotalNumOutputChannels();
   DBG("Processing Block: Channels=" + juce::String(didiSettings.inputChannels()));

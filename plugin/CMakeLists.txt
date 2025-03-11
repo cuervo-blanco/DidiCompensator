@@ -26,16 +26,18 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/DelayProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/DeviceManager.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/RingBuffer.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/PeakFinder.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Settings.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Utilities/PeakFinder.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Utilities/Interpolation.cpp
         ${INCLUDE_DIR}/PluginProcessor.h
         ${INCLUDE_DIR}/PluginEditor.h
         ${INCLUDE_DIR}/Visualizer.h
-        ${INCLUDE_DIR}/Settings.h
         ${INCLUDE_DIR}/DelayProcessor.h
         ${INCLUDE_DIR}/DeviceManager.h
         ${INCLUDE_DIR}/RingBuffer.h
-        ${INCLUDE_DIR}/PeakFinder.h
+        ${INCLUDE_DIR}/Settings.h
+        ${INCLUDE_DIR}/Utilities/PeakFinder.h
+        ${INCLUDE_DIR}/Utilities/Interpolation.h
 )
 
 target_include_directories(${PROJECT_NAME}

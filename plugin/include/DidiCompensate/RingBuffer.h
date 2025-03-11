@@ -1,29 +1,13 @@
 #pragma once
 
 #include "DelayProcessor.h"
+#include "Utilities/Interpolation.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_core/juce_core.h>
 #include <atomic>
 #include <vector>
-
-class Interpolation {
-  public:
-  Interpolation();
-  ~Interpolation();
-
-  void initialize(int numChannels);
-  void interpolate(int frameRate, float y1, float y2, float y3, float y4, int steps);
-  float computeNextValue(int frameRate, int index);
-  bool isInterpolationActive(int frameRate);
-  int computeDifferenceVectors(float y1, float y2, float y3, float y4);
-
-  private:
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Interpolation)
-
-  juce::Array<float> interpolationBuffer;
-};
 
 enum {
   RMJuceBufferError_OK = 0,
@@ -39,7 +23,7 @@ class RingBuffer : public juce::Component {
   inline static constexpr uint32_t GENERAL_RING_TIME_BOUNDS_QUEUE_MASK = GENERAL_RING_TIME_BOUNDS_QUEUE_SIZE - 1;
   inline static constexpr uint32_t RING_BUFFER_SIZE = 65536;
 
-  using SampleTime = int64_t;
+  using SampleTime = uint64_t;
 
   RingBuffer();
   ~RingBuffer() override;
@@ -47,7 +31,7 @@ class RingBuffer : public juce::Component {
   void allocateBuffer(int numChannels, uint32_t capacityFrames);
   void deallocateBuffer();
 
-  RMJuceBufferError storeAudioData(const juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int writeOffset);
+  RMJuceBufferError storeAudioData(const juce::AudioBuffer<float>* audioBuffer, SampleTime durationInSamples, int writeOffset);
   // Copy numberOfFrames of data into the ring buffer at the specified sample time.
   // The sample time should normally increase sequentially, though gaps
   // are filled with zeroes. A sufficiently large gap effectively empties
@@ -80,24 +64,41 @@ class RingBuffer : public juce::Component {
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RingBuffer)
 
+  struct TimeBounds {
+    volatile SampleTime startTime;
+    volatile SampleTime endTime;
+    volatile SampleTime writeCounter;
+  };
+
+  struct WriteBounds {
+    volatile SampleTime startWrite;
+    volatile SampleTime writeOffset;
+    volatile SampleTime durationInFrames;
+
+    WriteBounds(SampleTime start, SampleTime offset, SampleTime duration)
+        : startWrite(start), writeOffset(offset), durationInFrames(duration) {}
+  };
+
+  SampleTime computeStartWrite(SampleTime durationInFrames, int writeOffset);
+  SampleTime adjustWriteBounds(SampleTime& startWrite, SampleTime durationInFrames);
+  SampleTime computeWriteOffset(SampleTime startWrite);
+
+  void writeAudioData(WriteBounds writeBounds, const juce::AudioBuffer<float>* audioBuffer);
+
+  SampleTime getStartTime() const;
+  SampleTime getEndTime() const;
+  void updateTimeBounds(SampleTime startTime, SampleTime endTime);
+
   int channelCount;
   uint32_t sampleCount; // Must be a power of 2
 
   juce::AudioBuffer<float> internalBuffer;
   int writeStartFrame;
 
-  struct TimeBounds {
-    volatile SampleTime startTime;
-    volatile SampleTime endTime;
-    volatile uint32_t updateCounter;
-  };
 
   TimeBounds timeBoundsQueue[GENERAL_RING_TIME_BOUNDS_QUEUE_SIZE];
   std::atomic<uint32_t> timeBoundsQueuePtr;
 
-  SampleTime getStartTime() const;
-  SampleTime getEndTime() const;
-  void updateTimeBounds(SampleTime startTime, SampleTime endTime);
 
   inline bool atomicCompareAndSwap(uint32_t oldValue, uint32_t newValue, std::atomic<uint32_t>* targetValue);
 
