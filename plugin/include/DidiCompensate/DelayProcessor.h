@@ -8,6 +8,8 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
+class TestDelayProcessor;
+
 class DelayProcessor : public juce::Component, public juce::Timer {
   public:
   DelayProcessor();
@@ -41,9 +43,13 @@ class DelayProcessor : public juce::Component, public juce::Timer {
 
   Settings* getDelaySettings() const { return delaySettings; }
   void setRelativeRingBufferSize(int newRelativeBufferSize) { relativeRingBufferSize = newRelativeBufferSize; }
+  int getRelativeRingBufferSize() const;
+  bool isChannelEnabledForAnalysis(int channel) const;
 
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DelayProcessor)
+
+  friend class TestDelayProcessor;
 
   void detectAndUpdatePeaks(int channel);
   void updateInstantenousPeak(int channel);
@@ -65,4 +71,5 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   bool isFree { true };
 
   Settings* delaySettings;
+
 };
