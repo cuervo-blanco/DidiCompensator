@@ -20,7 +20,6 @@ class DelayProcessor : public juce::Component, public juce::Timer {
 
   void enableChannelForAnalysis (int channel);
   void disableChannelForAnalysis (int channel);
-  juce::Array<bool>* getActiveChannelsForAnalysis();
   void pushBuffer (juce::AudioBuffer<float>* inputData);
 
   float getDeltaPeak (std::vector<float> inputVector, std::vector<int> outputVector);

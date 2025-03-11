@@ -32,11 +32,11 @@ TEST_CASE("DelayProcessor initializes correctly") {
     Settings settings(ringBuffer);
     dp.initialize(&settings);
 
-    auto compensationSettings = settings.getCompensationSettings();
+    auto compensationSettings = settings.compensationSettings();
     auto minDelaySamples = compensationSettings.minDelaySamples;
     auto maxDelaySamples = compensationSettings.maxDelaySamples;
 
-    CHECK(settings.analysisResults.activeChannelsForAnalysis.size() >= 0);
+    CHECK(settings.activeChannelsForAnalysis().size() >= 0);
     CHECK(minDelaySamples < maxDelaySamples);
 }
 
@@ -48,10 +48,10 @@ TEST_CASE("Enable and disable channel for analysis") {
 
     int testChannel = 1;
     dp.enableChannelForAnalysis(testChannel);
-    CHECK(settings.analysisResults.activeChannelsForAnalysis.getUnchecked(testChannel) == true);
+    CHECK(settings.activeChannelsForAnalysis().getUnchecked(testChannel) == true);
 
     dp.disableChannelForAnalysis(testChannel);
-    CHECK(settings.analysisResults.activeChannelsForAnalysis.getUnchecked(testChannel) == false);
+    CHECK(settings.activeChannelsForAnalysis().getUnchecked(testChannel) == false);
 }
 
 TEST_CASE("detectAndUpdatePeaks updates peaks correctly") {
@@ -60,17 +60,19 @@ TEST_CASE("detectAndUpdatePeaks updates peaks correctly") {
   ringBuffer->allocateBuffer(2, 512);
   Settings settings(ringBuffer);
 
-  settings.analysisResults.amplitudeResults.globalMaxAmplitude.insertMultiple(0, 0.0f, 2);
-  settings.analysisResults.amplitudeResults.averageAmplitude.insertMultiple(0, 0.0f, 2);
+  auto& amplitudeResults = settings.amplitudeResults();
 
-  settings.ringBuffer = ringBuffer;
+  amplitudeResults.globalMaxAmplitude.insertMultiple(0, 0.0f, 2);
+  amplitudeResults.averageAmplitude.insertMultiple(0, 0.0f, 2);
+
+  settings.ringBuffer() = ringBuffer;
 
   dp.initialize(&settings);
 
   int testChannel = 0;
   TestDelayProcessor::testDetectAndUpdatePeaks(dp, testChannel);
 
-  float peakAfterUpdate = settings.analysisResults.amplitudeResults.globalMaxAmplitude.getUnchecked(testChannel);
+  float peakAfterUpdate = amplitudeResults.globalMaxAmplitude.getUnchecked(testChannel);
   CHECK(peakAfterUpdate >= 0.0f);
 }
 
@@ -80,13 +82,16 @@ TEST_CASE("updateInstantenousPeak updates correctly") {
     ringBuffer->allocateBuffer(2, 512);
     Settings settings(ringBuffer);
 
-    settings.analysisResults.amplitudeResults.globalMaxAmplitude.insert(0, 0.5f);
-    settings.compensationSettings.detectionThreshold = 0.3f;
+    auto& amplitudeResults = settings.amplitudeResults();
+    auto& detectionThreshold = settings.compensationSettings().detectionThreshold;
+
+    amplitudeResults.globalMaxAmplitude.insert(0, 0.5f);
+    detectionThreshold = 0.3f;
     
     dp.initialize(&settings);
     TestDelayProcessor::testUpdateInstantenousPeak(dp, 0);
 
-    float updatedPeak = settings.analysisResults.amplitudeResults.instantaneousMaxAmplitude.getUnchecked(0);
+    float updatedPeak = amplitudeResults.instantaneousMaxAmplitude.getUnchecked(0);
     CHECK(updatedPeak >= 0.3f);
 }
 
@@ -96,18 +101,22 @@ TEST_CASE("applyCrossCorrelation fetches buffer correctly") {
     ringBuffer->allocateBuffer(2, 512);
     Settings settings(ringBuffer);
 
-    settings.bufferSettings.bufferSize = 512;
-    settings.compensationSettings.crossCorrelationWindowSize = 1024;
-    settings.compensationSettings.referenceTrack = 0;
-    settings.analysisResults.amplitudeResults.globalMaxAmplitude.insertMultiple(0, 0.5f, 2);
-    settings.analysisResults.amplitudeResults.averageAmplitude.insertMultiple(0, 0.5f, 2);
+    auto& amplitudeResults = settings.amplitudeResults();
+    auto& compensationSettings = settings.compensationSettings();
+    auto& bufferSize = settings.bufferSettings().bufferSize;
 
-    settings.ringBuffer = ringBuffer;
+    bufferSize = 512;
+    compensationSettings.crossCorrelationWindowSize = 1024;
+    compensationSettings.referenceTrack = 0;
+    amplitudeResults.globalMaxAmplitude.insertMultiple(0, 0.5f, 2);
+    amplitudeResults.averageAmplitude.insertMultiple(0, 0.5f, 2);
+
+    settings.ringBuffer() = ringBuffer;
 
     dp.initialize(&settings);
     dp.applyCrossCorrelation(0);
 
-    float referenceAmplitude = settings.analysisResults.amplitudeResults.globalMaxAmplitude.getUnchecked(0);
+    float referenceAmplitude = amplitudeResults.globalMaxAmplitude.getUnchecked(0);
     CHECK(referenceAmplitude >= 0.5f);
 }
 

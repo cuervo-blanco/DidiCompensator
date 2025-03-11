@@ -66,18 +66,32 @@ struct AudioDeviceConfig {
 
 class Settings {
   public:
+  Settings(RingBuffer* ringBufferSystem);
+  ~Settings();
 
-  DelayCompensationSettings compensationSettings;
-  AudioBufferSettings bufferSettings;
-  AudioDeviceConfig deviceConfig;
-  DelayAnalysisResults analysisResults;
+  DelayCompensationSettings& compensationSettings();
+  AudioBufferSettings& bufferSettings();
+  AudioDeviceConfig& deviceConfig();
+  DelayAnalysisResults& analysisResults();
 
-  int inputChannels;
-  int outputChannels;
+  DelayAmplitudeResults& amplitudeResults();
+  DelayTrackingResults& trackingResults();
+  DelayCorrelationResults& correlationResults();
+  juce::Array<bool>& activeChannelsForAnalysis();
 
-  RingBuffer* ringBuffer;
+  int& inputChannels();
+  int& outputChannels();
 
-  void initialize(RingBuffer* initialBuffer);
+  [[nodiscard]] RingBuffer*& ringBuffer();
 
   private:
+  DelayCompensationSettings didiCompensationSettings;
+  AudioBufferSettings didiBufferSettings;
+  AudioDeviceConfig didiDeviceConfig;
+  DelayAnalysisResults didiAnalysisResults;
+
+  int didiInputChannels;
+  int didiOutputChannels;
+
+  RingBuffer* didiRingBuffer;
 };

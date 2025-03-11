@@ -1,13 +1,55 @@
-#include "DidiCompensate/Settings.h" 
+#include "DidiCompensate/Settings.h"
 
-void Settings::initialize(RingBuffer* ringBufferSystem) {
-  compensationSettings.detectionThreshold = 0.05f;
-  compensationSettings.referenceTrack = 0;
-  compensationSettings.interpolationSamples = 500;
-  compensationSettings.crossCorrelationWindowSize = 4096;
-  compensationSettings.maxDelaySamples = 800;
+Settings::Settings(RingBuffer* ringBufferSystem)
+    : didiCompensationSettings({0.05f, true, 0, 500, 0, 800, 4096}),
+      didiBufferSettings({512, 44100, {44100, 48000}, {256, 512, 1024}}),
+      didiInputChannels(2),
+      didiOutputChannels(2),
+      didiRingBuffer(ringBufferSystem) {}
 
-  inputChannels = 2;
-  outputChannels = 2;
-  ringBuffer = ringBufferSystem;
+Settings::~Settings() {}
+
+DelayCompensationSettings& Settings::compensationSettings() {
+    return didiCompensationSettings;
 }
+
+AudioBufferSettings& Settings::bufferSettings() {
+    return didiBufferSettings;
+}
+
+AudioDeviceConfig& Settings::deviceConfig() {
+    return didiDeviceConfig;
+}
+
+DelayAnalysisResults& Settings::analysisResults() {
+    return didiAnalysisResults;
+}
+
+DelayAmplitudeResults& Settings::amplitudeResults() {
+    return didiAnalysisResults.amplitudeResults;
+}
+
+DelayTrackingResults& Settings::trackingResults() {
+    return didiAnalysisResults.trackingResults;
+}
+
+DelayCorrelationResults& Settings::correlationResults() {
+    return didiAnalysisResults.correlationResults;
+}
+
+juce::Array<bool>& Settings::activeChannelsForAnalysis() {
+    return didiAnalysisResults.activeChannelsForAnalysis;
+}
+
+int& Settings::inputChannels() {
+    return didiInputChannels;
+}
+
+int& Settings::outputChannels() {
+    return didiOutputChannels;
+}
+
+RingBuffer*& Settings::ringBuffer() {
+    return didiRingBuffer;
+}
+
