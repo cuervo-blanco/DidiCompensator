@@ -54,11 +54,20 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
 
+  void processDelayCompensation(juce::AudioBuffer<float>& buffer);
+  void processChannelCompensation(juce::AudioBuffer<float>& buffer, int channel);
+  std::pair<int, int> getChannelDelays(int ch);
+  bool shouldApplyCrossFade(int oldDelay, int newDelay);
+  void applyCrossFade(juce::AudioBuffer<float>& buffer, int ch, int oldDelay, int newDelay);
+  void applyStandardFetch(juce::AudioBuffer<float>& buffer, int ch, int delay);
+
   juce::AudioDeviceManager deviceManager;
   RingBuffer ringBuffer;
   AudioDeviceHandler audioDeviceHandler;
   Settings didiSettings;
 
   DelayProcessor delayProcessor;
+  static constexpr int START_OFFSET = 0;
+  static constexpr int DELAY_ADJUSTMENT_THRESHOLD = 15;
 };
 } // namespace audio_plugin

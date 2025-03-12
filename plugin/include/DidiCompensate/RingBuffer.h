@@ -9,13 +9,16 @@
 #include <atomic>
 #include <vector>
 
-enum {
-  RMJuceBufferError_OK = 0,
-  RMJuceBufferError_FAIL = 1,
-  RMJuceBufferError_TooMuch = 3, // Fetch range exceeds buffer limits
-  RMJuceBufferError_CPUOverload = 4 // Insufficient CPU resources to process buffer
+
+enum class RingBufferError {
+    OK = 0,                     
+    INVALID_FRAME_COUNT,
+    CROSSFADE_TOO_LARGE,
+    BUFFER_UNDERFLOW, 
+    BUFFER_OVERFLOW,
+    CHANNEL_OUT_OF_RANGE,
+    UNINITIALIZED_BUFFER
 };
-using RMJuceBufferError = int32_t;
 
 class RingBuffer : public juce::Component {
   public:
@@ -31,7 +34,7 @@ class RingBuffer : public juce::Component {
   void allocateBuffer(int numChannels, uint32_t capacityFrames);
   void deallocateBuffer();
 
-  RMJuceBufferError storeAudioData(const juce::AudioBuffer<float>* audioBuffer, SampleTime durationInSamples, int writeOffset);
+  RingBufferError storeAudioData(const juce::AudioBuffer<float>* audioBuffer, SampleTime durationInSamples, int writeOffset);
   // Copy numberOfFrames of data into the ring buffer at the specified sample time.
   // The sample time should normally increase sequentially, though gaps
   // are filled with zeroes. A sufficiently large gap effectively empties
@@ -40,22 +43,25 @@ class RingBuffer : public juce::Component {
   // If frameNumber is less than the previous frame number, the behavior is undefined.
   // Return false for failure (buffer not large enough).
 
-  RMJuceBufferError fetchAudioData(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples);
-  RMJuceBufferError fetchAudioData(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples, int sourceChannel, int destinationChannel);
+  RingBufferError fetchAudioData(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples);
+  RingBufferError fetchAudioData(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples, int sourceChannel, int destinationChannel);
 
-  RMJuceBufferError fetchLargerBuffer(juce::AudioBuffer<float>* audioBuffer, uint32_t bufferSize, uint32_t numSamplesToCopy, int delaySamples, int sourceChannel, int destinationChannel);
-  RMJuceBufferError fetchWithGain(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples, int sourceChannel, int destinationChannel, float gainLevel);
+  RingBufferError fetchLargerBuffer(juce::AudioBuffer<float>* audioBuffer, uint32_t bufferSize, uint32_t numSamplesToCopy, int delaySamples, int sourceChannel, int destinationChannel);
+  RingBufferError fetchWithGain(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples, int sourceChannel, int destinationChannel, float gainLevel);
 
-  RMJuceBufferError fetchCrossFade(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples1, int delaySamples2, int sourceChannel, int destinationChannel, int numSamplesCrossFade);
-  RMJuceBufferError fetchCrossFadeAdditive(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples1, int delaySamples2, float amp1, float amp2, int sourceChannel, int destinationChannel, int numSamplesCrossFade);
+  RingBufferError fetchCrossFade(juce::AudioBuffer<float>* audioBuffer, SampleTime durationInFrames,
+                                             int delaySamples1, int delaySamples2, 
+                                             int sourceChannel, int destinationChannel, 
+                                             int numSamplesCrossFade);
+  RingBufferError fetchCrossFadeAdditive(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples1, int delaySamples2, float amp1, float amp2, int sourceChannel, int destinationChannel, int numSamplesCrossFade);
 
-  RMJuceBufferError fetchInterpolated(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples1, int delaySamples2, int sourceChannel, int destinationChannel, int numSamplesInterp);
+  RingBufferError fetchInterpolated(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples1, int delaySamples2, int sourceChannel, int destinationChannel, int numSamplesInterp);
 
-  RMJuceBufferError fetchAdditive(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples);
-  RMJuceBufferError fetchAdditive(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples, int sourceChannel, int destinationChannel);
-  RMJuceBufferError fetchAdditive(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples, int sourceChannel, int destinationChannel, float gainLevel);
+  RingBufferError fetchAdditive(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples);
+  RingBufferError fetchAdditive(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples, int sourceChannel, int destinationChannel);
+  RingBufferError fetchAdditive(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples, int sourceChannel, int destinationChannel, float gainLevel);
 
-  RMJuceBufferError fetchInterpolatedAdditive(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples1, int delaySamples2, int sourceChannel, int destinationChannel, int numSamplesInterp);
+  RingBufferError fetchInterpolatedAdditive(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples1, int delaySamples2, int sourceChannel, int destinationChannel, int numSamplesInterp);
 
   float getMaxAmplitude(int channel, int delaySamples, int numSamples, int bufferSize);
   float getAverageAmplitude(int channel, int delaySamples, int numSamples, int bufferSize);
@@ -84,17 +90,27 @@ class RingBuffer : public juce::Component {
   SampleTime computeWriteOffset(SampleTime startWrite);
 
   void writeAudioData(WriteBounds writeBounds, const juce::AudioBuffer<float>* audioBuffer);
+  int32_t wrappedOffset(int64_t framePosition);
+  RingBufferError validateCrossFadeParameters(SampleTime durationInFrames, int numSamplesCrossFade);
+  std::pair<int32_t, int32_t> computeSourceOffsets(int delayInSample1, int delayInSample2, SampleTime durationInFrames, int numSamplesCrossFade);
 
+  void applyCrossFadeMixing(juce::AudioBuffer<float>* audioBuffer,
+                                      int32_t sourceOffset1, int32_t sourceOffset2, 
+                                      int sourceChannel, int destinationChannel, 
+                                      int numSamplesCrossFade);
+  void fetchRemainingSamples(juce::AudioBuffer<float>* audioBuffer,
+                                       int32_t sourceOffset2, uint32_t frameCount, 
+                                       int numSamplesCrossFade, int sourceChannel, 
+                                       int destinationChannel);
   SampleTime getStartTime() const;
   SampleTime getEndTime() const;
   void updateTimeBounds(SampleTime startTime, SampleTime endTime);
 
   int channelCount;
-  uint32_t sampleCount; // Must be a power of 2
+  uint32_t ringBufferSize; // Must be a power of 2
 
   juce::AudioBuffer<float> internalBuffer;
   int writeStartFrame;
-
 
   TimeBounds timeBoundsQueue[GENERAL_RING_TIME_BOUNDS_QUEUE_SIZE];
   std::atomic<uint32_t> timeBoundsQueuePtr;

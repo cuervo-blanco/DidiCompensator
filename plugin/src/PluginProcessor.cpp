@@ -127,28 +127,56 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
   DBG("Processing Block: Channels=" + juce::String(didiSettings.inputChannels()));
 
   // This is here to avoid people getting screaming feedback
-  for(auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i) {
-    buffer.clear(i, 0, buffer.getNumSamples());
+  for(auto ch = totalNumInputChannels; ch < totalNumOutputChannels; ++ch) {
+    buffer.clear(ch, 0, buffer.getNumSamples());
   }
 
-  ringBuffer.storeAudioData(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), 0);
+  auto sizeOfBufferInFrames = static_cast<uint32_t>(buffer.getNumSamples());
+  ringBuffer.storeAudioData(&buffer, sizeOfBufferInFrames, START_OFFSET);
+  processDelayCompensation(buffer);
 
-  if(didiSettings.compensationSettings().compensationActive) {
-    for(int Ch = 0; Ch < didiSettings.inputChannels(); Ch++) {
-      int delayNuevo = didiSettings.trackingResults().activeDelaySamples.getUnchecked(Ch);
-      int delayViejo = didiSettings.trackingResults().previousDelaySamples.getUnchecked(Ch);
+}
 
-      if(delayNuevo > delayViejo + 15 || delayNuevo < delayViejo - 15) {
-        buffer.clear(Ch, 0, buffer.getNumSamples());
-        ringBuffer.fetchCrossFade(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), delayViejo, delayNuevo, Ch, Ch, didiSettings.compensationSettings().interpolationSamples);
-
-        didiSettings.trackingResults().previousDelaySamples.set(Ch, delayNuevo);
-      } else {
-        ringBuffer.fetchAudioData(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), delayViejo, Ch, Ch);
-      }
-    }
+void AudioPluginAudioProcessor::processDelayCompensation(juce::AudioBuffer<float>& buffer) {
+  if (!didiSettings.compensationSettings().compensationActive) {
+      return;
+  }
+  for (int ch = 0; ch < didiSettings.inputChannels(); ++ch) {
+      processChannelCompensation(buffer, ch);
   }
   delayProcessor.analyzeAudioChannels();
+}
+
+void AudioPluginAudioProcessor::processChannelCompensation(juce::AudioBuffer<float>& buffer, int channel) {
+    auto [newDelay, oldDelay] = getChannelDelays(channel);
+
+    if (shouldApplyCrossFade(oldDelay, newDelay)) {
+        applyCrossFade(buffer, channel, oldDelay, newDelay);
+        didiSettings.trackingResults().previousDelaySamples.set(channel, newDelay);
+    } else {
+        applyStandardFetch(buffer, channel, oldDelay);
+    }
+}
+
+std::pair<int, int> AudioPluginAudioProcessor::getChannelDelays(int ch) {
+    int newDelay = didiSettings.trackingResults().activeDelaySamples.getUnchecked(ch);
+    int oldDelay = didiSettings.trackingResults().previousDelaySamples.getUnchecked(ch);
+    return {newDelay, oldDelay};
+}
+
+bool AudioPluginAudioProcessor::shouldApplyCrossFade(int oldDelay, int newDelay) {
+    return std::abs(newDelay - oldDelay) > DELAY_ADJUSTMENT_THRESHOLD;
+}
+
+void AudioPluginAudioProcessor::applyCrossFade(juce::AudioBuffer<float>& buffer, int ch, int oldDelay, int newDelay) {
+    buffer.clear(ch, START_OFFSET, buffer.getNumSamples());
+    ringBuffer.fetchCrossFade(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), 
+                              oldDelay, newDelay, ch, ch, 
+                              didiSettings.compensationSettings().interpolationSamples);
+}
+
+void AudioPluginAudioProcessor::applyStandardFetch(juce::AudioBuffer<float>& buffer, int ch, int delay) {
+    ringBuffer.fetchAudioData(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), delay, ch, ch);
 }
 
 bool AudioPluginAudioProcessor::hasEditor() const {
@@ -188,7 +216,6 @@ AudioDeviceHandler& AudioPluginAudioProcessor::getAudioDeviceHandler() {
 DelayProcessor& AudioPluginAudioProcessor::getDelayProcessor() {
   return delayProcessor;
 }
-
 } // namespace audio_plugin
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
