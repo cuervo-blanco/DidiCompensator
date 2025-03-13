@@ -6,9 +6,11 @@
 #include <juce_core/juce_core.h>
 #include <memory>
 
-class RingBuffer;
+namespace audio_plugin {
+  class RingBuffer;
+}
 
-namespace DidiCompensate {
+namespace audio_settings {
 
 struct DelayCompensationSettings {
   float detectionThreshold { 0.0f };
@@ -66,21 +68,20 @@ struct AudioDeviceConfig {
 
   AudioDeviceConfig() = default;
 };
-} // namespace DidiCompensate
 
 class Settings {
   public:
-  Settings(RingBuffer* ringBufferSystem, AudioDeviceHandler* audioDeviceHandler);
+  Settings(audio_plugin::RingBuffer* ringBufferSystem, AudioDeviceHandler* audioDeviceHandler);
   ~Settings();
 
-  DidiCompensate::DelayCompensationSettings& compensationSettings();
-  DidiCompensate::AudioBufferSettings& bufferSettings();
-  DidiCompensate::AudioDeviceConfig& deviceConfig();
-  DidiCompensate::DelayAnalysisResults& analysisResults();
+  DelayCompensationSettings& compensationSettings();
+  AudioBufferSettings& bufferSettings();
+  AudioDeviceConfig& deviceConfig();
+  DelayAnalysisResults& analysisResults();
 
-  DidiCompensate::DelayAmplitudeResults& amplitudeResults();
-  DidiCompensate::DelayTrackingResults& trackingResults();
-  DidiCompensate::DelayCorrelationResults& correlationResults();
+  DelayAmplitudeResults& amplitudeResults();
+  DelayTrackingResults& trackingResults();
+  DelayCorrelationResults& correlationResults();
   juce::Array<bool>& activeChannelsForAnalysis();
 
   void setDefaultResults();
@@ -91,7 +92,7 @@ class Settings {
   int& outputChannels();
   int& channelsToAnalyze();
 
-  [[nodiscard]] RingBuffer*& ringBuffer();
+  [[nodiscard]] audio_plugin::RingBuffer*& ringBuffer();
 
   private:
   void initializeDeviceConfig(juce::AudioDeviceManager* deviceManager);
@@ -99,15 +100,16 @@ class Settings {
   void updateDeviceIndices();
   void validateChannelCounts();
 
-  DidiCompensate::DelayCompensationSettings didiCompensationSettings;
-  DidiCompensate::AudioBufferSettings didiBufferSettings;
-  DidiCompensate::AudioDeviceConfig didiDeviceConfig;
-  DidiCompensate::DelayAnalysisResults didiAnalysisResults;
+  DelayCompensationSettings didiCompensationSettings;
+  AudioBufferSettings didiBufferSettings;
+  AudioDeviceConfig didiDeviceConfig;
+  DelayAnalysisResults didiAnalysisResults;
 
   int didiInputChannels;
   int didiOutputChannels;
   int didiChannelsToAnalyze;
 
   AudioDeviceHandler* didiDeviceHandler;
-  RingBuffer* didiRingBuffer;
+  audio_plugin::RingBuffer* didiRingBuffer;
 };
+} // namespace audio_settings

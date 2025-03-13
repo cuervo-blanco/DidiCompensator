@@ -6,7 +6,9 @@
 #include <juce_core/juce_core.h>
 #include <juce_audio_devices/juce_audio_devices.h>
 
-class Settings;
+namespace audio_settings {
+  class Settings;
+}
 
 class InputLevelMeter : public juce::Component {
   public:
@@ -31,7 +33,7 @@ class ConfigSummary : public juce::Component {
   void paint(juce::Graphics& g) override;
   void resized() override;
 
-  void initialize(Settings* newSettings);
+  void initialize(audio_settings::Settings* newSettings);
   void setCPUUsage(float usage);
   void setLevel(float newLevel);
 
@@ -48,7 +50,7 @@ class ConfigSummary : public juce::Component {
   juce::Label sampleRateLabel;
   juce::Label bufferSizeLabel;
 
-  Settings* configSettings;
+  audio_settings::Settings* configSettings;
 };
 
 class SourceConfig : public juce::Component {
@@ -58,7 +60,7 @@ class SourceConfig : public juce::Component {
 
   void paint(juce::Graphics& g) override;
   void resized() override;
-  void initialize(Settings* newSettings);
+  void initialize(audio_settings::Settings* newSettings);
   void sendConfiguration(juce::ComboBox* comboBox);
   void populate();
   void repopulate();
@@ -70,7 +72,7 @@ class SourceConfig : public juce::Component {
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SourceConfig)
 
   juce::ComboBox numVirtualSources, numRealFront, numRealSide, numRealBack, spacingRealSources, frontAntennaSpacing, sideAntennaSpacing, backAntennaSpacing;
-  Settings* sourceConfigSettings;
+  audio_settings::Settings* sourceConfigSettings;
 };
 
 class DSPConfig : public juce::Component {
@@ -79,7 +81,7 @@ class DSPConfig : public juce::Component {
   ~DSPConfig() override;
   void paint(juce::Graphics& g) override;
   void resized() override;
-  void initialize(Settings* newSettings);
+  void initialize(audio_settings::Settings* newSettings);
   void sendConfiguration(juce::ComboBox* comboBox);
   void populate();
   void repopulate();
@@ -88,7 +90,7 @@ class DSPConfig : public juce::Component {
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DSPConfig)
 
   juce::ComboBox inputDevice, outputDevice, sampleRate, bufferSize, numInputs, numOutputs;
-  Settings* dspSettings;
+  audio_settings::Settings* dspSettings;
 
   bool configured { false };
 };
@@ -101,7 +103,7 @@ class Visualizer : public juce::Component {
   void paint(juce::Graphics&) override;
   void resized() override;
 
-  void configureVisualizer(Settings* newSettings);
+  void configureVisualizer(audio_settings::Settings* newSettings);
   void logFrameData(juce::Array<juce::Array<float>>* array, juce::String name);
   void logFrame(juce::Array<float>* array, juce::String name);
   void updateVirtualSourceVisualizer();
@@ -122,7 +124,7 @@ class Visualizer : public juce::Component {
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Visualizer)
 
   bool confInicial { false };
-  Settings* visualizerSettings;
+  audio_settings::Settings* visualizerSettings;
 
   ConfigSummary configSummary;
   juce::TabbedComponent tabComponent;

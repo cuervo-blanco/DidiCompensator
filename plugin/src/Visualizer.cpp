@@ -11,7 +11,7 @@ Visualizer::Visualizer()
 Visualizer::~Visualizer() {
 }
 
-void Visualizer::configureVisualizer(Settings* newSettings) {
+void Visualizer::configureVisualizer(audio_settings::Settings* newSettings) {
   visualizerSettings = newSettings;
   tabComponent.addTab("Resumen", juce::Colours::transparentBlack, &configSummary, true);
   tabComponent.addTab(juce::CharPointer_UTF8("Configuraci\xc3\xb3n de fuentes"), juce::Colours::transparentBlack, &sourceConfig, true);
@@ -51,7 +51,7 @@ ConfigSummary::ConfigSummary()
 ConfigSummary::~ConfigSummary() {
 }
 
-void ConfigSummary::initialize(Settings* newSettings) {
+void ConfigSummary::initialize(audio_settings::Settings* newSettings) {
   if(! newSettings) {
     DBG("ConfigSummary::initialize received nullptr settings!");
     return;
@@ -210,7 +210,7 @@ SourceConfig::SourceConfig()
 SourceConfig::~SourceConfig() {
 }
 
-void SourceConfig::initialize(Settings* newSettings) {
+void SourceConfig::initialize(audio_settings::Settings* newSettings) {
   sourceConfigSettings = newSettings;
   if(numVirtualSources.getNumItems() > 0) {
     repopulate();
@@ -367,7 +367,7 @@ DSPConfig::DSPConfig()
 DSPConfig::~DSPConfig() {
 }
 
-void DSPConfig::initialize(Settings* newSettings) {
+void DSPConfig::initialize(audio_settings::Settings* newSettings) {
   dspSettings = newSettings;
   repopulate();
 

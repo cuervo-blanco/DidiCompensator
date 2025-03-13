@@ -29,6 +29,7 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Settings.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Utilities/PeakFinder.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Utilities/Interpolation.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Utilities/FrameConfig.cpp
         ${INCLUDE_DIR}/PluginProcessor.h
         ${INCLUDE_DIR}/PluginEditor.h
         ${INCLUDE_DIR}/Visualizer.h
@@ -38,6 +39,7 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/Settings.h
         ${INCLUDE_DIR}/Utilities/PeakFinder.h
         ${INCLUDE_DIR}/Utilities/Interpolation.h
+        ${INCLUDE_DIR}/Utilities/FrameConfig.h
 )
 
 target_include_directories(${PROJECT_NAME}

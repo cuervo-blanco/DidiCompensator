@@ -8,18 +8,23 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
-namespace DidiCompensate {
+namespace audio_settings {
   struct DelayCorrelationResults;
 }
 
+namespace audio_plugin {
 class TestDelayProcessor;
 
 class DelayProcessor : public juce::Component, public juce::Timer {
   public:
   DelayProcessor();
   ~DelayProcessor() override;
+  static constexpr float CROSS_CORRELATION_SENSITIVITY = 0.8f;
+  static constexpr float PEAK_DETECTION_THRESHOLD = 7.0f;
+  static constexpr float GLOBAL_AMPLITUDE_DECAY = 0.0005f;
+  static constexpr float DEFAULT_STATISTICAL_WEIGHT = 1.0f;
 
-  void initialize(Settings* setupSettings);
+  void initialize(audio_settings::Settings* setupSettings);
   void timerCallback() override;
 
   void enableChannelForAnalysis(int channel);
@@ -44,7 +49,7 @@ class DelayProcessor : public juce::Component, public juce::Timer {
     return table->getUnchecked((channel * relativeRingBufferSize) + cycle);
   }
 
-  Settings* getDelaySettings() const {
+  audio_settings::Settings* getDelaySettings() const {
     return delaySettings;
   }
   void setRelativeRingBufferSize(int newRelativeBufferSize) {
@@ -60,12 +65,17 @@ class DelayProcessor : public juce::Component, public juce::Timer {
 
   void initializeCompensationSettings();
   void initializeAnalysisResults();
-  void initializeCorrelationResults(DidiCompensate::DelayCorrelationResults& results, int channel);
+  void initializeCorrelationResults(audio_settings::DelayCorrelationResults& results, int channel);
   void initializeSampleBuffers();
 
   void detectAndUpdatePeaks(int channel);
   void updateInstantaneousPeak(int channel);
   void selectMaxPeakForCrossCorrelation();
+
+  bool validateAmplitudeResults(int channel);
+  void updateReferenceAmplitudes(); 
+  bool shouldPerformCrossCorrelation();
+  void performCrossCorrelation(int channel);
 
   juce::AudioBuffer<float> sampleBuffers;
   juce::Array<float> crossCorrelationResults;
@@ -76,11 +86,12 @@ class DelayProcessor : public juce::Component, public juce::Timer {
 
   int relativeRingBufferSize;
 
-  float crossCorrelationPeakDelta;
-  int crossCorrelationPeakPosition1;
-  int crossCorrelationPeakPosition2;
+  float peakAmplitudeDifferencePercentage;
+  int primaryPeakOffset;
+  int secondaryPeakOffset;
 
   bool isFree { true };
 
-  Settings* delaySettings;
+  audio_settings::Settings* delaySettings;
 };
+}

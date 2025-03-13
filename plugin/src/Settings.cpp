@@ -1,6 +1,8 @@
 #include "DidiCompensate/Settings.h"
 
-Settings::Settings(RingBuffer* ringBufferSystem, AudioDeviceHandler* audioDeviceHandler)
+namespace audio_settings{
+
+Settings::Settings(audio_plugin::RingBuffer* ringBufferSystem, AudioDeviceHandler* audioDeviceHandler)
   : didiCompensationSettings({ 0.05f, true, 0, 500, 0, 800, 4096 }),
     didiBufferSettings({ 512, 44100,{ 44100, 48000 }, { 256, 512, 1024 } }),
     didiInputChannels(2),
@@ -70,31 +72,31 @@ void Settings::validateChannelCounts() {
     }
 }
 
-DidiCompensate::DelayCompensationSettings& Settings::compensationSettings() {
+DelayCompensationSettings& Settings::compensationSettings() {
   return didiCompensationSettings;
 }
 
-DidiCompensate::AudioBufferSettings& Settings::bufferSettings() {
+AudioBufferSettings& Settings::bufferSettings() {
   return didiBufferSettings;
 }
 
-DidiCompensate::AudioDeviceConfig& Settings::deviceConfig() {
+AudioDeviceConfig& Settings::deviceConfig() {
   return didiDeviceConfig;
 }
 
-DidiCompensate::DelayAnalysisResults& Settings::analysisResults() {
+DelayAnalysisResults& Settings::analysisResults() {
   return didiAnalysisResults;
 }
 
-DidiCompensate::DelayAmplitudeResults& Settings::amplitudeResults() {
+DelayAmplitudeResults& Settings::amplitudeResults() {
   return didiAnalysisResults.amplitudeResults;
 }
 
-DidiCompensate::DelayTrackingResults& Settings::trackingResults() {
+DelayTrackingResults& Settings::trackingResults() {
   return didiAnalysisResults.trackingResults;
 }
 
-DidiCompensate::DelayCorrelationResults& Settings::correlationResults() {
+DelayCorrelationResults& Settings::correlationResults() {
   return didiAnalysisResults.correlationResults;
 }
 
@@ -114,6 +116,7 @@ int& Settings::channelsToAnalyze() {
   return didiChannelsToAnalyze;
 }
 
-RingBuffer*& Settings::ringBuffer() {
+audio_plugin::RingBuffer*& Settings::ringBuffer() {
   return didiRingBuffer;
 }
+} // namespace audio_settings

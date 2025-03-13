@@ -6,6 +6,7 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+namespace audio_plugin {
 class TestDelayProcessor {
   public:
   static void testDetectAndUpdatePeaks(DelayProcessor& dp, int channel) {
@@ -28,10 +29,10 @@ class TestDelayProcessor {
 };
 
 TEST_CASE("DelayProcessor initializes correctly") {
-  audio_plugin::AudioPluginAudioProcessor processor;
+  AudioPluginAudioProcessor processor;
   DelayProcessor dp;
   RingBuffer* ringBuffer = new RingBuffer();
-  Settings settings(ringBuffer, &processor.getAudioDeviceHandler());
+  audio_settings::Settings settings(ringBuffer, &processor.getAudioDeviceHandler());
   dp.initialize(&settings);
 
   auto compensationSettings = settings.compensationSettings();
@@ -43,10 +44,10 @@ TEST_CASE("DelayProcessor initializes correctly") {
 }
 
 TEST_CASE("Enable and disable channel for analysis") {
-  audio_plugin::AudioPluginAudioProcessor processor;
+  AudioPluginAudioProcessor processor;
   DelayProcessor dp;
   RingBuffer* ringBuffer = new RingBuffer();
-  Settings settings(ringBuffer, &processor.getAudioDeviceHandler());
+  audio_settings::Settings settings(ringBuffer, &processor.getAudioDeviceHandler());
   dp.initialize(&settings);
 
   int testChannel = 1;
@@ -58,11 +59,11 @@ TEST_CASE("Enable and disable channel for analysis") {
 }
 
 TEST_CASE("detectAndUpdatePeaks updates peaks correctly") {
-  audio_plugin::AudioPluginAudioProcessor processor;
+  AudioPluginAudioProcessor processor;
   DelayProcessor dp;
   RingBuffer* ringBuffer = new RingBuffer();
   ringBuffer->allocateBuffer(2, 512);
-  Settings settings(ringBuffer, &processor.getAudioDeviceHandler());
+  audio_settings::Settings settings(ringBuffer, &processor.getAudioDeviceHandler());
 
   auto& amplitudeResults = settings.amplitudeResults();
 
@@ -81,11 +82,11 @@ TEST_CASE("detectAndUpdatePeaks updates peaks correctly") {
 }
 
 TEST_CASE("updateInstantaneousPeak updates correctly") {
-  audio_plugin::AudioPluginAudioProcessor processor;
+  AudioPluginAudioProcessor processor;
   DelayProcessor dp;
   RingBuffer* ringBuffer = new RingBuffer();
   ringBuffer->allocateBuffer(2, 512);
-  Settings settings(ringBuffer, &processor.getAudioDeviceHandler());
+  audio_settings::Settings settings(ringBuffer, &processor.getAudioDeviceHandler());
 
   auto& amplitudeResults = settings.amplitudeResults();
   auto& detectionThreshold = settings.compensationSettings().detectionThreshold;
@@ -101,11 +102,11 @@ TEST_CASE("updateInstantaneousPeak updates correctly") {
 }
 
 TEST_CASE("applyCrossCorrelation fetches buffer correctly") {
-  audio_plugin::AudioPluginAudioProcessor processor;
+  AudioPluginAudioProcessor processor;
   DelayProcessor dp;
   RingBuffer* ringBuffer = new RingBuffer();
   ringBuffer->allocateBuffer(2, 512);
-  Settings settings(ringBuffer, &processor.getAudioDeviceHandler());
+  audio_settings::Settings settings(ringBuffer, &processor.getAudioDeviceHandler());
 
   auto& amplitudeResults = settings.amplitudeResults();
   auto& compensationSettings = settings.compensationSettings();
@@ -165,3 +166,4 @@ TEST_CASE("timerCallback resets isFree") {
   dp.timerCallback();
   CHECK(TestDelayProcessor::getIsFree(dp) == true);
 }
+}// namespace audio_plugin
