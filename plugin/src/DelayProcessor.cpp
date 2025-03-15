@@ -18,51 +18,51 @@ DelayProcessor::~DelayProcessor() {
 }
 
 void DelayProcessor::initialize(audio_settings::Settings* settingsConfig) {
-    delaySettings = settingsConfig;
+  delaySettings = settingsConfig;
 
-    initializeCompensationSettings();
-    initializeAnalysisResults();
-    initializeSampleBuffers();
-    for (int ch = 0; ch < delaySettings->channelsToAnalyze(); ++ch) {
-        enableChannelForAnalysis(ch);
-    }
+  initializeCompensationSettings();
+  initializeAnalysisResults();
+  initializeSampleBuffers();
+  for(int ch = 0; ch < delaySettings->channelsToAnalyze(); ++ch) {
+    enableChannelForAnalysis(ch);
+  }
 }
 
 void DelayProcessor::initializeCompensationSettings() {
-    auto& cS = delaySettings->compensationSettings();
-    auto& bS = delaySettings->bufferSettings();
+  auto& cS = delaySettings->compensationSettings();
+  auto& bS = delaySettings->bufferSettings();
 
-    relativeRingBufferSize = (cS.crossCorrelationWindowSize / bS.bufferSize) + 1;
-    cS.minDelaySamples = cS.maxDelaySamples;
+  relativeRingBufferSize = (cS.crossCorrelationWindowSize / bS.bufferSize) + 1;
+  cS.minDelaySamples = cS.maxDelaySamples;
 }
 
 void DelayProcessor::initializeAnalysisResults() {
-    auto& aR = delaySettings->analysisResults();
-    auto& cR = aR.correlationResults;
-    int inputChannels = delaySettings->inputChannels();
+  auto& aR = delaySettings->analysisResults();
+  auto& cR = aR.correlationResults;
+  int inputChannels = delaySettings->inputChannels();
 
-    aR.activeChannelsForAnalysis.resize(inputChannels);
-    
-    for (int ch = 0; ch < inputChannels; ch++) {
-        aR.activeChannelsForAnalysis.set(ch, false);
-        initializeCorrelationResults(cR, ch);
-        aR.trackingResults.deltaSamples.set(ch, 0);
-    }
+  aR.activeChannelsForAnalysis.resize(inputChannels);
+
+  for(int ch = 0; ch < inputChannels; ch++) {
+    aR.activeChannelsForAnalysis.set(ch, false);
+    initializeCorrelationResults(cR, ch);
+    aR.trackingResults.deltaSamples.set(ch, 0);
+  }
 }
 
 void DelayProcessor::initializeCorrelationResults(audio_settings::DelayCorrelationResults& results, int channel) {
-    for (int delayStep = 0; delayStep < relativeRingBufferSize; delayStep++) {
-        insertIntoTwoDimensionalTable(&results.delayResults, channel, delayStep, 0.0f);
-        insertIntoTwoDimensionalTable(&results.summedResults, channel, delayStep, 0.0f);
-        insertIntoTwoDimensionalTable(&results.correlationResults, channel, delayStep, 0.0f);
-        insertIntoTwoDimensionalTable(&results.phaseResults, channel, delayStep, 0.0f);
-        insertIntoTwoDimensionalTable(&results.deltaPeakMaxValues, channel, delayStep, 0.0f);
-    }
+  for(int delayStep = 0; delayStep < relativeRingBufferSize; delayStep++) {
+    insertIntoTwoDimensionalTable(&results.delayResults, channel, delayStep, 0.0f);
+    insertIntoTwoDimensionalTable(&results.summedResults, channel, delayStep, 0.0f);
+    insertIntoTwoDimensionalTable(&results.correlationResults, channel, delayStep, 0.0f);
+    insertIntoTwoDimensionalTable(&results.phaseResults, channel, delayStep, 0.0f);
+    insertIntoTwoDimensionalTable(&results.deltaPeakMaxValues, channel, delayStep, 0.0f);
+  }
 }
 
 void DelayProcessor::initializeSampleBuffers() {
-    auto& bS = delaySettings->bufferSettings();
-    sampleBuffers.setSize(2, bS.bufferSize * relativeRingBufferSize);
+  auto& bS = delaySettings->bufferSettings();
+  sampleBuffer.setSize(2, bS.bufferSize * relativeRingBufferSize);
 }
 
 void DelayProcessor::enableChannelForAnalysis(int channel) {
@@ -91,7 +91,7 @@ void DelayProcessor::detectAndUpdatePeaks(int channel) {
   auto bufferSize = static_cast<SampleTime>(bS.bufferSize);
 
   DBG("globalMaxAmplitude size: " << amplitudeResults.globalMaxAmplitude.size());
-  DBG("Trying to access index: " << channel);
+  DBG("Trying to access channel: " << channel);
 
   float newPeak = ringBuffer->getMaxAmplitude(channel, static_cast<SampleTime>(delayInSamples), bufferSize, bufferSize);
   float lastPeak = amplitudeResults.globalMaxAmplitude.getUnchecked(channel);
@@ -167,180 +167,175 @@ void DelayProcessor::analyzeAudioChannels() {
 }
 
 void DelayProcessor::applyCrossCorrelation(int channel) {
-    if (!validateAmplitudeResults(channel)) return;
+  if(! validateAmplitudeResults(channel))
+    return;
 
-    updateReferenceAmplitudes();
-    
-    if (shouldPerformCrossCorrelation()) {
-        performCrossCorrelation(channel);
-        startTimer(50);
-    }
+  updateReferenceAmplitudes();
+
+  if(shouldPerformCrossCorrelation()) {
+    performCrossCorrelation(channel);
+    startTimer(50);
+  }
 }
 
 bool DelayProcessor::validateAmplitudeResults(int channel) {
-    if (delaySettings->amplitudeResults().instantaneousMaxAmplitude.size() <= channel) {
-        DBG("Error: instantaneousMaxAmplitude does not have enough elements!");
-        return false;
-    }
-    return true;
+  if(delaySettings->amplitudeResults().instantaneousMaxAmplitude.size() <= channel) {
+    DBG("Error: instantaneousMaxAmplitude does not have enough elements!");
+    return false;
+  }
+  return true;
 }
 
 void DelayProcessor::updateReferenceAmplitudes() {
-    auto& compSettings = delaySettings->compensationSettings();
-    auto& bufSettings = delaySettings->bufferSettings();
-    auto& ampResults = delaySettings->amplitudeResults();
-    auto*& ringBuffer = delaySettings->ringBuffer();
+  auto& compSettings = delaySettings->compensationSettings();
+  auto& bufSettings = delaySettings->bufferSettings();
+  auto& ampResults = delaySettings->amplitudeResults();
+  auto*& ringBuffer = delaySettings->ringBuffer();
 
-    delayInSamples = (compSettings.crossCorrelationWindowSize / 2) + 1;
+  delayInSamples = (compSettings.crossCorrelationWindowSize / 2) + 1;
 
-    float referenceMaxAmplitude = ringBuffer->getMaxAmplitude(
-        compSettings.referenceTrack, 
-        delayInSamples, 
-        static_cast<SampleTime>(bufSettings.bufferSize),
-        static_cast<SampleTime>(bufSettings.bufferSize)
-    );
+  float referenceMaxAmplitude = ringBuffer->getMaxAmplitude(
+    compSettings.referenceTrack,
+    delayInSamples,
+    static_cast<SampleTime>(bufSettings.bufferSize),
+    static_cast<SampleTime>(bufSettings.bufferSize));
 
-    float previousMaxAmplitude = ampResults.globalMaxAmplitude.getUnchecked(
-        compSettings.referenceTrack
-    );
+  float previousMaxAmplitude = ampResults.globalMaxAmplitude.getUnchecked(
+    compSettings.referenceTrack);
 
-    if (referenceMaxAmplitude > previousMaxAmplitude) {
-        ampResults.globalMaxAmplitude.set(
-            compSettings.referenceTrack, referenceMaxAmplitude
-        );
-    } else if (previousMaxAmplitude > compSettings.detectionThreshold) {
-        ampResults.globalMaxAmplitude.set(
-            compSettings.referenceTrack, 
-            previousMaxAmplitude - GLOBAL_AMPLITUDE_DECAY
-        );
-    }
+  if(referenceMaxAmplitude > previousMaxAmplitude) {
+    ampResults.globalMaxAmplitude.set(
+      compSettings.referenceTrack, referenceMaxAmplitude);
+  } else if(previousMaxAmplitude > compSettings.detectionThreshold) {
+    ampResults.globalMaxAmplitude.set(
+      compSettings.referenceTrack,
+      previousMaxAmplitude - GLOBAL_AMPLITUDE_DECAY);
+  }
 
-    float referenceAvgAmplitude = ringBuffer->getAverageAmplitude(
-        compSettings.referenceTrack, 
-        compSettings.crossCorrelationWindowSize, 
-        static_cast<SampleTime>(compSettings.crossCorrelationWindowSize),
-        static_cast<SampleTime>(bufSettings.bufferSize)
-    );
+  float referenceAvgAmplitude = ringBuffer->getAverageAmplitude(
+    compSettings.referenceTrack,
+    compSettings.crossCorrelationWindowSize,
+    static_cast<SampleTime>(compSettings.crossCorrelationWindowSize),
+    static_cast<SampleTime>(bufSettings.bufferSize));
 
-    ampResults.averageAmplitude.set(
-        compSettings.referenceTrack, referenceAvgAmplitude
-    );
+  ampResults.averageAmplitude.set(
+    compSettings.referenceTrack, referenceAvgAmplitude);
 }
 
 bool DelayProcessor::shouldPerformCrossCorrelation() {
-    auto& compensationSettings = delaySettings->compensationSettings();
-    float referenceMaxAmplitude = delaySettings->ringBuffer()->getMaxAmplitude(
-        compensationSettings.referenceTrack, 
-        delayInSamples, 
-        static_cast<SampleTime>(delaySettings->bufferSettings().bufferSize),
-        static_cast<SampleTime>(delaySettings->bufferSettings().bufferSize));
-    
-    return referenceMaxAmplitude > (compensationSettings.detectionThreshold * CROSS_CORRELATION_SENSITIVITY);
+  auto& compensationSettings = delaySettings->compensationSettings();
+  float referenceMaxAmplitude = delaySettings->ringBuffer()->getMaxAmplitude(
+    compensationSettings.referenceTrack,
+    delayInSamples,
+    static_cast<SampleTime>(delaySettings->bufferSettings().bufferSize),
+    static_cast<SampleTime>(delaySettings->bufferSettings().bufferSize));
+
+  return referenceMaxAmplitude > (compensationSettings.detectionThreshold * CROSS_CORRELATION_SENSITIVITY);
 }
 
 void DelayProcessor::performCrossCorrelation(int channel) {
-    auto& compensationSettings = delaySettings->compensationSettings();
-    auto& bufferSettings = delaySettings->bufferSettings();
-    auto*& ringBuffer = delaySettings->ringBuffer();
+  auto& compensationSettings = delaySettings->compensationSettings();
+  auto& bufferSettings = delaySettings->bufferSettings();
+  auto*& ringBuffer = delaySettings->ringBuffer();
 
-    auto referenceTrack = compensationSettings.referenceTrack;
-    auto referenceOffset = sampleBuffers.getNumSamples();
+  auto referenceTrack = compensationSettings.referenceTrack;
+  auto referenceOffset = sampleBuffer.getNumSamples();
 
-    auto referenceSampleFrame= createSampleFrame(referenceTrack, referenceOffset);
-    auto targetSampleFrame = createSampleFrame(0, 0);
+  auto referenceSampleFrame = createSampleFrame(referenceTrack, referenceOffset);
+  auto targetSampleFrame = createSampleFrame(0, 0);
 
-    auto fetchDuration = static_cast<SampleTime>(referenceOffset);
-    auto fetchMap = createFetchMap(referenceSampleFrame, targetSampleFrame, fetchDuration, std::nullopt);
-    auto fetchFrame = createFetchFrame(fetchMap, std::nullopt, &sampleBuffers, nullptr);
+  auto readDuration = static_cast<SampleTime>(referenceOffset);
+  auto readMap = createReadMap(referenceSampleFrame, targetSampleFrame, readDuration, std::nullopt);
+  auto readFrame = createReadFrame(readMap, std::nullopt, nullptr, &sampleBuffer);
 
-    auto fetchSize = static_cast<uint64_t>(bufferSettings.bufferSize);
+  auto readSize = static_cast<uint64_t>(bufferSettings.bufferSize);
 
-    isFree = false;
-    ringBuffer->fetchLargerBuffer(fetchFrame, fetchSize);
-    
-    fetchFrame.firstFrameMap.firstFrame.index = channel;
-    fetchFrame.firstFrameMap.secondFrame.index = 1;
-    ringBuffer->fetchLargerBuffer(fetchFrame, fetchSize);
+  isFree = false;
+  ringBuffer->readLargerBuffer(readFrame, readSize);
 
-    normalizeAudioBuffer(&sampleBuffers);
-    computeCrossCorrelationVectorized(&sampleBuffers, compensationSettings.maxDelaySamples);
+  readFrame.firstFrameMap.sourceFrame.channel = channel;
+  readFrame.firstFrameMap.destinationFrame.channel = 1;
+  ringBuffer->readLargerBuffer(readFrame, readSize);
 
-    std::vector<int> out;
-    peakFinder.findPeaks(crossCorrelationResultsVector, out, false);
-    extractPeakInformation(crossCorrelationResultsVector, out);
+  normalizeAudioBuffer(&sampleBuffer);
+  computeCrossCorrelationVectorized(&sampleBuffer, compensationSettings.maxDelaySamples);
 
-    if (peakAmplitudeDifferencePercentage > PEAK_DETECTION_THRESHOLD) {
-        insertIntoStatisticalTable(
-            channel, 
-            peakAmplitudeDifferencePercentage, 
-            DEFAULT_STATISTICAL_WEIGHT, 
-            static_cast<float>(primaryPeakOffset));
-    }
+  std::vector<int> out;
+  peakFinder.findPeaks(crossCorrelationResultsVector, out, false);
+  extractPeakInformation(crossCorrelationResultsVector, out);
+
+  if(peakAmplitudeDifferencePercentage > PEAK_DETECTION_THRESHOLD) {
+    insertIntoStatisticalTable(
+      channel,
+      peakAmplitudeDifferencePercentage,
+      DEFAULT_STATISTICAL_WEIGHT,
+      static_cast<float>(primaryPeakOffset));
+  }
 }
 
-void DelayProcessor::normalizeAudioBuffer(juce::AudioBuffer<float>* sampleBuffer) {
-  for(int channel = 0; channel < sampleBuffer->getNumChannels(); channel++) {
+void DelayProcessor::normalizeAudioBuffer(juce::AudioBuffer<float>* destinationBuffer) {
+  for(int channel = 0; channel < destinationBuffer->getNumChannels(); channel++) {
     float maxSample = 0;
     float minSample = 0;
     [[maybe_unused]] float peak = 0.0f;
 
-    for(int smpl = 0; smpl < sampleBuffer->getNumSamples(); smpl++) {
-      if(sampleBuffer->getSample(channel, smpl) > maxSample) {
-        maxSample = sampleBuffer->getSample(channel, smpl);
+    for(int smpl = 0; smpl < destinationBuffer->getNumSamples(); smpl++) {
+      if(destinationBuffer->getSample(channel, smpl) > maxSample) {
+        maxSample = destinationBuffer->getSample(channel, smpl);
         if(channel == 1) {
           peak = static_cast<float>(smpl);
         }
-      } else if(sampleBuffer->getSample(channel, smpl) < minSample) {
-        minSample = sampleBuffer->getSample(channel, smpl);
+      } else if(destinationBuffer->getSample(channel, smpl) < minSample) {
+        minSample = destinationBuffer->getSample(channel, smpl);
         if(channel == 1) {
           peak = static_cast<float>(smpl);
         }
       }
     }
     if(maxSample > (minSample * -1)) {
-      sampleBuffer->applyGain(channel, 0, sampleBuffer->getNumSamples(), 1 / maxSample);
+      destinationBuffer->applyGain(channel, 0, destinationBuffer->getNumSamples(), 1 / maxSample);
     } else {
-      sampleBuffer->applyGain(channel, 0, sampleBuffer->getNumSamples(), 1 / (minSample * -1));
+      destinationBuffer->applyGain(channel, 0, destinationBuffer->getNumSamples(), 1 / (minSample * -1));
     }
   }
 }
 
-void DelayProcessor::computeCrossCorrelation(juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples) {
+void DelayProcessor::computeCrossCorrelation(juce::AudioBuffer<float>* destinationBuffer, int maxDelayInSamples) {
   bool normalizeAudioBuffer = false;
   juce::ignoreUnused();
 
   if(normalizeAudioBuffer) {
-    for(int channel = 0; channel < sampleBuffer->getNumChannels(); channel++) {
+    for(int channel = 0; channel < destinationBuffer->getNumChannels(); channel++) {
       float maxSample = 0;
       float minSample = 0;
       float pico = 0;
       juce::ignoreUnused(pico);
 
-      for(int smpl = 0; smpl < sampleBuffer->getNumSamples(); smpl++) {
-        if(sampleBuffer->getSample(channel, smpl) > maxSample) {
-          maxSample = sampleBuffer->getSample(channel, smpl);
+      for(int smpl = 0; smpl < destinationBuffer->getNumSamples(); smpl++) {
+        if(destinationBuffer->getSample(channel, smpl) > maxSample) {
+          maxSample = destinationBuffer->getSample(channel, smpl);
           if(channel == 1) {
             pico = (float) smpl;
           }
-        } else if(sampleBuffer->getSample(channel, smpl) < minSample) {
-          minSample = sampleBuffer->getSample(channel, smpl);
+        } else if(destinationBuffer->getSample(channel, smpl) < minSample) {
+          minSample = destinationBuffer->getSample(channel, smpl);
           if(channel == 1) {
             pico = (float) smpl;
           }
         }
       }
       if(maxSample > (minSample * -1)) {
-        sampleBuffer->applyGain(channel, 0, sampleBuffer->getNumSamples(), 1 / maxSample);
+        destinationBuffer->applyGain(channel, 0, destinationBuffer->getNumSamples(), 1 / maxSample);
       } else {
-        sampleBuffer->applyGain(channel, 0, sampleBuffer->getNumSamples(), 1 / (minSample * -1));
+        destinationBuffer->applyGain(channel, 0, destinationBuffer->getNumSamples(), 1 / (minSample * -1));
       }
     }
   }
 
-  const float* ptrA = sampleBuffer->getReadPointer(0);
-  const float* ptrB = sampleBuffer->getReadPointer(1);
+  const float* ptrA = destinationBuffer->getReadPointer(0);
+  const float* ptrB = destinationBuffer->getReadPointer(1);
 
-  int numSamples = sampleBuffer->getNumSamples();
+  int numSamples = destinationBuffer->getNumSamples();
   crossCorrelationResults.clear();
   int xsdf = 0;
 
@@ -364,15 +359,15 @@ void DelayProcessor::computeCrossCorrelation(juce::AudioBuffer<float>* sampleBuf
   }
 }
 
-void DelayProcessor::computeCrossCorrelationVectorized(juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples) {
+void DelayProcessor::computeCrossCorrelationVectorized(juce::AudioBuffer<float>* destinationBuffer, int maxDelayInSamples) {
   bool normalizeAudioBuffer = false;
   crossCorrelationResultsVector.clear();
   juce::ignoreUnused(normalizeAudioBuffer);
 
-  const float* ptrA = sampleBuffer->getReadPointer(0);
-  const float* ptrB = sampleBuffer->getReadPointer(1);
+  const float* ptrA = destinationBuffer->getReadPointer(0);
+  const float* ptrB = destinationBuffer->getReadPointer(1);
 
-  int numSamples = sampleBuffer->getNumSamples();
+  int numSamples = destinationBuffer->getNumSamples();
   crossCorrelationResults.clear();
   int xsdf = 0;
 
@@ -576,4 +571,4 @@ void DelayProcessor::insertIntoStatisticalTable(int channel, float correlation, 
 
   juce::ignoreUnused(coutCorr);
 }
-}// namespace audio_plugin
+} // namespace audio_plugin

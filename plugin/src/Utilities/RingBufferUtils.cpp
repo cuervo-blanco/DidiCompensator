@@ -80,7 +80,7 @@ inline void sumarBuffer(juce::AudioBuffer<float>* dest,
 }
 
 
-RingBufferError RingBuffer::fetchMultichannelAudioData(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples) {
+RingBufferError RingBuffer::readMultichannelAudioData(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples) {
   if(ringBufferSize == 0) {
     DBG("Error: ringBufferSize is 0! Preventing modulo crash.");
     return RingBufferError::BUFFER_UNDERFLOW;
@@ -127,7 +127,7 @@ RingBufferError RingBuffer::fetchMultichannelAudioData(juce::AudioBuffer<float>*
   return RingBufferError::OK;
 }
 
-RingBufferError RingBuffer::fetchLargerBuffer(juce::AudioBuffer<float>* audioBuffer, uint32_t bufferSize, uint32_t numSamplesToCopy, int delaySamples, int sourceChannel, int destinationChannel) {
+RingBufferError RingBuffer::readLargerBuffer(juce::AudioBuffer<float>* audioBuffer, uint32_t bufferSize, uint32_t numSamplesToCopy, int delaySamples, int sourceChannel, int destinationChannel) {
   int startRead = ((static_cast<int>(timeBoundsQueuePtr.load() - 1) * static_cast<int>(bufferSize)) - delaySamples) % static_cast<int>(ringBufferSize);
 
   if(bufferSize == 0)
@@ -166,7 +166,7 @@ RingBufferError RingBuffer::fetchLargerBuffer(juce::AudioBuffer<float>* audioBuf
   return RingBufferError::OK;
 }
 
-RingBufferError RingBuffer::fetchWithGain(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples, int sourceChannel, int destinationChannel, float gainLevel) {
+RingBufferError RingBuffer::readWithGain(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples, int sourceChannel, int destinationChannel, float gainLevel) {
   int startRead = ((static_cast<int>(timeBoundsQueuePtr.load() - 1) * static_cast<int>(frameCount)) - delaySamples) % static_cast<int>(ringBufferSize);
   if(frameCount == 0)
     return RingBufferError::OK;
@@ -203,7 +203,7 @@ RingBufferError RingBuffer::fetchWithGain(juce::AudioBuffer<float>* audioBuffer,
   }
   return RingBufferError::OK;
 }
-RingBufferError RingBuffer::fetchCrossFadeAdditive(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples1, int delaySamples2, float amp1, float amp2, int sourceChannel, int destinationChannel, int numSamplesCrossFade) {
+RingBufferError RingBuffer::readCrossFadeAdditive(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples1, int delaySamples2, float amp1, float amp2, int sourceChannel, int destinationChannel, int numSamplesCrossFade) {
   if(numSamplesCrossFade > static_cast<int>(frameCount)) {
     frameCount = static_cast<uint32_t>(numSamplesCrossFade);
   }
@@ -261,7 +261,7 @@ RingBufferError RingBuffer::fetchCrossFadeAdditive(juce::AudioBuffer<float>* aud
   return RingBufferError::OK;
 }
 
-RingBufferError RingBuffer::fetchInterpolated(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples1, int delaySamples2, int sourceChannel, int destinationChannel, int numSamplesInterp) {
+RingBufferError RingBuffer::readInterpolated(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples1, int delaySamples2, int sourceChannel, int destinationChannel, int numSamplesInterp) {
   assert(static_cast<uint32_t>(numSamplesInterp) <= frameCount);
 
   if(frameCount == 0)
@@ -436,7 +436,7 @@ RingBufferError RingBuffer::addBufferFromRingSingleChannelWithGain(juce::AudioBu
   return RingBufferError::OK;
 }
 
-RingBufferError RingBuffer::fetchInterpolatedAdditive(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples1, int delaySamples2, int sourceChannel, int destinationChannel, int numSamplesInterp) {
+RingBufferError RingBuffer::readInterpolatedAdditive(juce::AudioBuffer<float>* audioBuffer, uint32_t frameCount, int delaySamples1, int delaySamples2, int sourceChannel, int destinationChannel, int numSamplesInterp) {
   if(frameCount == 0)
     return RingBufferError::OK;
 

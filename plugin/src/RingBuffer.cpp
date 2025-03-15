@@ -28,12 +28,12 @@ RingBuffer::~RingBuffer() {
   deallocateBuffer();
 }
 
-void RingBuffer::allocateBuffer(int numChannels, uint32_t capacityFrames) {
-  DBG("Allocating buffer with numChannels=" << numChannels << " and capacityFrames=" << juce::String(capacityFrames));
+void RingBuffer::allocateBuffer(int numChannels, BlockSize blockSize) {
+  DBG("Allocating buffer with numChannels=" << numChannels << " and blockSize=" << juce::String(blockSize));
   deallocateBuffer();
-  capacityFrames = nextPowerOfTwo(capacityFrames);
+  auto bufferSize = nextPowerOfTwo(blockSize);
 
-  internalBuffer.setSize(numChannels, static_cast<int>(capacityFrames));
+  internalBuffer.setSize(numChannels, static_cast<int>(bufferSize));
   DBG("internalBuffer after setSize: channels=" << internalBuffer.getNumChannels()
                                                 << ", samples=" << internalBuffer.getNumSamples());
 
@@ -43,7 +43,7 @@ void RingBuffer::allocateBuffer(int numChannels, uint32_t capacityFrames) {
 
   internalBuffer.clear();
   channelCount = numChannels;
-  ringBufferSize = static_cast<uint64_t>(capacityFrames);
+  ringBufferSize = static_cast<SampleTime>(bufferSize);
   interpolationProcessor.initialize(numChannels);
 
   for(SampleTime i = 0; i < GENERAL_RING_TIME_BOUNDS_QUEUE_SIZE; ++i) {
@@ -62,81 +62,84 @@ void RingBuffer::deallocateBuffer() {
   internalBuffer.setSize(0, 0);
 }
 
-void RingBuffer::storeBufferMultiChannel(const WriteFrame& writeFrame){
+void RingBuffer::writeBufferMultiChannel(const WriteFrame& writeFrame){
+    int srcOffset = writeFrame.writeBounds.writeStart;
+    int destinationOffset = writeFrame.writeBounds.writeOffset;
+    int numSamples = writeFrame.writeBounds.writeDuration;
 
-  int srcOffset = writeFrame.writeBounds.startWrite;
-  int destinationOffset = writeFrame.writeBounds.writeOffset;
+    auto sourceBuffer = writeFrame.sourceBuffer;
+    auto destinationBuffer = writeFrame.destinationBuffer;
 
-  int nbytes = writeFrame.writeBounds.duration;
-  auto audioBuffer = writeFrame.firstBuffer;
-  auto JBuffer = writeFrame.secondBuffer;
+    int numChannels = std::min(sourceBuffer->getNumChannels(), destinationBuffer->getNumChannels());
+    for (int ch = 0; ch < numChannels; ++ch){
+        if (srcOffset >= sourceBuffer->getNumSamples()){
+            continue;
+        }
 
-  int nchannels = std::min(audioBuffer->getNumChannels(), JBuffer->getNumChannels());
-
-  while(--nchannels >= 0) {
-    if(srcOffset > audioBuffer->getNumSamples())
-      continue;
-
-    JBuffer->copyFrom(nchannels, destinationOffset, *audioBuffer, nchannels, srcOffset, std::min(nbytes, audioBuffer->getNumSamples() - srcOffset));
-  }
+        destinationBuffer->copyFrom(ch, 
+                          destinationOffset, 
+                          *sourceBuffer, ch, 
+                          srcOffset, 
+                          std::min(numSamples, sourceBuffer->getNumSamples() - srcOffset));
+    }
 }
 
-RingBufferError RingBuffer::storeAudioData(juce::AudioBuffer<float>* audioBuffer, 
-    SampleTime sizeOfBufferInFrames, int writeOffset) {
 
-    if (sizeOfBufferInFrames == 0){
-      return RingBufferError::OK;
-    } 
-    if (sizeOfBufferInFrames > ringBufferSize){
-      return RingBufferError::BUFFER_OVERFLOW;
-    } 
+RingBufferResult RingBuffer::writeAudioData(juce::AudioBuffer<float>* audioBuffer,
+                                           SampleTime sizeOfBufferInFrames,
+                                           int writeOffset) {
+  if(sizeOfBufferInFrames == 0) {
+    return RingBufferResult::OK;
+  }
+  if(sizeOfBufferInFrames > ringBufferSize) {
+    return RingBufferResult::BUFFER_OVERFLOW;
+  }
 
-    SampleTime startWrite = computeStartWrite(sizeOfBufferInFrames, writeOffset);
-    SampleTime endWrite = adjustWriteBounds(startWrite, sizeOfBufferInFrames);
+  SampleTime writeStart = computeStartWrite(sizeOfBufferInFrames, writeOffset);
+  SampleTime endWrite = adjustWriteBounds(writeStart, sizeOfBufferInFrames);
 
-    SampleTime destinationWriteOffset = computeWriteOffset(startWrite);
-    auto writeBounds = WriteBounds {
-      startWrite, 
-      destinationWriteOffset, 
-      sizeOfBufferInFrames,
-    };
-    writeAudioData(writeBounds, audioBuffer);
+  SampleTime destinationWriteOffset = computeWriteOffset(writeStart);
+  auto writeBounds = WriteBounds {
+    writeStart,
+    destinationWriteOffset,
+    sizeOfBufferInFrames,
+  };
+  writeAudioData(writeBounds, audioBuffer);
 
-    updateTimeBounds(getStartTime(), endWrite);
-    return RingBufferError::OK;
+  updateTimeBounds(getStartTime(), endWrite);
+  return RingBufferResult::OK;
 }
 
 SampleTime RingBuffer::computeStartWrite(SampleTime durationInFrames, int writeOffset) {
-    SampleTime startWrite = (static_cast<SampleTime>(timeBoundsQueuePtr.load()) * durationInFrames);
-    SampleTime wrappedOffset;
-    if (writeOffset < 0) {
-        wrappedOffset = ringBufferSize - static_cast<SampleTime>(-writeOffset);
-    } else {
-        wrappedOffset = static_cast<SampleTime>(writeOffset);
-    }
-    return (startWrite + wrappedOffset) % ringBufferSize;
+  SampleTime writeStart = (static_cast<SampleTime>(timeBoundsQueuePtr.load()) * durationInFrames);
+  SampleTime wrappedOffset;
+  if(writeOffset < 0) {
+    wrappedOffset = ringBufferSize - static_cast<SampleTime>(-writeOffset);
+  } else {
+    wrappedOffset = static_cast<SampleTime>(writeOffset);
+  }
+  return (writeStart + wrappedOffset) % ringBufferSize;
 }
 
-SampleTime RingBuffer::adjustWriteBounds(SampleTime& startWrite, SampleTime durationInFrames) {
-    SampleTime endWrite = startWrite + durationInFrames;
+SampleTime RingBuffer::adjustWriteBounds(SampleTime& writeStart, SampleTime durationInFrames) {
+  SampleTime endWrite = writeStart + durationInFrames;
 
-    if (startWrite < getEndTime()) {
-        updateTimeBounds(startWrite, startWrite);
-    } else if (endWrite - getStartTime() > ringBufferSize) {
-        startWrite = startWrite % ringBufferSize;
-        endWrite = startWrite + durationInFrames;
-    }
-    return endWrite;
+  if(writeStart < getEndTime()) {
+    updateTimeBounds(writeStart, writeStart);
+  } else if(endWrite - getStartTime() > ringBufferSize) {
+    writeStart = writeStart % ringBufferSize;
+    endWrite = writeStart + durationInFrames;
+  }
+  return endWrite;
 }
 
-SampleTime RingBuffer::computeWriteOffset(SampleTime& startWrite) {
-    return (ringBufferSize - startWrite) % ringBufferSize;
+SampleTime RingBuffer::computeWriteOffset(SampleTime& writeStart) {
+  return (ringBufferSize - writeStart) % ringBufferSize;
 }
 
-void RingBuffer::writeAudioData(WriteBounds writeBounds, 
+void RingBuffer::writeAudioData(WriteBounds writeBounds,
                                 juce::AudioBuffer<float>* audioBuffer) {
-
-  if ((writeBounds.startWrite + writeBounds.duration) <= ringBufferSize) {
+  if((writeBounds.writeStart + writeBounds.writeDuration) <= ringBufferSize) {
     WriteFrame writeFrame = createWriteFrame(writeBounds, audioBuffer, &internalBuffer);
     handleSingleWrite(writeFrame);
   } else {
@@ -145,126 +148,145 @@ void RingBuffer::writeAudioData(WriteBounds writeBounds,
   }
 }
 
-void RingBuffer::handleSingleWrite(WriteFrame writeFrame){
-  storeBufferMultiChannel(writeFrame);
-  writeStartFrame = writeFrame.writeBounds.startWrite;
+void RingBuffer::handleSingleWrite(WriteFrame writeFrame) {
+  writeBufferMultiChannel(writeFrame);
+  writeStartFrame = writeFrame.writeBounds.writeStart;
 }
 
-void RingBuffer::handleSplitWrite(WriteFrame& writeFrame){
-  auto duration = writeFrame.writeBounds.duration;
+void RingBuffer::handleSplitWrite(WriteFrame& writeFrame) {
+  auto duration = writeFrame.writeBounds.writeDuration;
   auto startOffset = DEFAULT_ZERO;
   auto writeOffset = writeFrame.writeBounds.writeOffset;
 
-  writeFrame.writeBounds.startWrite = startOffset;
+  writeFrame.writeBounds.writeStart = startOffset;
   auto newWriteOffset = duration - writeOffset;
   writeFrame.writeBounds.writeOffset = newWriteOffset;
 
-  storeBufferMultiChannel(writeFrame);
+  writeBufferMultiChannel(writeFrame);
 
   auto writeDuration = duration - writeOffset;
   auto primaryOffset = writeOffset;
   auto secondaryOffset = DEFAULT_ZERO;
 
-  writeFrame.writeBounds.duration = writeDuration;
-  writeFrame.writeBounds.startWrite = primaryOffset;
+  writeFrame.writeBounds.writeDuration = writeDuration;
+  writeFrame.writeBounds.writeStart = primaryOffset;
   writeFrame.writeBounds.writeOffset = secondaryOffset;
 
-  storeBufferMultiChannel(writeFrame);
+  writeBufferMultiChannel(writeFrame);
 }
 
-void RingBuffer::copyBufferSingleChannel(const FetchFrame& fetchFrame) {
-  auto srcOffset = fetchFrame.firstFrameMap.firstFrame.index;
-  auto destOffset = fetchFrame.firstFrameMap.firstFrame.index;
-  auto nbytes = fetchFrame.firstFrameMap.duration.value_or(DEFAULT_ZERO);
+void RingBuffer::copyBufferSingleChannel(const ReadFrame& readFrame) {
+    auto srcOffset = readFrame.firstFrameMap.sourceFrame.offset.value_or(0);
+    auto destOffset = readFrame.firstFrameMap.destinationFrame.offset.value_or(0); 
+    auto numSamples = readFrame.firstFrameMap.readDuration.value_or(DEFAULT_ZERO);
 
-  if (fetchFrame.secondFrameMap.has_value()) {
-    auto sourceChannel = fetchFrame.secondFrameMap->firstFrame.index;
-    auto destinationChannel = fetchFrame.secondFrameMap->secondFrame.index;
-
-    auto& audioBuffer = fetchFrame.firstBuffer;
-    int chunkSize = static_cast<int>(nbytes);
-
-    if (destOffset < internalBuffer.getNumSamples()) {
-        audioBuffer->copyFrom(destinationChannel, destOffset, internalBuffer, sourceChannel, srcOffset, 
-                             std::min(chunkSize, audioBuffer->getNumSamples()));
+    if (numSamples == 0) {
+        return;
     }
-  }
+    auto& destinationBuffer = readFrame.destinationBuffer;
+    int sourceChannel = readFrame.firstFrameMap.sourceFrame.channel;
+    int destinationChannel = readFrame.firstFrameMap.destinationFrame.channel;
+    
+    auto numSamplesToCopy = std::min(static_cast<SampleRange>(numSamples), destinationBuffer->getNumSamples() - destOffset);
+
+    auto& sourceBuffer = getSourceBuffer(readFrame);
+
+    if (destOffset < sourceBuffer.getNumSamples()) {
+        destinationBuffer->copyFrom(destinationChannel, destOffset, sourceBuffer, sourceChannel, srcOffset, 
+                              numSamplesToCopy);
+    } 
+
 }
 
-RingBufferError RingBuffer::fetchSingleChannelAudioData(FetchFrame& fetchFrame){
-  auto fetchSize = fetchFrame.firstFrameMap.duration.value_or(0);
-  if(fetchSize == 0){
-    return RingBufferError::OK;
+juce::AudioBuffer<float>& RingBuffer::getSourceBuffer(const ReadFrame& readFrame){
+    if (readFrame.sourceBuffer)
+        return *readFrame.sourceBuffer;
+    return internalBuffer;
+}
+
+RingBufferResult RingBuffer::readSingleChannelAudioData(ReadFrame& readFrame) {
+  auto readSize = readFrame.firstFrameMap.readDuration.value_or(0);
+  if(readSize == 0) {
+    return RingBufferResult::OK;
   }
 
-  auto delayValue = fetchFrame.firstFrameMap.firstFrame.offset.value_or(DEFAULT_OFFSET);
+  auto delayValue = readFrame.firstFrameMap.sourceFrame.offset.value_or(DEFAULT_OFFSET);
 
   SampleRange maxSampleRange = static_cast<int32_t>(ringBufferSize);
   SampleTime timeIndex = static_cast<SampleTime>(timeBoundsQueuePtr.load()) - 1;
-  SampleTime readPosition = timeIndex * fetchSize;
+  SampleTime readPosition = timeIndex * readSize;
   SampleRange adjustedReadPosition = static_cast<SampleRange>(readPosition) - delayValue;
   SampleRange startRead = adjustedReadPosition % maxSampleRange;
-  SampleRange sourceOffset = maxSampleRange + startRead  % maxSampleRange;
+  SampleRange sourceOffset = startRead % maxSampleRange;
 
-  if((sourceOffset + static_cast<int32_t>(fetchSize)) <= static_cast<int32_t>(ringBufferSize)) {
-    fetchFrame.firstFrameMap.firstFrame.offset = sourceOffset;
-    fetchFrame.firstFrameMap.secondFrame.offset = DEFAULT_OFFSET;
-    copyBufferSingleChannel(fetchFrame);
+  if((sourceOffset + static_cast<int32_t>(readSize)) <= static_cast<int32_t>(ringBufferSize)) {
+    readFrame.firstFrameMap.sourceFrame.offset = sourceOffset;
+    readFrame.firstFrameMap.destinationFrame.offset = DEFAULT_OFFSET;
+    readFrame.firstFrameMap.readDuration = readSize;
+    copyBufferSingleChannel(readFrame);
   } else {
     auto totalDuration = ringBufferSize - static_cast<SampleTime>(sourceOffset);
-    fetchFrame.firstFrameMap.firstFrame.offset = sourceOffset;
-    fetchFrame.firstFrameMap.secondFrame.offset = DEFAULT_OFFSET;
-    fetchFrame.firstFrameMap.duration = totalDuration;
-    copyBufferSingleChannel(fetchFrame);
 
-    fetchFrame.firstFrameMap.firstFrame.offset = DEFAULT_OFFSET;
-    fetchFrame.firstFrameMap.secondFrame.offset = totalDuration;
-    auto duration = fetchSize - totalDuration;
-    fetchFrame.firstFrameMap.duration = duration;
-    copyBufferSingleChannel(fetchFrame);
+    if (totalDuration > 0) { 
+        readFrame.firstFrameMap.sourceFrame.offset = sourceOffset;
+        readFrame.firstFrameMap.destinationFrame.offset = DEFAULT_OFFSET;
+        readFrame.firstFrameMap.readDuration = totalDuration;
+
+        copyBufferSingleChannel(readFrame);
+    }
+
+    SampleTime remainingDuration = readSize - totalDuration;
+        
+    if (remainingDuration > 0) {
+        readFrame.firstFrameMap.sourceFrame.offset = 0;
+        readFrame.firstFrameMap.destinationFrame.offset = totalDuration;
+        readFrame.firstFrameMap.readDuration = remainingDuration;
+
+        copyBufferSingleChannel(readFrame);
+    }
   }
 
-  return RingBufferError::OK;
+  return RingBufferResult::OK;
 }
 
-RingBufferError RingBuffer::fetchLargerBuffer(FetchFrame& fetchFrame, SampleTime fetchSize){
-  if(fetchSize == 0){
-    return RingBufferError::OK;
+RingBufferResult RingBuffer::readLargerBuffer(ReadFrame& readFrame, SampleTime readSize) {
+  if(readSize == 0) {
+    return RingBufferResult::OK;
   }
-  SampleTime numSamplesToCopy = fetchFrame.firstFrameMap.duration.value_or(DEFAULT_ZERO);
-  SampleRange delayValue = fetchFrame.firstFrameMap.firstFrame.offset.value_or(DEFAULT_OFFSET);
+  SampleTime numSamplesToCopy = readFrame.firstFrameMap.readDuration.value_or(DEFAULT_ZERO);
+  SampleRange delayValue = readFrame.firstFrameMap.sourceFrame.offset.value_or(DEFAULT_OFFSET);
   SampleRange samplesToCopy = static_cast<SampleRange>(numSamplesToCopy);
 
   SampleTime timeIndex = static_cast<SampleTime>(timeBoundsQueuePtr.load()) - 1;
-  SampleTime readPosition = timeIndex * fetchSize;
+  SampleTime readPosition = timeIndex * readSize;
   SampleRange maxSampleRange = static_cast<int32_t>(ringBufferSize);
   SampleRange adjustedReadPosition = static_cast<SampleRange>(readPosition) - delayValue;
   SampleRange startRead = adjustedReadPosition % maxSampleRange;
 
-  SampleRange fetchOffset = static_cast<SampleRange>(fetchSize);
+  SampleRange readOffset = static_cast<SampleRange>(readSize);
   SampleRange internalBufferSize = static_cast<SampleRange>(ringBufferSize);
-  SampleRange sourceOffset = (fetchOffset + startRead) % internalBufferSize;
+  SampleRange sourceOffset = (readOffset + startRead) % internalBufferSize;
 
-  fetchFrame.secondBuffer = &internalBuffer;
+  readFrame.destinationBuffer = &internalBuffer;
 
   if(sourceOffset + samplesToCopy <= internalBufferSize) {
-    fetchFrame.firstFrameMap.firstFrame.offset = sourceOffset;
-    fetchFrame.firstFrameMap.secondFrame.offset = DEFAULT_OFFSET;
-    fetchFrame.firstFrameMap.duration = numSamplesToCopy;
-    copyBufferSingleChannel(fetchFrame);
+    readFrame.firstFrameMap.sourceFrame.offset = sourceOffset;
+    readFrame.firstFrameMap.destinationFrame.offset = DEFAULT_OFFSET;
+    readFrame.firstFrameMap.readDuration = numSamplesToCopy;
+    copyBufferSingleChannel(readFrame);
   } else {
     auto totalDuration = ringBufferSize - static_cast<SampleTime>(sourceOffset);
-    fetchFrame.firstFrameMap.firstFrame.offset = sourceOffset;
-    fetchFrame.firstFrameMap.secondFrame.offset = DEFAULT_OFFSET;
-    fetchFrame.firstFrameMap.duration = totalDuration;
-    copyBufferSingleChannel(fetchFrame);
-    fetchFrame.firstFrameMap.firstFrame.offset = DEFAULT_OFFSET;
-    fetchFrame.firstFrameMap.secondFrame.offset = internalBufferSize - sourceOffset;
-    fetchFrame.firstFrameMap.duration = numSamplesToCopy - totalDuration;
-    copyBufferSingleChannel(fetchFrame);
+    readFrame.firstFrameMap.sourceFrame.offset = sourceOffset;
+    readFrame.firstFrameMap.destinationFrame.offset = DEFAULT_OFFSET;
+    readFrame.firstFrameMap.readDuration = totalDuration;
+    copyBufferSingleChannel(readFrame);
+    readFrame.firstFrameMap.sourceFrame.offset = DEFAULT_OFFSET;
+    readFrame.firstFrameMap.destinationFrame.offset = internalBufferSize - sourceOffset;
+    readFrame.firstFrameMap.readDuration = numSamplesToCopy - totalDuration;
+    copyBufferSingleChannel(readFrame);
   }
 
-  return RingBufferError::OK;
+  return RingBufferResult::OK;
 }
 
 SampleRange RingBuffer::computeBufferOffset(SampleRange delayInSamples, SampleTime blockSize) {
@@ -284,108 +306,116 @@ SampleRange RingBuffer::computeBufferOffset(SampleRange delayInSamples, SampleTi
   }
 }
 
-SampleRange RingBuffer::wrappedOffset(SampleRange framePosition){
+SampleRange RingBuffer::wrappedOffset(SampleRange framePosition) {
   auto wrapLimit = static_cast<int64_t>(ringBufferSize);
   auto startRead = (framePosition % wrapLimit + wrapLimit) % wrapLimit;
   auto offset = static_cast<int32_t>((wrapLimit + startRead) % wrapLimit);
   return offset;
 }
 
-RingBufferError RingBuffer::fetchCrossFade(FetchFrame& fetchFrame){
-  auto durationInFrames = fetchFrame.firstFrameMap.duration.value_or(DEFAULT_ZERO);
-  auto numSamplesCrossFade = fetchFrame.firstFrameMap.blendFactor.value_or(DEFAULT_BLEND);
+RingBufferResult RingBuffer::readCrossFade(ReadFrame& readFrame) {
+  auto readDuration = readFrame.firstFrameMap.readDuration.value_or(DEFAULT_ZERO);
+  auto blendFactor = readFrame.firstFrameMap.blendFactor.value_or(DEFAULT_BLEND);
 
-  RingBufferError error = validateCrossFadeParameters(durationInFrames, numSamplesCrossFade);
-  if (error != RingBufferError::OK) {
-      return error;
+  RingBufferResult error = validateCrossFadeParameters(readDuration, blendFactor);
+  if(error != RingBufferResult::OK) {
+    return error;
   }
 
-  auto [sourceOffset1, sourceOffset2] = computeSourceOffsets(fetchFrame);
+  auto [sourceOffset, destinationOffset] = computeSourceOffsets(readFrame);
 
-  fetchFrame.firstFrameMap.firstFrame.offset = sourceOffset1;
-  fetchFrame.firstFrameMap.secondFrame.offset = sourceOffset2;
+  readFrame.firstFrameMap.sourceFrame.offset = sourceOffset;
+  readFrame.firstFrameMap.destinationFrame.offset = destinationOffset;
 
-  applyCrossFadeMixing(fetchFrame);
-  fetchRemainingSamples(fetchFrame);
+  applyCrossFadeMixing(readFrame);
+  readRemainingSamples(readFrame);
 
-  return RingBufferError::OK;
+  return RingBufferResult::OK;
 }
 
-RingBufferError RingBuffer::validateCrossFadeParameters(SampleTime durationInFrames, int numSamplesCrossFade) {
-    if (numSamplesCrossFade > static_cast<int>(durationInFrames)) {
-        durationInFrames = static_cast<uint32_t>(numSamplesCrossFade);
-    }
-    if (durationInFrames == 0) {
-        return RingBufferError::INVALID_FRAME_COUNT;
-    }
-    return RingBufferError::OK;
+RingBufferResult RingBuffer::validateCrossFadeParameters(SampleTime& readDuration, int blendFactor) {
+  if(blendFactor > static_cast<int>(readDuration)) {
+    readDuration = static_cast<uint32_t>(blendFactor);
+  }
+  if(readDuration == 0) {
+    return RingBufferResult::INVALID_FRAME_COUNT;
+  }
+  return RingBufferResult::OK;
 }
 
-std::pair<int32_t, int32_t> RingBuffer::computeSourceOffsets(FetchFrame fetchFrame){
-  SampleRange firstOffset =  fetchFrame.firstFrameMap.firstFrame.offset.value_or(DEFAULT_OFFSET);
-  SampleRange numSamplesCrossFade = fetchFrame.firstFrameMap.blendFactor.value_or(DEFAULT_BLEND);
-  SampleRange secondOffset = fetchFrame.firstFrameMap.secondFrame.offset.value_or(DEFAULT_OFFSET) - numSamplesCrossFade;
+std::pair<int32_t, int32_t> RingBuffer::computeSourceOffsets(ReadFrame readFrame) {
+  SampleRange firstOffset = readFrame.firstFrameMap.sourceFrame.offset.value_or(DEFAULT_OFFSET);
+  SampleRange numSamplesCrossFade = readFrame.firstFrameMap.blendFactor.value_or(DEFAULT_BLEND);
+  SampleRange secondOffset = readFrame.firstFrameMap.destinationFrame.offset.value_or(DEFAULT_OFFSET) - numSamplesCrossFade;
 
-  auto durationInFrames = static_cast<SampleTime>(fetchFrame.firstFrameMap.duration.value_or(DEFAULT_ZERO));
+  auto durationInFrames = static_cast<SampleTime>(readFrame.firstFrameMap.readDuration.value_or(DEFAULT_ZERO));
 
   SampleRange sourceOffset1 = computeBufferOffset(firstOffset, durationInFrames);
   SampleRange sourceOffset2 = computeBufferOffset(secondOffset, durationInFrames);
 
-  return {sourceOffset1, sourceOffset2};
+  return { sourceOffset1, sourceOffset2 };
 }
 
-void RingBuffer::applyCrossFadeMixing(FetchFrame fetchFrame){
-  auto audioBuffer = fetchFrame.firstBuffer;
-  SampleRange sourceOffset1 = fetchFrame.firstFrameMap.firstFrame.offset.value_or(DEFAULT_OFFSET);
-  SampleRange sourceOffset2 = fetchFrame.firstFrameMap.secondFrame.offset.value_or(DEFAULT_OFFSET);
-  auto sourceChannel = fetchFrame.firstFrameMap.firstFrame.index;
-  auto destinationChannel = fetchFrame.firstFrameMap.secondFrame.index;
-  SampleRange numSamplesCrossFade = fetchFrame.firstFrameMap.blendFactor.value_or(DEFAULT_BLEND);
+void RingBuffer::applyCrossFadeMixing(ReadFrame readFrame) {
+  auto destinationBuffer = readFrame.destinationBuffer;
+
+  auto sourceChannel = readFrame.firstFrameMap.sourceFrame.channel;
+  auto sourceOffset = readFrame.firstFrameMap.sourceFrame.offset.value_or(DEFAULT_OFFSET);
+
+  auto destinationChannel = readFrame.firstFrameMap.destinationFrame.channel;
+  auto destinationOffset = readFrame.firstFrameMap.destinationFrame.offset.value_or(DEFAULT_OFFSET);
+
+  auto numSamplesCrossFade = readFrame.firstFrameMap.blendFactor.value_or(DEFAULT_BLEND);
+  auto sourceBuffer = getSourceBuffer(readFrame);
+
   float factor = 1.0f / static_cast<float>(numSamplesCrossFade);
 
-  for (SampleRange i = 0; i < numSamplesCrossFade; i++) {
-      auto bufferSize = internalBuffer.getNumSamples();
+  for(SampleRange i = 0; i < numSamplesCrossFade; i++) {
+    auto bufferSize = internalBuffer.getNumSamples();
+    auto internalRingBufferSize = static_cast<SampleRange>(ringBufferSize);
 
-      auto firstIndex = ((sourceOffset1 + i) % bufferSize + bufferSize) % bufferSize;
-      auto earlierSample = internalBuffer.getSample(sourceChannel, firstIndex);
+    auto sourceIndex = computeWrappedIndex(sourceOffset + i, bufferSize);
+    auto earlierSample = sourceBuffer.getSample(sourceChannel, sourceIndex);
 
-      auto internalRingBufferSize = static_cast<SampleRange>(ringBufferSize);
-      auto secondIndex = (sourceOffset2 - (numSamplesCrossFade - i) + internalRingBufferSize) % internalRingBufferSize;
-      auto laterSample = internalBuffer.getSample(sourceChannel, secondIndex);
+    auto destinationIndex = computeWrappedIndex(destinationOffset + i - numSamplesCrossFade, internalRingBufferSize);
+    auto laterSample = sourceBuffer.getSample(sourceChannel, destinationIndex);
 
-      auto crossfadeWeight = factor * i;
-      auto mixedSample = (earlierSample * (1.0 - crossfadeWeight)) + (laterSample * crossfadeWeight);
-      audioBuffer->setSample(destinationChannel, i, mixedSample);
+    auto crossfadeWeight = factor * i;
+    auto mixedSample = (earlierSample * (1.0 - crossfadeWeight)) + (laterSample * crossfadeWeight);
+    destinationBuffer->setSample(destinationChannel, i, mixedSample);
   }
 }
+SampleRange RingBuffer::computeWrappedIndex(SampleRange index, SampleRange bufferSize) {
+    return ((index % bufferSize) + bufferSize) % bufferSize;
+}
 
-void RingBuffer::fetchRemainingSamples(FetchFrame& fetchFrame){
-  auto fetchOffset = static_cast<uint64_t>(fetchFrame.firstFrameMap.secondFrame.offset.value_or(DEFAULT_OFFSET));
-  auto duration = fetchFrame.firstFrameMap.duration.value_or(DEFAULT_ZERO);
-  auto numSamplesCrossFade = fetchFrame.firstFrameMap.blendFactor.value_or(DEFAULT_BLEND);
+
+void RingBuffer::readRemainingSamples(ReadFrame& readFrame) {
+  auto copyOffset = static_cast<uint64_t>(readFrame.firstFrameMap.destinationFrame.offset.value_or(DEFAULT_OFFSET));
+  auto duration = readFrame.firstFrameMap.readDuration.value_or(DEFAULT_ZERO);
+  auto numSamplesCrossFade = readFrame.firstFrameMap.blendFactor.value_or(DEFAULT_BLEND);
 
   auto remainingSamples = duration - static_cast<uint64_t>(numSamplesCrossFade);
 
-  if (fetchOffset + remainingSamples <= static_cast<uint64_t>(ringBufferSize)) {
-    
-    fetchFrame.firstFrameMap.firstFrame.offset = fetchOffset;
-    fetchFrame.firstFrameMap.secondFrame.offset = numSamplesCrossFade;
-    fetchFrame.firstFrameMap.duration = remainingSamples;
-    copyBufferSingleChannel(fetchFrame);
+  if(copyOffset + remainingSamples <= static_cast<uint64_t>(ringBufferSize)) {
+    readFrame.firstFrameMap.sourceFrame.offset = copyOffset;
+    readFrame.firstFrameMap.destinationFrame.offset = numSamplesCrossFade;
+    readFrame.firstFrameMap.readDuration = remainingSamples;
+    copyBufferSingleChannel(readFrame);
 
   } else {
-    auto samplesToEnd = ringBufferSize - fetchOffset;
-    fetchFrame.firstFrameMap.firstFrame.offset = fetchOffset;
-    fetchFrame.firstFrameMap.secondFrame.offset = numSamplesCrossFade;
-    fetchFrame.firstFrameMap.duration = samplesToEnd;
+    auto samplesToEnd = ringBufferSize - copyOffset;
+    readFrame.firstFrameMap.sourceFrame.offset = copyOffset;
+    readFrame.firstFrameMap.destinationFrame.offset = numSamplesCrossFade;
+    readFrame.firstFrameMap.readDuration = samplesToEnd;
 
-    copyBufferSingleChannel(fetchFrame);
+    copyBufferSingleChannel(readFrame);
 
     auto offset = static_cast<SampleRange>(samplesToEnd);
-    fetchFrame.firstFrameMap.firstFrame.offset = DEFAULT_OFFSET;
-    fetchFrame.firstFrameMap.secondFrame.offset = offset + numSamplesCrossFade;
-    fetchFrame.firstFrameMap.duration = remainingSamples - samplesToEnd;
-    copyBufferSingleChannel(fetchFrame);
+    readFrame.firstFrameMap.sourceFrame.offset = DEFAULT_OFFSET;
+    readFrame.firstFrameMap.destinationFrame.offset = offset + numSamplesCrossFade;
+    readFrame.firstFrameMap.readDuration = remainingSamples - samplesToEnd;
+    copyBufferSingleChannel(readFrame);
   }
 }
 
@@ -406,10 +436,22 @@ SampleTime RingBuffer::getEndTime() const {
   return timeBoundsQueue[timeBoundsQueuePtr.load() & GENERAL_RING_TIME_BOUNDS_QUEUE_MASK].endTime;
 }
 
+SampleTime RingBuffer::getBufferSize() const {
+  return ringBufferSize;
+}
+
+int RingBuffer::getNumChannels() const {
+  return channelCount;
+}
+
+juce::AudioBuffer<float> RingBuffer::getInternalBuffer() const {
+  return internalBuffer;
+}
+
 float RingBuffer::getMaxAmplitude(int channel, int delay, SampleTime numSamples, SampleTime bufferSize) {
-  if (numSamples == 0) {
-      DBG("Error: numSamples cannot be zero. Returning default value.");
-      return 0.0f;
+  if(numSamples == 0) {
+    DBG("Error: numSamples cannot be zero. Returning default value.");
+    return 0.0f;
   }
   float maxSample = 0;
   int32_t sourceOffset = computeBufferOffset(delay, bufferSize);
@@ -431,10 +473,11 @@ float RingBuffer::getMaxAmplitude(int channel, int delay, SampleTime numSamples,
 
   return maxSample;
 }
+
 float RingBuffer::getAverageAmplitude(int channel, int delay, SampleTime numSamples, SampleTime bufferSize) {
-  if (numSamples == 0) {
-      DBG("Error: numSamples cannot be zero. Returning default value.");
-      return 0.0f;
+  if(numSamples == 0) {
+    DBG("Error: numSamples cannot be zero. Returning default value.");
+    return 0.0f;
   }
 
   float promSample = 0;

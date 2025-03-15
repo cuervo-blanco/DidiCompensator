@@ -7,7 +7,7 @@
 #include <memory>
 
 namespace audio_plugin {
-  class RingBuffer;
+class RingBuffer;
 }
 
 namespace audio_settings {
@@ -55,7 +55,6 @@ struct AudioBufferSettings {
   int sampleRate { 44100 };
   juce::Array<int> availableSampleRates;
   juce::Array<int> availableBufferSizes;
-
 };
 
 struct AudioDeviceConfig {

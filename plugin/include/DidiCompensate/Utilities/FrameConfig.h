@@ -6,24 +6,31 @@ namespace audio_plugin {
 
   using SampleTime = uint64_t;
   using SampleRange = int64_t;
+  using BlockSize = uint32_t;
 
   struct SampleFrame {
-    int index;
+    int channel;
     std::optional<SampleRange> offset;
   };
 
-  struct FetchFrameMap {
-    SampleFrame firstFrame;
-    SampleFrame secondFrame;
-    std::optional<SampleTime> duration;
+  struct ReadFrameMap {
+    SampleFrame sourceFrame;
+    SampleFrame destinationFrame;
+    std::optional<SampleTime> readDuration;
     std::optional<SampleRange> blendFactor;
   };
 
-  struct FetchFrame {
-    FetchFrameMap firstFrameMap;
-    std::optional<FetchFrameMap> secondFrameMap;
-    juce::AudioBuffer<float>* firstBuffer;
-    juce::AudioBuffer<float>* secondBuffer;
+  class ReadFrame {
+    public:
+    ReadFrameMap firstFrameMap;
+    std::optional<ReadFrameMap> secondFrameMap;
+    juce::AudioBuffer<float>* sourceBuffer;
+    juce::AudioBuffer<float>* destinationBuffer;
+
+    ReadFrame()
+      : sourceBuffer(nullptr),
+      destinationBuffer(nullptr){}
+    private:
   };
 
   struct TimeBounds {
@@ -33,18 +40,26 @@ namespace audio_plugin {
   };
 
   struct WriteBounds {
-    volatile SampleTime startWrite;
+    volatile SampleTime writeStart;
     volatile SampleTime writeOffset;
-    volatile SampleTime duration;
+    volatile SampleTime writeDuration;
 
-    WriteBounds(SampleTime start, SampleTime offset, SampleTime writeDuration)
-      : startWrite(start), writeOffset(offset), duration(writeDuration) {}
+    WriteBounds(SampleTime start, SampleTime offset, SampleTime duration)
+      : writeStart(start), writeOffset(offset), writeDuration(duration) {}
+    
   };
 
-  struct WriteFrame {
+  class WriteFrame {
+    public:
     WriteBounds writeBounds;
-    const juce::AudioBuffer<float>* firstBuffer;
-    juce::AudioBuffer<float>* secondBuffer;
+    const juce::AudioBuffer<float>* sourceBuffer;
+    juce::AudioBuffer<float>* destinationBuffer;
+
+    WriteFrame()
+      : writeBounds(0,0,0),
+      sourceBuffer(nullptr),
+      destinationBuffer(nullptr){}
+    private:
   };
 
   struct TimeWriteBounds {
@@ -58,17 +73,21 @@ namespace audio_plugin {
           : start(startTime), end(startTime + durationValue), offset(offsetValue), counter(0), duration(durationValue) {}
   };
 
-  SampleFrame createSampleFrame(const int index, const std::optional<SampleRange> offset = std::nullopt);
-  FetchFrameMap createFetchMap(const SampleFrame firstFrame, 
-      const SampleFrame secondFrame,
+  SampleFrame createSampleFrame(const int channel,
+      const std::optional<SampleRange> offset = std::nullopt);
+
+  ReadFrameMap createReadMap(const SampleFrame sourceFrame, 
+      const SampleFrame destinationFrame,
       const std::optional<SampleTime> duration = std::nullopt,
       const std::optional<SampleRange> blendFactor = std::nullopt);
-  FetchFrame createFetchFrame(const FetchFrameMap& map1,
-      const std::optional<FetchFrameMap> map2 = std::nullopt,
-      juce::AudioBuffer<float>* firstBuffer = nullptr,
-      juce::AudioBuffer<float>* secondBuffer = nullptr);
+
+  ReadFrame createReadFrame(const ReadFrameMap& map1,
+      const std::optional<ReadFrameMap> map2 = std::nullopt,
+      juce::AudioBuffer<float>* sourceBuffer = nullptr,
+      juce::AudioBuffer<float>* destinationBuffer = nullptr);
+
   WriteFrame createWriteFrame(const WriteBounds writeBounds,
-      juce::AudioBuffer<float>* firstBuffer = nullptr,
-      juce::AudioBuffer<float>* secondBuffer = nullptr);
+      juce::AudioBuffer<float>* sourceBuffer = nullptr,
+      juce::AudioBuffer<float>* destinationBuffer = nullptr);
 
 } // namespace audio_plugin

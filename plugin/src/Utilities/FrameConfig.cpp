@@ -9,46 +9,48 @@ using namespace juce;
 
 namespace audio_plugin {
 
-SampleFrame createSampleFrame(const int index, 
+SampleFrame createSampleFrame(const int channel, 
                               const std::optional<SampleRange> offset){
   return SampleFrame {
-    .index = index,
+    .channel = channel,
     .offset = offset.value_or(0)
   };
 }
 
-FetchFrameMap createFetchMap(const SampleFrame firstFrame,
-                                    const SampleFrame secondFrame,
-                                    const std::optional<SampleTime> duration,
-                                    const std::optional<SampleRange> blendFactor){
-  return FetchFrameMap {
-    .firstFrame = firstFrame,
-    .secondFrame = secondFrame,
-    .duration = duration,
+ReadFrameMap createReadMap(const SampleFrame sourceFrame,
+                            const SampleFrame destinationFrame,
+                            const std::optional<SampleTime> readDuration,
+                            const std::optional<SampleRange> blendFactor){
+  return ReadFrameMap {
+    .sourceFrame = sourceFrame,
+    .destinationFrame = destinationFrame,
+    .readDuration = readDuration,
     .blendFactor = blendFactor
   };
 }
 
-FetchFrame createFetchFrame(const FetchFrameMap& map1,
-                                  const std::optional<FetchFrameMap> map2,
-                                  juce::AudioBuffer<float>* firstBuffer,
-                                  juce::AudioBuffer<float>* secondBuffer){
-    return FetchFrame {
-      .firstFrameMap  = map1,
-      .secondFrameMap = map2,
-      .firstBuffer    = firstBuffer,
-      .secondBuffer   = secondBuffer
-    };
+ReadFrame createReadFrame(const ReadFrameMap& map1,
+                          const std::optional<ReadFrameMap> map2,
+                          juce::AudioBuffer<float>* sourceBuffer,
+                          juce::AudioBuffer<float>* destinationBuffer){
+  ReadFrame readFrame;
+  readFrame.firstFrameMap  = map1;
+  readFrame.secondFrameMap = map2;
+  readFrame.sourceBuffer = sourceBuffer;
+  readFrame.destinationBuffer = destinationBuffer;
+
+  return readFrame;
+  
 }
 
 WriteFrame createWriteFrame(const WriteBounds writeBounds,
-                                    juce::AudioBuffer<float>* firstBuffer,
-                                    juce::AudioBuffer<float>* secondBuffer) { 
+                            juce::AudioBuffer<float>* sourceBuffer,
+                            juce::AudioBuffer<float>* destinationBuffer) { 
+  WriteFrame writeFrame;
+  writeFrame.writeBounds = writeBounds;
+  writeFrame.sourceBuffer = sourceBuffer;
+  writeFrame.destinationBuffer = destinationBuffer;
 
-  return WriteFrame {
-    .writeBounds = writeBounds,
-    .firstBuffer = firstBuffer,
-    .secondBuffer = secondBuffer,
-  };
+  return writeFrame;
 }
 }

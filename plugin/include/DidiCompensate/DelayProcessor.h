@@ -9,7 +9,7 @@
 #include <juce_core/juce_core.h>
 
 namespace audio_settings {
-  struct DelayCorrelationResults;
+struct DelayCorrelationResults;
 }
 
 namespace audio_plugin {
@@ -73,11 +73,11 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   void selectMaxPeakForCrossCorrelation();
 
   bool validateAmplitudeResults(int channel);
-  void updateReferenceAmplitudes(); 
+  void updateReferenceAmplitudes();
   bool shouldPerformCrossCorrelation();
   void performCrossCorrelation(int channel);
 
-  juce::AudioBuffer<float> sampleBuffers;
+  juce::AudioBuffer<float> sampleBuffer;
   juce::Array<float> crossCorrelationResults;
   std::vector<float> crossCorrelationResultsVector;
 
@@ -94,4 +94,4 @@ class DelayProcessor : public juce::Component, public juce::Timer {
 
   audio_settings::Settings* delaySettings;
 };
-}
+} // namespace audio_plugin

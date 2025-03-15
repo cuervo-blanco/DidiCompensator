@@ -101,7 +101,7 @@ TEST_CASE("updateInstantaneousPeak updates correctly") {
   CHECK(updatedPeak >= 0.3f);
 }
 
-TEST_CASE("applyCrossCorrelation fetches buffer correctly") {
+TEST_CASE("applyCrossCorrelation reads buffer correctly") {
   AudioPluginAudioProcessor processor;
   DelayProcessor dp;
   RingBuffer* ringBuffer = new RingBuffer();

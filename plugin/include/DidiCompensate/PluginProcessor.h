@@ -7,21 +7,19 @@
 #include "Settings.h"
 #include "Utilities/FrameConfig.h"
 
-
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
 namespace audio_plugin {
-  class Settings;
+class Settings;
 }
 
 namespace audio_plugin {
 
 class AudioPluginAudioProcessor : public juce::AudioProcessor {
   public:
-
   AudioPluginAudioProcessor();
   ~AudioPluginAudioProcessor() override;
 
@@ -68,8 +66,8 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
   std::pair<int64_t, int64_t> getChannelDelays(int ch);
   bool shouldApplyCrossFade(int oldDelay, int newDelay);
 
-  void applyCrossFade(SampleFrame frameSample1, SampleFrame frameSample2,juce::AudioBuffer<float>& buffer);
-  void applyStandardFetch(SampleFrame frameSample1, SampleFrame frameSample2,juce::AudioBuffer<float>& buffer);
+  void applyCrossFade(SampleFrame frameSample1, SampleFrame frameSample2, juce::AudioBuffer<float>& buffer);
+  void applyStandardRead(SampleFrame frameSample1, SampleFrame frameSample2, juce::AudioBuffer<float>& buffer);
 
   juce::AudioDeviceManager deviceManager;
   RingBuffer ringBuffer;

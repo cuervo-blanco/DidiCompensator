@@ -167,7 +167,7 @@ void AudioDeviceGUI::updateSettings(juce::ComboBox* comboBox) {
 }
 
 AudioDeviceHandler::AudioDeviceHandler(juce::AudioDeviceManager* newDeviceManager) {
-  if (!newDeviceManager){
+  if(! newDeviceManager) {
     DBG("No Device Manager Found!");
     return;
   }
@@ -321,9 +321,9 @@ void AudioDeviceHandler::setNumOutputs(int numOutputs) {
 void AudioDeviceHandler::setNumInputsAndOutputs(IOSetup setup) {
   auto deviceSetup = deviceManager->getAudioDeviceSetup();
   int maxChannels = std::max(setup.numInputs, setup.numOutputs);
-  for (int ch = 0; ch < maxChannels; ch++) {
-      flipBit(deviceSetup.inputChannels, ch, 2, setup.numInputs);
-      flipBit(deviceSetup.outputChannels, ch, 2, setup.numOutputs);
+  for(int ch = 0; ch < maxChannels; ch++) {
+    flipBit(deviceSetup.inputChannels, ch, 2, setup.numInputs);
+    flipBit(deviceSetup.outputChannels, ch, 2, setup.numOutputs);
   }
   deviceManager->initialise(setup.numInputs, setup.numOutputs, nullptr, true, " ", &deviceSetup);
 }

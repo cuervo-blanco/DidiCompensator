@@ -12,14 +12,14 @@
 
 namespace audio_plugin {
 
-enum class RingBufferError {
-    OK = 0,                     
-    INVALID_FRAME_COUNT,
-    CROSSFADE_TOO_LARGE,
-    BUFFER_UNDERFLOW, 
-    BUFFER_OVERFLOW,
-    CHANNEL_OUT_OF_RANGE,
-    UNINITIALIZED_BUFFER
+enum class RingBufferResult {
+  OK = 0,
+  INVALID_FRAME_COUNT,
+  CROSSFADE_TOO_LARGE,
+  BUFFER_UNDERFLOW,
+  BUFFER_OVERFLOW,
+  CHANNEL_OUT_OF_RANGE,
+  UNINITIALIZED_BUFFER
 };
 
 class RingBuffer : public juce::Component {
@@ -35,41 +35,48 @@ class RingBuffer : public juce::Component {
   static constexpr SampleTime DEFAULT_ZERO = 0;
   static constexpr SampleTime DEFAULT_BLEND = 16;
 
-  void allocateBuffer(int numChannels, uint32_t capacityFrames);
+  void allocateBuffer(int numChannels, BlockSize blockSize);
   void deallocateBuffer();
 
-  RingBufferError storeAudioData(juce::AudioBuffer<float>* audioBuffer, SampleTime sizeOfBufferInFrames, int writeOffset);
-  RingBufferError fetchSingleChannelAudioData(FetchFrame& fetchFrame);
-  RingBufferError fetchCrossFade(FetchFrame& fetchFrame);
-  RingBufferError fetchLargerBuffer(FetchFrame& fetchFrame, SampleTime fetchSize);
+  RingBufferResult writeAudioData(juce::AudioBuffer<float>* audioBuffer, SampleTime sizeOfBufferInFrames, int writeOffset = 0);
+  RingBufferResult readSingleChannelAudioData(ReadFrame& readFrame);
+  RingBufferResult readCrossFade(ReadFrame& readFrame);
+  RingBufferResult readLargerBuffer(ReadFrame& readFrame, SampleTime readSize);
 
   SampleRange computeBufferOffset(SampleRange delaySamples, SampleTime frameCount);
   float getMaxAmplitude(int channel, int delay, SampleTime numSamples, SampleTime bufferSize);
   float getAverageAmplitude(int channel, int delay, SampleTime numSamples, SampleTime bufferSize);
 
+  SampleTime getStartTime() const;
+  SampleTime getEndTime() const;
+  SampleTime getBufferSize() const;
+  int getNumChannels() const;
+  juce::AudioBuffer<float> getInternalBuffer() const;
+
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RingBuffer)
 
+  juce::AudioBuffer<float>& getSourceBuffer(const ReadFrame& readFrame);
+
   SampleTime computeStartWrite(SampleTime durationInFrames, int writeOffset);
-  SampleTime adjustWriteBounds(SampleTime& startWrite, SampleTime durationInFrames);
-  SampleTime computeWriteOffset(SampleTime& startWrite);
+  SampleTime adjustWriteBounds(SampleTime& writeStart, SampleTime durationInFrames);
+  SampleTime computeWriteOffset(SampleTime& writeStart);
 
   void handleSingleWrite(WriteFrame writeFrame);
   void handleSplitWrite(WriteFrame& writeFrame);
   void writeAudioData(WriteBounds writeBounds, juce::AudioBuffer<float>* audioBuffer);
   SampleRange wrappedOffset(SampleRange framePosition);
-  RingBufferError validateCrossFadeParameters(SampleTime durationInFrames, int numSamplesCrossFade);
-  std::pair<int32_t, int32_t> computeSourceOffsets(FetchFrame fetchFrame);
+  SampleRange computeWrappedIndex(SampleRange index, SampleRange bufferSize);
+  RingBufferResult validateCrossFadeParameters(SampleTime& durationInFrames, int numSamplesCrossFade);
+  std::pair<int32_t, int32_t> computeSourceOffsets(ReadFrame readFrame);
 
-  void applyCrossFadeMixing(const FetchFrame fetchFrame);
-  void fetchRemainingSamples(FetchFrame& fetchFrame);
+  void applyCrossFadeMixing(const ReadFrame readFrame);
+  void readRemainingSamples(ReadFrame& readFrame);
 
-  SampleTime getStartTime() const;
-  SampleTime getEndTime() const;
   void updateTimeBounds(SampleTime startTime, SampleTime endTime);
 
-  void storeBufferMultiChannel(const WriteFrame& writeFrame);
-  void copyBufferSingleChannel(const FetchFrame& fetchFrame);
+  void writeBufferMultiChannel(const WriteFrame& writeFrame);
+  void copyBufferSingleChannel(const ReadFrame& readFrame);
 
   int channelCount;
   juce::AudioBuffer<float> internalBuffer;

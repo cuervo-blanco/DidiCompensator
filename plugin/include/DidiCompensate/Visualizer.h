@@ -7,7 +7,7 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 
 namespace audio_settings {
-  class Settings;
+class Settings;
 }
 
 class InputLevelMeter : public juce::Component {

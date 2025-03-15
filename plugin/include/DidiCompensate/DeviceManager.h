@@ -32,7 +32,7 @@ class AudioDeviceHandler {
     int numInputs;
     int numOutputs;
     IOSetup(int inputs, int outputs)
-        : numInputs(inputs), numOutputs(outputs) {}
+      : numInputs(inputs), numOutputs(outputs) {}
   };
 
   void initialize(IOSetup initialSetup);
