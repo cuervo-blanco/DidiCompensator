@@ -54,6 +54,7 @@ void RingBuffer::allocateBuffer(int numChannels, BlockSize blockSize) {
   timeBoundsQueuePtr.store(0);
 
   DBG("After allocation: internalBuffer samples=" << internalBuffer.getNumSamples() << ", ringBufferSize=" << juce::String(ringBufferSize));
+
 }
 
 void RingBuffer::deallocateBuffer() {
@@ -63,8 +64,8 @@ void RingBuffer::deallocateBuffer() {
 }
 
 void RingBuffer::writeBufferMultiChannel(const WriteFrame& writeFrame){
-    int srcOffset = writeFrame.writeBounds.writeStart;
-    int destinationOffset = writeFrame.writeBounds.writeOffset;
+    int destinationOffset = writeFrame.writeBounds.writeStart;
+    int srcOffset = writeFrame.writeBounds.writeOffset;
     int numSamples = writeFrame.writeBounds.writeDuration;
 
     auto sourceBuffer = writeFrame.sourceBuffer;
@@ -72,7 +73,7 @@ void RingBuffer::writeBufferMultiChannel(const WriteFrame& writeFrame){
 
     int numChannels = std::min(sourceBuffer->getNumChannels(), destinationBuffer->getNumChannels());
     for (int ch = 0; ch < numChannels; ++ch){
-        if (srcOffset >= sourceBuffer->getNumSamples()){
+        if (srcOffset >= destinationBuffer->getNumSamples()){
             continue;
         }
 
@@ -95,30 +96,29 @@ RingBufferResult RingBuffer::writeAudioData(juce::AudioBuffer<float>* audioBuffe
     return RingBufferResult::BUFFER_OVERFLOW;
   }
 
-  SampleTime writeStart = computeStartWrite(sizeOfBufferInFrames, writeOffset);
-  SampleTime endWrite = adjustWriteBounds(writeStart, sizeOfBufferInFrames);
+  auto writeStart = computeStartWrite(sizeOfBufferInFrames, writeOffset);
+  auto endWrite = adjustWriteBounds(writeStart, sizeOfBufferInFrames);
+  auto destinationWriteOffset = static_cast<SampleTime>(writeOffset);
 
-  SampleTime destinationWriteOffset = computeWriteOffset(writeStart);
   auto writeBounds = WriteBounds {
     writeStart,
     destinationWriteOffset,
     sizeOfBufferInFrames,
   };
-  writeAudioData(writeBounds, audioBuffer);
+  writeAudioBlock(writeBounds, audioBuffer);
 
   updateTimeBounds(getStartTime(), endWrite);
   return RingBufferResult::OK;
 }
 
 SampleTime RingBuffer::computeStartWrite(SampleTime durationInFrames, int writeOffset) {
-  SampleTime writeStart = (static_cast<SampleTime>(timeBoundsQueuePtr.load()) * durationInFrames);
-  SampleTime wrappedOffset;
-  if(writeOffset < 0) {
-    wrappedOffset = ringBufferSize - static_cast<SampleTime>(-writeOffset);
-  } else {
-    wrappedOffset = static_cast<SampleTime>(writeOffset);
-  }
-  return (writeStart + wrappedOffset) % ringBufferSize;
+    SampleTime writeStart = (timeBoundsQueuePtr.load() * durationInFrames);
+
+    auto wrappedOffset = (writeOffset < 0) 
+                               ? (static_cast<int>(ringBufferSize) + writeOffset) 
+                               : writeOffset;
+
+    return (writeStart + static_cast<SampleTime>(wrappedOffset)) & (ringBufferSize - 1);
 }
 
 SampleTime RingBuffer::adjustWriteBounds(SampleTime& writeStart, SampleTime durationInFrames) {
@@ -133,11 +133,8 @@ SampleTime RingBuffer::adjustWriteBounds(SampleTime& writeStart, SampleTime dura
   return endWrite;
 }
 
-SampleTime RingBuffer::computeWriteOffset(SampleTime& writeStart) {
-  return (ringBufferSize - writeStart) % ringBufferSize;
-}
 
-void RingBuffer::writeAudioData(WriteBounds writeBounds,
+void RingBuffer::writeAudioBlock(WriteBounds writeBounds,
                                 juce::AudioBuffer<float>* audioBuffer) {
   if((writeBounds.writeStart + writeBounds.writeDuration) <= ringBufferSize) {
     WriteFrame writeFrame = createWriteFrame(writeBounds, audioBuffer, &internalBuffer);
@@ -351,7 +348,7 @@ std::pair<int32_t, int32_t> RingBuffer::computeSourceOffsets(ReadFrame readFrame
   auto durationInFrames = static_cast<SampleTime>(readFrame.firstFrameMap.readDuration.value_or(DEFAULT_ZERO));
 
   SampleRange sourceOffset1 = computeBufferOffset(firstOffset, durationInFrames);
-  SampleRange sourceOffset2 = computeBufferOffset(secondOffset, durationInFrames);
+  SampleRange sourceOffset2 = computeBufferOffset(firstOffset + numSamplesCrossFade, durationInFrames);
 
   return { sourceOffset1, sourceOffset2 };
 }
@@ -446,6 +443,10 @@ int RingBuffer::getNumChannels() const {
 
 juce::AudioBuffer<float> RingBuffer::getInternalBuffer() const {
   return internalBuffer;
+}
+
+int RingBuffer::getSample(int channel, int sampleNumber) const {
+  return internalBuffer.getSample(channel, sampleNumber);
 }
 
 float RingBuffer::getMaxAmplitude(int channel, int delay, SampleTime numSamples, SampleTime bufferSize) {

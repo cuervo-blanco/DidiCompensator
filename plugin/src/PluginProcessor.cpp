@@ -150,14 +150,14 @@ void AudioPluginAudioProcessor::processDelayCompensation(juce::AudioBuffer<float
 }
 
 void AudioPluginAudioProcessor::processChannelCompensation(juce::AudioBuffer<float>& buffer, int channel) {
-  auto [newDelay, oldDelay] = getChannelDelays(channel);
-  auto frameSample1 = createSampleFrame(channel, oldDelay);
-  auto frameSample2 = createSampleFrame(channel, newDelay);
+  auto [newDelayOffset, oldDelayOffset] = getChannelDelays(channel);
+  auto frameSample1 = createSampleFrame(channel, oldDelayOffset);
+  auto frameSample2 = createSampleFrame(channel, newDelayOffset);
 
-  if(shouldApplyCrossFade(oldDelay, newDelay)) {
+  if(shouldApplyCrossFade(oldDelayOffset, newDelayOffset)) {
     buffer.clear(channel, START_OFFSET, buffer.getNumSamples());
     applyCrossFade(frameSample1, frameSample2, buffer);
-    didiSettings.trackingResults().previousDelaySamples.set(channel, newDelay);
+    didiSettings.trackingResults().previousDelaySamples.set(channel, newDelayOffset);
   } else {
     auto frameSample3 = createSampleFrame(channel);
     applyStandardRead(frameSample1, frameSample3, buffer);
@@ -165,13 +165,13 @@ void AudioPluginAudioProcessor::processChannelCompensation(juce::AudioBuffer<flo
 }
 
 std::pair<int64_t, int64_t> AudioPluginAudioProcessor::getChannelDelays(int ch) {
-  auto newDelay = didiSettings.trackingResults().activeDelaySamples.getUnchecked(ch);
-  auto oldDelay = didiSettings.trackingResults().previousDelaySamples.getUnchecked(ch);
-  return std::make_pair(static_cast<int64_t>(newDelay), static_cast<int64_t>(oldDelay));
+  auto newDelayOffset = didiSettings.trackingResults().activeDelaySamples.getUnchecked(ch);
+  auto oldDelayOffset = didiSettings.trackingResults().previousDelaySamples.getUnchecked(ch);
+  return std::make_pair(static_cast<int64_t>(newDelayOffset), static_cast<int64_t>(oldDelayOffset));
 }
 
-bool AudioPluginAudioProcessor::shouldApplyCrossFade(int oldDelay, int newDelay) {
-  return std::abs(newDelay - oldDelay) > DELAY_ADJUSTMENT_THRESHOLD;
+bool AudioPluginAudioProcessor::shouldApplyCrossFade(int oldDelayOffset, int newDelayOffset) {
+  return std::abs(newDelayOffset - oldDelayOffset) > DELAY_ADJUSTMENT_THRESHOLD;
 }
 
 void AudioPluginAudioProcessor::applyCrossFade(SampleFrame frameSample1,

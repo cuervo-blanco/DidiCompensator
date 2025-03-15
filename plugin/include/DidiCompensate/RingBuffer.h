@@ -51,6 +51,7 @@ class RingBuffer : public juce::Component {
   SampleTime getEndTime() const;
   SampleTime getBufferSize() const;
   int getNumChannels() const;
+  int getSample(int channel, int sampleNumber) const;
   juce::AudioBuffer<float> getInternalBuffer() const;
 
   private:
@@ -60,11 +61,10 @@ class RingBuffer : public juce::Component {
 
   SampleTime computeStartWrite(SampleTime durationInFrames, int writeOffset);
   SampleTime adjustWriteBounds(SampleTime& writeStart, SampleTime durationInFrames);
-  SampleTime computeWriteOffset(SampleTime& writeStart);
 
   void handleSingleWrite(WriteFrame writeFrame);
   void handleSplitWrite(WriteFrame& writeFrame);
-  void writeAudioData(WriteBounds writeBounds, juce::AudioBuffer<float>* audioBuffer);
+  void writeAudioBlock(WriteBounds writeBounds, juce::AudioBuffer<float>* audioBuffer);
   SampleRange wrappedOffset(SampleRange framePosition);
   SampleRange computeWrappedIndex(SampleRange index, SampleRange bufferSize);
   RingBufferResult validateCrossFadeParameters(SampleTime& durationInFrames, int numSamplesCrossFade);

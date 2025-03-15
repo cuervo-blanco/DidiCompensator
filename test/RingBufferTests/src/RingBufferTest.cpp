@@ -16,6 +16,14 @@ static void fillTestBuffer(juce::AudioBuffer<float>& buffer, float startvalue = 
     }
 }
 
+static void fillWithValue(juce::AudioBuffer<float>& buffer, float value) {
+  for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
+    for (int n = 0; n < buffer.getNumSamples(); ++n) {
+      buffer.setSample(channel, n, value);
+    }
+  }
+}
+
 TEST_CASE("RingBuffer::allocateBuffer - Basic Allocation"){
     audio_plugin::RingBuffer ringBuffer;
     auto bufferSize = ringBuffer.getBufferSize();
@@ -106,5 +114,43 @@ TEST_CASE("RingBuffer::getMaxAmplitude and getAverageAmplitude"){
 
     float avgAmp = ringBuffer.getAverageAmplitude(0, 0, 64, 64);
     CHECK_EQ(avgAmp, doctest::Approx(32.0f).epsilon(PeakFinder::EPS));
+}
+
+TEST_CASE("RingBuffer::applyCrossFade - Smooth Transition") {
+    audio_plugin::RingBuffer ringBuffer;
+    ringBuffer.allocateBuffer(2, 512);
+
+    juce::AudioBuffer<float> testBuffer1(2, 128);
+    fillWithValue(testBuffer1, 1.0f);
+
+    juce::AudioBuffer<float> testBuffer2(2, 128);
+    fillWithValue(testBuffer2, 128.0f);
+
+    auto result1 = ringBuffer.writeAudioData(&testBuffer1, 128);
+    CHECK(result1 == audio_plugin::RingBufferResult::OK);
+
+    auto result2 = ringBuffer.writeAudioData(&testBuffer2, 128);
+    CHECK(result2 == audio_plugin::RingBufferResult::OK);
+
+    juce::AudioBuffer<float> readBuffer(2, 128);
+    readBuffer.clear();
+
+    audio_plugin::ReadFrame readFrame;
+    readFrame.destinationBuffer = &readBuffer;
+    readFrame.firstFrameMap.sourceFrame.channel = 0;
+    readFrame.firstFrameMap.destinationFrame.channel = 0;
+    readFrame.firstFrameMap.readDuration = 128;
+    readFrame.firstFrameMap.blendFactor = 16; 
+
+    auto result3 = ringBuffer.readCrossFade(readFrame);
+    CHECK(result3 == audio_plugin::RingBufferResult::OK);
+
+    auto lastValueOut = readBuffer.getSample(0, 0);
+    auto lastValue = ringBuffer.getSample(0, 128);
+    CHECK_EQ(lastValue, doctest::Approx(lastValueOut).epsilon(PeakFinder::EPS));
+
+    auto firstValueOut = readBuffer.getSample(0, 16);
+    auto firstValue = ringBuffer.getSample(0, 0);
+    CHECK_EQ(firstValue, doctest::Approx(firstValueOut).epsilon(PeakFinder::EPS));
 }
 
