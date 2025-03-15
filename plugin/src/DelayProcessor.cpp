@@ -33,7 +33,8 @@ void DelayProcessor::initializeCompensationSettings() {
   auto& bS = delaySettings->bufferSettings();
 
   relativeRingBufferSize = (cS.crossCorrelationWindowSize / bS.bufferSize) + 1;
-  cS.minDelaySamples = cS.maxDelaySamples;
+  cS.minDelaySamples = std::min(cS.minDelaySamples, cS.maxDelaySamples);
+
 }
 
 void DelayProcessor::initializeAnalysisResults() {

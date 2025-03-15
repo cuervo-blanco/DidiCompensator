@@ -64,7 +64,7 @@ TEST_CASE("processBlock applies delay compensation") {
   processor.prepareToPlay(44100.0, 512);
 
   settings.compensationSettings().compensationActive = true;
-  settings.trackingResults().activeDelaySamples.set(0, 20);
+  settings.trackingResults().activeDelaySamples.set(0, 30);
   settings.trackingResults().previousDelaySamples.set(0, 10);
 
   juce::AudioBuffer<float> buffer(2, 512);
@@ -73,16 +73,26 @@ TEST_CASE("processBlock applies delay compensation") {
   juce::MidiBuffer midiMessages;
   processor.processBlock(buffer, midiMessages);
 
-  CHECK(settings.trackingResults().previousDelaySamples.getUnchecked(0) == 20);
+  CHECK(settings.trackingResults().previousDelaySamples.getUnchecked(0) == 30);
 }
 
 TEST_CASE("State saving and loading") {
   audio_plugin::AudioPluginAudioProcessor processor;
+
+  processor.getSettings().compensationSettings().compensationActive = true;
+  processor.getSettings().trackingResults().activeDelaySamples.set(0, 30);
+  processor.getSettings().trackingResults().previousDelaySamples.set(0, 20);
 
   juce::MemoryBlock stateData;
   processor.getStateInformation(stateData);
 
   CHECK(stateData.getSize() > 0);
 
-  processor.setStateInformation(stateData.getData(), (int) stateData.getSize());
+  audio_plugin::AudioPluginAudioProcessor newProcessor;
+  newProcessor.setStateInformation(stateData.getData(), (int) stateData.getSize());
+
+  CHECK(newProcessor.getSettings().compensationSettings().compensationActive == true);
+  CHECK(newProcessor.getSettings().trackingResults().activeDelaySamples.getUnchecked(0) == 30);
+  CHECK(newProcessor.getSettings().trackingResults().previousDelaySamples.getUnchecked(0) == 20);
 }
+

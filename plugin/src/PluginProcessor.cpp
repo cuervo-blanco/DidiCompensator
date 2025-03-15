@@ -202,15 +202,35 @@ juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor() {
   return new audio_plugin::AudioPluginAudioProcessorEditor(*this);
 }
 
-void AudioPluginAudioProcessor::getStateInformation(
-  juce::MemoryBlock& destData) {
-  juce::ignoreUnused(destData);
+void AudioPluginAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
+    juce::MemoryOutputStream stream(destData, true);
+
+    stream.writeBool(didiSettings.compensationSettings().compensationActive);
+    stream.writeInt(didiSettings.trackingResults().activeDelaySamples.size());
+
+    for (int i = 0; i < didiSettings.trackingResults().activeDelaySamples.size(); ++i) {
+        stream.writeInt(didiSettings.trackingResults().activeDelaySamples.getUnchecked(i));
+        stream.writeInt(didiSettings.trackingResults().previousDelaySamples.getUnchecked(i));
+    }
+
 }
 
-void AudioPluginAudioProcessor::setStateInformation(const void* data,
-                                                    int sizeInBytes) {
-  juce::ignoreUnused(data, sizeInBytes);
+void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeInBytes) {
+    juce::MemoryInputStream stream(data, static_cast<size_t>(sizeInBytes), false);
+
+    didiSettings.compensationSettings().compensationActive = stream.readBool();
+
+    int numChannels = stream.readInt();
+    didiSettings.trackingResults().activeDelaySamples.resize(numChannels);
+    didiSettings.trackingResults().previousDelaySamples.resize(numChannels);
+
+    for (int i = 0; i < numChannels; ++i) {
+        didiSettings.trackingResults().activeDelaySamples.set(i, stream.readInt());
+        didiSettings.trackingResults().previousDelaySamples.set(i, stream.readInt());
+    }
+
 }
+
 
 audio_settings::Settings& AudioPluginAudioProcessor::getSettings() {
   return didiSettings;
