@@ -343,12 +343,11 @@ RingBufferResult RingBuffer::validateCrossFadeParameters(SampleTime& readDuratio
 std::pair<int32_t, int32_t> RingBuffer::computeSourceOffsets(ReadFrame readFrame) {
   SampleRange firstOffset = readFrame.firstFrameMap.sourceFrame.offset.value_or(DEFAULT_OFFSET);
   SampleRange numSamplesCrossFade = readFrame.firstFrameMap.blendFactor.value_or(DEFAULT_BLEND);
-  SampleRange secondOffset = readFrame.firstFrameMap.destinationFrame.offset.value_or(DEFAULT_OFFSET) - numSamplesCrossFade;
 
   auto durationInFrames = static_cast<SampleTime>(readFrame.firstFrameMap.readDuration.value_or(DEFAULT_ZERO));
 
-  SampleRange sourceOffset1 = computeBufferOffset(firstOffset, durationInFrames);
-  SampleRange sourceOffset2 = computeBufferOffset(firstOffset + numSamplesCrossFade, durationInFrames);
+  SampleRange sourceOffset1 = computeBufferOffset(firstOffset + numSamplesCrossFade, durationInFrames);
+  SampleRange sourceOffset2 = computeBufferOffset(firstOffset, durationInFrames);
 
   return { sourceOffset1, sourceOffset2 };
 }

@@ -145,11 +145,11 @@ TEST_CASE("RingBuffer::applyCrossFade - Smooth Transition") {
     auto result3 = ringBuffer.readCrossFade(readFrame);
     CHECK(result3 == audio_plugin::RingBufferResult::OK);
 
-    auto lastValueOut = readBuffer.getSample(0, 0);
+    auto lastValueOut = readBuffer.getSample(0, 16);
     auto lastValue = ringBuffer.getSample(0, 128);
     CHECK_EQ(lastValue, doctest::Approx(lastValueOut).epsilon(PeakFinder::EPS));
 
-    auto firstValueOut = readBuffer.getSample(0, 16);
+    auto firstValueOut = readBuffer.getSample(0, 0);
     auto firstValue = ringBuffer.getSample(0, 0);
     CHECK_EQ(firstValue, doctest::Approx(firstValueOut).epsilon(PeakFinder::EPS));
 }
