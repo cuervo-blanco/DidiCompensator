@@ -5,9 +5,17 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
+namespace audio_plugin {
+struct IOSetup {
+  int numInputs;
+  int numOutputs;
+  IOSetup(int inputs, int outputs)
+    : numInputs(inputs), numOutputs(outputs) {}
+};
+
 class AudioDeviceHandler {
   public:
-  AudioDeviceHandler(juce::AudioDeviceManager* newDeviceManager);
+  AudioDeviceHandler(std::shared_ptr<juce::AudioDeviceManager> newDeviceManager);
   ~AudioDeviceHandler();
 
   const juce::OwnedArray<juce::AudioIODeviceType>& getDeviceTypes();
@@ -28,22 +36,15 @@ class AudioDeviceHandler {
   int getOutputChannelCount();
   int getMaxOutputChannelCount();
 
-  struct IOSetup {
-    int numInputs;
-    int numOutputs;
-    IOSetup(int inputs, int outputs)
-      : numInputs(inputs), numOutputs(outputs) {}
-  };
-
-  void initialize(IOSetup initialSetup);
+  void initialize(audio_plugin::IOSetup initialSetup);
   void setNumInputs(int numInputs);
   void setNumOutputs(int numOutputs);
-  void setNumInputsAndOutputs(IOSetup initialSetup);
+  void setNumInputsAndOutputs(audio_plugin::IOSetup initialSetup);
 
   private:
   void flipBit(juce::BigInteger& channels, int index, int minNumber, int maxNumber);
 
-  juce::AudioDeviceManager* deviceManager;
+  std::shared_ptr<juce::AudioDeviceManager> deviceManager;
   juce::StringArray IODevices { "Null" };
   juce::Array<double> sampleRates { 0.0f };
   juce::Array<int> bufferSizes { 0 };
@@ -64,11 +65,19 @@ class AudioDeviceGUI : public juce::Component {
   void setOutputDevices(juce::AudioDeviceManager* deviceManagerRef, juce::StringArray outputDeviceList);
   void setDeviceConfiguration(juce::AudioDeviceManager* deviceManagerRef, juce::StringArray inputDeviceList, juce::StringArray outputDeviceList, juce::StringArray sampleRatesList, juce::StringArray bufferSizesList);
 
+  juce::ComboBox& getInputDeviceSelector();
+  juce::ComboBox& getOutputDeviceSelector();
+  juce::ComboBox& getSampleRateSelector();
+  juce::ComboBox& getBufferSizeSelector();
+
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioDeviceGUI)
   void updateSettings(juce::ComboBox* comboBox);
 
-  juce::ComboBox inputDeviceSelector, outputDeviceSelector, sampleRateSelector, bufferSizeSelector;
+  juce::ComboBox inputDeviceSelector;
+  juce::ComboBox outputDeviceSelector;
+  juce::ComboBox sampleRateSelector;
+  juce::ComboBox bufferSizeSelector;
 
   juce::AudioDeviceManager* deviceManager;
 
@@ -77,3 +86,4 @@ class AudioDeviceGUI : public juce::Component {
   juce::StringArray sampleRates;
   juce::StringArray bufferSizes;
 };
+} // namespace audio_plugin

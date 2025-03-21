@@ -63,14 +63,14 @@ struct AudioDeviceConfig {
 
   juce::StringArray availableAudioDevices;
 
-  juce::AudioDeviceManager* deviceManager = nullptr;
+  std::shared_ptr<juce::AudioDeviceManager> deviceManager;
 
   AudioDeviceConfig() = default;
 };
 
 class Settings {
   public:
-  Settings(audio_plugin::RingBuffer* ringBufferSystem, AudioDeviceHandler* audioDeviceHandler);
+  Settings(audio_plugin::RingBuffer* ringBufferSystem, audio_plugin::AudioDeviceHandler* audioDeviceHandler);
   ~Settings();
 
   DelayCompensationSettings& compensationSettings();
@@ -85,7 +85,7 @@ class Settings {
 
   void setDefaultResults();
   void setDefaultBufferSettings(double sampleRate, int samplesPerBlock);
-  void setDeviceConfig(juce::AudioDeviceManager& deviceManager);
+  void setDeviceConfig(std::shared_ptr<juce::AudioDeviceManager> deviceManager);
 
   int& inputChannels();
   int& outputChannels();
@@ -94,7 +94,7 @@ class Settings {
   [[nodiscard]] audio_plugin::RingBuffer*& ringBuffer();
 
   private:
-  void initializeDeviceConfig(juce::AudioDeviceManager* deviceManager);
+  void initializeDeviceConfig(std::shared_ptr<juce::AudioDeviceManager> deviceManager);
   void initializeBufferSettings();
   void updateDeviceIndices();
   void validateChannelCounts();
@@ -108,7 +108,7 @@ class Settings {
   int didiOutputChannels;
   int didiChannelsToAnalyze;
 
-  AudioDeviceHandler* didiDeviceHandler;
+  audio_plugin::AudioDeviceHandler* didiDeviceHandler;
   audio_plugin::RingBuffer* didiRingBuffer;
 };
 } // namespace audio_settings

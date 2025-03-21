@@ -2,7 +2,7 @@
 
 namespace audio_settings {
 
-Settings::Settings(audio_plugin::RingBuffer* ringBufferSystem, AudioDeviceHandler* audioDeviceHandler)
+Settings::Settings(audio_plugin::RingBuffer* ringBufferSystem, audio_plugin::AudioDeviceHandler* audioDeviceHandler)
   : didiCompensationSettings({ 0.05f, true, 0, 500, 0, 800, 4096 }),
     didiBufferSettings({ 512, 44100, { 44100, 48000 }, { 256, 512, 1024 } }),
     didiInputChannels(2),
@@ -31,14 +31,14 @@ void Settings::setDefaultBufferSettings(double sampleRate, int samplesPerBlock) 
   bufferSettings().sampleRate = static_cast<int>(sampleRate);
 }
 
-void Settings::setDeviceConfig(juce::AudioDeviceManager& deviceManager) {
-  initializeDeviceConfig(&deviceManager);
+void Settings::setDeviceConfig(std::shared_ptr<juce::AudioDeviceManager> deviceManager){
+  initializeDeviceConfig(deviceManager);
   initializeBufferSettings();
   updateDeviceIndices();
   validateChannelCounts();
 }
 
-void Settings::initializeDeviceConfig(juce::AudioDeviceManager* deviceManager) {
+void Settings::initializeDeviceConfig(std::shared_ptr<juce::AudioDeviceManager> deviceManager) {
   deviceConfig().deviceManager = deviceManager;
   deviceConfig().availableAudioDevices = didiDeviceHandler->getDeviceList();
 

@@ -54,7 +54,7 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
 
   audio_settings::Settings& getSettings();
   RingBuffer& getRingBuffer();
-  juce::AudioDeviceManager& getDeviceManager();
+  std::shared_ptr<juce::AudioDeviceManager> getDeviceManager();
   AudioDeviceHandler& getAudioDeviceHandler();
   DelayProcessor& getDelayProcessor();
 
@@ -69,7 +69,7 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
   void applyCrossFade(SampleFrame frameSample1, SampleFrame frameSample2, juce::AudioBuffer<float>& buffer);
   void applyStandardRead(SampleFrame frameSample1, SampleFrame frameSample2, juce::AudioBuffer<float>& buffer);
 
-  juce::AudioDeviceManager deviceManager;
+  std::shared_ptr<juce::AudioDeviceManager> deviceManager;
   RingBuffer ringBuffer;
   AudioDeviceHandler audioDeviceHandler;
   audio_settings::Settings didiSettings;

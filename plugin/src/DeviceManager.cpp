@@ -5,6 +5,8 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
+namespace audio_plugin {
+
 AudioDeviceGUI::AudioDeviceGUI() {
   inputDevices.set(0, "NULL");
   outputDevices.set(0, "NULL");
@@ -30,6 +32,10 @@ AudioDeviceGUI::AudioDeviceGUI() {
 }
 
 AudioDeviceGUI::~AudioDeviceGUI() {
+  if (deviceManager != nullptr) {
+    DBG("AudioDeviceGUI destroyed, but deviceManager is externally owned.");
+  }
+
   inputDeviceSelector.onChange = nullptr;
   outputDeviceSelector.onChange = nullptr;
   sampleRateSelector.onChange = nullptr;
@@ -40,7 +46,6 @@ AudioDeviceGUI::~AudioDeviceGUI() {
   sampleRateSelector.clear();
   bufferSizeSelector.clear();
 
-  deviceManager = nullptr;
 }
 
 void AudioDeviceGUI::paint(juce::Graphics& g) {
@@ -85,18 +90,30 @@ void AudioDeviceGUI::resized() {
 
 void AudioDeviceGUI::setInputDevices(juce::AudioDeviceManager* deviceManagerRef, juce::StringArray inputDeviceList) {
   deviceManager = deviceManagerRef;
+  if (deviceManager == nullptr) {
+      DBG("Error: setInputDevices() called but deviceManager is nullptr.");
+      return;
+  }
   inputDeviceSelector.clear();
   inputDeviceSelector.addItemList(inputDeviceList, 1);
 }
 
 void AudioDeviceGUI::setOutputDevices(juce::AudioDeviceManager* deviceManagerRef, juce::StringArray outputDeviceList) {
   deviceManager = deviceManagerRef;
+  if (deviceManager == nullptr) {
+      DBG("Error: setOutputDevices() called but deviceManager is nullptr.");
+      return;
+  }
   outputDeviceSelector.clear();
   outputDeviceSelector.addItemList(outputDeviceList, 1);
 }
 
 void AudioDeviceGUI::setDeviceConfiguration(juce::AudioDeviceManager* deviceManagerRef, juce::StringArray inputDeviceList, juce::StringArray outputDeviceList, juce::StringArray sampleRatesList, juce::StringArray bufferSizesList) {
   deviceManager = deviceManagerRef;
+  if (deviceManager == nullptr) {
+      DBG("Error: setDeviceConfiguration() called but deviceManager is nullptr.");
+      return;
+  }
   inputDeviceSelector.clear();
   outputDeviceSelector.clear();
   sampleRateSelector.clear();
@@ -123,6 +140,10 @@ void AudioDeviceGUI::setDeviceConfiguration(juce::AudioDeviceManager* deviceMana
 }
 
 void AudioDeviceGUI::updateSettings(juce::ComboBox* comboBox) {
+  if (deviceManager == nullptr) {
+      DBG("Error: updateSettings() called but deviceManager is nullptr.");
+      return;
+  }
   if(comboBox == &inputDeviceSelector) {
     auto SelectedDevice = comboBox->getText();
     auto ActualDevice = deviceManager->getAudioDeviceSetup().inputDeviceName;
@@ -130,8 +151,11 @@ void AudioDeviceGUI::updateSettings(juce::ComboBox* comboBox) {
       //Change IOdevice setup
       auto deviceSetup = deviceManager->getAudioDeviceSetup();
       deviceSetup.inputDeviceName = SelectedDevice;
-      deviceManager->initialise(deviceSetup.inputChannels.getHighestBit() + 1, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
+      deviceManager->initialise(deviceSetup.inputChannels.countNumberOfSetBits(), 
+          deviceSetup.outputChannels.countNumberOfSetBits(), 
+          nullptr, true, " ", &deviceSetup);
     }
+
   } else if(comboBox == &outputDeviceSelector) {
     auto SelectedDevice = comboBox->getText();
     auto ActualDevice = deviceManager->getAudioDeviceSetup().outputDeviceName;
@@ -139,7 +163,11 @@ void AudioDeviceGUI::updateSettings(juce::ComboBox* comboBox) {
       //Change IOdevice setup
       auto deviceSetup = deviceManager->getAudioDeviceSetup();
       deviceSetup.outputDeviceName = SelectedDevice;
-      deviceManager->initialise(deviceSetup.inputChannels.getHighestBit() + 1, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
+      deviceManager->initialise(deviceSetup.inputChannels.countNumberOfSetBits(), 
+                          deviceSetup.outputChannels.countNumberOfSetBits(), 
+                          nullptr, true, " ", &deviceSetup);
+
+
     }
   }
 
@@ -150,7 +178,10 @@ void AudioDeviceGUI::updateSettings(juce::ComboBox* comboBox) {
       //Change IOdevice setup
       auto deviceSetup = deviceManager->getAudioDeviceSetup();
       deviceSetup.sampleRate = SelectedFreq.getIntValue();
-      deviceManager->initialise(deviceSetup.inputChannels.getHighestBit() + 1, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
+      deviceManager->initialise(deviceSetup.inputChannels.countNumberOfSetBits(), 
+                          deviceSetup.outputChannels.countNumberOfSetBits(), 
+                          nullptr, true, " ", &deviceSetup);
+
     }
   }
 
@@ -161,22 +192,37 @@ void AudioDeviceGUI::updateSettings(juce::ComboBox* comboBox) {
       //Change IOdevice setup
       auto deviceSetup = deviceManager->getAudioDeviceSetup();
       deviceSetup.bufferSize = SelectedBuffSize.getIntValue();
-      deviceManager->initialise(deviceSetup.inputChannels.getHighestBit() + 1, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
+      deviceManager->initialise(deviceSetup.inputChannels.countNumberOfSetBits(), 
+                          deviceSetup.outputChannels.countNumberOfSetBits(), 
+                          nullptr, true, " ", &deviceSetup);
+
     }
   }
 }
 
-AudioDeviceHandler::AudioDeviceHandler(juce::AudioDeviceManager* newDeviceManager) {
-  if(! newDeviceManager) {
-    DBG("No Device Manager Found!");
-    return;
-  }
-  deviceManager = newDeviceManager;
+juce::ComboBox& AudioDeviceGUI::getInputDeviceSelector() {
+  return inputDeviceSelector;
 }
+juce::ComboBox& AudioDeviceGUI::getOutputDeviceSelector() {
+  return outputDeviceSelector;
+}
+juce::ComboBox& AudioDeviceGUI::getSampleRateSelector() {
+  return sampleRateSelector;
+}
+juce::ComboBox& AudioDeviceGUI::getBufferSizeSelector() {
+  return bufferSizeSelector;
+}
+
+AudioDeviceHandler::AudioDeviceHandler(std::shared_ptr<juce::AudioDeviceManager> newDeviceManager)
+  : deviceManager(std::move(newDeviceManager)) {
+    if (!deviceManager) {
+        DBG("Warning: deviceManager is nullptr. Some functions may not work.");
+    }
+}
+
 AudioDeviceHandler::~AudioDeviceHandler() {
-  if(deviceManager) {
-    deviceManager->closeAudioDevice();
-    deviceManager = nullptr;
+  if (deviceManager != nullptr) {
+      DBG("AudioDeviceHandler destroyed, but deviceManager is externally owned.");
   }
 
   IODevices.clear();
@@ -186,16 +232,25 @@ AudioDeviceHandler::~AudioDeviceHandler() {
   availableOutputDevices.clear();
 }
 
+
 const juce::OwnedArray<juce::AudioIODeviceType>& AudioDeviceHandler::getDeviceTypes() {
-  const juce::OwnedArray<juce::AudioIODeviceType>& types = deviceManager->getAvailableDeviceTypes();
-  return types;
+  static juce::OwnedArray<juce::AudioIODeviceType> emptyTypes;
+  if (deviceManager == nullptr) {
+      DBG("Warning: getDeviceTypes() called but deviceManager is nullptr.");
+      return emptyTypes;
+  }
+  return deviceManager->getAvailableDeviceTypes();
 }
 
 juce::StringArray AudioDeviceHandler::getDeviceList() {
+  static juce::StringArray emptyList;
+  if (deviceManager == nullptr) {
+      DBG("Warning: getDeviceList() called but deviceManager is nullptr.");
+      return emptyList;
+  }
+
   IODevices.clear();
-
   const juce::OwnedArray<juce::AudioIODeviceType>& types = deviceManager->getAvailableDeviceTypes();
-
   if(types.size() > 0) {
     for(int i = 0; i < types.size(); ++i) {
       IODevices.addArray(types.getUnchecked(i)->getDeviceNames());
@@ -205,6 +260,11 @@ juce::StringArray AudioDeviceHandler::getDeviceList() {
 }
 
 juce::StringArray AudioDeviceHandler::getAvailableSampleRatesList() {
+  static juce::StringArray emptyList;
+  if (deviceManager == nullptr) {
+      DBG("Warning: getAvailableSampleRatesList() called but deviceManager is nullptr.");
+      return emptyList;
+  }
   sampleRates.clear();
   juce::StringArray SampleRatesStrArr;
   juce::AudioIODevice* currentDevice = deviceManager->getCurrentAudioDevice();
@@ -219,6 +279,11 @@ juce::StringArray AudioDeviceHandler::getAvailableSampleRatesList() {
 }
 
 juce::Array<int> AudioDeviceHandler::getAvailableSampleRates() {
+  static juce::Array<int> emptyList;
+  if (deviceManager == nullptr) {
+      DBG("Warning: getAvailableSampleRates() called but deviceManager is nullptr.");
+      return emptyList;
+  }
   juce::Array<int> splRates;
 
   juce::AudioIODevice* currentDevice = deviceManager->getCurrentAudioDevice();
@@ -230,6 +295,11 @@ juce::Array<int> AudioDeviceHandler::getAvailableSampleRates() {
 }
 
 juce::StringArray AudioDeviceHandler::getAvailableBufferSizesList() {
+  static juce::StringArray emptyList;
+  if (deviceManager == nullptr) {
+      DBG("Warning: getAvailableBufferSizesList() called but deviceManager is nullptr.");
+      return emptyList;
+  }
   bufferSizes.clear();
   juce::StringArray BufferSizesStrArr;
   juce::AudioIODevice* currentDevice = deviceManager->getCurrentAudioDevice();
@@ -239,16 +309,24 @@ juce::StringArray AudioDeviceHandler::getAvailableBufferSizesList() {
   for(int i = 0; i < bufferSizes.size(); i++) {
     BufferSizesStrArr.add(juce::String(bufferSizes.getUnchecked(i)));
   }
-
   return BufferSizesStrArr;
 }
 
 juce::Array<int> AudioDeviceHandler::getAvailableBufferSizes() {
+  static juce::Array<int> emptyList;
+  if (deviceManager == nullptr) {
+      DBG("Warning: getAvailableBufferSizes() called but deviceManager is nullptr.");
+      return emptyList;
+  }
   juce::AudioIODevice* currentDevice = deviceManager->getCurrentAudioDevice();
   return currentDevice->getAvailableBufferSizes();
 }
 
 juce::String AudioDeviceHandler::getInputDeviceName() {
+  if (deviceManager == nullptr) {
+    DBG("Warning: getInputDeviceName() called but deviceManager is nullptr.");
+    return "No Input Device";
+  }
   auto config = deviceManager->getAudioDeviceSetup();
   return config.inputDeviceName;
 }
@@ -258,6 +336,10 @@ int AudioDeviceHandler::getInputDeviceIndex() {
 }
 
 juce::String AudioDeviceHandler::getOutputDeviceName() {
+  if (deviceManager == nullptr) {
+    DBG("Warning: getOutputDeviceName() called but deviceManager is nullptr.");
+    return "No Output Device";
+  }
   auto config = deviceManager->getAudioDeviceSetup();
   return config.outputDeviceName;
 }
@@ -267,32 +349,54 @@ int AudioDeviceHandler::getOutputDeviceIndex() {
 }
 
 int AudioDeviceHandler::getInputChannelCount() {
+  if (deviceManager == nullptr) {
+    DBG("Warning: getInputChannelCount() called but deviceManager is nullptr.");
+    return 0;
+  }
   auto* device = deviceManager->getCurrentAudioDevice();
   auto activeInputChannels = device->getActiveInputChannels();
-  auto inputChannelOutput = activeInputChannels.getHighestBit() + 1;
+  auto inputChannelOutput = activeInputChannels.countNumberOfSetBits();
+
   return inputChannelOutput;
 }
 
 int AudioDeviceHandler::getMaxInputChannelCount() {
+  if (deviceManager == nullptr) {
+    DBG("Warning: getMaxInputChannelCount() called but deviceManager is nullptr.");
+    return 0;
+  }
   auto* device = deviceManager->getCurrentAudioDevice();
   auto inputChannelsNames = device->getInputChannelNames();
   return inputChannelsNames.size();
 }
 
 int AudioDeviceHandler::getOutputChannelCount() {
+  if (deviceManager == nullptr) {
+    DBG("Warning: getOutputChannelCount() called but deviceManager is nullptr.");
+    return 0;
+  }
   auto* device = deviceManager->getCurrentAudioDevice();
   auto activeOutputChannels = device->getActiveOutputChannels();
-  auto outputChannelCount = activeOutputChannels.getHighestBit() + 1;
+  auto outputChannelCount = activeOutputChannels.countNumberOfSetBits();
+
   return outputChannelCount;
 }
 
 int AudioDeviceHandler::getMaxOutputChannelCount() {
+  if (deviceManager == nullptr) {
+    DBG("Warning: getMaxOutputChannelCount() called but deviceManager is nullptr.");
+    return 0;
+  }
   auto* device = deviceManager->getCurrentAudioDevice();
   auto outputChannelsNames = device->getOutputChannelNames();
   return outputChannelsNames.size();
 }
 
 void AudioDeviceHandler::initialize(IOSetup initialSetup) {
+  if (deviceManager == nullptr) {
+    DBG("Warning: initialize() called but deviceManager is nullptr.");
+    return;
+  }
   auto devices = getDeviceList();
   auto numInputs = initialSetup.numInputs;
   auto numOutputs = initialSetup.numOutputs;
@@ -300,25 +404,40 @@ void AudioDeviceHandler::initialize(IOSetup initialSetup) {
 }
 
 void AudioDeviceHandler::setNumInputs(int numInputs) {
+  if (deviceManager == nullptr) {
+    DBG("Warning: setNumInputs() called but deviceManager is nullptr.");
+    return;
+  }
   auto deviceSetup = deviceManager->getAudioDeviceSetup();
-
   for(int p = 0; p < 256; p++) {
     flipBit(deviceSetup.inputChannels, p, 2, numInputs);
   }
+  deviceManager->initialise(deviceSetup.inputChannels.countNumberOfSetBits(), 
+                          deviceSetup.outputChannels.countNumberOfSetBits(), 
+                          nullptr, true, " ", &deviceSetup);
 
-  deviceManager->initialise(numInputs, deviceSetup.outputChannels.getHighestBit() + 1, nullptr, true, " ", &deviceSetup);
 }
 
 void AudioDeviceHandler::setNumOutputs(int numOutputs) {
+  if (deviceManager == nullptr) {
+    DBG("Warning: setNumOutputs() called but deviceManager is nullptr.");
+    return;
+  }
   auto deviceSetup = deviceManager->getAudioDeviceSetup();
-
   for(int p = 0; p < 256; p++) {
     flipBit(deviceSetup.outputChannels, p, 2, numOutputs);
   }
-  deviceManager->initialise(deviceSetup.inputChannels.getHighestBit() + 1, numOutputs, nullptr, true, " ", &deviceSetup);
+  deviceManager->initialise(deviceSetup.inputChannels.countNumberOfSetBits(), 
+                          deviceSetup.outputChannels.countNumberOfSetBits(), 
+                          nullptr, true, " ", &deviceSetup);
+
 }
 
 void AudioDeviceHandler::setNumInputsAndOutputs(IOSetup setup) {
+  if (deviceManager == nullptr) {
+    DBG("Warning: setNumInputAndOutputs() called but deviceManager is nullptr.");
+    return;
+  }
   auto deviceSetup = deviceManager->getAudioDeviceSetup();
   int maxChannels = std::max(setup.numInputs, setup.numOutputs);
   for(int ch = 0; ch < maxChannels; ch++) {
@@ -338,3 +457,4 @@ void AudioDeviceHandler::flipBit(juce::BigInteger& channels, int index, int minN
       channels.setBit(index, true);
   }
 }
+} // namespace audio_plugin

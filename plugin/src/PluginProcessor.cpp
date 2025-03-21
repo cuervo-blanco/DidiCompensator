@@ -22,11 +22,12 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
       .withOutput("Output", juce::AudioChannelSet::stereo(), true)
 #endif
       ),
+    deviceManager(std::make_shared<juce::AudioDeviceManager>()),
     ringBuffer(),
-    audioDeviceHandler(&deviceManager),
+    audioDeviceHandler(deviceManager),
     didiSettings(&ringBuffer, &audioDeviceHandler) {
 
-  AudioDeviceHandler::IOSetup initialSetup = {
+  IOSetup initialSetup = {
     didiSettings.inputChannels(),
     didiSettings.outputChannels()
   };
@@ -240,7 +241,7 @@ RingBuffer& AudioPluginAudioProcessor::getRingBuffer() {
   return ringBuffer;
 }
 
-juce::AudioDeviceManager& AudioPluginAudioProcessor::getDeviceManager() {
+std::shared_ptr<juce::AudioDeviceManager> AudioPluginAudioProcessor::getDeviceManager() {
   return deviceManager;
 }
 
