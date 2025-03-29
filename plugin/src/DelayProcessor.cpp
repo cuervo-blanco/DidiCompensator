@@ -158,6 +158,7 @@ int DelayProcessor::findChannelWithMaxPeak(
   float maxPeak = 0.0f;
   int selectedChannel = -1;
   int numChannels = activeChannels.size();
+  auto detectionThreshold = delaySettings->compensationSettings().detectionThreshold;
 
   for (int ch = 0; ch < numChannels; ++ch) {
     if (ch >= peakAmplitudes.size()) {
@@ -174,7 +175,7 @@ int DelayProcessor::findChannelWithMaxPeak(
     }
   }
 
-  return (maxPeak > 0.000f) ? selectedChannel : -1;
+  return (maxPeak > detectionThreshold) ? selectedChannel : -1;
 }
 
 void DelayProcessor::analyzeAudioChannels() {
