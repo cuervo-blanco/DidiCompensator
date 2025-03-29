@@ -84,6 +84,11 @@ void DelayProcessor::pushBuffer(juce::AudioBuffer<float>* inputData) {
 }
 
 void DelayProcessor::detectAndUpdatePeaks(int channel) {
+  updateGlobalMaxAmplitude(channel);
+  updateAverageAmplitude(channel);
+}
+
+void DelayProcessor::updateGlobalMaxAmplitude(int channel){
   auto& cS = delaySettings->compensationSettings();
   auto& bS = delaySettings->bufferSettings();
   auto& amplitudeResults = delaySettings->analysisResults().amplitudeResults;
@@ -97,17 +102,26 @@ void DelayProcessor::detectAndUpdatePeaks(int channel) {
   float newPeak = ringBuffer->getMaxAmplitude(channel, static_cast<SampleTime>(delayInSamples), bufferSize, bufferSize);
   float lastPeak = amplitudeResults.globalMaxAmplitude.getUnchecked(channel);
 
-  if(newPeak > lastPeak) {
+  if (newPeak > lastPeak) {
     amplitudeResults.globalMaxAmplitude.set(channel, newPeak);
-  } else if(lastPeak > cS.detectionThreshold) {
-    amplitudeResults.globalMaxAmplitude.set(channel, lastPeak - 0.0005f);
+  } else if (lastPeak > cS.detectionThreshold) {
+    amplitudeResults.globalMaxAmplitude.set(channel, lastPeak - GLOBAL_AMPLITUDE_DECAY);
   }
+}
+
+void DelayProcessor::updateAverageAmplitude(int channel){
+  auto& cS = delaySettings->compensationSettings();
+  auto& bS = delaySettings->bufferSettings();
+  auto& amplitudeResults = delaySettings->analysisResults().amplitudeResults;
+  auto& ringBuffer = delaySettings->ringBuffer();
+  auto bufferSize = static_cast<SampleTime>(bS.bufferSize);
 
   float currentAvgAmplitude = ringBuffer->getAverageAmplitude(
     channel, cS.crossCorrelationWindowSize, static_cast<SampleTime>(cS.crossCorrelationWindowSize), bufferSize);
+
   float previousAvgAmplitude = amplitudeResults.averageAmplitude.getUnchecked(channel);
 
-  if(std::abs(previousAvgAmplitude) > PeakFinder::EPS) {
+  if (std::abs(previousAvgAmplitude) > PeakFinder::EPS) {
     amplitudeResults.averageAmplitude.set(channel, (previousAvgAmplitude + currentAvgAmplitude) / 2);
   } else {
     amplitudeResults.averageAmplitude.set(channel, currentAvgAmplitude);

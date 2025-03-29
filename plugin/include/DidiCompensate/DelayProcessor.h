@@ -58,6 +58,9 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   int getRelativeRingBufferSize() const;
   bool isChannelEnabledForAnalysis(int channel) const;
 
+  void updateGlobalMaxAmplitude(int channel);
+  void updateAverageAmplitude(int channel);
+
   private:
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DelayProcessor)
 
