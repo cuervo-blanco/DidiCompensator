@@ -80,6 +80,10 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   void selectMaxPeakForCrossCorrelation();
   int findChannelWithMaxPeak(const juce::Array<bool>& activeChannels, const juce::Array<float>& peakAmplitudes);
 
+  void prepareSampleFrames(int channel);
+  void runCrossCorrelationAnalysis();
+  void handleCrossCorrelationPeaks(int channel);
+
   bool validateAmplitudeResults(int channel);
   void updateReferenceAmplitudes();
   bool shouldPerformCrossCorrelation();

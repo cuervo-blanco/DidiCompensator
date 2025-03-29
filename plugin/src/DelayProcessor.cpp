@@ -270,37 +270,49 @@ bool DelayProcessor::shouldPerformCrossCorrelation() {
 }
 
 void DelayProcessor::performCrossCorrelation(int channel) {
-  auto& compensationSettings = delaySettings->compensationSettings();
-  auto& bufferSettings = delaySettings->bufferSettings();
-  auto*& ringBuffer = delaySettings->ringBuffer();
+  prepareSampleFrames(channel);
+  runCrossCorrelationAnalysis();
+  handleCrossCorrelationPeaks(channel);
+}
 
-  auto referenceTrack = compensationSettings.referenceTrack;
+void DelayProcessor::prepareSampleFrames(int channel) {
+  auto& comp = delaySettings->compensationSettings();
+  auto& buf = delaySettings->bufferSettings();
+  auto& ring = delaySettings->ringBuffer();
+
   auto referenceOffset = sampleBuffer.getNumSamples();
+  auto referenceFrame = createSampleFrame(comp.referenceTrack, referenceOffset);
+  auto targetFrame = createSampleFrame(0, 0);
 
-  auto referenceSampleFrame = createSampleFrame(referenceTrack, referenceOffset);
-  auto targetSampleFrame = createSampleFrame(0, 0);
+  auto duration = static_cast<SampleTime>(referenceOffset);
+  auto map = createReadMap(referenceFrame, targetFrame, duration, std::nullopt);
+  auto frame = createReadFrame(map, std::nullopt, nullptr, &sampleBuffer);
 
-  auto readDuration = static_cast<SampleTime>(referenceOffset);
-  auto readMap = createReadMap(referenceSampleFrame, targetSampleFrame, readDuration, std::nullopt);
-  auto readFrame = createReadFrame(readMap, std::nullopt, nullptr, &sampleBuffer);
-
-  auto readSize = static_cast<uint64_t>(bufferSettings.bufferSize);
+  auto size = static_cast<uint64_t>(buf.bufferSize);
 
   isFree = false;
-  ringBuffer->readLargerBuffer(readFrame, readSize);
+  ring->readLargerBuffer(frame, size);
 
-  readFrame.firstFrameMap.sourceFrame.channel = channel;
-  readFrame.firstFrameMap.destinationFrame.channel = 1;
-  ringBuffer->readLargerBuffer(readFrame, readSize);
+  // Read target channel
+  frame.firstFrameMap.sourceFrame.channel = channel;
+  frame.firstFrameMap.destinationFrame.channel = 1;
+  ring->readLargerBuffer(frame, size);
+}
 
+void DelayProcessor::runCrossCorrelationAnalysis() {
   normalizeAudioBuffer(&sampleBuffer);
-  computeCrossCorrelationVectorized(&sampleBuffer, compensationSettings.maxDelaySamples);
 
-  std::vector<int> out;
-  peakFinder.findPeaks(crossCorrelationResultsVector, out, false);
-  extractPeakInformation(crossCorrelationResultsVector, out);
+  computeCrossCorrelationVectorized(
+    &sampleBuffer,
+    delaySettings->compensationSettings().maxDelaySamples);
+}
 
-  if(peakAmplitudeDifferencePercentage > PEAK_DETECTION_THRESHOLD) {
+void DelayProcessor::handleCrossCorrelationPeaks(int channel) {
+  std::vector<int> peaks;
+  peakFinder.findPeaks(crossCorrelationResultsVector, peaks, false);
+  extractPeakInformation(crossCorrelationResultsVector, peaks);
+
+  if (peakAmplitudeDifferencePercentage > PEAK_DETECTION_THRESHOLD) {
     insertIntoStatisticalTable(
       channel,
       peakAmplitudeDifferencePercentage,
