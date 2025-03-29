@@ -145,25 +145,36 @@ void DelayProcessor::selectMaxPeakForCrossCorrelation() {
   auto& activeChannelsForAnalysis = delaySettings->analysisResults().activeChannelsForAnalysis;
   auto& instantaneousMaxAmplitude = delaySettings->amplitudeResults().instantaneousMaxAmplitude;
 
-  float maxPeak = 0.0f;
-  int channel = 0;
-  int numChannels = activeChannelsForAnalysis.size();
+  int bestChannel = findChannelWithMaxPeak(activeChannelsForAnalysis, instantaneousMaxAmplitude);
 
-  for(int ch = 0; ch < numChannels; ++ch) {
-    if(ch >= instantaneousMaxAmplitude.size()) {
+  if (bestChannel >= 0) {
+    applyCrossCorrelation(bestChannel);
+  }
+}
+
+int DelayProcessor::findChannelWithMaxPeak(
+  const juce::Array<bool>& activeChannels,
+  const juce::Array<float>& peakAmplitudes){
+  float maxPeak = 0.0f;
+  int selectedChannel = -1;
+  int numChannels = activeChannels.size();
+
+  for (int ch = 0; ch < numChannels; ++ch) {
+    if (ch >= peakAmplitudes.size()) {
       DBG("Skipping ch=" << ch << " as instantaneousMaxAmplitude is too small!");
       continue;
     }
-    bool isChannelActive = activeChannelsForAnalysis.getUnchecked(ch);
-    float currentPeakAmplitude = instantaneousMaxAmplitude.getUnchecked(ch);
-    if(isChannelActive && currentPeakAmplitude > maxPeak) {
-      maxPeak = currentPeakAmplitude;
-      channel = ch;
+
+    if (activeChannels.getUnchecked(ch)) {
+      float peak = peakAmplitudes.getUnchecked(ch);
+      if (peak > maxPeak) {
+        maxPeak = peak;
+        selectedChannel = ch;
+      }
     }
   }
-  if(maxPeak > 0.000f) {
-    applyCrossCorrelation(channel);
-  }
+
+  return (maxPeak > 0.000f) ? selectedChannel : -1;
 }
 
 void DelayProcessor::analyzeAudioChannels() {
