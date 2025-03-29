@@ -345,64 +345,38 @@ float DelayProcessor::computeNormalizationGain(juce::AudioBuffer<float>* buffer,
   return normalizationFactor;
 }
 
-
-void DelayProcessor::computeCrossCorrelation(juce::AudioBuffer<float>* destinationBuffer, int maxDelayInSamples) {
-  bool normalizeAudioBuffer = false;
-  juce::ignoreUnused();
-
-  if(normalizeAudioBuffer) {
-    for(int channel = 0; channel < destinationBuffer->getNumChannels(); channel++) {
-      float maxSample = 0;
-      float minSample = 0;
-      float pico = 0;
-      juce::ignoreUnused(pico);
-
-      for(int smpl = 0; smpl < destinationBuffer->getNumSamples(); smpl++) {
-        if(destinationBuffer->getSample(channel, smpl) > maxSample) {
-          maxSample = destinationBuffer->getSample(channel, smpl);
-          if(channel == 1) {
-            pico = (float) smpl;
-          }
-        } else if(destinationBuffer->getSample(channel, smpl) < minSample) {
-          minSample = destinationBuffer->getSample(channel, smpl);
-          if(channel == 1) {
-            pico = (float) smpl;
-          }
-        }
-      }
-      if(maxSample > (minSample * -1)) {
-        destinationBuffer->applyGain(channel, 0, destinationBuffer->getNumSamples(), 1 / maxSample);
-      } else {
-        destinationBuffer->applyGain(channel, 0, destinationBuffer->getNumSamples(), 1 / (minSample * -1));
-      }
-    }
+void DelayProcessor::computeCrossCorrelation(juce::AudioBuffer<float>* buffer, int maxDelaySamples, bool normalize) {
+  if (normalize) {
+    normalizeAudioBuffer(buffer);
   }
+  const int numSamples = buffer->getNumSamples();
+  const float* reference = buffer->getReadPointer(0);
+  const float* target = buffer->getReadPointer(1);
 
-  const float* ptrA = destinationBuffer->getReadPointer(0);
-  const float* ptrB = destinationBuffer->getReadPointer(1);
-
-  int numSamples = destinationBuffer->getNumSamples();
   crossCorrelationResults.clear();
-  int xsdf = 0;
 
-  for(int posCalc = numSamples - maxDelayInSamples; posCalc < numSamples + maxDelayInSamples; posCalc++) {
-    float sum = 0.0f;
-    int numCalc = 0;
-
-    if(posCalc <= numSamples) {
-      numCalc = posCalc;
-      for(int calc = 0; calc < numCalc; calc++) {
-        sum += ptrA[calc] * ptrB[(numSamples - numCalc) + calc];
-      }
-    } else {
-      numCalc = numSamples - (posCalc - numSamples);
-      for(int calc = 0; calc < numCalc; calc++) {
-        sum += ptrA[(numSamples - numCalc) + calc] * ptrB[calc];
-      }
-    }
-    crossCorrelationResults.add(sum);
-    xsdf++;
+  for (int delay = -maxDelaySamples; delay < maxDelaySamples; ++delay) {
+    float correlation = computeCorrelationAtDelay(reference, target, numSamples, delay);
+    crossCorrelationResults.add(correlation);
   }
+}
+
+float DelayProcessor::computeCorrelationAtDelay(const float* ref, const float* tgt, int length, int delay) {
+  float sum = 0.0f;
+
+  if (delay < 0) {
+    int overlap = length + delay;
+    for (int i = 0; i < overlap; ++i) {
+      sum += ref[i - delay] * tgt[i];
+    }
+  } else {
+    int overlap = length - delay;
+    for (int i = 0; i < overlap; ++i) {
+      sum += ref[i] * tgt[i + delay];
+    }
+  }
+
+  return sum;
 }
 
 void DelayProcessor::computeCrossCorrelationVectorized(juce::AudioBuffer<float>* destinationBuffer, int maxDelayInSamples) {

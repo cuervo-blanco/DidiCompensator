@@ -39,7 +39,7 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   void analyzeAudioChannels();
   void applyCrossCorrelation(int channel);
   void normalizeAudioBuffer(juce::AudioBuffer<float>* sampleBuffer);
-  void computeCrossCorrelation(juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples);
+  void computeCrossCorrelation(juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples, bool normalize = false);
   void computeCrossCorrelationVectorized(juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples);
 
   void insertIntoTwoDimensionalTable(juce::Array<float>* table, int channel, int delayStep, float value) {
@@ -90,6 +90,7 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   void performCrossCorrelation(int channel);
 
   float computeNormalizationGain(juce::AudioBuffer<float>* buffer, int channel);
+  float computeCorrelationAtDelay(const float* ref, const float* tgt, int length, int delay);
 
   juce::AudioBuffer<float> sampleBuffer;
   juce::Array<float> crossCorrelationResults;
