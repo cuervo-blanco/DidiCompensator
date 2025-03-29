@@ -40,7 +40,7 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   void applyCrossCorrelation(int channel);
   void normalizeAudioBuffer(juce::AudioBuffer<float>* sampleBuffer);
   void computeCrossCorrelation(juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples, bool normalize = false);
-  void computeCrossCorrelationVectorized(juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples);
+  void computeCrossCorrelationVectorized(juce::AudioBuffer<float>* sampleBuffer, int maxDelayInSamples, bool normalize = false);
 
   void insertIntoTwoDimensionalTable(juce::Array<float>* table, int channel, int delayStep, float value) {
     table->set((channel * relativeRingBufferSize) + delayStep, value);

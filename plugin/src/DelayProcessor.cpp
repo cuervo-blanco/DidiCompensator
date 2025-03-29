@@ -361,6 +361,22 @@ void DelayProcessor::computeCrossCorrelation(juce::AudioBuffer<float>* buffer, i
   }
 }
 
+void DelayProcessor::computeCrossCorrelationVectorized(juce::AudioBuffer<float>* buffer, int maxDelaySamples, bool normalize) {
+  if (normalize) {
+    normalizeAudioBuffer(buffer);
+  }
+  const int numSamples = buffer->getNumSamples();
+  const float* reference = buffer->getReadPointer(0);
+  const float* target = buffer->getReadPointer(1);
+
+  crossCorrelationResultsVector.clear();
+
+  for (int delay = -maxDelaySamples; delay < maxDelaySamples; ++delay) {
+    float correlation = computeCorrelationAtDelay(reference, target, numSamples, delay);
+    crossCorrelationResultsVector.push_back(correlation);
+  }
+}
+
 float DelayProcessor::computeCorrelationAtDelay(const float* ref, const float* tgt, int length, int delay) {
   float sum = 0.0f;
 
@@ -377,38 +393,6 @@ float DelayProcessor::computeCorrelationAtDelay(const float* ref, const float* t
   }
 
   return sum;
-}
-
-void DelayProcessor::computeCrossCorrelationVectorized(juce::AudioBuffer<float>* destinationBuffer, int maxDelayInSamples) {
-  bool normalizeAudioBuffer = false;
-  crossCorrelationResultsVector.clear();
-  juce::ignoreUnused(normalizeAudioBuffer);
-
-  const float* ptrA = destinationBuffer->getReadPointer(0);
-  const float* ptrB = destinationBuffer->getReadPointer(1);
-
-  int numSamples = destinationBuffer->getNumSamples();
-  crossCorrelationResults.clear();
-  int xsdf = 0;
-
-  for(int posCalc = numSamples - maxDelayInSamples; posCalc < numSamples + maxDelayInSamples; posCalc++) {
-    float sum = 0.0f;
-    int numCalc = 0;
-
-    if(posCalc <= numSamples) {
-      numCalc = posCalc;
-      for(int calc = 0; calc < numCalc; calc++) {
-        sum += ptrA[calc] * ptrB[(numSamples - numCalc) + calc];
-      }
-    } else {
-      numCalc = numSamples - (posCalc - numSamples);
-      for(int calc = 0; calc < numCalc; calc++) {
-        sum += ptrA[(numSamples - numCalc) + calc] * ptrB[calc];
-      }
-    }
-    crossCorrelationResultsVector.push_back(sum);
-    xsdf++;
-  }
 }
 
 float DelayProcessor::getDeltaPeak(std::vector<float> inputVector, std::vector<int> outputVector) {
