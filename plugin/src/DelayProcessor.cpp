@@ -313,7 +313,7 @@ void DelayProcessor::handleCrossCorrelationPeaks(int channel) {
   extractPeakInformation(crossCorrelationResultsVector, peaks);
 
   if (peakAmplitudeDifferencePercentage > PEAK_DETECTION_THRESHOLD) {
-    insertIntoStatisticalTable(
+    insertCorrelationObservation(
       channel,
       peakAmplitudeDifferencePercentage,
       DEFAULT_STATISTICAL_WEIGHT,
@@ -451,128 +451,136 @@ void DelayProcessor::timerCallback() {
   stopTimer();
 }
 
-void DelayProcessor::insertIntoStatisticalTable(int channel, float correlation, float phase, float delayAmount) {
-  bool noHubo = true;
-  auto& correlationResults = delaySettings->correlationResults();
-  auto& compensationSettings = delaySettings->compensationSettings();
+void DelayProcessor::insertCorrelationObservation(int channel, float correlationValue, float phase, float delayEstimate) {
+  bool didInsertIntoExisting = tryUpdateExistingStatisticalEntry(channel, correlationValue, delayEstimate);
+  if (!didInsertIntoExisting) {
+    insertNewStatisticalEntry(channel, correlationValue, phase, delayEstimate);
+  }
+  updateTrackingResultsIfBetter(channel);
+}
 
-  for(int i = 0; i < relativeRingBufferSize; i++) {
-    float delayAct = getValueFromTwoDimensionalTable(&correlationResults.delayResults, channel, i);
-    float factDeltaPicoMax = 0.0f;
+bool DelayProcessor::tryUpdateExistingStatisticalEntry(int channel, float correlation, float delayEstimate) {
+  auto& stats = delaySettings->correlationResults();
+  bool updated = false;
 
-    float deltaPicoMaxAct = getValueFromTwoDimensionalTable(&correlationResults.deltaPeakMaxValues, channel, i);
-    if(deltaPicoMaxAct > 0) {
-      factDeltaPicoMax = correlation / deltaPicoMaxAct;
-    } else
-      factDeltaPicoMax = 1.0f;
+  for (int i = 0; i < relativeRingBufferSize; ++i) {
+    float existingDelay = getValueFromTwoDimensionalTable(&stats.delayResults, channel, i);
+    float deltaPeak = getValueFromTwoDimensionalTable(&stats.deltaPeakMaxValues, channel, i);
 
-    if(delayAct - 20 < delayAmount && delayAct + 20 > delayAmount) {
-      insertIntoTwoDimensionalTable(&correlationResults.delayResults, channel, i, (delayAct + delayAmount) / 2);
-      insertIntoTwoDimensionalTable(&correlationResults.correlationResults, channel, i, (getValueFromTwoDimensionalTable(&correlationResults.correlationResults, channel, i) + correlation) / 2);
+    float weight = (deltaPeak > 0.0f) ? correlation / deltaPeak : 1.0f;
+    bool delayMatch = std::abs(existingDelay - delayEstimate) < 20.0f;
 
-      if(deltaPicoMaxAct < correlation) {
-        insertIntoTwoDimensionalTable(&correlationResults.deltaPeakMaxValues, channel, i, correlation);
-      } else {
-        insertIntoTwoDimensionalTable(&correlationResults.deltaPeakMaxValues, channel, i, deltaPicoMaxAct - 0.0001f);
+    if (delayMatch) {
+      float averagedDelay = (existingDelay + delayEstimate) * 0.5f;
+      float averagedCorr = (getValueFromTwoDimensionalTable(&stats.correlationResults, channel, i) + correlation) * 0.5f;
+      insertIntoTwoDimensionalTable(&stats.delayResults, channel, i, averagedDelay);
+      insertIntoTwoDimensionalTable(&stats.correlationResults, channel, i, averagedCorr);
+
+      float newDeltaPeak = std::max(deltaPeak, correlation - 0.0001f);
+      insertIntoTwoDimensionalTable(&stats.deltaPeakMaxValues, channel, i, newDeltaPeak);
+
+      float summed = getValueFromTwoDimensionalTable(&stats.summedResults, channel, i);
+      if (summed < 10.0f) {
+        insertIntoTwoDimensionalTable(&stats.summedResults, channel, i, summed + weight);
       }
 
-      float resultSumAct = getValueFromTwoDimensionalTable(&correlationResults.summedResults, channel, i);
-
-      if(resultSumAct < 10) {
-        insertIntoTwoDimensionalTable(&correlationResults.summedResults, channel, i, resultSumAct + factDeltaPicoMax);
-      }
-
-      noHubo = false;
+      updated = true;
     } else {
-      float resSumAct = getValueFromTwoDimensionalTable(&correlationResults.summedResults, channel, i);
-      if(resSumAct > 0) {
-        insertIntoTwoDimensionalTable(&correlationResults.summedResults, channel, i, resSumAct - factDeltaPicoMax);
+      float summed = getValueFromTwoDimensionalTable(&stats.summedResults, channel, i);
+      if (summed > 0.0f) {
+        insertIntoTwoDimensionalTable(&stats.summedResults, channel, i, summed - weight);
       }
     }
   }
 
-  if(noHubo) {
-    float sumTemp = 20.0f;
-    int pos = 0;
-    for(int o = 0 + 1; o < relativeRingBufferSize; o++) {
-      float resSumAct = getValueFromTwoDimensionalTable(&correlationResults.summedResults, channel, o);
-      if(sumTemp > resSumAct) {
-        sumTemp = resSumAct;
-        pos = o;
-      }
-    }
+  return updated;
+}
 
-    insertIntoTwoDimensionalTable(&correlationResults.correlationResults, channel, pos, correlation);
-    insertIntoTwoDimensionalTable(&correlationResults.phaseResults, channel, pos, phase);
-    insertIntoTwoDimensionalTable(&correlationResults.summedResults, channel, pos, 1.0f);
-    insertIntoTwoDimensionalTable(&correlationResults.delayResults, channel, pos, delayAmount);
-  }
+void DelayProcessor::insertNewStatisticalEntry(int channel, float correlation, float phase, float delayEstimate) {
+  auto& stats = delaySettings->correlationResults();
 
-  float coutSum = 0.0f;
-  float coutCorr = 0.0f;
-  float coutDelay = 0.0f;
+  float minSum = std::numeric_limits<float>::max();
+  int targetIndex = 0;
 
-  for(int o = 0; o < relativeRingBufferSize; o++) {
-    if(getValueFromTwoDimensionalTable(&correlationResults.summedResults, channel, o) > coutSum) {
-      coutSum = getValueFromTwoDimensionalTable(&correlationResults.summedResults, channel, o);
-      coutCorr = getValueFromTwoDimensionalTable(&correlationResults.correlationResults, channel, o);
-      coutDelay = getValueFromTwoDimensionalTable(&correlationResults.delayResults, channel, o);
+  for (int i = 1; i < relativeRingBufferSize; ++i) {
+    float sum = getValueFromTwoDimensionalTable(&stats.summedResults, channel, i);
+    if (sum < minSum) {
+      minSum = sum;
+      targetIndex = i;
     }
   }
 
-  float CorrSumIdxCh = correlationResults.correlationSums.getUnchecked(channel);
-  auto& trackingResults = delaySettings->trackingResults();
-  if(coutSum > CorrSumIdxCh) {
-    trackingResults.deltaSamples.set(channel, static_cast<int>(coutDelay));
+  insertIntoTwoDimensionalTable(&stats.correlationResults, channel, targetIndex, correlation);
+  insertIntoTwoDimensionalTable(&stats.phaseResults, channel, targetIndex, phase);
+  insertIntoTwoDimensionalTable(&stats.summedResults, channel, targetIndex, 1.0f);
+  insertIntoTwoDimensionalTable(&stats.delayResults, channel, targetIndex, delayEstimate);
+}
 
-    int max = 0;
-    int min = 800;
+void DelayProcessor::updateTrackingResultsIfBetter(int channel) {
+  auto& stats = delaySettings->correlationResults();
+  auto& tracking = delaySettings->trackingResults();
+  auto& comp = delaySettings->compensationSettings();
 
-    for(int i = 1; i < trackingResults.deltaSamples.size(); i++) {
-      int numAct = trackingResults.deltaSamples.getUnchecked(i);
-      if(numAct > max) {
-        max = numAct;
-      } else if(numAct < min) {
-        min = numAct;
-      }
-    }
+  float maxSum = 0.0f;
+  float winningCorrelation = 0.0f;
+  float winningDelay = 0.0f;
 
-    if(compensationSettings.minDelaySamples > min || compensationSettings.minDelaySamples < min - 20) {
-      compensationSettings.minDelaySamples = min;
-    }
-
-    int delayAct = 0;
-    int delayAnt = trackingResults.activeDelaySamples.getUnchecked(channel);
-    juce::ignoreUnused(delayAnt);
-    if(compensationSettings.minDelaySamples < 0) {
-      trackingResults.activeDelaySamples.set(0, std::abs(compensationSettings.minDelaySamples));
-      for(int i = 1; i < trackingResults.deltaSamples.size(); i++) {
-        delayAct = std::abs(trackingResults.deltaSamples.getUnchecked(i) - compensationSettings.minDelaySamples);
-        trackingResults.activeDelaySamples.set(i, delayAct);
-      }
-    } else {
-      trackingResults.activeDelaySamples.set(0, 0);
-      for(int i = 1; i < trackingResults.deltaSamples.size(); i++) {
-        delayAct = trackingResults.deltaSamples.getUnchecked(i);
-        trackingResults.activeDelaySamples.set(i, delayAct);
-      }
-    }
-
-    std::cout << channel;
-    std::cout << "    ";
-    std::cout << coutDelay;
-    std::cout << "    countSum: ";
-    std::cout << coutSum;
-    std::cout << "    DelayRef: ";
-    std::cout << trackingResults.activeDelaySamples.getUnchecked(0);
-    std::cout << "    Delaychannel: ";
-    std::cout << trackingResults.activeDelaySamples.getUnchecked(channel);
-    std::cout << "\n";
-    if(CorrSumIdxCh <= 3) {
-      correlationResults.correlationSums.set(channel, CorrSumIdxCh + 0.5f);
+  for (int i = 0; i < relativeRingBufferSize; ++i) {
+    float sum = getValueFromTwoDimensionalTable(&stats.summedResults, channel, i);
+    if (sum > maxSum) {
+      maxSum = sum;
+      winningCorrelation = getValueFromTwoDimensionalTable(&stats.correlationResults, channel, i);
+      winningDelay = getValueFromTwoDimensionalTable(&stats.delayResults, channel, i);
     }
   }
 
-  juce::ignoreUnused(coutCorr);
+  float currentSum = stats.correlationSums.getUnchecked(channel);
+  if (maxSum > currentSum) {
+    tracking.deltaSamples.set(channel, static_cast<int>(winningDelay));
+    updateTrackingDelaysFromSamples(channel);
+    stats.correlationSums.set(channel, currentSum <= 3.0f ? currentSum + 0.5f : currentSum);
+  }
+
+  juce::ignoreUnused(winningCorrelation);
+  DBG("Winning correlation: " << winningCorrelation);
+
+}
+
+void DelayProcessor::updateTrackingDelaysFromSamples(int currentChannel) {
+  auto& stats = delaySettings->correlationResults();
+  auto& tracking = delaySettings->trackingResults();
+  auto& comp = delaySettings->compensationSettings();
+
+  int minDelay = 800;
+  int maxDelay = 0;
+
+  for (int i = 1; i < tracking.deltaSamples.size(); ++i) {
+    int delay = tracking.deltaSamples.getUnchecked(i);
+    minDelay = std::min(minDelay, delay);
+    maxDelay = std::max(maxDelay, delay);
+  }
+
+  if (comp.minDelaySamples > minDelay || comp.minDelaySamples < minDelay - 20) {
+    comp.minDelaySamples = minDelay;
+  }
+
+  if (comp.minDelaySamples < 0) {
+    tracking.activeDelaySamples.set(0, std::abs(comp.minDelaySamples));
+    for (int i = 1; i < tracking.deltaSamples.size(); ++i) {
+      int delay = std::abs(tracking.deltaSamples.getUnchecked(i) - comp.minDelaySamples);
+      tracking.activeDelaySamples.set(i, delay);
+    }
+  } else {
+    tracking.activeDelaySamples.set(0, 0);
+    for (int i = 1; i < tracking.deltaSamples.size(); ++i) {
+      tracking.activeDelaySamples.set(i, tracking.deltaSamples.getUnchecked(i));
+    }
+  }
+
+  std::cout << currentChannel << "    " << comp.minDelaySamples
+            << "    countSum: " << stats.correlationSums.getUnchecked(currentChannel)
+            << "    DelayRef: " << tracking.activeDelaySamples.getUnchecked(0)
+            << "    Delaychannel: " << tracking.activeDelaySamples.getUnchecked(currentChannel)
+            << "\n";
 }
 } // namespace audio_plugin

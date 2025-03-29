@@ -34,7 +34,7 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   float getDeltaPeak(std::vector<float> inputVector, std::vector<int> outputVector);
   float getMaximumPeak(std::vector<float> inputVector, std::vector<int> outputVector);
   void extractPeakInformation(std::vector<float> inputVector, std::vector<int> outputVector);
-  void insertIntoStatisticalTable(int channel, float correlation, float phase, float delay);
+  void insertCorrelationObservation(int channel, float correlationValue, float phase, float delayEstimate);
 
   void analyzeAudioChannels();
   void applyCrossCorrelation(int channel);
@@ -91,6 +91,11 @@ class DelayProcessor : public juce::Component, public juce::Timer {
 
   float computeNormalizationGain(juce::AudioBuffer<float>* buffer, int channel);
   float computeCorrelationAtDelay(const float* ref, const float* tgt, int length, int delay);
+
+  bool tryUpdateExistingStatisticalEntry(int channel, float correlation, float delayEstimate);
+  void insertNewStatisticalEntry(int channel, float correlation, float phase, float delayEstimate);
+  void updateTrackingResultsIfBetter(int channel);
+  void updateTrackingDelaysFromSamples(int currentChannel);
 
   juce::AudioBuffer<float> sampleBuffer;
   juce::Array<float> crossCorrelationResults;
