@@ -89,6 +89,8 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   bool shouldPerformCrossCorrelation();
   void performCrossCorrelation(int channel);
 
+  float computeNormalizationGain(juce::AudioBuffer<float>* buffer, int channel);
+
   juce::AudioBuffer<float> sampleBuffer;
   juce::Array<float> crossCorrelationResults;
   std::vector<float> crossCorrelationResultsVector;

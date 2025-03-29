@@ -321,32 +321,30 @@ void DelayProcessor::handleCrossCorrelationPeaks(int channel) {
   }
 }
 
-void DelayProcessor::normalizeAudioBuffer(juce::AudioBuffer<float>* destinationBuffer) {
-  for(int channel = 0; channel < destinationBuffer->getNumChannels(); channel++) {
-    float maxSample = 0;
-    float minSample = 0;
-    [[maybe_unused]] float peak = 0.0f;
-
-    for(int smpl = 0; smpl < destinationBuffer->getNumSamples(); smpl++) {
-      if(destinationBuffer->getSample(channel, smpl) > maxSample) {
-        maxSample = destinationBuffer->getSample(channel, smpl);
-        if(channel == 1) {
-          peak = static_cast<float>(smpl);
-        }
-      } else if(destinationBuffer->getSample(channel, smpl) < minSample) {
-        minSample = destinationBuffer->getSample(channel, smpl);
-        if(channel == 1) {
-          peak = static_cast<float>(smpl);
-        }
-      }
-    }
-    if(maxSample > (minSample * -1)) {
-      destinationBuffer->applyGain(channel, 0, destinationBuffer->getNumSamples(), 1 / maxSample);
-    } else {
-      destinationBuffer->applyGain(channel, 0, destinationBuffer->getNumSamples(), 1 / (minSample * -1));
-    }
+void DelayProcessor::normalizeAudioBuffer(juce::AudioBuffer<float>* buffer) {
+  for (int channel = 0; channel < buffer->getNumChannels(); ++channel) {
+    float gain = computeNormalizationGain(buffer, channel);
+    buffer->applyGain(channel, 0, buffer->getNumSamples(), gain);
   }
 }
+
+float DelayProcessor::computeNormalizationGain(juce::AudioBuffer<float>* buffer, int channel) {
+  float maxSample = 0.0f;
+  float minSample = 0.0f;
+
+  for (int i = 0; i < buffer->getNumSamples(); ++i) {
+    float sample = buffer->getSample(channel, i);
+    if (sample > maxSample) maxSample = sample;
+    if (sample < minSample) minSample = sample;
+  }
+
+  float normalizationFactor = (maxSample > -minSample)
+    ? 1.0f / maxSample
+    : 1.0f / (-minSample);
+
+  return normalizationFactor;
+}
+
 
 void DelayProcessor::computeCrossCorrelation(juce::AudioBuffer<float>* destinationBuffer, int maxDelayInSamples) {
   bool normalizeAudioBuffer = false;
