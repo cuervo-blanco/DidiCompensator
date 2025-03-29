@@ -214,10 +214,15 @@ bool DelayProcessor::validateAmplitudeResults(int channel) {
 }
 
 void DelayProcessor::updateReferenceAmplitudes() {
+  updateReferenceMaxAmplitude();
+  updateReferenceAverageAmplitude();
+}
+
+void DelayProcessor::updateReferenceMaxAmplitude(){
   auto& compSettings = delaySettings->compensationSettings();
   auto& bufSettings = delaySettings->bufferSettings();
   auto& ampResults = delaySettings->amplitudeResults();
-  auto*& ringBuffer = delaySettings->ringBuffer();
+  auto& ringBuffer = delaySettings->ringBuffer();
 
   delayInSamples = (compSettings.crossCorrelationWindowSize / 2) + 1;
 
@@ -227,17 +232,22 @@ void DelayProcessor::updateReferenceAmplitudes() {
     static_cast<SampleTime>(bufSettings.bufferSize),
     static_cast<SampleTime>(bufSettings.bufferSize));
 
-  float previousMaxAmplitude = ampResults.globalMaxAmplitude.getUnchecked(
-    compSettings.referenceTrack);
+  float previousMaxAmplitude = ampResults.globalMaxAmplitude.getUnchecked(compSettings.referenceTrack);
 
-  if(referenceMaxAmplitude > previousMaxAmplitude) {
-    ampResults.globalMaxAmplitude.set(
-      compSettings.referenceTrack, referenceMaxAmplitude);
-  } else if(previousMaxAmplitude > compSettings.detectionThreshold) {
+  if (referenceMaxAmplitude > previousMaxAmplitude) {
+    ampResults.globalMaxAmplitude.set(compSettings.referenceTrack, referenceMaxAmplitude);
+  } else if (previousMaxAmplitude > compSettings.detectionThreshold) {
     ampResults.globalMaxAmplitude.set(
       compSettings.referenceTrack,
       previousMaxAmplitude - GLOBAL_AMPLITUDE_DECAY);
   }
+}
+
+void DelayProcessor::updateReferenceAverageAmplitude(){
+  auto& compSettings = delaySettings->compensationSettings();
+  auto& bufSettings = delaySettings->bufferSettings();
+  auto& ampResults = delaySettings->amplitudeResults();
+  auto& ringBuffer = delaySettings->ringBuffer();
 
   float referenceAvgAmplitude = ringBuffer->getAverageAmplitude(
     compSettings.referenceTrack,
@@ -245,8 +255,7 @@ void DelayProcessor::updateReferenceAmplitudes() {
     static_cast<SampleTime>(compSettings.crossCorrelationWindowSize),
     static_cast<SampleTime>(bufSettings.bufferSize));
 
-  ampResults.averageAmplitude.set(
-    compSettings.referenceTrack, referenceAvgAmplitude);
+  ampResults.averageAmplitude.set(compSettings.referenceTrack, referenceAvgAmplitude);
 }
 
 bool DelayProcessor::shouldPerformCrossCorrelation() {
