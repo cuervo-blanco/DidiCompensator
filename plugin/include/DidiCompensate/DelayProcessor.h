@@ -69,7 +69,6 @@ class DelayProcessor : public juce::Component, public juce::Timer {
   void initializeSampleBuffers();
 
   void detectAndUpdatePeaks(int channel);
-
   void updateInstantaneousPeak(int channel);
   void updateGlobalMaxAmplitude(int channel);
   void updateAverageAmplitude(int channel);

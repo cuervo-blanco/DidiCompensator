@@ -16,25 +16,25 @@ struct IOSetup {
 class AudioDeviceHandler {
   public:
   AudioDeviceHandler(std::shared_ptr<juce::AudioDeviceManager> newDeviceManager);
-  ~AudioDeviceHandler();
+  virtual ~AudioDeviceHandler();
 
   const juce::OwnedArray<juce::AudioIODeviceType>& getDeviceTypes();
-  juce::StringArray getDeviceList();
+  virtual juce::StringArray getDeviceList();
 
-  juce::StringArray getAvailableSampleRatesList();
-  juce::Array<int> getAvailableSampleRates();
+  virtual juce::StringArray getAvailableSampleRatesList();
+  virtual juce::Array<int> getAvailableSampleRates();
   juce::StringArray getAvailableBufferSizesList();
-  juce::Array<int> getAvailableBufferSizes();
+  virtual juce::Array<int> getAvailableBufferSizes();
 
   juce::String getInputDeviceName();
-  int getInputDeviceIndex();
+  virtual int getInputDeviceIndex();
   juce::String getOutputDeviceName();
-  int getOutputDeviceIndex();
+  virtual int getOutputDeviceIndex();
 
   int getInputChannelCount();
-  int getMaxInputChannelCount();
+  virtual int getMaxInputChannelCount();
   int getOutputChannelCount();
-  int getMaxOutputChannelCount();
+  virtual int getMaxOutputChannelCount();
 
   void initialize(audio_plugin::IOSetup initialSetup);
   void setNumInputs(int numInputs);

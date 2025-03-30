@@ -519,7 +519,6 @@ void DelayProcessor::insertNewStatisticalEntry(int channel, float correlation, f
 void DelayProcessor::updateTrackingResultsIfBetter(int channel) {
   auto& stats = delaySettings->correlationResults();
   auto& tracking = delaySettings->trackingResults();
-  auto& comp = delaySettings->compensationSettings();
 
   float maxSum = 0.0f;
   float winningCorrelation = 0.0f;
