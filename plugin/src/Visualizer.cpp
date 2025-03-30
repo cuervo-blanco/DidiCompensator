@@ -11,15 +11,19 @@ Visualizer::Visualizer()
 Visualizer::~Visualizer() {
 }
 
-void Visualizer::configureVisualizer(audio_settings::Settings* newSettings) {
+void Visualizer::configureVisualizer(audio_settings::Settings* newSettings, bool async) {
   visualizerSettings = newSettings;
-  tabComponent.addTab("Resumen", juce::Colours::transparentBlack, &configSummary, true);
-  tabComponent.addTab(juce::CharPointer_UTF8("Configuraci\xc3\xb3n de fuentes"), juce::Colours::transparentBlack, &sourceConfig, true);
-  tabComponent.addTab(juce::CharPointer_UTF8("Configuraci\xc3\xb3n de DSP"), juce::Colours::transparentBlack, &dspConfig, true);
+  tabComponent.addTab("Resumen", juce::Colours::transparentBlack, &configSummary, false);
+  tabComponent.addTab(juce::CharPointer_UTF8("Configuraci\xc3\xb3n de fuentes"), juce::Colours::transparentBlack, &sourceConfig, false);
+  tabComponent.addTab(juce::CharPointer_UTF8("Configuraci\xc3\xb3n de DSP"), juce::Colours::transparentBlack, &dspConfig, false);
 
   addAndMakeVisible(tabComponent);
 
-  juce::MessageManager::callAsync([this] { activateButtons(); });
+   if (async) {
+        juce::MessageManager::callAsync([this] { activateButtons(); });
+   } else {
+        activateButtons();
+    }
 }
 
 void Visualizer::activateButtons() {

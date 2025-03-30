@@ -52,7 +52,7 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
   void getStateInformation(juce::MemoryBlock& destData) override;
   void setStateInformation(const void* data, int sizeInBytes) override;
 
-  audio_settings::Settings& getSettings();
+  virtual audio_settings::Settings& getSettings();
   RingBuffer& getRingBuffer();
   std::shared_ptr<juce::AudioDeviceManager> getDeviceManager();
   AudioDeviceHandler& getAudioDeviceHandler();

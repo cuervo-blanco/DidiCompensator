@@ -103,7 +103,7 @@ class Visualizer : public juce::Component {
   void paint(juce::Graphics&) override;
   void resized() override;
 
-  void configureVisualizer(audio_settings::Settings* newSettings);
+  void configureVisualizer(audio_settings::Settings* newSettings, bool async = false);
   void logFrameData(juce::Array<juce::Array<float>>* array, juce::String name);
   void logFrame(juce::Array<float>* array, juce::String name);
   void updateVirtualSourceVisualizer();

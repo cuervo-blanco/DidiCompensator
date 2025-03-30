@@ -22,8 +22,11 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g) {
 }
 
 void AudioPluginAudioProcessorEditor::resized() {
-  // This is generally where you'll want to lay out the positions of any
-  // subcomponents in your editor..
   didiVisualizer.setBounds(getLocalBounds().reduced(5));
 }
+
+Visualizer& AudioPluginAudioProcessorEditor::getVisualizer() {
+    return didiVisualizer;
+}
+
 } // namespace audio_plugin
