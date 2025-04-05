@@ -29,7 +29,6 @@ public:
 
     bool hasAnalysisEnabled(int channel) const;
     int numberOfCrossCorrelationFrames() const;
-
 private:
   friend class TestDelayProcessor;
     void timerCallback() override;
