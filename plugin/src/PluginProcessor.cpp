@@ -171,7 +171,7 @@ std::pair<int64_t, int64_t> AudioPluginAudioProcessor::getChannelDelays(int ch) 
   return std::make_pair(static_cast<int64_t>(newDelayOffset), static_cast<int64_t>(oldDelayOffset));
 }
 
-bool AudioPluginAudioProcessor::shouldApplyCrossFade(int oldDelayOffset, int newDelayOffset) {
+bool AudioPluginAudioProcessor::shouldApplyCrossFade(int64_t oldDelayOffset, int64_t newDelayOffset) {
   return std::abs(newDelayOffset - oldDelayOffset) > DELAY_ADJUSTMENT_THRESHOLD;
 }
 

@@ -51,7 +51,7 @@ class RingBuffer : public juce::Component {
   SampleTime getEndTime() const;
   SampleTime getBufferSize() const;
   int getNumChannels() const;
-  int getSample(int channel, int sampleNumber) const;
+  float getSample(int channel, int sampleNumber) const;
   juce::AudioBuffer<float> getInternalBuffer() const;
 
   private:

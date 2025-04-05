@@ -99,7 +99,7 @@ void DelayProcessor::updateGlobalMaxAmplitude(int channel){
   DBG("globalMaxAmplitude size: " << amplitudeResults.globalMaxAmplitude.size());
   DBG("Trying to access channel: " << channel);
 
-  float newPeak = ringBuffer->getMaxAmplitude(channel, static_cast<SampleTime>(delayInSamples), bufferSize, bufferSize);
+  float newPeak = ringBuffer->getMaxAmplitude(channel, delayInSamples, bufferSize, bufferSize);
   float lastPeak = amplitudeResults.globalMaxAmplitude.getUnchecked(channel);
 
   if (newPeak > lastPeak) {

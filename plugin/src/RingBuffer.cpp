@@ -64,9 +64,9 @@ void RingBuffer::deallocateBuffer() {
 }
 
 void RingBuffer::writeBufferMultiChannel(const WriteFrame& writeFrame){
-    int destinationOffset = writeFrame.writeBounds.writeStart;
-    int srcOffset = writeFrame.writeBounds.writeOffset;
-    int numSamples = writeFrame.writeBounds.writeDuration;
+    int destinationOffset = static_cast<int>(writeFrame.writeBounds.writeStart);
+    int srcOffset = static_cast<int>(writeFrame.writeBounds.writeOffset);
+    int numSamples = static_cast<int>(writeFrame.writeBounds.writeDuration);
 
     auto sourceBuffer = writeFrame.sourceBuffer;
     auto destinationBuffer = writeFrame.destinationBuffer;
@@ -173,8 +173,8 @@ void RingBuffer::handleSplitWrite(WriteFrame& writeFrame) {
 }
 
 void RingBuffer::copyBufferSingleChannel(const ReadFrame& readFrame) {
-    auto srcOffset = readFrame.firstFrameMap.sourceFrame.offset.value_or(0);
-    auto destOffset = readFrame.firstFrameMap.destinationFrame.offset.value_or(0); 
+    auto srcOffset = static_cast<int>(readFrame.firstFrameMap.sourceFrame.offset.value_or(0));
+    auto destOffset = static_cast<int>(readFrame.firstFrameMap.destinationFrame.offset.value_or(0));
     auto numSamples = readFrame.firstFrameMap.readDuration.value_or(DEFAULT_ZERO);
 
     if (numSamples == 0) {
@@ -184,13 +184,17 @@ void RingBuffer::copyBufferSingleChannel(const ReadFrame& readFrame) {
     int sourceChannel = readFrame.firstFrameMap.sourceFrame.channel;
     int destinationChannel = readFrame.firstFrameMap.destinationFrame.channel;
     
-    auto numSamplesToCopy = std::min(static_cast<SampleRange>(numSamples), destinationBuffer->getNumSamples() - destOffset);
+    auto numSamplesToCopy = std::min(
+        static_cast<SampleRange>(numSamples), 
+        static_cast<SampleRange>(destinationBuffer->getNumSamples() - destOffset)
+    );
+    int numSamplesToCopyInt = static_cast<int>(numSamplesToCopy);
 
     auto& sourceBuffer = getSourceBuffer(readFrame);
 
     if (destOffset < sourceBuffer.getNumSamples()) {
         destinationBuffer->copyFrom(destinationChannel, destOffset, sourceBuffer, sourceChannel, srcOffset, 
-                              numSamplesToCopy);
+                              numSamplesToCopyInt);
     } 
 
 }
@@ -312,7 +316,7 @@ SampleRange RingBuffer::wrappedOffset(SampleRange framePosition) {
 
 RingBufferResult RingBuffer::readCrossFade(ReadFrame& readFrame) {
   auto readDuration = readFrame.firstFrameMap.readDuration.value_or(DEFAULT_ZERO);
-  auto blendFactor = readFrame.firstFrameMap.blendFactor.value_or(DEFAULT_BLEND);
+  auto blendFactor = static_cast<int>(readFrame.firstFrameMap.blendFactor.value_or(DEFAULT_BLEND));
 
   RingBufferResult error = validateCrossFadeParameters(readDuration, blendFactor);
   if(error != RingBufferResult::OK) {
@@ -371,14 +375,14 @@ void RingBuffer::applyCrossFadeMixing(ReadFrame readFrame) {
     auto internalRingBufferSize = static_cast<SampleRange>(ringBufferSize);
 
     auto sourceIndex = computeWrappedIndex(sourceOffset + i, bufferSize);
-    auto earlierSample = sourceBuffer.getSample(sourceChannel, sourceIndex);
+    auto earlierSample = sourceBuffer.getSample(sourceChannel, static_cast<int>(sourceIndex));
 
     auto destinationIndex = computeWrappedIndex(destinationOffset + i - numSamplesCrossFade, internalRingBufferSize);
-    auto laterSample = sourceBuffer.getSample(sourceChannel, destinationIndex);
+    auto laterSample = sourceBuffer.getSample(sourceChannel, static_cast<int>(destinationIndex));
 
     auto crossfadeWeight = factor * i;
     auto mixedSample = (earlierSample * (1.0 - crossfadeWeight)) + (laterSample * crossfadeWeight);
-    destinationBuffer->setSample(destinationChannel, i, mixedSample);
+    destinationBuffer->setSample(destinationChannel, static_cast<int>(i), static_cast<float>(mixedSample));
   }
 }
 SampleRange RingBuffer::computeWrappedIndex(SampleRange index, SampleRange bufferSize) {
@@ -444,7 +448,7 @@ juce::AudioBuffer<float> RingBuffer::getInternalBuffer() const {
   return internalBuffer;
 }
 
-int RingBuffer::getSample(int channel, int sampleNumber) const {
+float RingBuffer::getSample(int channel, int sampleNumber) const {
   return internalBuffer.getSample(channel, sampleNumber);
 }
 
@@ -454,7 +458,7 @@ float RingBuffer::getMaxAmplitude(int channel, int delay, SampleTime numSamples,
     return 0.0f;
   }
   float maxSample = 0;
-  int32_t sourceOffset = computeBufferOffset(delay, bufferSize);
+  auto sourceOffset = computeBufferOffset(delay, bufferSize);
 
   if(internalBuffer.getNumSamples() == 0) {
     DBG("Error: internalBuffer has zero samples! Preventing modulo crash.");
@@ -463,7 +467,7 @@ float RingBuffer::getMaxAmplitude(int channel, int delay, SampleTime numSamples,
 
   auto blockSize = static_cast<int>(numSamples);
   for(int i = 0; i < blockSize; i++) {
-    int off = (sourceOffset + i) % internalBuffer.getNumSamples();
+    int off = static_cast<int>((sourceOffset + i) % internalBuffer.getNumSamples());
     float sample = internalBuffer.getSample(channel, off);
 
     if(sample > maxSample) {
@@ -481,7 +485,7 @@ float RingBuffer::getAverageAmplitude(int channel, int delay, SampleTime numSamp
   }
 
   float promSample = 0;
-  int32_t sourceOffset = computeBufferOffset(delay, bufferSize);
+  auto sourceOffset = computeBufferOffset(delay, bufferSize);
   if(internalBuffer.getNumSamples() == 0) {
     DBG("Error: internalBuffer has zero samples! Preventing modulo crash.");
     return 0.0f;
@@ -489,7 +493,7 @@ float RingBuffer::getAverageAmplitude(int channel, int delay, SampleTime numSamp
 
   auto blockSize = static_cast<int>(numSamples);
   for(int i = 0; i < blockSize; i++) {
-    int offset = (sourceOffset + i) % internalBuffer.getNumSamples();
+    int offset = static_cast<int>((sourceOffset + i) % internalBuffer.getNumSamples());
     float sample = internalBuffer.getSample(channel, offset);
     promSample = promSample + sample;
   }

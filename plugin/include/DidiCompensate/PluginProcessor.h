@@ -64,7 +64,7 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
   void processDelayCompensation(juce::AudioBuffer<float>& buffer);
   void processChannelCompensation(juce::AudioBuffer<float>& buffer, int channel);
   std::pair<int64_t, int64_t> getChannelDelays(int ch);
-  bool shouldApplyCrossFade(int oldDelay, int newDelay);
+  bool shouldApplyCrossFade(int64_t oldDelay, int64_t newDelay);
 
   void applyCrossFade(SampleFrame frameSample1, SampleFrame frameSample2, juce::AudioBuffer<float>& buffer);
   void applyStandardRead(SampleFrame frameSample1, SampleFrame frameSample2, juce::AudioBuffer<float>& buffer);
