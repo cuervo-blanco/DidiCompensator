@@ -22,8 +22,6 @@ public:
     void updateAverageAmplitude(int channel);
     void updateInstantaneousPeak(int channel);
 
-    // Combine your old logic that picks the channel with the highest amplitude 
-    // threshold into something that returns that channel index
     int findChannelWithMaxPeak(const juce::Array<bool>& activeChannels);
 
     bool validateAmplitudeResults(int channel);
