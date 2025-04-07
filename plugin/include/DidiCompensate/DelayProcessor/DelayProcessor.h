@@ -33,11 +33,6 @@ public:
 private:
     void timerCallback() override;
 
-    void initializeCompensationSettings();
-    void initializeAnalysisResults();
-    void initializeCorrelationResults(audio_settings::DelayCorrelationResults& results, int channel);
-    void initializeSampleBuffers();
-
     std::unique_ptr<AmplitudeAnalyzer> amplitudeAnalyzer;
     std::unique_ptr<CrossCorrelationAnalyzer> crossCorrelationAnalyzer;
     std::unique_ptr<CorrelationTracker> correlationTracker;
