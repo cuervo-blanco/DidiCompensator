@@ -23,7 +23,10 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Visualizer.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/DelayProcessor.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/DelayProcessor/DelayProcessor.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/DelayProcessor/AmplitudeAnalyzer.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/DelayProcessor/CrossCorrelationAnalyzer.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/DelayProcessor/CorrelationTracker.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/DeviceManager.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/RingBuffer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Settings.cpp
@@ -33,7 +36,10 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/PluginProcessor.h
         ${INCLUDE_DIR}/PluginEditor.h
         ${INCLUDE_DIR}/Visualizer.h
-        ${INCLUDE_DIR}/DelayProcessor.h
+        ${INCLUDE_DIR}/DelayProcessor/DelayProcessor.h
+        ${INCLUDE_DIR}/DelayProcessor/AmplitudeAnalyzer.h
+        ${INCLUDE_DIR}/DelayProcessor/CrossCorrelationAnalyzer.h
+        ${INCLUDE_DIR}/DelayProcessor/CorrelationTracker.h
         ${INCLUDE_DIR}/DeviceManager.h
         ${INCLUDE_DIR}/RingBuffer.h
         ${INCLUDE_DIR}/Settings.h

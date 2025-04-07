@@ -219,6 +219,11 @@ AudioDeviceHandler::AudioDeviceHandler(std::shared_ptr<juce::AudioDeviceManager>
         DBG("Warning: deviceManager is nullptr. Some functions may not work.");
     }
 }
+AudioDeviceHandler::AudioDeviceHandler(juce::AudioDeviceManager* existingManager)
+    : deviceManager(existingManager, [](juce::AudioDeviceManager*) {
+          // no-op deleter, so we don’t delete a stack-allocated mock
+      }) {}
+
 
 AudioDeviceHandler::~AudioDeviceHandler() {
   if (deviceManager != nullptr) {

@@ -1,8 +1,8 @@
-#include "DelayProcessor.h"
-#include "AmplitudeAnalyzer.h"
-#include "CrossCorrelationAnalyzer.h"
-#include "CorrelationTracker.h"
-#include "Settings.h"
+#include "DidiCompensate/DelayProcessor/DelayProcessor.h"
+#include "DidiCompensate/DelayProcessor/AmplitudeAnalyzer.h"
+#include "DidiCompensate/DelayProcessor/CrossCorrelationAnalyzer.h"
+#include "DidiCompensate/DelayProcessor/CorrelationTracker.h"
+#include "DidiCompensate/Settings.h"
 
 namespace audio_plugin {
 
@@ -21,6 +21,11 @@ void DelayProcessor::initialize(audio_settings::Settings* settingsConfig){
         (delaySettings->compensationSettings().crossCorrelationWindowSize 
             / delaySettings->bufferSettings().bufferSize) 
         + 1;
+    delaySettings->compensationSettings().minDelaySamples = 
+      std::min(
+          delaySettings->compensationSettings().minDelaySamples, 
+          delaySettings->compensationSettings().maxDelaySamples
+      );
 
     activeChannelsForAnalysis.clearQuick();
     activeChannelsForAnalysis.insertMultiple(
@@ -28,8 +33,11 @@ void DelayProcessor::initialize(audio_settings::Settings* settingsConfig){
     );
 
     amplitudeAnalyzer->initialize(delaySettings);
-    crossCorrelationAnalyzer->initialize(delaySettings);
+    crossCorrelationAnalyzer->initialize(delaySettings, relativeRingBufferSize);
     correlationTracker->initialize(delaySettings, relativeRingBufferSize);
+    for(int ch = 0; ch < delaySettings->channelsToAnalyze(); ++ch) {
+      enableAnalysisForChannel(ch);
+    }
 }
 
 int DelayProcessor::numberOfCrossCorrelationFrames() const {
@@ -58,10 +66,10 @@ bool DelayProcessor::hasAnalysisEnabled(int channel) const {
 }
 
 void DelayProcessor::analyzeAudioChannels() {
-    for (int ch = 0; ch < delaySettings->inputChannels(); ++ch)
-    {
-        if (! hasAnalysisEnabled(ch))
+    for (int ch = 0; ch < delaySettings->inputChannels(); ++ch){
+        if (! hasAnalysisEnabled(ch)){
             continue;
+        }
 
         amplitudeAnalyzer->updateGlobalMaxAmplitude(ch);
         amplitudeAnalyzer->updateAverageAmplitude(ch);
@@ -72,20 +80,19 @@ void DelayProcessor::analyzeAudioChannels() {
                               activeChannelsForAnalysis
                           );
 
-    if (selectedChannel >= 0 && isFree)
-    {
+    if (selectedChannel >= 0 && isFree) {
         applyCrossCorrelation(selectedChannel);
     }
 }
 
 void DelayProcessor::applyCrossCorrelation(int channel) {
-    if (! amplitudeAnalyzer->validateAmplitudeResults(channel))
+    if (! amplitudeAnalyzer->validateAmplitudeResults(channel)){
         return;
+    }
 
     amplitudeAnalyzer->updateReferenceAmplitudes();
 
-    if (amplitudeAnalyzer->shouldPerformCrossCorrelation())
-    {
+    if (amplitudeAnalyzer->shouldPerformCrossCorrelation()){
         isFree = false;
 
         crossCorrelationAnalyzer->prepareSampleFrames(channel);
@@ -97,8 +104,8 @@ void DelayProcessor::applyCrossCorrelation(int channel) {
         if (peakInfo.peakAmplitudeDiff > CrossCorrelationAnalyzer::PEAK_DETECTION_THRESHOLD) {
             correlationTracker->insertCorrelationObservation(channel, 
                                                              peakInfo.peakAmplitudeDiff,
-                                                             1.0f
-                                                             (float)peakInfo.primaryPeakOffset);
+                                                             1.0f,
+                                                             static_cast<float>(peakInfo.primaryPeakOffset));
         }
         startTimer(50);
     }

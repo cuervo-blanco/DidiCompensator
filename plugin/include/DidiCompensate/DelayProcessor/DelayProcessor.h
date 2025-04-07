@@ -7,6 +7,7 @@
 #include "AmplitudeAnalyzer.h"
 #include "CrossCorrelationAnalyzer.h"
 #include "CorrelationTracker.h"
+#include "DidiCompensate/Utilities/PeakFinder.h"
 
 namespace audio_settings { 
     struct Settings; 
@@ -30,13 +31,7 @@ public:
     bool hasAnalysisEnabled(int channel) const;
     int numberOfCrossCorrelationFrames() const;
 private:
-  friend class TestDelayProcessor;
     void timerCallback() override;
-    void detectAndUpdatePeaks(int channel);
-    void selectMaxPeakForCrossCorrelation();
-    void handleCrossCorrelationPeaks(int channel);
-    void performCrossCorrelation(int channel);
-    bool isChannelEnabledForAnalysis(int channel) const;
 
     void initializeCompensationSettings();
     void initializeAnalysisResults();

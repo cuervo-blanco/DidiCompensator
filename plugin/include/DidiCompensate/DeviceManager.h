@@ -1,5 +1,6 @@
 #pragma once
 
+
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -16,6 +17,7 @@ struct IOSetup {
 class AudioDeviceHandler {
   public:
   AudioDeviceHandler(std::shared_ptr<juce::AudioDeviceManager> newDeviceManager);
+  AudioDeviceHandler(juce::AudioDeviceManager* existingManager); // non-owning, for tests
   virtual ~AudioDeviceHandler();
 
   const juce::OwnedArray<juce::AudioIODeviceType>& getDeviceTypes();
@@ -36,10 +38,10 @@ class AudioDeviceHandler {
   int getOutputChannelCount();
   virtual int getMaxOutputChannelCount();
 
-  void initialize(audio_plugin::IOSetup initialSetup);
-  void setNumInputs(int numInputs);
-  void setNumOutputs(int numOutputs);
-  void setNumInputsAndOutputs(audio_plugin::IOSetup initialSetup);
+  virtual void initialize(audio_plugin::IOSetup initialSetup);
+  virtual void setNumInputs(int numInputs);
+  virtual void setNumOutputs(int numOutputs);
+  virtual void setNumInputsAndOutputs(audio_plugin::IOSetup initialSetup);
 
   private:
   void flipBit(juce::BigInteger& channels, int index, int minNumber, int maxNumber);
