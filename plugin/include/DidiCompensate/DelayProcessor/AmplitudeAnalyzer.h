@@ -13,6 +13,7 @@ class AmplitudeAnalyzer {
 public:
     static constexpr float CROSS_CORRELATION_SENSITIVITY = 0.8f;
     static constexpr float GLOBAL_AMPLITUDE_DECAY = 0.0005f;
+
     AmplitudeAnalyzer() = default;
     ~AmplitudeAnalyzer() = default;
 
