@@ -1,6 +1,6 @@
 #pragma once
 
-#include "DelayProcessor.h"
+#include "DelayProcessor/DelayProcessor.h"
 #include "Utilities/Interpolation.h"
 #include "Utilities/FrameConfig.h"
 
@@ -41,11 +41,11 @@ class RingBuffer : public juce::Component {
   RingBufferResult writeAudioData(juce::AudioBuffer<float>* audioBuffer, SampleTime sizeOfBufferInFrames, int writeOffset = 0);
   RingBufferResult readSingleChannelAudioData(ReadFrame& readFrame);
   RingBufferResult readCrossFade(ReadFrame& readFrame);
-  RingBufferResult readLargerBuffer(ReadFrame& readFrame, SampleTime readSize);
+  virtual RingBufferResult readLargerBuffer(ReadFrame& readFrame, SampleTime readSize);
 
   SampleRange computeBufferOffset(SampleRange delaySamples, SampleTime frameCount);
-  float getMaxAmplitude(int channel, int delay, SampleTime numSamples, SampleTime bufferSize);
-  float getAverageAmplitude(int channel, int delay, SampleTime numSamples, SampleTime bufferSize);
+  virtual float getMaxAmplitude(int channel, int delay, SampleTime numSamples, SampleTime bufferSize);
+  virtual float getAverageAmplitude(int channel, int delay, SampleTime numSamples, SampleTime bufferSize);
 
   SampleTime getStartTime() const;
   SampleTime getEndTime() const;

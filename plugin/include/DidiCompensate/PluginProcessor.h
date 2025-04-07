@@ -3,7 +3,7 @@
 #include "Visualizer.h"
 #include "DeviceManager.h"
 #include "RingBuffer.h"
-#include "DelayProcessor.h"
+#include "DelayProcessor/DelayProcessor.h"
 #include "Settings.h"
 #include "Utilities/FrameConfig.h"
 
