@@ -60,167 +60,164 @@ void PeakFinder::scalar(float scalar, std::vector<float> input, std::vector<floa
     output[i] = scalar * input[i];
 }
 
-void PeakFinder::findPeaks(const std::vector<float>& signal,
-                      std::vector<int>& peaks,
-                      bool includeEndpoints,
-                      float extremaType){
-  auto minIdx = distance(signal.begin(), min_element(signal.begin(), signal.end()));
-  auto maxIdx = distance(signal.begin(), max_element(signal.begin(), signal.end()));
-
-  float sel = (signal[static_cast<size_t>(maxIdx)] - signal[static_cast<size_t>(minIdx)]) / 4.0f;
-  int len0 = static_cast<int>(signal.size());
-
-  std::vector<float> x0 = signal;
-  scalar(extremaType, x0, x0);
-
-  std::vector<float> dx;
-  diff(signal, dx);
-  replace(dx.begin(), dx.end(), 0.0f, -PeakFinder::EPS);
-  std::vector<float> dsignal(dx.begin(), dx.end() - 1);
-  std::vector<float> dsignal_1(dx.begin() + 1, dx.end());
-  std::vector<float> dsignal_2;
-
-  product(dsignal, dsignal_1, dsignal_2);
-
-  std::vector<int> ind;
-  indicesLessThan(dsignal_2, 0, ind); // Find where the derivative changes sign
-  std::vector<float> x;
-  float leftMin = 0.0f;
-  int minMagIdx = 0;
-  float minMag = 0.0f;
-
-  if(includeEndpoints) {
-    gather(x0, ind, x);
-    x.insert(x.begin(), signal[0]);
-    x.insert(x.end(), signal[signal.size() - 1]);
-    ind.insert(ind.begin(), 1);
-    ind.insert(ind.end(), len0);
-    minMagIdx = static_cast<int>(distance(x.begin(), std::min_element(x.begin(), x.end())));
-    minMag = x[static_cast<size_t>(minMagIdx)];
-    leftMin = minMag;
-  } else {
-    gather(x0, ind, x);
-    if(x.size() > 2) {
-      minMagIdx = static_cast<int>(distance(x.begin(), std::min_element(x.begin(), x.end())));
-      minMag = x[static_cast<size_t>(minMagIdx)];
-      leftMin = x[0] < signal[0] ? x[0] : signal[0];
-    }
-  }
-
-  int len = static_cast<int>(x.size());
-
-  if(len > 2) {
-    float tempMag = minMag;
-    bool foundPeak = false;
-    int ii;
-
-    if(includeEndpoints) {
-      // Deal with first point a little differently since tacked it on
-      // Calculate the sign of the derivative since we tacked the first
-      //  point on it does not neccessarily alternate like the rest.
-      std::vector<float> xSub0(x.begin(), x.begin() + 3);
-      std::vector<float> xDiff;
-      diff(xSub0, xDiff);
-
-      std::vector<int> signDx;
-      sign(xDiff, signDx);
-
-      if(signDx[0] <= 0) // The first point is larger or equal to the second
-      {
-        if(signDx[0] == signDx[1]) // Want alternating signs
-        {
-          x.erase(x.begin() + 1);
-          ind.erase(ind.begin() + 1);
-          len = len - 1;
-        }
-      } else // First point is smaller than the second
-      {
-        if(signDx[0] == signDx[1]) // Want alternating signs
-        {
-          x.erase(x.begin());
-          ind.erase(ind.begin());
-          len = len - 1;
-        }
-      }
-    }
-
-    //Skip the first point if it is smaller so we always start on maxima
-    if(x[0] >= x[1])
-      ii = 0;
-    else
-      ii = 1;
-
-    //Preallocate max number of maxima
-    float maxPeaks = static_cast<float>(ceilf(static_cast<float>(len) / 2.0f));
-    std::vector<int> peakLoc(static_cast<size_t>(maxPeaks), 0);
-    std::vector<float> peakMag(static_cast<std::vector<float>::size_type>(std::ceil(len / 2.0f)), 0.0);
-    int cInd = 1;
-    int tempLoc = 0;
-
-    while(ii < len) {
-      ii = ii + 1; //This is a peak
-      //Reset peak finding if we had a peak and the next peak is bigger
-      //than the last or the left min was small enough to reset.
-      if(foundPeak) {
-        tempMag = minMag;
-        foundPeak = false;
-      }
-
-      //Found new peak that was lager than temp mag and selectivity larger
-      //than the minimum to its left.
-
-      if(x[static_cast<size_t>(ii - 1)] > tempMag && x[static_cast<size_t>(ii - 1)] > leftMin + sel) {
-        tempLoc = ii - 1;
-        tempMag = x[static_cast<size_t>(ii - 1)];
-      }
-
-      //Make sure we don't iterate past the length of our vector
-      if(ii == len)
-        break; //We assign the last point differently out of the loop
-
-      ii = ii + 1; // Move onto the valley
-
-      //Come down at least sel from peak
-      if(! foundPeak && tempMag > sel + x[static_cast<size_t>(ii - 1)]) {
-        foundPeak = true; //We have found a peak
-        leftMin = x[static_cast<size_t>(ii - 1)];
-        peakLoc[static_cast<size_t>(cInd - 1)] = tempLoc; // Add peak to index
-        peakMag[static_cast<size_t>(cInd - 1)] = tempMag;
-        cInd = cInd + 1;
-      } else if(x[static_cast<size_t>(ii - 1)] < leftMin) // New left minima
-        leftMin = x[static_cast<size_t>(ii - 1)];
-    }
-
-    // Check end point
-    if(includeEndpoints) {
-      if(x[static_cast<size_t>(x.size() - 1)] > tempMag && x[static_cast<size_t>(x.size() - 1)] > leftMin + sel) {
-        peakLoc[static_cast<size_t>(cInd - 1)] = len - 1;
-        peakMag[static_cast<size_t>(cInd - 1)] = x[static_cast<size_t>(x.size() - 1)];
-        cInd = cInd + 1;
-      } else if(! foundPeak && tempMag > minMag) // Check if we still need to add the last point
-      {
-        peakLoc[static_cast<size_t>(cInd - 1)] = tempLoc;
-        peakMag[static_cast<size_t>(cInd - 1)] = tempMag;
-        cInd = cInd + 1;
-      }
-    } else if(! foundPeak) {
-      float minAux = signal[static_cast<size_t>(signal.size() - 1)] < x[x.size() - 1] ? signal[static_cast<size_t>(signal.size() - 1)] : x[static_cast<size_t>(x.size() - 1)];
-      if(static_cast<size_t>(x[static_cast<size_t>(x.size() - 1)]) > tempMag && x[static_cast<size_t>(x.size() - 1)] > leftMin + sel) {
-        peakLoc[static_cast<size_t>(cInd - 1)] = len - 1;
-        peakMag[static_cast<size_t>(cInd - 1)] = x[static_cast<size_t>(x.size() - 1)];
-        cInd = cInd + 1;
-      } else if(! (tempMag > minAux + sel)) // Check if we still need to add the last point
-      {
-        peakLoc[static_cast<size_t>(cInd - 1)] = tempLoc;
-        peakMag[static_cast<size_t>(cInd - 1)] = tempMag;
-        cInd = cInd + 1;
-      }
-    }
-
-    //Create output
-    if(cInd > 0) {
-      std::vector<int> peakLocTmp(peakLoc.begin(), peakLoc.begin() + cInd - 1);
-      gather(ind, peakLocTmp, peaks);
-    }
-  }
+void PeakFinder::scaleSignal (std::vector<float>& signal, float extremaType)
+{
+    scalar (extremaType, signal, signal);
 }
+
+void PeakFinder::computeDerivative (const std::vector<float>& signal, std::vector<float>& derivative)
+{
+    diff (signal, derivative);
+    std::replace (derivative.begin(), derivative.end(), 0.0f, -PeakFinder::EPS);
+}
+
+void PeakFinder::findSignChangeIndices (const std::vector<float>& derivative, std::vector<int>& signChangeIndices)
+{
+    std::vector<float> head (derivative.begin(), derivative.end() - 1);
+    std::vector<float> tail (derivative.begin() + 1, derivative.end());
+
+    std::vector<float> productVec;
+    product (head, tail, productVec);
+
+    indicesLessThan (productVec, 0.0f, signChangeIndices);
+}
+
+void PeakFinder::buildCandidateExtrema (const std::vector<float>& scaledSignal,
+                                        const std::vector<int>& signChangeIndices,
+                                        bool includeEndpoints,
+                                        std::vector<float>& candidateMagnitudes,
+                                        std::vector<int>& candidateIndices,
+                                        float& leftMin)
+{
+    candidateMagnitudes.clear();
+    candidateIndices = signChangeIndices; // copy indices
+    gather (const_cast<std::vector<float>&>(scaledSignal), candidateIndices, candidateMagnitudes);
+
+    if (includeEndpoints)
+    {
+        candidateMagnitudes.insert (candidateMagnitudes.begin(), scaledSignal.front());
+        candidateMagnitudes.push_back (scaledSignal.back());
+
+        candidateIndices.insert (candidateIndices.begin(), 1);
+        candidateIndices.push_back (static_cast<int>(scaledSignal.size()));
+    }
+
+    leftMin = candidateMagnitudes.empty() ? 0.0f
+                                          : *std::min_element (candidateMagnitudes.begin(), candidateMagnitudes.end());
+}
+
+void PeakFinder::ensureAlternatingSigns (std::vector<float>& candidateMagnitudes,
+                                         std::vector<int>& candidateIndices,
+                                         bool includeEndpoints)
+{
+    if (!includeEndpoints || candidateMagnitudes.size() < 3) return;
+
+    std::vector<float> firstThree (candidateMagnitudes.begin(), candidateMagnitudes.begin() + 3);
+    std::vector<float> diffFirstThree;
+    diff (firstThree, diffFirstThree);
+
+    std::vector<int> signDiff;
+    sign (diffFirstThree, signDiff);
+
+    if (signDiff[0] <= 0)
+    {
+        if (signDiff[0] == signDiff[1])
+        {
+            candidateMagnitudes.erase (candidateMagnitudes.begin() + 1);
+            candidateIndices.erase (candidateIndices.begin() + 1);
+        }
+    }
+    else
+    {
+        if (signDiff[0] == signDiff[1])
+        {
+            candidateMagnitudes.erase (candidateMagnitudes.begin());
+            candidateIndices.erase (candidateIndices.begin());
+        }
+    }
+}
+
+void PeakFinder::searchPeaks (const std::vector<float>& candidateMagnitudes,
+                              float selectivity,
+                              float initialLeftMin,
+                              bool includeEndpoints,
+                              std::vector<int>& peakLocations)
+{
+    peakLocations.clear();
+    if (candidateMagnitudes.size() < 3) return;
+
+    float leftMin   = initialLeftMin;
+    float tempPeak  = 0.0f;
+    int   tempLoc   = 0;
+    bool  hasTemp   = false;
+    bool  foundPeak = false;
+
+    size_t i = (candidateMagnitudes[0] >= candidateMagnitudes[1]) ? 0 : 1; // start on a maximum
+
+    while (i < candidateMagnitudes.size())
+    {
+        if (candidateMagnitudes[i] > tempPeak && candidateMagnitudes[i] > leftMin + selectivity)
+        {
+            tempPeak = candidateMagnitudes[i];
+            tempLoc  = static_cast<int>(i);
+            hasTemp  = true;
+        }
+
+        if (++i >= candidateMagnitudes.size()) break; // move to valley safely
+
+        if (hasTemp && !foundPeak && tempPeak > candidateMagnitudes[i] + selectivity)
+        {
+            foundPeak = true;
+            leftMin   = candidateMagnitudes[i];
+            peakLocations.push_back (tempLoc);
+        }
+        else if (candidateMagnitudes[i] < leftMin)
+        {
+            leftMin = candidateMagnitudes[i];
+        }
+
+        ++i; // advance to next potential maximum
+        if (foundPeak)
+        {
+            tempPeak  = 0.0f;
+            hasTemp   = false;
+            foundPeak = false;
+        }
+    }
+
+    if (includeEndpoints && hasTemp)
+        peakLocations.push_back (tempLoc);
+}
+
+void PeakFinder::findPeaks (const std::vector<float>& inputSignal,
+                            std::vector<int>&          peakIndices,
+                            bool                       includeEndpoints,
+                            float                      extremaType)
+{
+    auto [minIter, maxIter] = std::minmax_element (inputSignal.begin(), inputSignal.end());
+    const float selectivity = (*maxIter - *minIter) / 4.0f;
+
+    std::vector<float> scaledSignal = inputSignal;
+    scaleSignal (scaledSignal, extremaType);
+
+    std::vector<float> derivative;
+    computeDerivative (scaledSignal, derivative);
+
+    std::vector<int> signChangeIndices;
+    findSignChangeIndices (derivative, signChangeIndices);
+
+    std::vector<float> candidateMagnitudes;
+    std::vector<int>   candidateIndices;
+    float              leftMin = 0.0f;
+    buildCandidateExtrema (scaledSignal, signChangeIndices, includeEndpoints,
+                           candidateMagnitudes, candidateIndices, leftMin);
+
+    ensureAlternatingSigns (candidateMagnitudes, candidateIndices, includeEndpoints);
+
+    std::vector<int> peakLocations;
+    searchPeaks (candidateMagnitudes, selectivity, leftMin, includeEndpoints, peakLocations);
+
+    peakIndices.clear();
+    gather (candidateIndices, peakLocations, peakIndices);
+}
+
