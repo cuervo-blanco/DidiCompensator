@@ -1,15 +1,18 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AdaptiveAllPassTest)
+project(AdaptiveFilterTest)
 
 enable_testing()
 
 add_executable(${PROJECT_NAME}
-  src/AdaptiveAllPassTest.cpp
+  src/TestUtils.cpp
+  src/LMSFilterTest.cpp
+  src/AllPassFilterTest.cpp
   src/PhaseAnalyzerTest.cpp)
 
 target_include_directories(${PROJECT_NAME}
     PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../plugin/include
         ${JUCE_SOURCE_DIR}/modules)
 

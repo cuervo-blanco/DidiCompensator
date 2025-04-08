@@ -1,6 +1,6 @@
 #include <doctest/doctest.h>
 
-#include "DidiCompensate/AdaptiveAllPass/PhaseAnalyzer.h"
+#include "DidiCompensate/AdaptiveFilter/PhaseAnalyzer.h"
 #include <cmath>
 #include <vector>
 
@@ -8,7 +8,7 @@ static void generateSine(std::vector<float>& buf, double fs, double freq, double
     const int N = static_cast<int> (buf.size());
     const double w = 2.0 * juce::MathConstants<double>::pi * freq / fs;
     for (int n = 0; n < N; ++n)
-        buf[n] = static_cast<float> (std::sin (w * n + phase));
+        buf[static_cast<size_t>(n)] = static_cast<float> (std::sin (w * n + phase));
 }
 
 TEST_CASE("PhaseAnalyzer detects known phase shift") {

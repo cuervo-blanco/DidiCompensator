@@ -101,7 +101,7 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate,
   DBG("Allocating Ring Buffer: Channels=" + juce::String(didiSettings.inputChannels()) + " Frames=65536");
   ringBuffer.allocateBuffer(didiSettings.inputChannels(), RingBuffer::RING_BUFFER_SIZE);
 
-  adaptiveAllPass.prepare(&didiSettings);
+  lmsFilter.prepare(&didiSettings);
 }
 
 void AudioPluginAudioProcessor::releaseResources() {}
@@ -142,7 +142,7 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
   processDelayCompensation(buffer);
 
   if (buffer.getNumChannels() > 1) {
-    adaptiveAllPass.processBlock(buffer); 
+    lmsFilter.processBlock(buffer); 
   } 
 }
 

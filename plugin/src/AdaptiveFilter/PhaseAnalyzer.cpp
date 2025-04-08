@@ -1,6 +1,6 @@
 #include <juce_core/juce_core.h>
 #include <cmath>
-#include "DidiCompensate/AdaptiveAllPass/PhaseAnalyzer.h"
+#include "DidiCompensate/AdaptiveFilter/PhaseAnalyzer.h"
 
 void PhaseAnalyzer::prepare (double sampleRate, int fftOrder) {
     fs = sampleRate;
@@ -8,7 +8,7 @@ void PhaseAnalyzer::prepare (double sampleRate, int fftOrder) {
     fft = juce::dsp::FFT (order);
 
     const int N = fftSize();
-    window.reset (new juce::dsp::WindowingFunction<float> (N, juce::dsp::WindowingFunction<float>::hann, true));
+    window.reset (new juce::dsp::WindowingFunction<float> (static_cast<size_t>(N), juce::dsp::WindowingFunction<float>::hann, true));
 
     windowBuffer.allocate (2*N, true);
     refSpectrum.allocate (N, true);
@@ -25,7 +25,7 @@ void PhaseAnalyzer::windowAndFFT (const float* input, juce::HeapBlock<juce::dsp:
     const int N = fftSize();
 
     juce::FloatVectorOperations::copy(windowBuffer, input, N);
-    window->multiplyWithWindowingTable(windowBuffer, N);
+    window->multiplyWithWindowingTable(windowBuffer, static_cast<size_t>(N));
     fft.performRealOnlyForwardTransform(windowBuffer);
 
     auto* cplx = reinterpret_cast<juce::dsp::Complex<float>*> (windowBuffer.get());

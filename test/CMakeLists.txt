@@ -5,5 +5,5 @@ add_subdirectory(DeviceManagerTests)
 add_subdirectory(SettingsTests)
 add_subdirectory(GUITests)
 add_subdirectory(UtilityTests)
-add_subdirectory(AdaptiveAllPassTests)
+add_subdirectory(AdaptiveFilterTests)
 

@@ -6,7 +6,7 @@
 #include "DelayProcessor/DelayProcessor.h"
 #include "Settings.h"
 #include "Utilities/FrameConfig.h"
-#include "AdaptiveAllPass/AdaptiveAllPass.h" 
+#include "AdaptiveFilter/LMSFilter.h" 
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -74,7 +74,7 @@ class AudioPluginAudioProcessor : public juce::AudioProcessor {
   RingBuffer ringBuffer;
   AudioDeviceHandler audioDeviceHandler;
   audio_settings::Settings didiSettings;
-  AdaptiveAllPass adaptiveAllPass;
+  LMSFilter lmsFilter;
 
   DelayProcessor delayProcessor;
   static constexpr int DELAY_ADJUSTMENT_THRESHOLD = 15;

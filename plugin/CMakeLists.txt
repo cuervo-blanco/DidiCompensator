@@ -33,8 +33,9 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Utilities/PeakFinder.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Utilities/Interpolation.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Utilities/FrameConfig.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/AdaptiveAllPass/AdaptiveAllPass.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/AdaptiveAllPass/PhaseAnalyzer.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/AdaptiveFilter/LMSFilter.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/AdaptiveFilter/AllPassFilter.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/AdaptiveFilter/PhaseAnalyzer.cpp
         ${INCLUDE_DIR}/PluginProcessor.h
         ${INCLUDE_DIR}/PluginEditor.h
         ${INCLUDE_DIR}/Visualizer.h
@@ -48,8 +49,9 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/Utilities/PeakFinder.h
         ${INCLUDE_DIR}/Utilities/Interpolation.h
         ${INCLUDE_DIR}/Utilities/FrameConfig.h
-        ${INCLUDE_DIR}/AdaptiveAllPass/AdaptiveAllPass.h
-        ${INCLUDE_DIR}/AdaptiveAllPass/PhaseAnalyzer.h
+        ${INCLUDE_DIR}/AdaptiveFilter/LMSFilter.h
+        ${INCLUDE_DIR}/AdaptiveFilter/AllPassFilter.h
+        ${INCLUDE_DIR}/AdaptiveFilter/PhaseAnalyzer.h
 )
 
 target_include_directories(${PROJECT_NAME}
