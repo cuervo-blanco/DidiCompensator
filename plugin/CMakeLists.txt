@@ -33,6 +33,9 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Utilities/PeakFinder.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Utilities/Interpolation.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Utilities/FrameConfig.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/AdaptiveFilter/LMSFilter.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/AdaptiveFilter/AllPassFilter.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/AdaptiveFilter/PhaseAnalyzer.cpp
         ${INCLUDE_DIR}/PluginProcessor.h
         ${INCLUDE_DIR}/PluginEditor.h
         ${INCLUDE_DIR}/Visualizer.h
@@ -46,6 +49,9 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/Utilities/PeakFinder.h
         ${INCLUDE_DIR}/Utilities/Interpolation.h
         ${INCLUDE_DIR}/Utilities/FrameConfig.h
+        ${INCLUDE_DIR}/AdaptiveFilter/LMSFilter.h
+        ${INCLUDE_DIR}/AdaptiveFilter/AllPassFilter.h
+        ${INCLUDE_DIR}/AdaptiveFilter/PhaseAnalyzer.h
 )
 
 target_include_directories(${PROJECT_NAME}
@@ -60,6 +66,7 @@ target_link_libraries(${PROJECT_NAME}
         juce::juce_audio_devices
         juce::juce_audio_basics
         juce::juce_core
+        juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
