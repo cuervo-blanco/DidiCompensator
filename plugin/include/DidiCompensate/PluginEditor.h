@@ -7,25 +7,25 @@
 #include "Visualizer.h"
 
 namespace audio_plugin {
-  class AudioPluginAudioProcessor;
+class AudioPluginAudioProcessor;
 }
 
 namespace audio_plugin {
 
 class AudioPluginAudioProcessorEditor : public juce::AudioProcessorEditor {
-  public:
-  explicit AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor&);
-  ~AudioPluginAudioProcessorEditor() override;
+public:
+    explicit AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor&);
+    ~AudioPluginAudioProcessorEditor() override;
 
-  void paint(juce::Graphics&) override;
-  void resized() override;
-  Visualizer& getVisualizer();
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    Visualizer& getVisualizer();
 
-  private:
-  AudioPluginAudioProcessor& processorRef;
+private:
+    AudioPluginAudioProcessor& processorRef;
 
-  Visualizer didiVisualizer;
+    Visualizer didiVisualizer;
 
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)
 };
 } // namespace audio_plugin

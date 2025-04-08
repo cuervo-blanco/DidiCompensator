@@ -3,20 +3,20 @@
 
 TEST_CASE("Interpolation initializes buffer correctly") {
     Interpolation interp;
-    interp.initialize(2); 
+    interp.initialize(2);
 
     // Should initialize 12 values (2 channels * 6 parameters)
-    for (int i = 0; i < 12; ++i) {
+    for(int i = 0; i < 12; ++i) {
         CHECK(interp.computeNextValue(0, i) == doctest::Approx(0.0f));
     }
 }
 
 TEST_CASE("Interpolation sets values via interpolate()") {
     Interpolation interp;
-    interp.initialize(1); 
+    interp.initialize(1);
 
     interp.interpolate(0, 10.0f, 20.0f, 30.0f, 40.0f, 5);
-    CHECK(interp.computeNextValue(0, 0) >= 0.0f); 
+    CHECK(interp.computeNextValue(0, 0) >= 0.0f);
 
     // Access raw values for frameRate=0 manually via computeNextValue (we can't inspect the buffer directly)
     float val = interp.computeNextValue(0, 0);
@@ -43,4 +43,3 @@ TEST_CASE("Interpolation computeDifferenceVectors returns 0") {
     Interpolation interp;
     CHECK(interp.computeDifferenceVectors(1.0f, 2.0f, 3.0f, 4.0f) == 0);
 }
-
