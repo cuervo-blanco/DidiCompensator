@@ -13,11 +13,11 @@ struct TestAudioDeviceManager : public juce::AudioDeviceManager {
 };
 
 TEST_CASE("AudioDeviceHandler retrieves device list") {
-  std::shared_ptr<TestAudioDeviceManager> deviceManager = std::make_shared<TestAudioDeviceManager>();
+    std::shared_ptr<TestAudioDeviceManager> deviceManager = std::make_shared<TestAudioDeviceManager>();
     audio_plugin::AudioDeviceHandler handler(deviceManager);
 
     auto devices = handler.getDeviceList();
-    
+
     CHECK(devices.size() > 0);
 }
 
@@ -69,4 +69,3 @@ TEST_CASE("AudioDeviceHandler changes input and output channels") {
     handler.setNumOutputs(1);
     CHECK(handler.getOutputChannelCount() == 1);
 }
-

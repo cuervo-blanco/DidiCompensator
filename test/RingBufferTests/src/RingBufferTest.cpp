@@ -6,10 +6,10 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
-static void fillTestBuffer(juce::AudioBuffer<float>& buffer, float startvalue = 0.0f){
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel){
+static void fillTestBuffer(juce::AudioBuffer<float>& buffer, float startvalue = 0.0f) {
+    for(int channel = 0; channel < buffer.getNumChannels(); ++channel) {
         float value = startvalue;
-        for (int n = 0; n < buffer.getNumSamples(); ++n){
+        for(int n = 0; n < buffer.getNumSamples(); ++n) {
             buffer.setSample(channel, n, value);
             value += 1.0f;
         }
@@ -17,14 +17,14 @@ static void fillTestBuffer(juce::AudioBuffer<float>& buffer, float startvalue = 
 }
 
 static void fillWithValue(juce::AudioBuffer<float>& buffer, float value) {
-  for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
-    for (int n = 0; n < buffer.getNumSamples(); ++n) {
-      buffer.setSample(channel, n, value);
+    for(int channel = 0; channel < buffer.getNumChannels(); ++channel) {
+        for(int n = 0; n < buffer.getNumSamples(); ++n) {
+            buffer.setSample(channel, n, value);
+        }
     }
-  }
 }
 
-TEST_CASE("RingBuffer::allocateBuffer - Basic Allocation"){
+TEST_CASE("RingBuffer::allocateBuffer - Basic Allocation") {
     audio_plugin::RingBuffer ringBuffer;
     auto bufferSize = ringBuffer.getBufferSize();
     auto channelCount = static_cast<uint64_t>(ringBuffer.getNumChannels());
@@ -43,7 +43,7 @@ TEST_CASE("RingBuffer::allocateBuffer - Basic Allocation"){
     CHECK(internalBuffer.getNumSamples() == bufferSize * channelCount);
 }
 
-TEST_CASE("RingBuffer::allocateBuffer - Handles buffer size not power of two"){
+TEST_CASE("RingBuffer::allocateBuffer - Handles buffer size not power of two") {
     audio_plugin::RingBuffer ringBuffer;
     CHECK(ringBuffer.getBufferSize() == 0);
 
@@ -53,7 +53,7 @@ TEST_CASE("RingBuffer::allocateBuffer - Handles buffer size not power of two"){
     CHECK(ringBuffer.getBufferSize() == 1024);
 }
 
-TEST_CASE("RingBuffer::writeAudioData - Simple Write and Boundary Check"){
+TEST_CASE("RingBuffer::writeAudioData - Simple Write and Boundary Check") {
     audio_plugin::RingBuffer ringBuffer;
     ringBuffer.allocateBuffer(2, 1024);
 
@@ -71,7 +71,7 @@ TEST_CASE("RingBuffer::writeAudioData - Simple Write and Boundary Check"){
     CHECK(result == audio_plugin::RingBufferResult::BUFFER_OVERFLOW);
 }
 
-TEST_CASE("RingBuffer::readSingleChannelAudioData - Basic Readback Test"){
+TEST_CASE("RingBuffer::readSingleChannelAudioData - Basic Readback Test") {
     audio_plugin::RingBuffer ringBuffer;
     ringBuffer.allocateBuffer(1, 512);
 
@@ -86,21 +86,21 @@ TEST_CASE("RingBuffer::readSingleChannelAudioData - Basic Readback Test"){
 
     audio_plugin::ReadFrame readFrame;
     readFrame.destinationBuffer = &readBuffer;
-    readFrame.firstFrameMap.sourceFrame.channel = 0;  // source channel
+    readFrame.firstFrameMap.sourceFrame.channel = 0; // source channel
     readFrame.firstFrameMap.destinationFrame.channel = 0; // destination channel
-    readFrame.firstFrameMap.readDuration = 64;         // how many frames to read
+    readFrame.firstFrameMap.readDuration = 64; // how many frames to read
 
     result = ringBuffer.readSingleChannelAudioData(readFrame);
     CHECK(result == audio_plugin::RingBufferResult::OK);
 
-    for (int i = 0; i < readBuffer.getNumSamples(); ++i){
+    for(int i = 0; i < readBuffer.getNumSamples(); ++i) {
         float expected = 1.0f + static_cast<float>(i);
-        float actual   = readBuffer.getSample(0, i);
+        float actual = readBuffer.getSample(0, i);
         CHECK_EQ(actual, doctest::Approx(expected).epsilon(PeakFinder::EPS));
     }
 }
 
-TEST_CASE("RingBuffer::getMaxAmplitude and getAverageAmplitude"){
+TEST_CASE("RingBuffer::getMaxAmplitude and getAverageAmplitude") {
     audio_plugin::RingBuffer ringBuffer;
     ringBuffer.allocateBuffer(1, 256);
 
@@ -140,7 +140,7 @@ TEST_CASE("RingBuffer::applyCrossFade - Smooth Transition") {
     readFrame.firstFrameMap.sourceFrame.channel = 0;
     readFrame.firstFrameMap.destinationFrame.channel = 0;
     readFrame.firstFrameMap.readDuration = 128;
-    readFrame.firstFrameMap.blendFactor = 16; 
+    readFrame.firstFrameMap.blendFactor = 16;
 
     auto result3 = ringBuffer.readCrossFade(readFrame);
     CHECK(result3 == audio_plugin::RingBufferResult::OK);
@@ -153,4 +153,3 @@ TEST_CASE("RingBuffer::applyCrossFade - Smooth Transition") {
     auto firstValue = ringBuffer.getSample(0, 0);
     CHECK_EQ(firstValue, doctest::Approx(firstValueOut).epsilon(PeakFinder::EPS));
 }
-

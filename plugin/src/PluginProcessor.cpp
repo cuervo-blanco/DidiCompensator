@@ -13,200 +13,200 @@
 
 namespace audio_plugin {
 AudioPluginAudioProcessor::AudioPluginAudioProcessor()
-  : AudioProcessor(
-    BusesProperties()
+    : AudioProcessor(
+        BusesProperties()
 #if ! JucePlugin_IsMidiEffect
-  #if ! JucePlugin_IsSynth
-      .withInput("Input", juce::AudioChannelSet::stereo(), true)
-  #endif
-      .withOutput("Output", juce::AudioChannelSet::stereo(), true)
+    #if ! JucePlugin_IsSynth
+            .withInput("Input", juce::AudioChannelSet::stereo(), true)
+    #endif
+            .withOutput("Output", juce::AudioChannelSet::stereo(), true)
 #endif
-      ),
-    deviceManager(std::make_shared<juce::AudioDeviceManager>()),
-    ringBuffer(),
-    audioDeviceHandler(deviceManager),
-    didiSettings(&ringBuffer, &audioDeviceHandler) {
+            ),
+      deviceManager(std::make_shared<juce::AudioDeviceManager>()),
+      ringBuffer(),
+      audioDeviceHandler(deviceManager),
+      didiSettings(&ringBuffer, &audioDeviceHandler) {
 
-  IOSetup initialSetup = {
-    didiSettings.inputChannels(),
-    didiSettings.outputChannels()
-  };
-  audioDeviceHandler.initialize(initialSetup);
-  didiSettings.setDeviceConfig(deviceManager);
+    IOSetup initialSetup = {
+        didiSettings.inputChannels(),
+        didiSettings.outputChannels()
+    };
+    audioDeviceHandler.initialize(initialSetup);
+    didiSettings.setDeviceConfig(deviceManager);
 }
 
 AudioPluginAudioProcessor::~AudioPluginAudioProcessor() {
-  ringBuffer.deallocateBuffer();
+    ringBuffer.deallocateBuffer();
 }
 
 const juce::String AudioPluginAudioProcessor::getName() const {
-  return JucePlugin_Name;
+    return JucePlugin_Name;
 }
 
 bool AudioPluginAudioProcessor::acceptsMidi() const {
 #if JucePlugin_WantsMidiInput
-  return true;
+    return true;
 #else
-  return false;
+    return false;
 #endif
 }
 
 bool AudioPluginAudioProcessor::producesMidi() const {
 #if JucePlugin_ProducesMidiOutput
-  return true;
+    return true;
 #else
-  return false;
+    return false;
 #endif
 }
 
 bool AudioPluginAudioProcessor::isMidiEffect() const {
 #if JucePlugin_IsMidiEffect
-  return true;
+    return true;
 #else
-  return false;
+    return false;
 #endif
 }
 
 double AudioPluginAudioProcessor::getTailLengthSeconds() const {
-  return 0.0;
+    return 0.0;
 }
 
 int AudioPluginAudioProcessor::getNumPrograms() {
-  return 1;
+    return 1;
 }
 
 int AudioPluginAudioProcessor::getCurrentProgram() {
-  return 0;
+    return 0;
 }
 
 void AudioPluginAudioProcessor::setCurrentProgram(int index) {
-  juce::ignoreUnused(index);
+    juce::ignoreUnused(index);
 }
 
 const juce::String AudioPluginAudioProcessor::getProgramName(int index) {
-  juce::ignoreUnused(index);
-  return {};
+    juce::ignoreUnused(index);
+    return {};
 }
 
 void AudioPluginAudioProcessor::changeProgramName(int index,
                                                   const juce::String& newName) {
-  juce::ignoreUnused(index, newName);
+    juce::ignoreUnused(index, newName);
 }
 
 void AudioPluginAudioProcessor::prepareToPlay(double sampleRate,
                                               int samplesPerBlock) {
-  didiSettings.setDefaultResults();
-  didiSettings.setDefaultBufferSettings(sampleRate, samplesPerBlock);
-  delayProcessor.initialize(&didiSettings);
-  DBG("Allocating Ring Buffer: Channels=" + juce::String(didiSettings.inputChannels()) + " Frames=65536");
-  ringBuffer.allocateBuffer(didiSettings.inputChannels(), RingBuffer::RING_BUFFER_SIZE);
+    didiSettings.setDefaultResults();
+    didiSettings.setDefaultBufferSettings(sampleRate, samplesPerBlock);
+    delayProcessor.initialize(&didiSettings);
+    DBG("Allocating Ring Buffer: Channels=" + juce::String(didiSettings.inputChannels()) + " Frames=65536");
+    ringBuffer.allocateBuffer(didiSettings.inputChannels(), RingBuffer::RING_BUFFER_SIZE);
 
-  lmsFilter.prepare(&didiSettings);
+    lmsFilter.prepare(&didiSettings);
 }
 
 void AudioPluginAudioProcessor::releaseResources() {}
 
 bool AudioPluginAudioProcessor::isBusesLayoutSupported(
-  const BusesLayout& layouts) const {
+    const BusesLayout& layouts) const {
 #if JucePlugin_IsMidiEffect
-  juce::ignoreUnused(layouts);
-  return true;
+    juce::ignoreUnused(layouts);
+    return true;
 #else
-  if(layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
-    return false;
+    if(layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
+        return false;
 
-  #if ! JucePlugin_IsSynth
-  if(layouts.getMainOutputChannelSet() != layouts.getMainInputChannelSet())
-    return false;
-  #endif
+    #if ! JucePlugin_IsSynth
+    if(layouts.getMainOutputChannelSet() != layouts.getMainInputChannelSet())
+        return false;
+    #endif
 
-  return true;
+    return true;
 #endif
 }
 
 void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
                                              juce::MidiBuffer& midiMessages) {
-  juce::ignoreUnused(midiMessages);
-  juce::ScopedNoDenormals noDenormals;
+    juce::ignoreUnused(midiMessages);
+    juce::ScopedNoDenormals noDenormals;
 
-  auto totalNumInputChannels = getTotalNumInputChannels();
-  auto totalNumOutputChannels = getTotalNumOutputChannels();
-  DBG("Processing Block: Channels=" + juce::String(didiSettings.inputChannels()));
+    auto totalNumInputChannels = getTotalNumInputChannels();
+    auto totalNumOutputChannels = getTotalNumOutputChannels();
+    DBG("Processing Block: Channels=" + juce::String(didiSettings.inputChannels()));
 
-  // This is here to avoid people getting screaming feedback
-  for(auto ch = totalNumInputChannels; ch < totalNumOutputChannels; ++ch) {
-    buffer.clear(ch, 0, buffer.getNumSamples());
-  }
-  auto sizeOfBufferInFrames = static_cast<uint32_t>(buffer.getNumSamples());
-  ringBuffer.writeAudioData(&buffer, sizeOfBufferInFrames);
-  processDelayCompensation(buffer);
+    // This is here to avoid people getting screaming feedback
+    for(auto ch = totalNumInputChannels; ch < totalNumOutputChannels; ++ch) {
+        buffer.clear(ch, 0, buffer.getNumSamples());
+    }
+    auto sizeOfBufferInFrames = static_cast<uint32_t>(buffer.getNumSamples());
+    ringBuffer.writeAudioData(&buffer, sizeOfBufferInFrames);
+    processDelayCompensation(buffer);
 
-  if (buffer.getNumChannels() > 1) {
-    lmsFilter.processBlock(buffer); 
-  } 
+    if(buffer.getNumChannels() > 1) {
+        lmsFilter.processBlock(buffer);
+    }
 }
 
 void AudioPluginAudioProcessor::processDelayCompensation(juce::AudioBuffer<float>& buffer) {
-  if(! didiSettings.compensationSettings().compensationActive) {
-    return;
-  }
-  for(int ch = 0; ch < didiSettings.inputChannels(); ++ch) {
-    processChannelCompensation(buffer, ch);
-  }
-  delayProcessor.analyzeAudioChannels();
+    if(! didiSettings.compensationSettings().compensationActive) {
+        return;
+    }
+    for(int ch = 0; ch < didiSettings.inputChannels(); ++ch) {
+        processChannelCompensation(buffer, ch);
+    }
+    delayProcessor.analyzeAudioChannels();
 }
 
 void AudioPluginAudioProcessor::processChannelCompensation(juce::AudioBuffer<float>& buffer, int channel) {
-  auto [newDelayOffset, oldDelayOffset] = getChannelDelays(channel);
-  auto frameSample1 = createSampleFrame(channel, oldDelayOffset);
-  auto frameSample2 = createSampleFrame(channel, newDelayOffset);
+    auto [newDelayOffset, oldDelayOffset] = getChannelDelays(channel);
+    auto frameSample1 = createSampleFrame(channel, oldDelayOffset);
+    auto frameSample2 = createSampleFrame(channel, newDelayOffset);
 
-  if(shouldApplyCrossFade(oldDelayOffset, newDelayOffset)) {
-    buffer.clear(channel, START_OFFSET, buffer.getNumSamples());
-    applyCrossFade(frameSample1, frameSample2, buffer);
-    didiSettings.trackingResults().previousDelaySamples.set(channel, newDelayOffset);
-  } else {
-    auto frameSample3 = createSampleFrame(channel);
-    applyStandardRead(frameSample1, frameSample3, buffer);
-  }
+    if(shouldApplyCrossFade(oldDelayOffset, newDelayOffset)) {
+        buffer.clear(channel, START_OFFSET, buffer.getNumSamples());
+        applyCrossFade(frameSample1, frameSample2, buffer);
+        didiSettings.trackingResults().previousDelaySamples.set(channel, newDelayOffset);
+    } else {
+        auto frameSample3 = createSampleFrame(channel);
+        applyStandardRead(frameSample1, frameSample3, buffer);
+    }
 }
 
 std::pair<int64_t, int64_t> AudioPluginAudioProcessor::getChannelDelays(int ch) {
-  auto newDelayOffset = didiSettings.trackingResults().activeDelaySamples.getUnchecked(ch);
-  auto oldDelayOffset = didiSettings.trackingResults().previousDelaySamples.getUnchecked(ch);
-  return std::make_pair(static_cast<int64_t>(newDelayOffset), static_cast<int64_t>(oldDelayOffset));
+    auto newDelayOffset = didiSettings.trackingResults().activeDelaySamples.getUnchecked(ch);
+    auto oldDelayOffset = didiSettings.trackingResults().previousDelaySamples.getUnchecked(ch);
+    return std::make_pair(static_cast<int64_t>(newDelayOffset), static_cast<int64_t>(oldDelayOffset));
 }
 
 bool AudioPluginAudioProcessor::shouldApplyCrossFade(int64_t oldDelayOffset, int64_t newDelayOffset) {
-  return std::abs(newDelayOffset - oldDelayOffset) > DELAY_ADJUSTMENT_THRESHOLD;
+    return std::abs(newDelayOffset - oldDelayOffset) > DELAY_ADJUSTMENT_THRESHOLD;
 }
 
 void AudioPluginAudioProcessor::applyCrossFade(SampleFrame frameSample1,
                                                SampleFrame frameSample2,
                                                juce::AudioBuffer<float>& buffer) {
-  auto blendFactor = didiSettings.compensationSettings().interpolationSamples;
-  auto duration = static_cast<uint32_t>(buffer.getNumSamples());
+    auto blendFactor = didiSettings.compensationSettings().interpolationSamples;
+    auto duration = static_cast<uint32_t>(buffer.getNumSamples());
 
-  auto frameMap = createReadMap(frameSample1, frameSample2, duration, blendFactor);
-  auto readFrame = createReadFrame(frameMap, std::nullopt, nullptr, &buffer);
+    auto frameMap = createReadMap(frameSample1, frameSample2, duration, blendFactor);
+    auto readFrame = createReadFrame(frameMap, std::nullopt, nullptr, &buffer);
 
-  ringBuffer.readCrossFade(readFrame);
+    ringBuffer.readCrossFade(readFrame);
 }
 
 void AudioPluginAudioProcessor::applyStandardRead(SampleFrame frameSample1,
-                                                   SampleFrame frameSample2,
-                                                   juce::AudioBuffer<float>& buffer) {
-  auto duration = static_cast<uint32_t>(buffer.getNumSamples());
-  auto frameMap = createReadMap(frameSample1, frameSample2, duration);
-  auto readFrame = createReadFrame(frameMap, std::nullopt, nullptr, &buffer);
-  ringBuffer.readSingleChannelAudioData(readFrame);
+                                                  SampleFrame frameSample2,
+                                                  juce::AudioBuffer<float>& buffer) {
+    auto duration = static_cast<uint32_t>(buffer.getNumSamples());
+    auto frameMap = createReadMap(frameSample1, frameSample2, duration);
+    auto readFrame = createReadFrame(frameMap, std::nullopt, nullptr, &buffer);
+    ringBuffer.readSingleChannelAudioData(readFrame);
 }
 bool AudioPluginAudioProcessor::hasEditor() const {
-  return true;
+    return true;
 }
 
 juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor() {
-  return new audio_plugin::AudioPluginAudioProcessorEditor(*this);
+    return new audio_plugin::AudioPluginAudioProcessorEditor(*this);
 }
 
 void AudioPluginAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
@@ -215,11 +215,10 @@ void AudioPluginAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     stream.writeBool(didiSettings.compensationSettings().compensationActive);
     stream.writeInt(didiSettings.trackingResults().activeDelaySamples.size());
 
-    for (int i = 0; i < didiSettings.trackingResults().activeDelaySamples.size(); ++i) {
+    for(int i = 0; i < didiSettings.trackingResults().activeDelaySamples.size(); ++i) {
         stream.writeInt(didiSettings.trackingResults().activeDelaySamples.getUnchecked(i));
         stream.writeInt(didiSettings.trackingResults().previousDelaySamples.getUnchecked(i));
     }
-
 }
 
 void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeInBytes) {
@@ -231,35 +230,33 @@ void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeIn
     didiSettings.trackingResults().activeDelaySamples.resize(numChannels);
     didiSettings.trackingResults().previousDelaySamples.resize(numChannels);
 
-    for (int i = 0; i < numChannels; ++i) {
+    for(int i = 0; i < numChannels; ++i) {
         didiSettings.trackingResults().activeDelaySamples.set(i, stream.readInt());
         didiSettings.trackingResults().previousDelaySamples.set(i, stream.readInt());
     }
-
 }
 
-
 audio_settings::Settings& AudioPluginAudioProcessor::getSettings() {
-  return didiSettings;
+    return didiSettings;
 }
 
 RingBuffer& AudioPluginAudioProcessor::getRingBuffer() {
-  return ringBuffer;
+    return ringBuffer;
 }
 
 std::shared_ptr<juce::AudioDeviceManager> AudioPluginAudioProcessor::getDeviceManager() {
-  return deviceManager;
+    return deviceManager;
 }
 
 AudioDeviceHandler& AudioPluginAudioProcessor::getAudioDeviceHandler() {
-  return audioDeviceHandler;
+    return audioDeviceHandler;
 }
 
 DelayProcessor& AudioPluginAudioProcessor::getDelayProcessor() {
-  return delayProcessor;
+    return delayProcessor;
 }
 } // namespace audio_plugin
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
-  return new audio_plugin::AudioPluginAudioProcessor();
+    return new audio_plugin::AudioPluginAudioProcessor();
 }

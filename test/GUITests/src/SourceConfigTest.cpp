@@ -3,16 +3,15 @@
 #include "DidiCompensate/Settings.h"
 
 TEST_CASE("SourceConfig - Initialization populates combo boxes") {
-  SourceConfig config;
+    SourceConfig config;
 
-  juce::DocumentWindow window("Test", juce::Colours::lightgrey, juce::DocumentWindow::closeButton);
-  window.setContentNonOwned(&config, false);
-  window.setVisible(true);
+    juce::DocumentWindow window("Test", juce::Colours::lightgrey, juce::DocumentWindow::closeButton);
+    window.setContentNonOwned(&config, false);
+    window.setVisible(true);
 
-  audio_settings::Settings settings(nullptr, nullptr);
-  config.initialize(&settings);
+    audio_settings::Settings settings(nullptr, nullptr);
+    config.initialize(&settings);
 
-  CHECK(config.isVisible());
-  CHECK(config.getNumChildComponents() >= 1);
+    CHECK(config.isVisible());
+    CHECK(config.getNumChildComponents() >= 1);
 }
-

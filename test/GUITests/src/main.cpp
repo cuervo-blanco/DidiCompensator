@@ -2,8 +2,7 @@
 #include <doctest/doctest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
-int main(int argc, char** argv)
-{
+int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI juceGui;
 
     doctest::Context context;
@@ -13,4 +12,3 @@ int main(int argc, char** argv)
 
     return result;
 }
-
