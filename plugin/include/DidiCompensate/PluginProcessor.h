@@ -58,8 +58,14 @@ public:
     AudioDeviceHandler& getAudioDeviceHandler();
     DelayProcessor& getDelayProcessor();
 
+    float inputLevel() const { return inputLevelLinear.load(); }
+    float outputLevel() const { return outputLevelLinear.load(); }
+
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
+
+    std::atomic<float> inputLevelLinear { 0.0f };
+    std::atomic<float> outputLevelLinear { 0.0f };
 
     void processDelayCompensation(juce::AudioBuffer<float>& buffer);
     void processChannelCompensation(juce::AudioBuffer<float>& buffer, int channel);

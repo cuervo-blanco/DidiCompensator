@@ -35,6 +35,7 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/AdaptiveFilter/LMSFilter.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/AdaptiveFilter/AllPassFilter.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/AdaptiveFilter/PhaseAnalyzer.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Components/LevelMeter.cpp
         ${INCLUDE_DIR}/PluginProcessor.h
         ${INCLUDE_DIR}/PluginEditor.h
         ${INCLUDE_DIR}/DelayProcessor/DelayProcessor.h
@@ -50,6 +51,7 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/AdaptiveFilter/LMSFilter.h
         ${INCLUDE_DIR}/AdaptiveFilter/AllPassFilter.h
         ${INCLUDE_DIR}/AdaptiveFilter/PhaseAnalyzer.h
+        ${INCLUDE_DIR}/Components/LevelMeter.h
 )
 
 target_include_directories(${PROJECT_NAME}
