@@ -5,13 +5,7 @@ project(GUITests)
 enable_testing()
 
 add_executable(${PROJECT_NAME}
-  src/main.cpp
-  src/PluginEditorTest.cpp
-  src/ConfigSummaryTest.cpp
-  src/DSPConfigTest.cpp
-  src/InputMeterTest.cpp
-  src/SourceConfigTest.cpp
-  src/VisualizerTest.cpp)
+  src/LevelMeterTest.cpp)
 
 target_include_directories(${PROJECT_NAME}
     PRIVATE
@@ -21,14 +15,12 @@ target_include_directories(${PROJECT_NAME}
 target_link_libraries(${PROJECT_NAME}
     PRIVATE
         AudioPlugin
-        juce::juce_audio_processors
-        juce::juce_gui_basics
-        doctest::doctest)
+        doctest::doctest_with_main)
 
+target_compile_definitions(${PROJECT_NAME} PRIVATE UNIT_TESTING)
 
 if (MSVC)
     target_compile_options(${PROJECT_NAME} PRIVATE /W4 /WX)
 else()
     target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wpedantic)
 endif()
-
