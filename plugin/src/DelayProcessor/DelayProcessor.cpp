@@ -17,13 +17,13 @@ DelayProcessor::~DelayProcessor() {}
 void DelayProcessor::initialize(audio_settings::Settings* settingsConfig){
     delaySettings = settingsConfig;
 
-    relativeRingBufferSize = 
-        (delaySettings->compensationSettings().crossCorrelationWindowSize 
-            / delaySettings->bufferSettings().bufferSize) 
+    relativeRingBufferSize =
+        (delaySettings->compensationSettings().crossCorrelationWindowSize
+            / delaySettings->bufferSettings().bufferSize)
         + 1;
-    delaySettings->compensationSettings().minDelaySamples = 
+    delaySettings->compensationSettings().minDelaySamples =
       std::min(
-          delaySettings->compensationSettings().minDelaySamples, 
+          delaySettings->compensationSettings().minDelaySamples,
           delaySettings->compensationSettings().maxDelaySamples
       );
 
@@ -102,7 +102,7 @@ void DelayProcessor::applyCrossCorrelation(int channel) {
         auto peakInfo = crossCorrelationAnalyzer->extractPeakInformation(peaks);
 
         if (peakInfo.peakAmplitudeDiff > CrossCorrelationAnalyzer::PEAK_DETECTION_THRESHOLD) {
-            correlationTracker->insertCorrelationObservation(channel, 
+            correlationTracker->insertCorrelationObservation(channel,
                                                              peakInfo.peakAmplitudeDiff,
                                                              1.0f,
                                                              static_cast<float>(peakInfo.primaryPeakOffset));

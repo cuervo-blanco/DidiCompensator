@@ -1,4 +1,3 @@
-// AmplitudeAnalyzer.cpp
 #include "DidiCompensate/DelayProcessor/AmplitudeAnalyzer.h"
 #include "DidiCompensate/Settings.h"
 

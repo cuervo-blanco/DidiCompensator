@@ -31,7 +31,11 @@ public:
     float getDeltaPeak(std::vector<float> inputVector, std::vector<int> outputVector);
     float getMaximumPeak(std::vector<float> inputVector, std::vector<int> outputVector);
 
+#ifdef UNIT_TESTING
+public:
+#else
 private:
+#endif
     void updateReferenceMaxAmplitude();
     void updateReferenceAverageAmplitude();
     void selectMaxPeakForCrossCorrelation();

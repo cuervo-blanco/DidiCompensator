@@ -32,7 +32,11 @@ public:
     std::vector<int> findPeaks() const;
     PeakInfo extractPeakInformation(const std::vector<int>& peaks) const;
 
+#ifdef UNIT_TESTING
+public:
+#else
 private:
+#endif
     audio_settings::Settings* delaySettings { nullptr };
 
     juce::AudioBuffer<float> sampleBuffer;

@@ -10,19 +10,17 @@ namespace audio_settings {
 
 namespace audio_plugin {
 
-class CorrelationTracker
-{
+class CorrelationTracker {
 public:
     CorrelationTracker() = default;
     ~CorrelationTracker() = default;
 
     void initialize(audio_settings::Settings* settings, int ringBufferSize);
 
-    void insertCorrelationObservation(int channel, float correlationValue,
-                                      float phase, float delayEstimate);
+    void insertCorrelationObservation(int channel, float correlationValue, float phase, float delayEstimate, float matchThreshold = 20.0f);
 
 private:
-    bool tryUpdateExistingStatisticalEntry(int channel, float correlation, float delayEstimate);
+    bool tryUpdateExistingStatisticalEntry(int channel, float correlation, float delayEstimate, float matchThreshold = 20.0f);
     void insertNewStatisticalEntry(int channel, float correlation, float phase, float delayEstimate);
     void updateTrackingResultsIfBetter(int channel);
     void updateTrackingDelaysFromSamples(int currentChannel);

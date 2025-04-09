@@ -1,4 +1,3 @@
-// CorrelationTracker.cpp
 #include "DidiCompensate/DelayProcessor/CorrelationTracker.h"
 #include "DidiCompensate/Settings.h"
 
@@ -13,27 +12,28 @@ void CorrelationTracker::initialize(audio_settings::Settings* settings, int ring
 
     for (int ch = 0; ch < numCh; ++ch){
         for (int delayStep = 0; delayStep < relativeRingBufferSize; ++delayStep){
-            insertIntoTwoDimensionalTable(&results.delayResults,         ch, delayStep, 0.0f);
-            insertIntoTwoDimensionalTable(&results.summedResults,        ch, delayStep, 0.0f);
-            insertIntoTwoDimensionalTable(&results.correlationResults,   ch, delayStep, 0.0f);
-            insertIntoTwoDimensionalTable(&results.phaseResults,         ch, delayStep, 0.0f);
-            insertIntoTwoDimensionalTable(&results.deltaPeakMaxValues,   ch, delayStep, 0.0f);
+            insertIntoTwoDimensionalTable(&results.delayResults, ch, delayStep, 0.0f);
+            insertIntoTwoDimensionalTable(&results.summedResults, ch, delayStep, 0.0f);
+            insertIntoTwoDimensionalTable(&results.correlationResults, ch, delayStep, 0.0f);
+            insertIntoTwoDimensionalTable(&results.phaseResults, ch, delayStep, 0.0f);
+            insertIntoTwoDimensionalTable(&results.deltaPeakMaxValues, ch, delayStep, 0.0f);
         }
 
         delaySettings->analysisResults().trackingResults.deltaSamples.set(ch, 0);
     }
+    results.correlationSums.resize(numCh);
 }
 
 
-void CorrelationTracker::insertCorrelationObservation(int channel, float correlationValue, float phase, float delayEstimate){
-  bool didInsertIntoExisting = tryUpdateExistingStatisticalEntry(channel, correlationValue, delayEstimate);
+void CorrelationTracker::insertCorrelationObservation(int channel, float correlationValue, float phase, float delayEstimate, float matchThreshold){
+  bool didInsertIntoExisting = tryUpdateExistingStatisticalEntry(channel, correlationValue, delayEstimate, matchThreshold);
   if (!didInsertIntoExisting) {
     insertNewStatisticalEntry(channel, correlationValue, phase, delayEstimate);
   }
   updateTrackingResultsIfBetter(channel);
 }
 
-bool CorrelationTracker::tryUpdateExistingStatisticalEntry(int channel, float correlation, float delayEstimate) {
+bool CorrelationTracker::tryUpdateExistingStatisticalEntry(int channel, float correlation, float delayEstimate, float matchThreshold) {
   auto& stats = delaySettings->correlationResults();
   bool updated = false;
 
@@ -42,7 +42,7 @@ bool CorrelationTracker::tryUpdateExistingStatisticalEntry(int channel, float co
     float deltaPeak = getValueFromTwoDimensionalTable(&stats.deltaPeakMaxValues, channel, i);
 
     float weight = (deltaPeak > 0.0f) ? correlation / deltaPeak : 1.0f;
-    bool delayMatch = std::abs(existingDelay - delayEstimate) < 20.0f;
+    bool delayMatch = std::abs(existingDelay - delayEstimate) < matchThreshold;
 
     if (delayMatch) {
       float averagedDelay = (existingDelay + delayEstimate) * 0.5f;
@@ -69,17 +69,13 @@ bool CorrelationTracker::tryUpdateExistingStatisticalEntry(int channel, float co
   return updated;
 }
 
-void CorrelationTracker::insertNewStatisticalEntry(int channel, 
-                                                   float correlation, 
-                                                   float phase, 
-                                                   float delayEstimate)
-{
+void CorrelationTracker::insertNewStatisticalEntry(int channel, float correlation, float phase, float delayEstimate) {
   auto& stats = delaySettings->correlationResults();
 
   float minSum = std::numeric_limits<float>::max();
   int targetIndex = 0;
 
-  for (int i = 1; i < relativeRingBufferSize; ++i) {
+  for (int i = 0; i < relativeRingBufferSize; ++i) {
     float sum = getValueFromTwoDimensionalTable(&stats.summedResults, channel, i);
     if (sum < minSum) {
       minSum = sum;
@@ -94,31 +90,33 @@ void CorrelationTracker::insertNewStatisticalEntry(int channel,
 }
 
 void CorrelationTracker::updateTrackingResultsIfBetter(int channel){
-  auto& stats = delaySettings->correlationResults();
-  auto& tracking = delaySettings->trackingResults();
+    auto& stats = delaySettings->correlationResults();
+    auto& tracking = delaySettings->trackingResults();
 
-  float maxSum = 0.0f;
-  float winningCorrelation = 0.0f;
-  float winningDelay = 0.0f;
+    float maxSum = 0.0f;
+    float winningCorrelation = 0.0f;
+    float winningDelay = 0.0f;
 
-  for (int i = 0; i < relativeRingBufferSize; ++i) {
-    float sum = getValueFromTwoDimensionalTable(&stats.summedResults, channel, i);
-    if (sum > maxSum) {
-      maxSum = sum;
-      winningCorrelation = getValueFromTwoDimensionalTable(&stats.correlationResults, channel, i);
-      winningDelay = getValueFromTwoDimensionalTable(&stats.delayResults, channel, i);
+    for (int i = 0; i < relativeRingBufferSize; ++i) {
+        float sum = getValueFromTwoDimensionalTable(&stats.summedResults, channel, i);
+        if (sum > maxSum) {
+          maxSum = sum;
+          winningCorrelation = getValueFromTwoDimensionalTable(&stats.correlationResults, channel, i);
+          winningDelay = getValueFromTwoDimensionalTable(&stats.delayResults, channel, i);
+        }
     }
-  }
+    DBG("correlationSums size: " << stats.correlationSums.size());
+    DBG("accessing channel index: " << channel);
 
-  float currentSum = stats.correlationSums.getUnchecked(channel);
-  if (maxSum > currentSum) {
-    tracking.deltaSamples.set(channel, static_cast<int>(winningDelay));
-    updateTrackingDelaysFromSamples(channel);
-    stats.correlationSums.set(channel, currentSum <= 3.0f ? currentSum + 0.5f : currentSum);
-  }
+    float currentSum = stats.correlationSums.getUnchecked(channel);
+    if (maxSum > currentSum) {
+        tracking.deltaSamples.set(channel, static_cast<int>(winningDelay));
+        updateTrackingDelaysFromSamples(channel);
+        stats.correlationSums.set(channel, currentSum <= 3.0f ? currentSum + 0.5f : currentSum);
+    }
 
-  juce::ignoreUnused(winningCorrelation);
-  DBG("Winning correlation: " << winningCorrelation);
+    juce::ignoreUnused(winningCorrelation);
+    DBG("Winning correlation: " << winningCorrelation);
 }
 
 void CorrelationTracker::updateTrackingDelaysFromSamples(int currentChannel){

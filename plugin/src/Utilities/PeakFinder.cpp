@@ -98,8 +98,8 @@ void PeakFinder::buildCandidateExtrema (const std::vector<float>& scaledSignal,
         candidateMagnitudes.insert (candidateMagnitudes.begin(), scaledSignal.front());
         candidateMagnitudes.push_back (scaledSignal.back());
 
-        candidateIndices.insert (candidateIndices.begin(), 1);
-        candidateIndices.push_back (static_cast<int>(scaledSignal.size()));
+        candidateIndices.insert (candidateIndices.begin(), 0);
+        candidateIndices.push_back (static_cast<int>(scaledSignal.size() - 1));
     }
 
     leftMin = candidateMagnitudes.empty() ? 0.0f

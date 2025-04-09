@@ -1,7 +1,5 @@
-// CrossCorrelationAnalyzer.cpp
 #include "DidiCompensate/DelayProcessor/CrossCorrelationAnalyzer.h"
 #include "DidiCompensate/Settings.h"
-// #include "PeakFinder.h" // if needed
 
 namespace audio_plugin {
 
@@ -44,7 +42,7 @@ void CrossCorrelationAnalyzer::runCrossCorrelationAnalysis() {
 
 std::vector<int> CrossCorrelationAnalyzer::findPeaks() const {
     std::vector<int> peakIdx;
-    PeakFinder::findPeaks(crossCorrelationResultsVector, peakIdx, false, 1.0f);
+    PeakFinder::findPeaks(crossCorrelationResultsVector, peakIdx, true, 1.0f);
     return peakIdx;
 }
 
@@ -105,21 +103,20 @@ float CrossCorrelationAnalyzer::computeNormalizationGain(const juce::AudioBuffer
 }
 
 float CrossCorrelationAnalyzer::computeCorrelationAtDelay(const float* ref, const float* tgt, int length, int delay) {
-  float sum = 0.0f;
+    float sum = 0.0f;
 
-  if (delay < 0) {
-    int overlap = length + delay;
-    for (int i = 0; i < overlap; ++i) {
-      sum += ref[i - delay] * tgt[i];
+    if (delay < 0) {
+        int overlap = length + delay;
+        for (int i = 0; i < overlap; ++i)
+            //sum += ref[i - delay] * tgt[i];
+            sum += ref[i] * tgt[i - delay];
+    } else {
+        int overlap = length - delay;
+        for (int i = 0; i < overlap; ++i)
+            sum += ref[i] * tgt[i + delay];
     }
-  } else {
-    int overlap = length - delay;
-    for (int i = 0; i < overlap; ++i) {
-      sum += ref[i] * tgt[i + delay];
-    }
-  }
 
-  return sum;
+    return sum;
 }
 
 void CrossCorrelationAnalyzer::computeCrossCorrelation(juce::AudioBuffer<float>* buffer, int maxDelaySamples, bool normalize) {

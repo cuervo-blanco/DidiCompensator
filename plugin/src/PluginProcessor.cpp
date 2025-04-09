@@ -22,17 +22,23 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
             .withOutput("Output", juce::AudioChannelSet::stereo(), true)
 #endif
             ),
-      deviceManager(std::make_shared<juce::AudioDeviceManager>()),
-      ringBuffer(),
-      audioDeviceHandler(deviceManager),
-      didiSettings(&ringBuffer, &audioDeviceHandler) {
+        #if JucePlugin_Build_Standalone
+            deviceManager(std::make_shared<juce::AudioDeviceManager>()),
+        #else
+            deviceManager(nullptr),
+        #endif
+            ringBuffer(),
+            audioDeviceHandler(deviceManager),
+            didiSettings(&ringBuffer, &audioDeviceHandler) {
 
-    IOSetup initialSetup = {
-        didiSettings.inputChannels(),
-        didiSettings.outputChannels()
-    };
-    audioDeviceHandler.initialize(initialSetup);
-    didiSettings.setDeviceConfig(deviceManager);
+    #if JucePlugin_Build_Standalone
+        IOSetup initialSetup = {
+            didiSettings.inputChannels(),
+            didiSettings.outputChannels()
+        };
+        audioDeviceHandler.initialize(initialSetup);
+        didiSettings.setDeviceConfig(deviceManager);
+    #endif
 }
 
 AudioPluginAudioProcessor::~AudioPluginAudioProcessor() {
@@ -97,10 +103,14 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate,
                                               int samplesPerBlock) {
     didiSettings.setDefaultResults();
     didiSettings.setDefaultBufferSettings(sampleRate, samplesPerBlock);
+
     delayProcessor.initialize(&didiSettings);
     DBG("Allocating Ring Buffer: Channels=" + juce::String(didiSettings.inputChannels()) + " Frames=65536");
-    ringBuffer.allocateBuffer(didiSettings.inputChannels(), RingBuffer::RING_BUFFER_SIZE);
 
+    const auto numChannels = didiSettings.inputChannels();
+    const auto ringBufferLength = static_cast<BlockSize>(juce::nextPowerOfTwo(samplesPerBlock * 16));
+
+    ringBuffer.allocateBuffer(numChannels, ringBufferLength);
     lmsFilter.prepare(&didiSettings);
 }
 
