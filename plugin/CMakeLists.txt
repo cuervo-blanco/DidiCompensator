@@ -14,7 +14,7 @@ juce_add_plugin(${PROJECT_NAME}
     NEEDS_MIDI_OUTPUT FALSE
     PLUGIN_MANUFACTURER_CODE DIDI
     PLUGIN_CODE DDCP
-    FORMATS Standalone VST3 AAX AUv3
+    FORMATS Standalone VST3 AAX AU
     PRODUCT_NAME "DidiCompensate"
 )
 
