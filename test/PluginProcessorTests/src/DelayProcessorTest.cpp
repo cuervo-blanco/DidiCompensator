@@ -37,108 +37,107 @@ public:
 };
 } // namespace test_helpers
 
-namespace audio_settings {
-
-class MockSettings : public Settings {
-public:
-    MockSettings()
-        : deviceStub(std::make_unique<audio_plugin::AudioDeviceHandler>(
-            static_cast<juce::AudioDeviceManager*>(nullptr))),
-          fakeRing(std::make_unique<test_helpers::FakeRingBuffer>()),
-          Settings(nullptr, deviceStub.get()) {
-        ringBuffer() = fakeRing.get();
-
-        inputChannels() = outputChannels() = channelsToAnalyze() = 2;
-
-        auto& amp = amplitudeResults();
-        auto& trk = trackingResults();
-        auto& corr = correlationResults();
-        auto& act = activeChannelsForAnalysis();
-
-        for(int ch = 0; ch < 2; ++ch) {
-            amp.instantaneousMaxAmplitude.add(0.0f);
-            amp.globalMaxAmplitude.add(0.0f);
-            amp.averageAmplitude.add(0.0f);
-
-            trk.activeDelaySamples.add(0);
-            trk.previousDelaySamples.add(0);
-            trk.deltaSamples.add(0);
-
-            corr.correlationSums.add(0.0f);
-            act.add(false);
-        }
-
-        compensationSettings().detectionThreshold = 0.01f;
-        compensationSettings().crossCorrelationWindowSize = 1024;
-        compensationSettings().maxDelaySamples = 2048;
-        bufferSettings().bufferSize = 512;
-    }
-
-private:
-    std::unique_ptr<audio_plugin::AudioDeviceHandler> deviceStub;
+struct SettingsWithMocks {
+    std::unique_ptr<audio_settings::Settings> settings;
     std::unique_ptr<test_helpers::FakeRingBuffer> fakeRing;
 };
 
-} // namespace audio_settings
+static SettingsWithMocks makeTestSettings(
+    int sampleRate = 48000,
+    int bufferSize = 512,
+    int fftSize = 1024
+) {
+    SettingsWithMocks mock;
+    mock.settings = std::make_unique<audio_settings::Settings>(nullptr, nullptr);
+    mock.fakeRing = std::make_unique<test_helpers::FakeRingBuffer>();
+
+    mock.settings->setDefaultBufferSettings(sampleRate, bufferSize);
+    mock.settings->compensationSettings().crossCorrelationWindowSize = fftSize;
+    mock.settings->compensationSettings().maxDelaySamples = 2048;
+    mock.settings->ringBuffer() = mock.fakeRing.get();
+
+    return mock;
+}
+
+static void initializeResults(audio_settings::Settings& s, int channels = 2) {
+    auto& amp = s.amplitudeResults();
+    auto& trk = s.trackingResults();
+    auto& corr = s.correlationResults();
+    auto& act = s.activeChannelsForAnalysis();
+
+    for (int ch = 0; ch < channels; ++ch) {
+        amp.instantaneousMaxAmplitude.add(0.0f);
+        amp.globalMaxAmplitude.add(0.0f);
+        amp.averageAmplitude.add(0.0f);
+
+        trk.activeDelaySamples.add(0);
+        trk.previousDelaySamples.add(0);
+        trk.deltaSamples.add(0);
+
+        corr.correlationSums.add(0.0f);
+        act.add(false);
+    }
+}
+
+struct DelayProcessorTestFixture {
+    SettingsWithMocks mocks;
+    audio_plugin::DelayProcessor dp;
+
+    DelayProcessorTestFixture(int channels = 2) {
+        mocks = makeTestSettings();
+        initializeResults(*mocks.settings, channels);
+        dp.initialize(mocks.settings.get());
+    }
+
+    // Return a reference to the raw settings object
+    audio_settings::Settings& settings() {
+        return *mocks.settings;
+    }
+};
 
 namespace audio_plugin {
 TEST_CASE("DelayProcessor initialises correctly") {
-    audio_settings::MockSettings settings;
-    DelayProcessor dp;
-
-    dp.initialize(&settings);
+    DelayProcessorTestFixture fix(1);
 
     int expectedFrames =
-        (settings.compensationSettings().crossCorrelationWindowSize / settings.bufferSettings().bufferSize) + 1;
+        (fix.settings().compensationSettings().crossCorrelationWindowSize / fix.settings().bufferSettings().bufferSize) + 1;
 
-    CHECK(dp.numberOfCrossCorrelationFrames() == expectedFrames);
+    CHECK(fix.dp.numberOfCrossCorrelationFrames() == expectedFrames);
 }
 
 TEST_CASE("Enable / disable analysis flags work") {
-    audio_settings::MockSettings settings;
-    DelayProcessor dp;
-    dp.initialize(&settings);
+    DelayProcessorTestFixture fix(1);
 
-    dp.enableAnalysisForChannel(1);
-    CHECK(dp.hasAnalysisEnabled(1) == true);
+    fix.dp.enableAnalysisForChannel(1);
+    CHECK(fix.dp.hasAnalysisEnabled(1) == true);
 
-    dp.disableAnalysisForChannel(1);
-    CHECK(dp.hasAnalysisEnabled(1) == false);
+    fix.dp.disableAnalysisForChannel(1);
+    CHECK(fix.dp.hasAnalysisEnabled(1) == false);
 }
 
 TEST_CASE("analyzeAudioChannels updates instantaneous peak") {
-    audio_settings::MockSettings settings;
+    DelayProcessorTestFixture fix(1);
 
-    settings.compensationSettings().compensationActive = false; // ← disable CC
-    settings.compensationSettings().detectionThreshold = 0.01f; // ← low enough
-        //    so 0.5 peak
-        //    is accepted
+    fix.settings().compensationSettings().compensationActive = false;
+    fix.settings().compensationSettings().detectionThreshold = 0.01f;
 
-    audio_plugin::DelayProcessor dp;
-    dp.initialize(&settings);
-
-    dp.enableAnalysisForChannel(0);
-    dp.analyzeAudioChannels();
+    fix.dp.enableAnalysisForChannel(0);
+    fix.dp.analyzeAudioChannels();
 
     float peak =
-        settings.amplitudeResults()
+        fix.settings().amplitudeResults()
             .instantaneousMaxAmplitude.getUnchecked(0);
 
     CHECK(peak > 0.0f); // now succeeds
 }
 
 TEST_CASE("applyCrossCorrelation is gated by shouldPerformCrossCorrelation()") {
-    audio_settings::MockSettings settings;
+    DelayProcessorTestFixture fix(1);
 
-    settings.compensationSettings().compensationActive = false; // ← keep CC off
-    settings.compensationSettings().detectionThreshold = 2.0f; // ← so
-        //    shouldPerformCrossCorrelation()
-        //    returns false
+    fix.settings().compensationSettings().compensationActive = false; // ← keep CC off
+    fix.settings().compensationSettings().detectionThreshold = 2.0f; // ← so
 
-    audio_plugin::DelayProcessor dp;
-    dp.initialize(&settings);
-
-    dp.enableAnalysisForChannel(0); // not strictly needed here
-    CHECK_NOTHROW(dp.applyCrossCorrelation(0)); // early‑returns, no crash
+    fix.dp.enableAnalysisForChannel(0); // not strictly needed here
+    CHECK_NOTHROW(fix.dp.applyCrossCorrelation(0)); // early‑returns, no crash
 }
 } // namespace audio_plugin
