@@ -20,14 +20,23 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g) {
 
     g.setColour(juce::Colours::white);
     g.setFont(15.0f);
-    g.drawFittedText("Didi Compensate", getLocalBounds(), juce::Justification::centred, 1);
 }
 
 void AudioPluginAudioProcessorEditor::resized() {
-  auto area = getLocalBounds().reduced(20);
-  inputMeter.setBounds(area.removeFromLeft(area.getWidth() / 2).reduced(10));
-  outputMeter.setBounds(area.reduced(10));
+    auto area = getLocalBounds().reduced(20);
+
+    auto meterWidth = 30;
+    auto meterSpacing = 10;
+
+    auto inputArea = area.removeFromLeft(meterWidth);
+    inputMeter.setBounds(inputArea);
+
+    area.removeFromLeft(meterSpacing); 
+
+    auto outputArea = area.removeFromLeft(meterWidth);
+    outputMeter.setBounds(outputArea);
 }
+
 
 void AudioPluginAudioProcessorEditor::timerCallback() {
     inputMeter.setLevel(processorRef.inputLevel());
