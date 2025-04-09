@@ -12,6 +12,9 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
+#include <atomic>
+#include <array>
+
 namespace audio_plugin {
 class Settings;
 }
@@ -36,6 +39,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override;
 
+
     const juce::String getName() const override;
 
     bool acceptsMidi() const override;
@@ -58,14 +62,14 @@ public:
     AudioDeviceHandler& getAudioDeviceHandler();
     DelayProcessor& getDelayProcessor();
 
-    float inputLevel() const { return inputLevelLinear.load(); }
-    float outputLevel() const { return outputLevelLinear.load(); }
+    float inputLevel(size_t channel) const { return inputLevels.at(channel).load(); }
+    float outputLevel(size_t channel) const { return outputLevels.at(channel).load(); }
 
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
 
-    std::atomic<float> inputLevelLinear { 0.0f };
-    std::atomic<float> outputLevelLinear { 0.0f };
+    std::array<std::atomic<float>, 2> inputLevels { std::atomic<float>{0.0f}, std::atomic<float>{0.0f} };
+    std::array<std::atomic<float>, 2> outputLevels { std::atomic<float>{0.0f}, std::atomic<float>{0.0f} };
 
     void processDelayCompensation(juce::AudioBuffer<float>& buffer);
     void processChannelCompensation(juce::AudioBuffer<float>& buffer, int channel);

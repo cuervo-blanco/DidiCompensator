@@ -140,12 +140,10 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     auto sizeOfBufferInFrames = static_cast<uint32_t>(buffer.getNumSamples());
     ringBuffer.writeAudioData(&buffer, sizeOfBufferInFrames);
 
-    auto inputRMS = 0.0f;
     for (int ch = 0; ch < totalNumInputChannels; ++ch){
-        inputRMS += buffer.getRMSLevel(ch, 0, buffer.getNumSamples());
+        auto rms = buffer.getRMSLevel(ch, 0, buffer.getNumSamples());
+        inputLevels[static_cast<size_t>(ch)].store(rms);
     }
-    inputRMS /= static_cast<float>(totalNumInputChannels);
-    inputLevelLinear.store(inputRMS);
 
     processDelayCompensation(buffer);
 
@@ -153,12 +151,10 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         lmsFilter.processBlock(buffer);
     }
 
-    auto outputRMS = 0.0f;
     for (int ch = 0; ch < totalNumOutputChannels; ++ch){
-        outputRMS += buffer.getRMSLevel(ch, 0, buffer.getNumSamples());
+        auto rms = buffer.getRMSLevel(ch, 0, buffer.getNumSamples());
+        outputLevels[static_cast<size_t>(ch)].store(rms);
     }
-    outputRMS /= static_cast<float>(totalNumOutputChannels);
-    outputLevelLinear.store(outputRMS);
 
 }
 

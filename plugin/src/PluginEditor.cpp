@@ -39,8 +39,14 @@ void AudioPluginAudioProcessorEditor::resized() {
 
 
 void AudioPluginAudioProcessorEditor::timerCallback() {
-    inputMeter.setLevel(processorRef.inputLevel());
-    outputMeter.setLevel(processorRef.outputLevel());
+    float in1 = processorRef.inputLevel(0);
+    float in2 = processorRef.inputLevel(1);
+    float out1 = processorRef.outputLevel(0);
+    float out2 = processorRef.outputLevel(1);
+
+    inputMeter.setLevels(in1, in2);
+    outputMeter.setLevels(out1, out2);
 }
+
 
 } // namespace audio_plugin
