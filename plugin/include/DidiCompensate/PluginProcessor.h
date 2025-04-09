@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Visualizer.h"
 #include "DeviceManager.h"
 #include "RingBuffer.h"
 #include "DelayProcessor/DelayProcessor.h"

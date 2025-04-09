@@ -6,7 +6,6 @@ project(DeviceManagerTest)
 enable_testing()
 
 add_executable(${PROJECT_NAME}
-  src/AudioDeviceManagerTest.cpp
   src/AudioDeviceHandlerTest.cpp)
 
 target_include_directories(${PROJECT_NAME}

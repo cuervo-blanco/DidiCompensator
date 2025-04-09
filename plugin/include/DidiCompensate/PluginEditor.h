@@ -4,7 +4,6 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "DelayProcessor/DelayProcessor.h"
-#include "Visualizer.h"
 
 namespace audio_plugin {
 class AudioPluginAudioProcessor;
@@ -19,12 +18,9 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
-    Visualizer& getVisualizer();
 
 private:
     AudioPluginAudioProcessor& processorRef;
-
-    Visualizer didiVisualizer;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)
 };

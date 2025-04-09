@@ -53,38 +53,4 @@ private:
     juce::StringArray availableInputDevices;
     juce::StringArray availableOutputDevices;
 };
-
-class AudioDeviceGUI : public juce::Component {
-public:
-    AudioDeviceGUI();
-    ~AudioDeviceGUI() override;
-
-    void paint(juce::Graphics&) override;
-    void resized() override;
-
-    void setInputDevices(juce::AudioDeviceManager* deviceManagerRef, juce::StringArray inputDeviceList);
-    void setOutputDevices(juce::AudioDeviceManager* deviceManagerRef, juce::StringArray outputDeviceList);
-    void setDeviceConfiguration(juce::AudioDeviceManager* deviceManagerRef, juce::StringArray inputDeviceList, juce::StringArray outputDeviceList, juce::StringArray sampleRatesList, juce::StringArray bufferSizesList);
-
-    juce::ComboBox& getInputDeviceSelector();
-    juce::ComboBox& getOutputDeviceSelector();
-    juce::ComboBox& getSampleRateSelector();
-    juce::ComboBox& getBufferSizeSelector();
-
-private:
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioDeviceGUI)
-    void updateSettings(juce::ComboBox* comboBox);
-
-    juce::ComboBox inputDeviceSelector;
-    juce::ComboBox outputDeviceSelector;
-    juce::ComboBox sampleRateSelector;
-    juce::ComboBox bufferSizeSelector;
-
-    juce::AudioDeviceManager* deviceManager;
-
-    juce::StringArray inputDevices;
-    juce::StringArray outputDevices;
-    juce::StringArray sampleRates;
-    juce::StringArray bufferSizes;
-};
 } // namespace audio_plugin

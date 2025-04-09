@@ -4,29 +4,21 @@
 namespace audio_plugin {
 AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(
     AudioPluginAudioProcessor& p)
-    : AudioProcessorEditor(&p), processorRef(p), didiVisualizer() {
+    : AudioProcessorEditor(&p), processorRef(p) {
     setSize(800, 600);
-    addAndMakeVisible(didiVisualizer);
-    didiVisualizer.configureVisualizer(&processorRef.getSettings());
 }
 
 AudioPluginAudioProcessorEditor::~AudioPluginAudioProcessorEditor() {}
 
 void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g) {
-    g.fillAll(
-        getLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId));
+    g.fillAll(juce::Colours::black);
 
     g.setColour(juce::Colours::white);
     g.setFont(15.0f);
-    g.drawFittedText("Didi Compensate 0.3.0", getLocalBounds(), juce::Justification::centred, 1);
+    g.drawFittedText("Didi Compensate", getLocalBounds(), juce::Justification::centred, 1);
 }
 
 void AudioPluginAudioProcessorEditor::resized() {
-    didiVisualizer.setBounds(getLocalBounds().reduced(5));
-}
-
-Visualizer& AudioPluginAudioProcessorEditor::getVisualizer() {
-    return didiVisualizer;
 }
 
 } // namespace audio_plugin
