@@ -9,8 +9,8 @@
 #include "CorrelationTracker.h"
 #include "DidiCompensate/Utilities/PeakFinder.h"
 
-namespace audio_settings { 
-    struct Settings; 
+namespace audio_settings {
+    class Settings;
 }
 
 namespace audio_plugin {

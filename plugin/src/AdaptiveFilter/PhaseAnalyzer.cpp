@@ -51,7 +51,7 @@ float PhaseAnalyzer::analyze (const float* ref, const float* target, int numSamp
     float currentWeight = 1.0f;
 
     for (int bin = 1; bin < halfN; ++bin) {
-        const float freq = static_cast<float> (bin) * fs / static_cast<float> (N);
+        const float freq = static_cast<float> (bin) * static_cast<float>(fs) / static_cast<float> (N);
         if (!bands.empty()) {
             while (bandIter != bands.end() && freq >= bandIter->fHigh)
                 ++bandIter;

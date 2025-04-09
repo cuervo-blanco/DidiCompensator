@@ -23,7 +23,7 @@ juce::dsp::IIR::Coefficients<float>::Ptr AllPassFilter::makeSecondOrderAllPass(f
     if (std::abs(phaseOffsetRad) < 1e-3f || !std::isfinite(phaseOffsetRad))
         return nullptr;
 
-    const float omega = 2.0f * juce::MathConstants<float>::pi * f0 / fs;
+    const float omega = 2.0f * juce::MathConstants<float>::pi * f0 / static_cast<float>(fs);
 
     const float phi = std::abs(phaseOffsetRad);
     const float Q = juce::jlimit(0.1f, 10.0f, juce::MathConstants<float>::pi / phi);
@@ -45,7 +45,7 @@ juce::dsp::IIR::Coefficients<float>::Ptr AllPassFilter::makeSecondOrderAllPass(f
 }
 
 void AllPassFilter::updateCoefficients(float phaseOffsetRad, float referenceFrequency) {
-  const float omega = 2.0f * juce::MathConstants<float>::pi * referenceFrequency / fs;
+  const float omega = 2.0f * juce::MathConstants<float>::pi * referenceFrequency / static_cast<float>(fs);
   const float wrappedShift = -wrapPhase(phaseOffsetRad);
 
   if (auto coeff = makeSecondOrderAllPass(wrappedShift, omega))

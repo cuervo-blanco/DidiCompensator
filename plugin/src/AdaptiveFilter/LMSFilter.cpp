@@ -12,8 +12,8 @@ void LMSFilter::prepare(audio_settings::Settings* settingsConfig) {
 
     auto order = 64.0f;
     mu = 0.001f;
-    weights.assign(order, 0.0f);
-    history.assign(order, 0.0f);
+    weights.assign(static_cast<size_t>(order), 0.0f);
+    history.assign(static_cast<size_t>(order), 0.0f);
 
     reset();
 }

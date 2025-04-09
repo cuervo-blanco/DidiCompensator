@@ -6,7 +6,7 @@
 class PhaseAnalyzer {
 public:
     struct Band {
-        float fLow; 
+        float fLow;
         float fHigh;
         float weight; // user weight (1.0 = neutral)
     };
@@ -33,7 +33,7 @@ private:
     juce::HeapBlock<float>                        windowBuffer;
     juce::HeapBlock<juce::dsp::Complex<float>>    refSpectrum, tgtSpectrum;
 
-    std::vector<Band> bands; 
+    std::vector<Band> bands;
     float lastPhaseDiff { 0.0f };
 
 };

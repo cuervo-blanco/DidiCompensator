@@ -164,7 +164,7 @@ void AudioPluginAudioProcessor::processChannelCompensation(juce::AudioBuffer<flo
     if(shouldApplyCrossFade(oldDelayOffset, newDelayOffset)) {
         buffer.clear(channel, START_OFFSET, buffer.getNumSamples());
         applyCrossFade(frameSample1, frameSample2, buffer);
-        didiSettings.trackingResults().previousDelaySamples.set(channel, newDelayOffset);
+        didiSettings.trackingResults().previousDelaySamples.set(channel, static_cast<int>(newDelayOffset));
     } else {
         auto frameSample3 = createSampleFrame(channel);
         applyStandardRead(frameSample1, frameSample3, buffer);

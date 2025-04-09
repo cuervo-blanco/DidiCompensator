@@ -2,8 +2,8 @@
 
 #include <juce_core/juce_core.h>
 
-namespace audio_settings { 
-    struct Settings; 
+namespace audio_settings {
+    class Settings;
 }
 
 namespace audio_plugin {

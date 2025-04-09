@@ -4,7 +4,7 @@
 #include <juce_core/juce_core.h>
 
 namespace audio_settings {
-    struct Settings;
+    class Settings;
     struct DelayCorrelationResults;
 }
 
@@ -18,7 +18,7 @@ public:
 
     void initialize(audio_settings::Settings* settings, int ringBufferSize);
 
-    void insertCorrelationObservation(int channel, float correlationValue, 
+    void insertCorrelationObservation(int channel, float correlationValue,
                                       float phase, float delayEstimate);
 
 private:

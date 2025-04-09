@@ -5,7 +5,7 @@
 #include <vector>
 
 namespace audio_settings {
-    struct Settings;
+    class Settings;
 }
 
 namespace audio_plugin {
