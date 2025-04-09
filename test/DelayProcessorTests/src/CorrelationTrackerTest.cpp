@@ -33,7 +33,7 @@ public:
 class MockSettings : public Settings {
 public:
     MockSettings()
-        : Settings(&mockRingBuffer, nullptr) {
+        : Settings(&mockRingBuffer, nullptr, audio_settings::RuntimeMode::Plugin) {
         const int numChannels = 2;
         const int ringBufferSize = 32;
         const int tableSize = numChannels * ringBufferSize;

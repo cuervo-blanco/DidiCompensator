@@ -39,7 +39,7 @@ TEST_CASE("Settings Initialization") {
     audio_plugin::RingBuffer ringBuffer;
     MockAudioDeviceHandler handler;
 
-    Settings settings(&ringBuffer, &handler);
+    Settings settings(&ringBuffer, &handler, audio_settings::RuntimeMode::Plugin);
 
     CHECK(settings.inputChannels() == 2);
     CHECK(settings.outputChannels() == 2);
@@ -53,7 +53,7 @@ TEST_CASE("Settings Initialization") {
 TEST_CASE("Settings::setDefaultBufferSettings updates buffer size and sample rate") {
     audio_plugin::RingBuffer ringBuffer;
     MockAudioDeviceHandler handler;
-    Settings settings(&ringBuffer, &handler);
+    Settings settings(&ringBuffer, &handler, audio_settings::RuntimeMode::Plugin);
 
     settings.setDefaultBufferSettings(48000.0, 256);
 
@@ -64,7 +64,7 @@ TEST_CASE("Settings::setDefaultBufferSettings updates buffer size and sample rat
 TEST_CASE("Settings::setDefaultResults initializes result arrays") {
     audio_plugin::RingBuffer ringBuffer;
     MockAudioDeviceHandler handler;
-    Settings settings(&ringBuffer, &handler);
+    Settings settings(&ringBuffer, &handler, audio_settings::RuntimeMode::Plugin);
 
     settings.setDefaultResults();
 
@@ -86,7 +86,7 @@ TEST_CASE("Settings::setDefaultResults initializes result arrays") {
 TEST_CASE("Settings::setDeviceConfig correctly populates device info") {
     audio_plugin::RingBuffer ringBuffer;
     MockAudioDeviceHandler handler;
-    Settings settings(&ringBuffer, &handler);
+    Settings settings(&ringBuffer, &handler, audio_settings::RuntimeMode::Standalone);
 
     std::shared_ptr<juce::AudioDeviceManager> dummyDeviceManager = nullptr;
 

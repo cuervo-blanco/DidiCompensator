@@ -25,7 +25,7 @@ struct MockSettings : public audio_settings::Settings {
     DelayAnalysisResults mockResults;
     MockRingBuffer mockBuffer;
 
-    MockSettings() : Settings(&mockBuffer, nullptr) {
+    MockSettings() : Settings(&mockBuffer, nullptr, audio_settings::RuntimeMode::Plugin) {
         setDefaultBufferSettings(44100, 512);
         compensationSettings().detectionThreshold = 0.1f;
         compensationSettings().crossCorrelationWindowSize = 256;

@@ -48,7 +48,7 @@ static SettingsWithMocks makeTestSettings(
     int fftSize = 1024
 ) {
     SettingsWithMocks mock;
-    mock.settings = std::make_unique<audio_settings::Settings>(nullptr, nullptr);
+    mock.settings = std::make_unique<audio_settings::Settings>(nullptr, nullptr, audio_settings::RuntimeMode::Plugin);
     mock.fakeRing = std::make_unique<test_helpers::FakeRingBuffer>();
 
     mock.settings->setDefaultBufferSettings(sampleRate, bufferSize);

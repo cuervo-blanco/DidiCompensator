@@ -12,6 +12,11 @@ class RingBuffer;
 
 namespace audio_settings {
 
+enum class RuntimeMode {
+    Plugin,
+    Standalone
+};
+
 struct DelayCompensationSettings {
     float detectionThreshold { 0.0f };
     bool compensationActive { true };
@@ -69,8 +74,10 @@ struct AudioDeviceConfig {
 };
 
 class Settings {
-public:
-    Settings(audio_plugin::RingBuffer* ringBufferSystem, audio_plugin::AudioDeviceHandler* audioDeviceHandler);
+public: 
+    Settings(audio_plugin::RingBuffer* ringBufferSystem, 
+        audio_plugin::AudioDeviceHandler* audioDeviceHandler,
+        RuntimeMode mode);
     ~Settings();
 
     DelayCompensationSettings& compensationSettings();
@@ -86,6 +93,7 @@ public:
     void setDefaultResults();
     void setDefaultBufferSettings(double sampleRate, int samplesPerBlock);
     void setDeviceConfig(std::shared_ptr<juce::AudioDeviceManager> deviceManager);
+    void setPluginAudioConfig(double sampleRate, int bufferSize, int inputChannels, int outputChannels);
 
     int& inputChannels();
     int& outputChannels();
@@ -110,5 +118,7 @@ private:
 
     audio_plugin::AudioDeviceHandler* didiDeviceHandler;
     audio_plugin::RingBuffer* didiRingBuffer;
+    
+    RuntimeMode runtimeMode;
 };
 } // namespace audio_settings

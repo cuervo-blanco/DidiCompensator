@@ -1,7 +1,8 @@
 #include "TestUtils.h"
 
 std::unique_ptr<audio_settings::Settings> makeTestSettings(int sampleRate, int bufferSize, int fftSize) {
-    auto settings = std::make_unique<audio_settings::Settings>(nullptr, nullptr);
+    auto settings = 
+      std::make_unique<audio_settings::Settings>(nullptr, nullptr, audio_settings::RuntimeMode::Plugin);
     settings->setDefaultBufferSettings(sampleRate, bufferSize);
     settings->compensationSettings().crossCorrelationWindowSize = fftSize;
     return settings;

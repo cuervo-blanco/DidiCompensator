@@ -29,7 +29,12 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
         #endif
             ringBuffer(),
             audioDeviceHandler(deviceManager),
-            didiSettings(&ringBuffer, &audioDeviceHandler) {
+        #if JucePlugin_Build_Standalone
+            didiSettings(&ringBuffer, &audioDeviceHandler, audio_settings::RuntimeMode::Standalone)
+        #else
+            didiSettings(&ringBuffer, &audioDeviceHandler, audio_settings::RuntimeMode::Plugin)
+        #endif
+{
 
     #if JucePlugin_Build_Standalone
         IOSetup initialSetup = {
@@ -101,6 +106,12 @@ void AudioPluginAudioProcessor::changeProgramName(int index,
 
 void AudioPluginAudioProcessor::prepareToPlay(double sampleRate,
                                               int samplesPerBlock) {
+  #if !JucePlugin_Build_Standalone
+    didiSettings.setPluginAudioConfig(sampleRate,
+                                      samplesPerBlock,
+                                      getTotalNumInputChannels(),
+                                      getTotalNumOutputChannels());
+  #endif
     didiSettings.setDefaultResults();
     didiSettings.setDefaultBufferSettings(sampleRate, samplesPerBlock);
 

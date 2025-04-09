@@ -2,14 +2,15 @@
 
 namespace audio_settings {
 
-Settings::Settings(audio_plugin::RingBuffer* ringBufferSystem, audio_plugin::AudioDeviceHandler* audioDeviceHandler)
-    : didiCompensationSettings({ 0.05f, true, 0, 500, 0, 800, 4096 }),
-      didiBufferSettings({ 512, 44100, { 44100, 48000 }, { 256, 512, 1024 } }),
+Settings::Settings(audio_plugin::RingBuffer* ringBufferSystem, audio_plugin::AudioDeviceHandler* audioDeviceHandler, RuntimeMode mode)
+    : didiCompensationSettings({ 0.05f, true, 0, 0, 0, 0, 0 }),
+      didiBufferSettings({ 512, 44100, {}, {} }),
       didiInputChannels(2),
       didiOutputChannels(2),
       didiChannelsToAnalyze(2),
       didiDeviceHandler(audioDeviceHandler),
-      didiRingBuffer(ringBufferSystem) {}
+      didiRingBuffer(ringBufferSystem),
+      runtimeMode(mode) {}
 
 Settings::~Settings() {}
 
@@ -29,9 +30,18 @@ void Settings::setDefaultResults() {
 void Settings::setDefaultBufferSettings(double sampleRate, int samplesPerBlock) {
     bufferSettings().bufferSize = samplesPerBlock;
     bufferSettings().sampleRate = static_cast<int>(sampleRate);
+
+    compensationSettings().crossCorrelationWindowSize = static_cast<int>(sampleRate * 0.093);
+    compensationSettings().maxDelaySamples = static_cast<int>(sampleRate * 0.02); 
+    compensationSettings().interpolationSamples = static_cast<int>(samplesPerBlock * 0.1);  
 }
 
 void Settings::setDeviceConfig(std::shared_ptr<juce::AudioDeviceManager> deviceManager) {
+   if (runtimeMode != RuntimeMode::Standalone) {
+        DBG("Skipping device config because we are in plugin mode.");
+        return;
+    }
+
     initializeDeviceConfig(deviceManager);
     initializeBufferSettings();
     updateDeviceIndices();
@@ -48,7 +58,29 @@ void Settings::initializeDeviceConfig(std::shared_ptr<juce::AudioDeviceManager> 
     }
 }
 
+void Settings::setPluginAudioConfig(double sampleRate, int bufferSize, int inputChannels, int outputChannels) {
+    if (runtimeMode != RuntimeMode::Plugin) {
+        DBG("setPluginAudioConfig called in non-plugin mode");
+        return;
+    }
+
+    bufferSettings().sampleRate = static_cast<int>(sampleRate);
+    bufferSettings().bufferSize = bufferSize;
+
+    didiInputChannels = inputChannels;
+    didiOutputChannels = outputChannels;
+    didiChannelsToAnalyze = std::min(inputChannels, outputChannels);
+
+    DBG("Plugin mode config: SR=" << sampleRate << ", BlockSize=" << bufferSize
+                                  << ", In=" << inputChannels << ", Out=" << outputChannels);
+}
+
+
 void Settings::initializeBufferSettings() {
+   if (runtimeMode != RuntimeMode::Standalone) {
+        DBG("Skipping initialize Buffer Settings because we are in plugin mode.");
+        return;
+    }
     bufferSettings().availableSampleRates = didiDeviceHandler->getAvailableSampleRates();
     bufferSettings().availableBufferSizes = didiDeviceHandler->getAvailableBufferSizes();
 }

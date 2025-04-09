@@ -94,7 +94,7 @@ TEST_CASE("extractPeakInformation returns correct offsets and diff") {
     CrossCorrelationAnalyzer analyzer;
     analyzer.crossCorrelationResults = { 0.1f, 0.2f, 0.8f, 0.3f, 0.5f };
 
-    audio_settings::Settings dummy(nullptr, nullptr);
+    audio_settings::Settings dummy(nullptr, nullptr, audio_settings::RuntimeMode::Plugin);
     dummy.compensationSettings().maxDelaySamples = 2;
     analyzer.initialize(&dummy, 1); // set delaySettings
 
