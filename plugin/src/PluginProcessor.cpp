@@ -1,10 +1,10 @@
 #include "DidiCompensate/PluginProcessor.h"
 #include "DidiCompensate/PluginEditor.h"
 
-#include <juce_audio_processors/juce_audio_processors.h> // AudioProcessor, BusesProperties, etc.
-#include <juce_audio_basics/juce_audio_basics.h> // AudioBuffer, MidiBuffer
-#include <juce_dsp/juce_dsp.h> // ProcessSpec
-#include <juce_events/juce_events.h> // RuntimePermissions
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_dsp/juce_dsp.h>
+#include <juce_events/juce_events.h>
 
 namespace audio_plugin {
 AudioPluginAudioProcessor::AudioPluginAudioProcessor()
@@ -80,76 +80,55 @@ void AudioPluginAudioProcessor::changeProgramName(int index, const juce::String&
 }
 
 void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-    int activeInputChannels = getTotalNumInputChannels();
-    int activeOutputChannels = getTotalNumOutputChannels();
+    juce::ignoreUnused(sampleRate, samplesPerBlock);
     auto maxInputChannels = getTotalNumInputChannels();
 
-    // Vars Delayline
     dlyVars.InterpNumSpls = 500;
     bufferLength = samplesPerBlockExpected;
     dlyVars.inChannels = maxInputChannels;
 
-    // Vars Xcorr
     XcorrWindow = 4096;
     maxDelayInSpl = 800;
     xCorr.inicializar(maxInputChannels, dlyVars.trackRef, XcorrWindow, maxDelayInSpl, bufferLength, &dlyVars);
     xCorr.activarPistaParaAnalisis(1);
     xCorr.activarPistaParaAnalisis(2);
-    //xCorr.activarPistaParaAnalisis(3);
-    //xCorr.activarPistaParaAnalisis(4);
-    //xCorr.activarPistaParaAnalisis(5);
-    //xCorr.activarPistaParaAnalisis(6);
-    // --
 
-    // Delay Line para interpolador
-
-    // Spec´s for DelayLine
     juce::dsp::ProcessSpec spec;
     spec.sampleRate = sampleRate;
-    spec.maximumBlockSize = samplesPerBlockExpected;
-    spec.numChannels = dlyVars.inChannels;
+    spec.maximumBlockSize = static_cast<uint32_t>(samplesPerBlockExpected);
+    spec.numChannels = static_cast<uint32_t>(dlyVars.inChannels);
 
     mDelay.reset();
     mDelay.prepare(spec);
-    // --
 
-    // Initialise Array´s
-    for(int Ch = 0; Ch < dlyVars.inChannels; Ch++) {
-        //ultimo.set(i, slider1.getValue());  // OJOOOOO
-        dlyVars.DelaysArrayAct.set(Ch, 0);
-        dlyVars.DelaysArrayAnt.set(Ch, 0);
-        dlyVars.ampMaxInst.set(Ch, dlyVars.tresholdDetect);
-        dlyVars.ampMaxGlob.set(Ch, dlyVars.tresholdDetect);
-        dlyVars.ampProm.set(Ch, 0.0f);
-        dlyVars.CorrSumIdx.set(Ch, 0.0f);
+    for(int ch = 0; ch < dlyVars.inChannels; ch++) {
+        dlyVars.DelaysArrayAct.set(ch, 0);
+        dlyVars.DelaysArrayAnt.set(ch, 0);
+        dlyVars.ampMaxInst.set(ch, dlyVars.tresholdDetect);
+        dlyVars.ampMaxGlob.set(ch, dlyVars.tresholdDetect);
+        dlyVars.ampProm.set(ch, 0.0f);
+        dlyVars.CorrSumIdx.set(ch, 0.0f);
     }
 
-    //interpolation.setNumChannels(dlyVars.inChannels);
     mRingBuffer.Allocate(dlyVars.inChannels, 65536);
 }
 
-void AudioPluginAudioProcessor::releaseResources() {
-    // When playback stops, you can use this as an opportunity to free up any
-    // spare memory, etc.
-}
+void AudioPluginAudioProcessor::releaseResources() {}
 
 bool AudioPluginAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 #if JucePlugin_IsMidiEffect
     juce::ignoreUnused(layouts);
     return true;
 #else
-    // This is the place where you check if the layout is supported.
-    // In this template code we only support mono or stereo.
-    // Some plugin hosts, such as certain GarageBand versions, will only
-    // load plugins that support stereo bus layouts.
     if(layouts.getMainOutputChannelSet() != juce::AudioChannelSet::mono()
-       && layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
+       && layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo()) {
         return false;
+    }
 
-        // This checks if the input layout matches the output layout
     #if ! JucePlugin_IsSynth
-    if(layouts.getMainOutputChannelSet() != layouts.getMainInputChannelSet())
+    if(layouts.getMainOutputChannelSet() != layouts.getMainInputChannelSet()) {
         return false;
+    }
     #endif
 
     return true;
@@ -168,22 +147,27 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     }
 
     xCorr.pushBuffer(&buffer);
-    mRingBuffer.Store(&buffer, buffer.getNumSamples(), 0);
+    mRingBuffer.Store(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), 0);
     if(dlyVars.activateCompensation) {
         int safeChannels = std::min(dlyVars.inChannels, buffer.getNumChannels());
 
-        for(int Ch = 0; Ch < safeChannels; ++Ch) {
-            int dlyNuevo = dlyVars.DelaysArrayAct.getUnchecked(Ch);
-            int dlyViejo = dlyVars.DelaysArrayAnt.getUnchecked(Ch);
+        for(int ch = 0; ch < safeChannels; ++ch) {
+            int dlyNuevo = dlyVars.DelaysArrayAct.getUnchecked(ch);
+            int dlyViejo = dlyVars.DelaysArrayAnt.getUnchecked(ch);
             if(dlyNuevo > dlyViejo + 15 || dlyNuevo < dlyViejo - 15) {
-                buffer.clear(Ch, 0, buffer.getNumSamples());
+                buffer.clear(ch, 0, buffer.getNumSamples());
 
-                mRingBuffer.FetchMov(
-                    &buffer, buffer.getNumSamples(), dlyViejo, dlyNuevo, Ch, Ch, dlyVars.InterpNumSpls);
+                mRingBuffer.FetchMov(&buffer,
+                                     static_cast<uint32_t>(buffer.getNumSamples()),
+                                     dlyViejo,
+                                     dlyNuevo,
+                                     ch,
+                                     ch,
+                                     dlyVars.InterpNumSpls);
 
-                dlyVars.DelaysArrayAnt.set(Ch, dlyNuevo);
+                dlyVars.DelaysArrayAnt.set(ch, dlyNuevo);
             } else {
-                mRingBuffer.Fetch(&buffer, buffer.getNumSamples(), dlyViejo, Ch, Ch);
+                mRingBuffer.Fetch(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), dlyViejo, ch, ch);
             }
         }
     }
@@ -191,7 +175,7 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
 }
 
 bool AudioPluginAudioProcessor::hasEditor() const {
-    return true; // (change this to false if you choose to not supply an editor)
+    return true;
 }
 
 juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor() {
@@ -199,22 +183,14 @@ juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor() {
 }
 
 void AudioPluginAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
-    // You should use this method to store your parameters in the memory block.
-    // You could do that either as raw data, or use the XML or ValueTree classes
-    // as intermediaries to make it easy to save and load complex data.
     juce::ignoreUnused(destData);
 }
 
 void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeInBytes) {
-    // You should use this method to restore your parameters from this memory
-    // block, whose contents will have been created by the getStateInformation()
-    // call.
     juce::ignoreUnused(data, sizeInBytes);
 }
 } // namespace audio_plugin
 
-// This creates new instances of the plugin.
-// This function definition must be in the global namespace.
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
     return new audio_plugin::AudioPluginAudioProcessor();
 }
