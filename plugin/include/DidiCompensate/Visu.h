@@ -7,7 +7,7 @@
 
 struct dlyCompVars {
     float tresholdDetect;
-    bool activateCompensation{true};
+    bool activateCompensation {true};
     juce::Array<float> ampMaxInst;
     juce::Array<float> ampMaxGlob;
     juce::Array<float> ampProm;
@@ -32,56 +32,48 @@ struct dlyCompVars {
     int MinDlySplVal;
 };
 
-class VisuWaveForm  : public juce::Component
-{
+class VisuWaveForm : public juce::Component {
 public:
     VisuWaveForm();
     ~VisuWaveForm() override;
 
-    void paint (juce::Graphics&) override;
+    void paint(juce::Graphics&) override;
     void resized() override;
     void pushArray(juce::Array<float>* arrayData);
-    juce::Line<float> lineaFormaDeOnda (int numSample);
+    juce::Line<float> lineaFormaDeOnda(int numSample);
 
 private:
-JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VisuWaveForm)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VisuWaveForm)
 
     juce::Array<float> Data;
-
 };
 
 /*
 */
-class Visu  : public juce::Component,
-              public juce::Slider::Listener,
-              public juce::Button::Listener,
-              public juce::Timer
-{
+class Visu : public juce::Component, public juce::Slider::Listener, public juce::Button::Listener, public juce::Timer {
 public:
     Visu(dlyCompVars* DlyCompVars);
     ~Visu() override;
-    void init (dlyCompVars* DlyCompVars);
-    void paint (juce::Graphics&) override;
+    void init(dlyCompVars* DlyCompVars);
+    void paint(juce::Graphics&) override;
     void resized() override;
 
     void timerCallback() override;
 
-    void actDatosInit ();
+    void actDatosInit();
     //void actDatosCanal(int Ch, float val);
 
     void sliderValueChanged(juce::Slider* slider) override {
         if(slider == &sliderTreshold) {
             pDlyCompVars->tresholdDetect = sliderTreshold.getValue();
-        }
-        else if (slider == &sliderNumSplInterpolation) {
+        } else if(slider == &sliderNumSplInterpolation) {
             pDlyCompVars->InterpNumSpls = sliderNumSplInterpolation.getValue();
         }
     }
     void updateToggleState(juce::ToggleButton* Toggle) {
-        if (Toggle == &ToggleCh1) {
+        if(Toggle == &ToggleCh1) {
             pDlyCompVars->pistasActivasParaAnalisis.set(0, ToggleCh1.getToggleState());
-        }
-        else if (Toggle == &ToggleCh2) {
+        } else if(Toggle == &ToggleCh2) {
             pDlyCompVars->pistasActivasParaAnalisis.set(1, ToggleCh2.getToggleState());
         }
         /*else if (Toggle == &ToggleCh3) {
@@ -125,7 +117,7 @@ public:
     }*/
 
 private:
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Visu)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Visu)
     juce::Slider sliderTreshold;
     juce::Slider sliderNumSplInterpolation;
     juce::Array<float>* treshold;
@@ -135,9 +127,11 @@ private:
     juce::TextButton ResetButton;
 
     juce::ComboBox GuideTrack;
-    juce::ToggleButton ToggleCh1, ToggleCh2, ToggleCh3, ToggleCh4, ToggleCh5, ToggleCh6, ToggleCh7, ToggleCh8, ToggleCh9, ToggleCh10;
+    juce::ToggleButton ToggleCh1, ToggleCh2, ToggleCh3, ToggleCh4, ToggleCh5, ToggleCh6, ToggleCh7, ToggleCh8,
+        ToggleCh9, ToggleCh10;
 
-    juce::Label labelTreshold, labelNumSplsInterp, labelGuideTrack, labelActivateCh, labelDlySpl, labelDlymSec, labelMaxAmp, labelPromAmp, labelDeltapicos;
+    juce::Label labelTreshold, labelNumSplsInterp, labelGuideTrack, labelActivateCh, labelDlySpl, labelDlymSec,
+        labelMaxAmp, labelPromAmp, labelDeltapicos;
 
     std::array<juce::ToggleButton, 16> ToggleActCh;
     std::array<juce::Label, 16> LabelDly;
@@ -149,5 +143,3 @@ private:
     int numTracks;
     VisuWaveForm visuWaveForm;
 };
-
-

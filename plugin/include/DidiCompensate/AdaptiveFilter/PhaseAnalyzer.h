@@ -13,27 +13,30 @@ public:
 
     void prepare(double sampleRate, int fftOrder = 10);
 
-    void setBands (std::vector<Band> bands);
+    void setBands(std::vector<Band> bands);
 
     float analyze(const float* ref, const float* target, int numSamples);
 
-    float getPhaseDifference() const { return lastPhaseDiff; }
-    int fftSize() const { return 1 << order; }
+    float getPhaseDifference() const {
+        return lastPhaseDiff;
+    }
+    int fftSize() const {
+        return 1 << order;
+    }
     static float wrapToMinusPiToPi(float phase);
 
 private:
-    void windowAndFFT (const float* input, juce::HeapBlock<juce::dsp::Complex<float>>& out);
+    void windowAndFFT(const float* input, juce::HeapBlock<juce::dsp::Complex<float>>& out);
 
-    double fs { 44100.0 };
-    int order { 10 };
+    double fs {44100.0};
+    int order {10};
 
-    juce::dsp::FFT fft { order };
+    juce::dsp::FFT fft {order};
     std::unique_ptr<juce::dsp::WindowingFunction<float>> window;
 
-    juce::HeapBlock<float>                        windowBuffer;
-    juce::HeapBlock<juce::dsp::Complex<float>>    refSpectrum, tgtSpectrum;
+    juce::HeapBlock<float> windowBuffer;
+    juce::HeapBlock<juce::dsp::Complex<float>> refSpectrum, tgtSpectrum;
 
     std::vector<Band> bands;
-    float lastPhaseDiff { 0.0f };
-
+    float lastPhaseDiff {0.0f};
 };

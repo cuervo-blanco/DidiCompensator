@@ -7,9 +7,9 @@
 #include "PluginEditor.h"
 
 #include <juce_audio_processors/juce_audio_processors.h> // AudioProcessor, BusesProperties, etc.
-#include <juce_audio_basics/juce_audio_basics.h>         // AudioBuffer, MidiBuffer
-#include <juce_dsp/juce_dsp.h>                           // ProcessSpec
-#include <juce_events/juce_events.h>                     // RuntimePermissions
+#include <juce_audio_basics/juce_audio_basics.h> // AudioBuffer, MidiBuffer
+#include <juce_dsp/juce_dsp.h> // ProcessSpec
+#include <juce_events/juce_events.h> // RuntimePermissions
 
 namespace audio_plugin {
 
@@ -49,6 +49,7 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     dlyCompVars dlyVars;
+
 private:
     Xcorr xCorr;
     RingBuffer mRingBuffer;
@@ -67,4 +68,3 @@ private:
 };
 
 } // namespace audio_plugin
-

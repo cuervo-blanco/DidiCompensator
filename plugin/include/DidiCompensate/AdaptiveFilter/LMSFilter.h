@@ -6,7 +6,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 namespace audio_settings {
-    class Settings;
+class Settings;
 }
 
 class LMSFilter {
@@ -24,7 +24,6 @@ private:
     float mu = 0.01f;
 
     float wrapPhase(float phase);
-    audio_settings::Settings* filterSettings { nullptr };
-    double fs { 44100.0 };
+    audio_settings::Settings* filterSettings {nullptr};
+    double fs {44100.0};
 };
-

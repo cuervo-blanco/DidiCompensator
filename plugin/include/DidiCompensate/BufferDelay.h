@@ -3,7 +3,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
-class BufferDelay  : public juce::Component {
+class BufferDelay : public juce::Component {
 public:
     BufferDelay();
     ~BufferDelay() override;
@@ -21,7 +21,7 @@ public:
     float getProm(int Ch);
 
 private:
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BufferDelay)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BufferDelay)
     juce::AudioBuffer<float> dataBuffer;
     int writeIdx {0};
     int bufferSize;
