@@ -2,6 +2,7 @@
 .vscode
 libs/
 build/
+build-xcode/
 xcode-build/
 release-build/
 out/
