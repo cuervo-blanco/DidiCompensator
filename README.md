@@ -66,7 +66,7 @@ open build-xcode/*.xcodeproj
 
 ## 🧪 Running Unit Tests
 
-Tests are built from the `test/` directory. After building, run each test binary manually:
+Tests are built from the `test/` directory. After building, you can run individual test binaries:
 
 ```bash
 ./plugin/tests/AmplitudeAnalyzerTests/AmplitudeAnalyzerTests
@@ -74,7 +74,21 @@ Tests are built from the `test/` directory. After building, run each test binary
 # ...etc.
 ```
 
-> These use [doctest](https://github.com/doctest/doctest) and will expand as development progresses.
+Or, to run **all tests at once**, use the provided script:
+
+```bash
+./run-all-tests.sh
+```
+
+This script will:
+
+- Look for test binaries in `./build/test/`
+- Run each executable
+- Report pass/fail status
+- Summarize results at the end
+
+> ⚠️ **Note**: Make sure you've run a successful build with `cmake --build` first — test binaries must exist in `./build/test/`.
+> If the script fails or doesn't find any tests, double-check your build output and ensure CMake included the test targets.
 
 ---
 
