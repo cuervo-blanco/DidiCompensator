@@ -22,19 +22,19 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/PluginProcessor.h
         ${INCLUDE_DIR}/PluginEditor.h
         ${INCLUDE_DIR}/BufferDelay.h
-        ${INCLUDE_DIR}/DlyCompRingBuffer.h
+        ${INCLUDE_DIR}/RingBuffer.h
         ${INCLUDE_DIR}/Interpolation.h
         ${INCLUDE_DIR}/Visu.h
-        ${INCLUDE_DIR}/Xcorr.h
-        ${INCLUDE_DIR}/findPeaks.h
+        ${INCLUDE_DIR}/XCorr.h
+        ${INCLUDE_DIR}/PeakFinder.h
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/BufferDelay.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/DlyCompRingBuffer.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/RingBuffer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Interpolation.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Visu.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/Xcorr.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/findPeaks.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/XCorr.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/PeakFinder.cpp
 )
 
 target_include_directories(${PROJECT_NAME}

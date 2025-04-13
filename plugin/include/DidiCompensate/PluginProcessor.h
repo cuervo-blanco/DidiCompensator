@@ -2,8 +2,8 @@
 
 #include "Visu.h"
 #include "BufferDelay.h"
-#include "Xcorr.h"
-#include "DlyCompRingBuffer.h"
+#include "XCorr.h"
+#include "RingBuffer.h"
 #include "PluginEditor.h"
 
 #include <juce_audio_processors/juce_audio_processors.h> // AudioProcessor, BusesProperties, etc.
@@ -51,7 +51,7 @@ public:
     dlyCompVars dlyVars;
 private:
     Xcorr xCorr;
-    DlyCompRingBuffer mRingBuffer;
+    RingBuffer mRingBuffer;
 
     int samplesPerBlockExpected = 512;
     int bufferLength = 512;

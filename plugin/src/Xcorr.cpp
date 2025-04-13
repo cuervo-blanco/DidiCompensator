@@ -1,4 +1,4 @@
-#include "DidiCompensate/Xcorr.h"
+#include "DidiCompensate/XCorr.h"
 
 #include <juce_audio_basics/juce_audio_basics.h> // AudioBuffer, applyGain, Array, etc.
 #include <juce_core/juce_core.h>                 // jassert, std::abs, etc.

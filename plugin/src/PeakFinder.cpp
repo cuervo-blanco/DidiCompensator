@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "DidiCompensate/findPeaks.h"
+#include "DidiCompensate/PeakFinder.h"
 
 //==============================================================================
 PeakFinder::PeakFinder()

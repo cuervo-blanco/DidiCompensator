@@ -1,6 +1,6 @@
 #pragma once
 
-#include "findPeaks.h"
+#include "PeakFinder.h"
 #include "BufferDelay.h"
 #include "Visu.h"
 

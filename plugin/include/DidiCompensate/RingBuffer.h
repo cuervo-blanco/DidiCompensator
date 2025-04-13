@@ -46,12 +46,12 @@ typedef int32_t RMJuceBufferError;
 const uint32_t kGeneralRingTimeBoundsQueueSize = 32;
 const uint32_t kGeneralRingTimeBoundsQueueMask = kGeneralRingTimeBoundsQueueSize - 1;
 
-class DlyCompRingBuffer  : public juce::Component
+class RingBuffer  : public juce::Component
 {
 public:
     typedef int64_t SampleTime;
-    DlyCompRingBuffer();
-    ~DlyCompRingBuffer() override;
+    RingBuffer();
+    ~RingBuffer() override;
     void Allocate(int nChannels, uint32_t capacityFrames); // capacityFrames will be rounded up to a power of 2
     void Deallocate();
 
@@ -77,7 +77,7 @@ public:
 
     int32_t getOffset(int dlyInSamples, int nFrames);
 private:
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DlyCompRingBuffer)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RingBuffer)
     int                        mNumberChannels;
     uint32_t                    mNumSamples;        // per channel, must be a power of 2
     //uint32_t                    mCapacityFramesMask;
@@ -91,7 +91,7 @@ private:
         volatile uint32_t            mUpdateCounter;
     } TimeBounds;
 
-    DlyCompRingBuffer::TimeBounds mTimeBoundsQueue[kGeneralRingTimeBoundsQueueSize];
+    RingBuffer::TimeBounds mTimeBoundsQueue[kGeneralRingTimeBoundsQueueSize];
     uint32_t mTimeBoundsQueuePtr;
     // these should only be called from Store.
     SampleTime                StartTime() const { return mTimeBoundsQueue[mTimeBoundsQueuePtr & kGeneralRingTimeBoundsQueueMask].mStartTime; }
