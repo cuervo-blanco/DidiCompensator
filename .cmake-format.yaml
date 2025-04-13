@@ -1,0 +1,36 @@
+format:
+  disable: true
+
+mine_width: 100
+tab_size: 2
+use_tabchars: false
+
+max_pargs_hwrap: 0
+max_lines_hwrap: 0
+dangle_parens: false
+dangle_align: prefix
+
+separate_ctrl_name_with_space: false
+separate_fn_name_with_space: false
+
+enable_sort: false
+autosort: false
+require_valid_layout: false
+
+line_ending: unix
+
+always_wrap: []
+
+bullet_char: "-"
+canonicalize_hashrulers: true
+wrap_comment_prefix: "# "
+enable_markup: true
+
+additional_commands:
+  cpmaddpackage:
+    pargs: "*"
+
+input_encoding: utf-8
+output_encoding: utf-8
+emit_byteorder_mark: false
+
