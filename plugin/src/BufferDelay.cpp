@@ -46,7 +46,6 @@ const float* BufferDelay::getBufferCompletoPtr(int Ch) {
             0, 0, dataBuffer, Ch, writeIdx * bufferSize, dataBuffer.getNumSamples() - (writeIdx * bufferSize));
         tmpBuffer.copyFrom(
             0, dataBuffer.getNumSamples() - (writeIdx * bufferSize), dataBuffer, Ch, 0, writeIdx * bufferSize);
-        //tmpBuffer.copyFrom(<#int destChannel#>, <#int destStartSample#>, <#const AudioBuffer<float> &source#>, <#int sourceChannel#>, <#int sourceStartSample#>, <#int numSamples#>)
     }
 
     const float* res = tmpBuffer.getReadPointer(0);

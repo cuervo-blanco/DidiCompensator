@@ -7,8 +7,6 @@
 
 //==============================================================================
 RingBuffer::RingBuffer() {
-    // In your constructor, you should add any child components, and
-    // initialise any special settings that your component needs.
     mNumberChannels = 0;
     mNumSamples = 0;
 }
@@ -26,7 +24,6 @@ void RingBuffer::Allocate(int nChannels, uint32_t capacityFrames) {
     JuceBuffer.clear();
     mNumberChannels = nChannels;
     mNumSamples = capacityFrames;
-    /*mCapacityFramesMask = capacityFrames - 1;*/
     mInterpolation.initialise(nChannels);
 
     for(uint32_t i = 0; i < kGeneralRingTimeBoundsQueueSize; ++i) {
@@ -42,7 +39,6 @@ void RingBuffer::Deallocate() {
     mNumSamples = 0;
 }
 
-// Store buffer (Push Buffer)
 inline void StoreABL(int destOffset,
                      const juce::AudioBuffer<float>* abl,
                      int srcOffset,
@@ -98,7 +94,6 @@ RMJuceBufferError RingBuffer::Store(const juce::AudioBuffer<float>* abl, uint32_
     return kRMJuceBufferError_OK; // success
 }
 
-// Fetch buffer (get buffer)
 inline void FetchABL(juce::AudioBuffer<float>* abl,
                      int destOffset,
                      int srcOffset,
@@ -110,7 +105,6 @@ inline void FetchABL(juce::AudioBuffer<float>* abl,
         if(destOffset > JBuffer->getNumSamples())
             continue;
         abl->copyFrom(nchannels, destOffset, *JBuffer, nchannels, srcOffset, std::min(nbytes, abl->getNumSamples()));
-        //abl->addFrom(nchannels, destOffset, *JBuffer, nchannels, srcOffset, std::min(nbytes, abl->getNumSamples() - destOffset));
     }
 }
 
@@ -296,23 +290,6 @@ RMJuceBufferError RingBuffer::FetchMov(juce::AudioBuffer<float>* abl,
         float sample = (sample1 * (1 - (fact * i))) + (sample2 * (fact * i));
         abl->setSample(ChDest, i, sample);
     }
-    ///*
-    //Interpolation Samples
-    /* auto y1 = JuceBuffer.getSample(ChSource, sourceOffset1);
-    auto y2 = JuceBuffer.getSample(ChSource, sourceOffset1+1);
-    auto y3 = JuceBuffer.getSample(ChSource, sourceOffset2); //
-    auto y4 = JuceBuffer.getSample(ChSource, sourceOffset2+1); //
-    mInterpolation.interpolate(ChSource, y1, y2, y3, y4, numSplsInterp-2);
-
-    abl->setSample(ChDest, 0, y1);
-    abl->setSample(ChDest, 1, y2);
-
-    for (int i = 0; i < numSplsInterp-2; i++) {
-        auto yi = mInterpolation.getNextValue(ChSource, i);
-        abl->setSample(ChDest, i+2, yi);
-    }*/
-
-    ///*
     if((sourceOffset2 + (nFrames - numSplsInterp)) <= mNumSamples) {
         FetchABL(abl, numSplsInterp, sourceOffset2, nFrames - numSplsInterp, &JuceBuffer, ChSource, ChDest);
 
@@ -340,7 +317,6 @@ RMJuceBufferError RingBuffer::FetchAdd(juce::AudioBuffer<float>* abl, uint32_t n
 
     if((sourceOffset + nFrames) <= mNumSamples) {
         FetchABLAdd(abl, 0, sourceOffset, nFrames, &JuceBuffer);
-        //StartWriteFrame = sourceOffset;
 
     } else {
         FetchABLAdd(abl, 0, sourceOffset, mNumSamples - sourceOffset, &JuceBuffer);
@@ -420,7 +396,6 @@ RMJuceBufferError RingBuffer::FetchMovAdd(juce::AudioBuffer<float>* abl,
     int32_t sourceOffset2 = getOffset(delayInSamples2 - numSplsInterp, nFrames);
     if(sourceOffset2 == 65044) {
     }
-    //Interpolation Samples
     auto y1 = JuceBuffer.getSample(ChSource, sourceOffset1);
     auto y2 = JuceBuffer.getSample(ChSource, sourceOffset1 + 1);
     auto y3 = JuceBuffer.getSample(ChSource, sourceOffset2); //
@@ -466,10 +441,7 @@ void RingBuffer::SetTimeBounds(SampleTime startTime, SampleTime endTime) {
 inline bool
     RingBuffer::CAAtomicCompareAndSwap32Barrier(int32_t oldValue, int32_t newValue, volatile int32_t* theValue) {
 #if TARGET_OS_WIN32
-    // InterlockedCompareExchange returns the old value. But we need to return bool value.
     long lRetVal = InterlockedCompareExchange((volatile long*) theValue, newValue, oldValue);
-    // Hence we check if the new value is set and if it is we return true else false.
-    // If theValue is equal to oldValue then the swap happens. Otherwise swap doesn't happen.
     return (oldValue == lRetVal);
 #else
     return OSAtomicCompareAndSwap32Barrier(oldValue, newValue, (volatile int32_t*) theValue);

@@ -4,9 +4,9 @@
 #include "BufferDelay.h"
 #include "Visu.h"
 
-#include <juce_audio_basics/juce_audio_basics.h> // AudioBuffer, applyGain, Array, etc.
-#include <juce_core/juce_core.h> // jassert, std::abs, etc.
-#include <juce_events/juce_events.h> // Timer
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_core/juce_core.h>
+#include <juce_events/juce_events.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 class Xcorr : public juce::Component, public juce::Timer {
@@ -30,7 +30,6 @@ public:
     void obtenerinfoPicos(std::vector<float> inVect, std::vector<int> outVect);
     void insertarEnCuadroEstadistico(int Ch, float Corr, float fase, float Dly);
     juce::Array<bool>* ObtenerPistasActivasParaAnalisis();
-    // Herramientas
     void insertarEnCuadroBidimensional(juce::Array<float>* cuadro, int canal, int ciclo, float val) {
         cuadro->set((canal * RelRingBuff) + ciclo, val);
     }

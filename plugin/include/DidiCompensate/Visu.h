@@ -48,8 +48,6 @@ private:
     juce::Array<float> Data;
 };
 
-/*
-*/
 class Visu : public juce::Component, public juce::Slider::Listener, public juce::Button::Listener, public juce::Timer {
 public:
     Visu(dlyCompVars* DlyCompVars);
@@ -61,13 +59,12 @@ public:
     void timerCallback() override;
 
     void actDatosInit();
-    //void actDatosCanal(int Ch, float val);
 
     void sliderValueChanged(juce::Slider* slider) override {
         if(slider == &sliderTreshold) {
-            pDlyCompVars->tresholdDetect = sliderTreshold.getValue();
+            pDlyCompVars->tresholdDetect = static_cast<float>(sliderTreshold.getValue());
         } else if(slider == &sliderNumSplInterpolation) {
-            pDlyCompVars->InterpNumSpls = sliderNumSplInterpolation.getValue();
+            pDlyCompVars->InterpNumSpls = static_cast<int>(sliderNumSplInterpolation.getValue());
         }
     }
     void updateToggleState(juce::ToggleButton* Toggle) {
@@ -76,45 +73,11 @@ public:
         } else if(Toggle == &ToggleCh2) {
             pDlyCompVars->pistasActivasParaAnalisis.set(1, ToggleCh2.getToggleState());
         }
-        /*else if (Toggle == &ToggleCh3) {
-            pDlyCompVars->pistasActivasParaAnalisis.set(2, ToggleCh3.getToggleState());
-        }
-        else if (Toggle == &ToggleCh4) {
-            pDlyCompVars->pistasActivasParaAnalisis.set(3, ToggleCh4.getToggleState());
-        }
-        else if (Toggle == &ToggleCh5) {
-            pDlyCompVars->pistasActivasParaAnalisis.set(4, ToggleCh5.getToggleState());
-        }
-        else if (Toggle == &ToggleCh6) {
-            pDlyCompVars->pistasActivasParaAnalisis.set(5, ToggleCh6.getToggleState());
-        }
-        else if (Toggle == &ToggleCh7) {
-            pDlyCompVars->pistasActivasParaAnalisis.set(6, ToggleCh7.getToggleState());
-        }
-        else if (Toggle == &ToggleCh8) {
-            pDlyCompVars->pistasActivasParaAnalisis.set(7, ToggleCh8.getToggleState());
-        }
-        else if (Toggle == &ToggleCh9) {
-            pDlyCompVars->pistasActivasParaAnalisis.set(8, ToggleCh8.getToggleState());
-        }
-        else if (Toggle == &ToggleCh10) {
-            pDlyCompVars->pistasActivasParaAnalisis.set(9, ToggleCh8.getToggleState());
-        }*/
     }
 
     void buttonClicked(juce::Button* button) override;
     void changeGuideTrack();
     void pushArray(juce::Array<float>* arrayData);
-    /*void insertarEnCuadroBidimensional (juce::Array<float>* cuadro, int  canal, int ciclo, float val) {
-
-        cuadro->set((canal*RelRingBuff) + ciclo, val);
-    }
-
-    float obtenerDeCuadroBidimensional (juce::Array<float>* cuadro, int  canal, int ciclo) {
-
-        return cuadro->getUnchecked((canal*RelRingBuff) + ciclo);
-
-    }*/
 
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Visu)

@@ -4,11 +4,7 @@
 
 #include "DidiCompensate/PeakFinder.h"
 
-//==============================================================================
-PeakFinder::PeakFinder() {
-    // In your constructor, you should add any child components, and
-    // initialise any special settings that your component needs.
-}
+PeakFinder::PeakFinder() {}
 
 PeakFinder::~PeakFinder() {}
 
@@ -88,16 +84,13 @@ void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bo
     float minMag;
 
     if(includeEndpoints) {
-        //x = [x0(1);x0(ind);x0(end)];
         selectElementsFromIndices(x0, ind, x);
         x.insert(x.begin(), x0[0]);
         x.insert(x.end(), x0[x0.size() - 1]);
-        //ind = [1;ind;len0];
         ind.insert(ind.begin(), 1);
         ind.insert(ind.end(), len0);
         minMagIdx = distance(x.begin(), std::min_element(x.begin(), x.end()));
         minMag = x[minMagIdx];
-        //std::cout<<"Hola"<<std::endl;
         leftMin = minMag;
     } else {
         selectElementsFromIndices(x0, ind, x);
@@ -116,28 +109,21 @@ void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bo
         int ii;
 
         if(includeEndpoints) {
-            // Deal with first point a little differently since tacked it on
-            // Calculate the sign of the derivative since we tacked the first
-            //  point on it does not neccessarily alternate like the rest.
-            std::vector<float> xSub0(x.begin(), x.begin() + 3); //tener cuidado subvector
-            std::vector<float> xDiff; //tener cuidado subvector
+            std::vector<float> xSub0(x.begin(), x.begin() + 3);
+            std::vector<float> xDiff;
             diff(xSub0, xDiff);
 
             std::vector<int> signDx;
             signVector(xDiff, signDx);
 
-            if(signDx[0] <= 0) // The first point is larger or equal to the second
-            {
-                if(signDx[0] == signDx[1]) // Want alternating signs
-                {
+            if(signDx[0] <= 0) {
+                if(signDx[0] == signDx[1]) {
                     x.erase(x.begin() + 1);
                     ind.erase(ind.begin() + 1);
                     len = len - 1;
                 }
-            } else // First point is smaller than the second
-            {
-                if(signDx[0] == signDx[1]) // Want alternating signs
-                {
+            } else {
+                if(signDx[0] == signDx[1]) {
                     x.erase(x.begin());
                     ind.erase(ind.begin());
                     len = len - 1;
@@ -145,13 +131,12 @@ void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bo
             }
         }
 
-        //Skip the first point if it is smaller so we always start on maxima
-        if(x[0] >= x[1])
+        if(x[0] >= x[1]) {
             ii = 0;
-        else
+        } else {
             ii = 1;
+        }
 
-        //Preallocate max number of maxima
         float maxPeaks = ceil((float) len / 2.0);
         std::vector<int> peakLoc(maxPeaks, 0);
         std::vector<float> peakMag(maxPeaks, 0.0);
@@ -160,28 +145,22 @@ void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bo
 
         while(ii < len) {
             ii = ii + 1; //This is a peak
-            //Reset peak finding if we had a peak and the next peak is bigger
-            //than the last or the left min was small enough to reset.
             if(foundPeak) {
                 tempMag = minMag;
                 foundPeak = false;
             }
-
-            //Found new peak that was lager than temp mag and selectivity larger
-            //than the minimum to its left.
 
             if(x[ii - 1] > tempMag && x[ii - 1] > leftMin + sel) {
                 tempLoc = ii - 1;
                 tempMag = x[ii - 1];
             }
 
-            //Make sure we don't iterate past the length of our vector
-            if(ii == len)
-                break; //We assign the last point differently out of the loop
+            if(ii == len) {
+                break;
+            }
 
             ii = ii + 1; // Move onto the valley
 
-            //Come down at least sel from peak
             if(! foundPeak && tempMag > sel + x[ii - 1]) {
                 foundPeak = true; //We have found a peak
                 leftMin = x[ii - 1];
@@ -192,14 +171,12 @@ void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bo
                 leftMin = x[ii - 1];
         }
 
-        // Check end point
         if(includeEndpoints) {
             if(x[x.size() - 1] > tempMag && x[x.size() - 1] > leftMin + sel) {
                 peakLoc[cInd - 1] = len - 1;
                 peakMag[cInd - 1] = x[x.size() - 1];
                 cInd = cInd + 1;
-            } else if(! foundPeak && tempMag > minMag) // Check if we still need to add the last point
-            {
+            } else if(! foundPeak && tempMag > minMag) {
                 peakLoc[cInd - 1] = tempLoc;
                 peakMag[cInd - 1] = tempMag;
                 cInd = cInd + 1;
@@ -210,22 +187,16 @@ void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bo
                 peakLoc[cInd - 1] = len - 1;
                 peakMag[cInd - 1] = x[x.size() - 1];
                 cInd = cInd + 1;
-            } else if(! tempMag > minAux + sel) // Check if we still need to add the last point
-            {
+            } else if(! tempMag > minAux + sel) {
                 peakLoc[cInd - 1] = tempLoc;
                 peakMag[cInd - 1] = tempMag;
                 cInd = cInd + 1;
             }
         }
 
-        //Create output
         if(cInd > 0) {
             std::vector<int> peakLocTmp(peakLoc.begin(), peakLoc.begin() + cInd - 1);
             selectElementsFromIndices(ind, peakLocTmp, peakInds);
         }
     }
-    //else
-    //{
-    //input signal length <= 2
-    //}
 }

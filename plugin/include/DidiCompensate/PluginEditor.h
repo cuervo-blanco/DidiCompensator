@@ -11,7 +11,7 @@ class AudioPluginAudioProcessor;
 
 class AudioPluginAudioProcessorEditor : public juce::AudioProcessorEditor {
 public:
-    explicit AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor&);
+    explicit AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor&, dlyCompVars& settings);
     ~AudioPluginAudioProcessorEditor() override;
 
     void paint(juce::Graphics&) override;

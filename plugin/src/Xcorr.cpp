@@ -1,14 +1,10 @@
 #include "DidiCompensate/XCorr.h"
 
-#include <juce_audio_basics/juce_audio_basics.h> // AudioBuffer, applyGain, Array, etc.
-#include <juce_core/juce_core.h> // jassert, std::abs, etc.
-#include <juce_events/juce_events.h> // Timer
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_core/juce_core.h>
+#include <juce_events/juce_events.h>
 
-//==============================================================================
-Xcorr::Xcorr() {
-    // In your constructor, you should add any child components, and
-    // initialise any special settings that your component needs.
-}
+Xcorr::Xcorr() {}
 
 Xcorr::~Xcorr() {}
 
@@ -23,20 +19,12 @@ void Xcorr::inicializar(int inCh, int pistRef, int XcorrWndw, int maxDlyInSpl, i
 
     pDlyCompVars = DlyCompVars;
     pDlyCompVars->MinDlySplVal = maxDlyInSpl;
-    //pDlyCompVars->DelaysArrayAct = DelaysAct;
-    //pDlyCompVars->pistasActivasParaAnalisis.clear();
     pDlyCompVars->pistasActivasParaAnalisis.resize(inChannels);
 
     for(int k = 0; k < inChannels; k++) {
         pDlyCompVars->pistasActivasParaAnalisis.set(k, false);
 
-        //pDlyCompVars->ampMax.set(k, 0.0f);
-        //pDlyCompVars->ampProm.set(k, 0.0f);
         for(int y = 0; y < RelRingBuff; y++) {
-            //insertarEnCuadroBidimensional(&ampProm, k, y, 0.0f);  // trabajo de análisis
-            //(&pDlyCompVars->ampMax, k, y, 0.0f);   // // trabajo de análisis
-            /*insertarEnCuadroBidimensional(&ampPromB, k, 1, tresholdDetect);  // promedio max de pista
-            insertarEnCuadroBidimensional(&pDlyCompVars->ampMax, k, 1, 0.0f);   // promedio prom de pista */ // individualizar umbral por pistas
             insertarEnCuadroBidimensional(&pDlyCompVars->resultDly, k, y, 0.0f);
             insertarEnCuadroBidimensional(&pDlyCompVars->resultSum, k, y, 0.0f);
             insertarEnCuadroBidimensional(&pDlyCompVars->resultCorr, k, y, 0.0f);
@@ -65,11 +53,9 @@ void Xcorr::pushBuffer(juce::AudioBuffer<float>* inData) {
 
 void Xcorr::AnalizarCanales() {
     for(int Ch = 0; Ch < 2; Ch++) {
-        //insertarEnCuadroBidimensional(&pDlyCompVars->ampMax, Ch, 0, 0.0f);
         pDlyCompVars->ampMaxInst.set(Ch, 0.0f);
         bool analizar = pDlyCompVars->pistasActivasParaAnalisis.getUnchecked(Ch);
         if(analizar && libre) {
-            // Delay compensation
             float maxDc = BuffDelay.getMaxMiddle(Ch); // get peak value from middle of Analisys buff
             float maxDcAnt = pDlyCompVars->ampMaxGlob.getUnchecked(Ch); // get last peak value
             if(maxDc > maxDcAnt) { // if new peak is bigger than last peak
@@ -84,20 +70,12 @@ void Xcorr::AnalizarCanales() {
                 pDlyCompVars->ampProm.set(Ch, (promDcAnt + promDc) / 2); //set prom of two mean values
             } else
                 pDlyCompVars->ampProm.set(Ch, promDc); // else set actual mean value
-
             // analyse dynamic to filter valid signals
             float tresholdInst =
                 (pDlyCompVars->ampMaxGlob.getUnchecked(Ch) * 0.5f) + (pDlyCompVars->tresholdDetect * 0.5f);
 
             if(maxDc > tresholdInst) { // detectar pico señal // agragar max - prom > 50% max
-                //insertarEnCuadroBidimensional(&pDlyCompVars->ampMax, Ch, 0, maxDc);
                 pDlyCompVars->ampMaxInst.set(Ch, maxDc);
-                //pistasPorAnalizar.set(Ch, true);
-                /*float promMax = obtenerDeCuadroBidimensional(&pDlyCompVars->ampMax, Ch, 1);
-                if (maxDc > promMax) {
-                    insertarEnCuadroBidimensional(&pDlyCompVars->ampMax, Ch, 1, maxDc);
-                }
-                else insertarEnCuadroBidimensional(&pDlyCompVars->ampMax, Ch, 1, promMax - 0.0001f);*/ // individualizar umbral por pistas
             }
         }
     }
@@ -106,7 +84,6 @@ void Xcorr::AnalizarCanales() {
     float Chann = 0;
     for(int Ch = 0; Ch < 2; Ch++) {
         bool analizar = pDlyCompVars->pistasActivasParaAnalisis.getUnchecked(Ch);
-        //float MaxAct = obtenerDeCuadroBidimensional(&pDlyCompVars->ampMax, Ch, 0);
         float MaxAct = pDlyCompVars->ampMaxInst.getUnchecked(Ch);
         if(analizar && MaxAct > max) {
             max = MaxAct;
@@ -119,12 +96,9 @@ void Xcorr::AnalizarCanales() {
 }
 
 void Xcorr::applyXcorr(int Ch) {
-    //float maxDc = obtenerDeCuadroBidimensional(&pDlyCompVars->ampMax, Ch, 0);
     float maxDc = pDlyCompVars->ampMaxInst.getUnchecked(Ch);
     float promDc = pDlyCompVars->ampProm.getUnchecked(Ch);
 
-    //insertarEnCuadroBidimensional(&ampPromB, Ch, <#int ciclo#>, <#float val#>)  // individualizar umbral por pistas
-    //if (maxDc - promDc  > pDlyCompVars->tresholdDetect*0.8f) {
     float maxDcRef = BuffDelay.getMaxMiddle(pistaRef);
 
     float maxDcAntRef = pDlyCompVars->ampMaxGlob.getUnchecked(pistaRef);
@@ -133,13 +107,10 @@ void Xcorr::applyXcorr(int Ch) {
     } else if(maxDcAntRef > pDlyCompVars->tresholdDetect) {
         pDlyCompVars->ampMaxGlob.set(pistaRef, maxDcAntRef - 0.0005f);
     }
-    //pDlyCompVars->ampMaxGlob.set(pistaRef, maxDcRef);
     float promDcRef = BuffDelay.getProm(pistaRef);
     pDlyCompVars->ampProm.set(pistaRef, promDcRef);
     float tresholdInst =
         (pDlyCompVars->ampMaxGlob.getUnchecked(pistaRef) * 0.8f) + (pDlyCompVars->tresholdDetect * 0.2f);
-    //float dsf = maxDcRef - promDcRef;
-    //float sdf = maxDcRef/2;
     if(maxDcRef > pDlyCompVars->tresholdDetect * 0.8f) { // agragar max - prom > 50% max
         libre = false;
 
@@ -154,30 +125,10 @@ void Xcorr::applyXcorr(int Ch) {
         fPeaks.findPeaks(XCorrResVect, out, false);
         obtenerinfoPicos(XCorrResVect, out);
         if(XCorrResDeltaPicos > 7) {
-            /*std::cout << Ch << ": ";
-                std::cout << "pos: ";
-                std::cout << XCorrResPosP1;
-                std::cout << "  Deltapicos: ";
-                std::cout << XCorrResDeltaPicos;
-                std::cout << "  Deltapista: ";
-                std::cout << maxDc-promDc;
-                std::cout << "  DeltaRef: ";
-                std::cout << maxDcRef-promDcRef;
-                std::cout << "\n";*/
             insertarEnCuadroEstadistico(Ch, XCorrResDeltaPicos, 1.0f, XCorrResPosP1);
-            /*BufferTemp.clear();
-                 BufferTemp.setSize(1, XCorrRes.size());
-                 for (int p = 0; p < XCorrRes.size(); p++) {
-                 //std::cout << XCorrRes.getUnchecked(p) ;
-                 //std::cout << "\n";
-                 BufferTemp.setSample(0, p, XCorrRes.getUnchecked(p)/(max+0.1f));
-                 }
-                 visuGCC.pushBuffer(&BufferTemp);*/
         }
         startTimer(50);
     }
-
-    // }
 }
 
 void Xcorr::normalizar(juce::AudioBuffer<float>* pBuffersDeMuestra) {
@@ -209,9 +160,6 @@ void Xcorr::normalizar(juce::AudioBuffer<float>* pBuffersDeMuestra) {
 
 void Xcorr::xcorrRM(juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl) {
     bool normalizar = false;
-    //int maxDelayInSpl = 800;
-
-    // NORMALIZAR
     if(normalizar) {
         for(int Ch = 0; Ch < pBuffersDeMuestra->getNumChannels(); Ch++) {
             float maxSample = 0;
@@ -238,9 +186,6 @@ void Xcorr::xcorrRM(juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInS
             }
         }
     }
-    // normalizar
-
-    // Xcorr
 
     const float* ptrA = pBuffersDeMuestra->getReadPointer(0);
     const float* ptrB = pBuffersDeMuestra->getReadPointer(1);
@@ -373,9 +318,7 @@ void Xcorr::insertarEnCuadroEstadistico(int Ch, float deltaCorr, float fase, flo
             factDeltaPicoMax = 1.0f;
 
         if(DlyAct - 20 < Dly && DlyAct + 20 > Dly) {
-            //resultDly.set(i, (DlyAct+Dly)/2);
             insertarEnCuadroBidimensional(&pDlyCompVars->resultDly, Ch, i, (DlyAct + Dly) / 2);
-            //resultCorr.set(i, (resultCorr.getUnchecked(i)+Corr)/2);
             insertarEnCuadroBidimensional(&pDlyCompVars->resultCorr,
                                           Ch,
                                           i,
@@ -390,7 +333,6 @@ void Xcorr::insertarEnCuadroEstadistico(int Ch, float deltaCorr, float fase, flo
             float resultSumAct = obtenerDeCuadroBidimensional(&pDlyCompVars->resultSum, Ch, i);
 
             if(resultSumAct < 10) {
-                //resultSum.set(i, resultSum.getUnchecked(i)+1);
                 insertarEnCuadroBidimensional(&pDlyCompVars->resultSum, Ch, i, resultSumAct + factDeltaPicoMax);
             }
 
@@ -423,7 +365,6 @@ void Xcorr::insertarEnCuadroEstadistico(int Ch, float deltaCorr, float fase, flo
 
     float coutSum = 0.0f;
     float coutCorr = 0.0f;
-    //float coutFase = 0.0f;
     float coutDly = 0.0f;
 
     for(int o = 0; o < RelRingBuff; o++) {
@@ -470,8 +411,6 @@ void Xcorr::insertarEnCuadroEstadistico(int Ch, float deltaCorr, float fase, flo
             }
         }
 
-        //if ((dlyAct > dlyAnt+10 && dlyAct < dlyAnt-10) || dlyAnt == 0.0f) {
-        //pDlyCompVars->DelaysArrayAct.set(i, dlyAct);
         std::cout << Ch;
         std::cout << "    ";
         std::cout << coutDly;
@@ -482,7 +421,6 @@ void Xcorr::insertarEnCuadroEstadistico(int Ch, float deltaCorr, float fase, flo
         std::cout << "    DlyCh: ";
         std::cout << pDlyCompVars->DelaysArrayAct.getUnchecked(Ch);
         std::cout << "\n";
-        //}
         if(CorrSumIdxCh <= 3) {
             pDlyCompVars->CorrSumIdx.set(Ch, CorrSumIdxCh + 0.5f);
         }

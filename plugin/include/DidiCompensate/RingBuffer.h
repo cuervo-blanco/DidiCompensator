@@ -7,13 +7,7 @@
 #include <juce_core/juce_core.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
-enum {
-    kRMJuceBufferError_OK = 0,
-    kRMJuceBufferError_TooMuch =
-        3, // fetch start time is earlier than buffer start time and fetch end time is later than buffer end time
-    kRMJuceBufferError_CPUOverload =
-        4 // the reader is unable to get enough CPU cycles to capture a consistent snapshot of the time bounds
-};
+enum { kRMJuceBufferError_OK = 0, kRMJuceBufferError_TooMuch = 3, kRMJuceBufferError_CPUOverload = 4 };
 
 typedef int32_t RMJuceBufferError;
 const uint32_t kGeneralRingTimeBoundsQueueSize = 32;
@@ -24,18 +18,10 @@ public:
     typedef int64_t SampleTime;
     RingBuffer();
     ~RingBuffer() override;
-    void Allocate(int nChannels, uint32_t capacityFrames); // capacityFrames will be rounded up to a power of 2
+    void Allocate(int nChannels, uint32_t capacityFrames);
     void Deallocate();
 
     RMJuceBufferError Store(const juce::AudioBuffer<float>* abl, uint32_t nFrames, int writeOffset);
-    // Copy nFrames of data into the ring buffer at the specified sample time.
-    // The sample time should normally increase sequentially, though gaps
-    // are filled with zeroes. A sufficiently large gap effectively empties
-    // the buffer before storing the new data.
-
-    // If frameNumber is less than the previous frame number, the behavior is undefined.
-
-    // Return false for failure (buffer not large enough).
 
     RMJuceBufferError Fetch(juce::AudioBuffer<float>* abl, uint32_t nFrames, int delayInSamples);
     RMJuceBufferError
@@ -76,12 +62,10 @@ public:
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RingBuffer)
     int mNumberChannels;
-    uint32_t mNumSamples; // per channel, must be a power of 2
-    //uint32_t                    mCapacityFramesMask;
+    uint32_t mNumSamples;
     juce::AudioBuffer<float> JuceBuffer;
     int StartWriteFrame;
 
-    // range of valid sample time in the buffer
     typedef struct {
         volatile SampleTime mStartTime;
         volatile SampleTime mEndTime;
@@ -90,7 +74,6 @@ private:
 
     RingBuffer::TimeBounds mTimeBoundsQueue[kGeneralRingTimeBoundsQueueSize];
     uint32_t mTimeBoundsQueuePtr;
-    // these should only be called from Store.
     SampleTime StartTime() const {
         return mTimeBoundsQueue[mTimeBoundsQueuePtr & kGeneralRingTimeBoundsQueueMask].mStartTime;
     }
@@ -99,11 +82,8 @@ private:
     }
     void SetTimeBounds(SampleTime startTime, SampleTime endTime);
 
-    // == CA Atomic
-
     inline bool CAAtomicCompareAndSwap32Barrier(int32_t oldValue, int32_t newValue, volatile int32_t* theValue);
 
-    // === CA Bit Operations
     inline uint32_t NextPowerOfTwo(uint32_t x);
     inline uint32_t Log2Ceil(uint32_t x);
     inline uint32_t CountLeadingZeroes(uint32_t arg);
