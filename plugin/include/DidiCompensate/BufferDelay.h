@@ -3,8 +3,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
-class BufferDelay  : public juce::Component
-{
+class BufferDelay  : public juce::Component {
 public:
     BufferDelay();
     ~BufferDelay() override;

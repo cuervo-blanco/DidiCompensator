@@ -1,18 +1,9 @@
 #include "DidiCompensate/BufferDelay.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 
+BufferDelay::BufferDelay() { }
 
-//==============================================================================
-BufferDelay::BufferDelay()
-{
-    // In your constructor, you should add any child components, and
-    // initialise any special settings that your component needs.
-
-}
-
-BufferDelay::~BufferDelay()
-{
-}
+BufferDelay::~BufferDelay() { }
 
 void BufferDelay::initialize(int numCh, int buffSize, int numVueltas) {
     dataBuffer.setSize(numCh, buffSize*numVueltas);
