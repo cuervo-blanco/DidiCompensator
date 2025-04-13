@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Visu.h"
-#include "BufferDelay.h"
 #include "XCorr.h"
 #include "RingBuffer.h"
 #include "PluginEditor.h"

@@ -1,38 +1,11 @@
 #pragma once
 
+#include "Interpolation.h"
+
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
 #include <juce_core/juce_core.h>
 #include <juce_gui_basics/juce_gui_basics.h>
-
-class Interpolation {
-public:
-    //==============================================================================
-    Interpolation();
-    ~Interpolation();
-
-    //==============================================================================
-    void Interpolate(int FR, float y1, float y2, float y3, float y4, int pasos);
-
-    void initialise(int numCh);
-
-    float getNextValue(int FR, int idx);
-
-    bool isInterpolating(int FR);
-
-    int getDifferenceVectors(float y1, float y2, float y3, float y4);
-
-private:
-    //==============================================================================
-    // Your private member variables go here...
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Interpolation)
-
-    juce::Array<float> BDDInterpolation;
-
-    //using Interpolador = juce::dsp::DelayLineInterpolationTypes::Lagrange3rd;
-    //juce::dsp::DelayLine<float, Interpolador>* pDelay;
-};
 
 enum {
     kRMJuceBufferError_OK = 0,
