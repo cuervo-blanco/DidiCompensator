@@ -5,11 +5,6 @@
 #include <juce_dsp/juce_dsp.h>
 #include <juce_core/juce_core.h>
 
-RingBuffer::RingBuffer() {
-    numChannels = 0;
-    ringCapacity = 0;
-}
-
 RingBuffer::~RingBuffer() {
     deallocate();
 }
@@ -25,7 +20,7 @@ void RingBuffer::allocate(int nChannels, uint32_t capacityFrames) {
     ringCapacity = capacityFrames;
     interpolator.initialise(nChannels);
 
-    for(uint32_t i = 0; i < generalRingTimeBoundsQueueSize; ++i) {
+    for(uint32_t i = 0; i < GENERAL_RING_TIMEBOUNDS_QUEUE_SIZE; ++i) {
         timeBoundsQueue[i].startTime = 0;
         timeBoundsQueue[i].endTime = 0;
         timeBoundsQueue[i].updateCounter = 0;
@@ -38,13 +33,13 @@ void RingBuffer::deallocate() {
     ringCapacity = 0;
 }
 
-RMJuceBufferError RingBuffer::store(const juce::AudioBuffer<float>* sourceBuffer, uint32_t numFrames, int writeOffset) {
+RingBufferStatus RingBuffer::store(const juce::AudioBuffer<float>* sourceBuffer, uint32_t numFrames, int writeOffset) {
     if(numFrames == 0) {
-        return kRMJuceBufferError_OK;
+        return RingBufferStatus::Ok;
     }
 
     if(numFrames > ringCapacity) {
-        return kRMJuceBufferError_TooMuch;
+        return RingBufferStatus::Overrun;
     }
 
     auto writeStart = (timeBoundsQueuePtr * numFrames) + static_cast<uint32_t>(writeOffset);
@@ -72,14 +67,15 @@ RMJuceBufferError RingBuffer::store(const juce::AudioBuffer<float>* sourceBuffer
 
     updateTimeBounds(startTime(), writeEnd);
 
-    return kRMJuceBufferError_OK; // success
+    return RingBufferStatus::Ok;
 }
 
-RMJuceBufferError RingBuffer::fetch(juce::AudioBuffer<float>* destinationBuffer, uint32_t numFrames, int delaySamples) {
+RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destinationBuffer, uint32_t numFrames, int delaySamples) {
     int startRead = (((timeBoundsQueuePtr - 1) * numFrames) - delaySamples) % ringCapacity;
 
-    if(numFrames == 0)
-        return kRMJuceBufferError_OK;
+    if(numFrames == 0) {
+        return RingBufferStatus::Ok;
+    }
 
     int32_t sourceOffset = (ringCapacity + startRead) % ringCapacity;
 
@@ -94,18 +90,18 @@ RMJuceBufferError RingBuffer::fetch(juce::AudioBuffer<float>* destinationBuffer,
                              &internalBuffer);
     }
 
-    return kRMJuceBufferError_OK;
+    return RingBufferStatus::Ok;
 }
 
-RMJuceBufferError RingBuffer::fetch(juce::AudioBuffer<float>* destinationBuffer,
-                                    uint32_t numFrames,
-                                    int delaySamples,
-                                    int sourceChannel,
-                                    int destinationChannel) {
+RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destinationBuffer,
+                                   uint32_t numFrames,
+                                   int delaySamples,
+                                   int sourceChannel,
+                                   int destinationChannel) {
     int startRead = (((timeBoundsQueuePtr - 1) * numFrames) - delaySamples) % ringCapacity;
 
     if(numFrames == 0) {
-        return kRMJuceBufferError_OK;
+        return RingBufferStatus::Ok;
     }
 
     int32_t sourceOffset = (ringCapacity + startRead) % ringCapacity;
@@ -130,19 +126,20 @@ RMJuceBufferError RingBuffer::fetch(juce::AudioBuffer<float>* destinationBuffer,
                              destinationChannel);
     }
 
-    return kRMJuceBufferError_OK;
+    return RingBufferStatus::Ok;
 }
 
-RMJuceBufferError RingBuffer::fetch(juce::AudioBuffer<float>* destinationBuffer,
-                                    uint32_t numFrames,
-                                    int delaySamples,
-                                    int sourceChannel,
-                                    int destinationChannel,
-                                    float gain) {
+RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destinationBuffer,
+                                   uint32_t numFrames,
+                                   int delaySamples,
+                                   int sourceChannel,
+                                   int destinationChannel,
+                                   float gain) {
     int startRead = (((timeBoundsQueuePtr - 1) * numFrames) - delaySamples) % ringCapacity;
 
-    if(numFrames == 0)
-        return kRMJuceBufferError_OK;
+    if(numFrames == 0) {
+        return RingBufferStatus::Ok;
+    }
 
     int32_t sourceOffset = (ringCapacity + startRead) % ringCapacity;
 
@@ -168,7 +165,7 @@ RMJuceBufferError RingBuffer::fetch(juce::AudioBuffer<float>* destinationBuffer,
                              gain);
     }
 
-    return kRMJuceBufferError_OK;
+    return RingBufferStatus::Ok;
 }
 
 int32_t RingBuffer::getOffset(int dlyInSamples, int numFrames) {
@@ -178,15 +175,16 @@ int32_t RingBuffer::getOffset(int dlyInSamples, int numFrames) {
     return offset;
 }
 
-RMJuceBufferError RingBuffer::fetchInterpolated(juce::AudioBuffer<float>* destinationBuffer,
-                                                uint32_t numFrames,
-                                                int delaySamples1,
-                                                int delaySamples2,
-                                                int sourceChannel,
-                                                int destinationChannel,
-                                                int numSamplesToInterp) {
-    if(numFrames == 0)
-        return kRMJuceBufferError_OK;
+RingBufferStatus RingBuffer::fetchInterpolated(juce::AudioBuffer<float>* destinationBuffer,
+                                               uint32_t numFrames,
+                                               int delaySamples1,
+                                               int delaySamples2,
+                                               int sourceChannel,
+                                               int destinationChannel,
+                                               int numSamplesToInterp) {
+    if(numFrames == 0) {
+        return RingBufferStatus::Ok;
+    }
 
     int32_t sourceOffset1 = getOffset(delaySamples1, numFrames);
     int32_t sourceOffset2 = getOffset(delaySamples2 - numSamplesToInterp, numFrames);
@@ -229,15 +227,16 @@ RMJuceBufferError RingBuffer::fetchInterpolated(juce::AudioBuffer<float>* destin
                              destinationChannel);
     }
 
-    return kRMJuceBufferError_OK;
+    return RingBufferStatus::Ok;
 }
 
-RMJuceBufferError
+RingBufferStatus
     RingBuffer::fetchAdd(juce::AudioBuffer<float>* destinationBuffer, uint32_t numFrames, int delaySamples) {
     int startRead = (((timeBoundsQueuePtr - 1) * numFrames) - delaySamples) % ringCapacity;
 
-    if(numFrames == 0)
-        return kRMJuceBufferError_OK;
+    if(numFrames == 0) {
+        return RingBufferStatus::Ok;
+    }
 
     int32_t sourceOffset = (ringCapacity + startRead) % ringCapacity;
 
@@ -253,18 +252,19 @@ RMJuceBufferError
                                 &internalBuffer);
     }
 
-    return kRMJuceBufferError_OK;
+    return RingBufferStatus::Ok;
 }
 
-RMJuceBufferError RingBuffer::fetchAdd(juce::AudioBuffer<float>* destinationBuffer,
-                                       uint32_t numFrames,
-                                       int delaySamples,
-                                       int sourceChannel,
-                                       int destinationChannel) {
+RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destinationBuffer,
+                                      uint32_t numFrames,
+                                      int delaySamples,
+                                      int sourceChannel,
+                                      int destinationChannel) {
     int startRead = (((timeBoundsQueuePtr - 1) * numFrames) - delaySamples) % ringCapacity;
 
-    if(numFrames == 0)
-        return kRMJuceBufferError_OK;
+    if(numFrames == 0) {
+        return RingBufferStatus::Ok;
+    }
 
     int32_t sourceOffset = (ringCapacity + startRead) % ringCapacity;
 
@@ -288,19 +288,20 @@ RMJuceBufferError RingBuffer::fetchAdd(juce::AudioBuffer<float>* destinationBuff
                                 destinationChannel);
     }
 
-    return kRMJuceBufferError_OK;
+    return RingBufferStatus::Ok;
 }
 
-RMJuceBufferError RingBuffer::fetchAdd(juce::AudioBuffer<float>* destinationBuffer,
-                                       uint32_t numFrames,
-                                       int delaySamples,
-                                       int sourceChannel,
-                                       int destinationChannel,
-                                       float gain) {
+RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destinationBuffer,
+                                      uint32_t numFrames,
+                                      int delaySamples,
+                                      int sourceChannel,
+                                      int destinationChannel,
+                                      float gain) {
     int startRead = (((timeBoundsQueuePtr - 1) * numFrames) - delaySamples) % ringCapacity;
 
-    if(numFrames == 0)
-        return kRMJuceBufferError_OK;
+    if(numFrames == 0) {
+        return RingBufferStatus::Ok;
+    }
 
     int32_t sourceOffset = (ringCapacity + startRead) % ringCapacity;
 
@@ -326,18 +327,19 @@ RMJuceBufferError RingBuffer::fetchAdd(juce::AudioBuffer<float>* destinationBuff
                              gain);
     }
 
-    return kRMJuceBufferError_OK;
+    return RingBufferStatus::Ok;
 }
 
-RMJuceBufferError RingBuffer::fetchInterpolatedAdd(juce::AudioBuffer<float>* destinationBuffer,
-                                                   uint32_t numFrames,
-                                                   int delaySamples1,
-                                                   int delaySamples2,
-                                                   int sourceChannel,
-                                                   int destinationChannel,
-                                                   int numSamplesToInterp) {
-    if(numFrames == 0)
-        return kRMJuceBufferError_OK;
+RingBufferStatus RingBuffer::fetchInterpolatedAdd(juce::AudioBuffer<float>* destinationBuffer,
+                                                  uint32_t numFrames,
+                                                  int delaySamples1,
+                                                  int delaySamples2,
+                                                  int sourceChannel,
+                                                  int destinationChannel,
+                                                  int numSamplesToInterp) {
+    if(numFrames == 0) {
+        return RingBufferStatus::Ok;
+    }
 
     int32_t sourceOffset1 = getOffset(delaySamples1, numFrames);
     int32_t sourceOffset2 = getOffset(delaySamples2 - numSamplesToInterp, numFrames);
@@ -382,7 +384,7 @@ RMJuceBufferError RingBuffer::fetchInterpolatedAdd(juce::AudioBuffer<float>* des
                                 destinationChannel);
     }
 
-    return kRMJuceBufferError_OK;
+    return RingBufferStatus::Ok;
 }
 inline void RingBuffer::copyFromBuffer(int destStartSample,
                                        const juce::AudioBuffer<float>* sourceBuffer,
@@ -514,7 +516,7 @@ inline void RingBuffer::addBuffer(juce::AudioBuffer<float>* dest,
 
 void RingBuffer::updateTimeBounds(SampleTime newStartTime, SampleTime newEndTime) {
     uint32_t nextPtr = timeBoundsQueuePtr + 1;
-    uint32_t index = nextPtr & generalRingTimeBoundsQueueMask;
+    uint32_t index = nextPtr & GENERAL_RING_TIMEBOUNDS_QUEUE_MASK;
 
     timeBoundsQueue[index].startTime = newStartTime;
     timeBoundsQueue[index].endTime = newEndTime;

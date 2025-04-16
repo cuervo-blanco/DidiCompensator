@@ -29,7 +29,7 @@ TEST_CASE("RingBuffer::store writes buffer data correctly with and without wrapp
 
     SUBCASE("store returns OK when writing fits in buffer") {
         auto result = ring.store(&input, bufferSize, offset);
-        CHECK(result == kRMJuceBufferError_OK);
+        CHECK(result == RingBufferStatus::Ok);
     }
 
     SUBCASE("written data matches input (no wrap)") {
