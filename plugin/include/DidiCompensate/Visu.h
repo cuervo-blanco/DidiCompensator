@@ -1,36 +1,12 @@
 #pragma once
 
+#include "DelayState.h"
+
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
-
-struct dlyCompVars {
-    float tresholdDetect;
-    bool activateCompensation {true};
-    juce::Array<float> ampMaxInst;
-    juce::Array<float> ampMaxGlob;
-    juce::Array<float> ampProm;
-    juce::Array<int> DelaysArrayAct;
-    juce::Array<int> DelaysArrayAnt;
-    juce::Array<float> CorrSumIdx;
-
-    juce::Array<float> resultCorr;
-    juce::Array<float> resultFase;
-    juce::Array<float> resultSum;
-    juce::Array<float> resultDly;
-    juce::Array<float> deltaPicoMax;
-
-    int inChannels;
-
-    juce::Array<int> deltaSamples;
-    int trackRef;
-    int InterpNumSpls;
-
-    juce::Array<bool> pistasActivasParaAnalisis;
-
-    int MinDlySplVal;
-};
+#include <juce_audio_processors/juce_audio_processors.h>
 
 class VisuWaveForm : public juce::Component {
 public:
@@ -50,9 +26,9 @@ private:
 
 class Visu : public juce::Component, public juce::Slider::Listener, public juce::Button::Listener, public juce::Timer {
 public:
-    Visu(dlyCompVars* DlyCompVars);
+    explicit Visu(DelayState* visuSetup, juce::AudioProcessorValueTreeState& apvtsRef);
     ~Visu() override;
-    void init(dlyCompVars* DlyCompVars);
+    void init(DelayState* visuSetup);
     void paint(juce::Graphics&) override;
     void resized() override;
 
@@ -61,17 +37,17 @@ public:
     void actDatosInit();
 
     void sliderValueChanged(juce::Slider* slider) override {
-        if(slider == &sliderTreshold) {
-            pDlyCompVars->tresholdDetect = static_cast<float>(sliderTreshold.getValue());
+        if(slider == &sliderThreshold) {
+            delayState->detectionThreshold = static_cast<float>(sliderThreshold.getValue());
         } else if(slider == &sliderNumSplInterpolation) {
-            pDlyCompVars->InterpNumSpls = static_cast<int>(sliderNumSplInterpolation.getValue());
+            delayState->InterpNumSpls = static_cast<int>(sliderNumSplInterpolation.getValue());
         }
     }
     void updateToggleState(juce::ToggleButton* Toggle) {
         if(Toggle == &ToggleCh1) {
-            pDlyCompVars->pistasActivasParaAnalisis.set(0, ToggleCh1.getToggleState());
+            delayState->pistasActivasParaAnalisis.set(0, ToggleCh1.getToggleState());
         } else if(Toggle == &ToggleCh2) {
-            pDlyCompVars->pistasActivasParaAnalisis.set(1, ToggleCh2.getToggleState());
+            delayState->pistasActivasParaAnalisis.set(1, ToggleCh2.getToggleState());
         }
     }
 
@@ -81,19 +57,24 @@ public:
 
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Visu)
-    juce::Slider sliderTreshold;
+    DelayState* delayState;
+    juce::AudioProcessorValueTreeState& apvts;
+
+    juce::Slider sliderThreshold;
     juce::Slider sliderNumSplInterpolation;
-    juce::Array<float>* treshold;
+    juce::Array<float>* threshold;
     juce::Array<bool>* pistasActivas;
-    dlyCompVars* pDlyCompVars;
+
     juce::TextButton ActivateButton;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> activateButtonAttachment;
+
     juce::TextButton ResetButton;
 
     juce::ComboBox GuideTrack;
     juce::ToggleButton ToggleCh1, ToggleCh2, ToggleCh3, ToggleCh4, ToggleCh5, ToggleCh6, ToggleCh7, ToggleCh8,
         ToggleCh9, ToggleCh10;
 
-    juce::Label labelTreshold, labelNumSplsInterp, labelGuideTrack, labelActivateCh, labelDlySpl, labelDlymSec,
+    juce::Label labelThreshold, labelNumSplsInterp, labelGuideTrack, labelActivateCh, labelDlySpl, labelDlymSec,
         labelMaxAmp, labelPromAmp, labelDeltapicos;
 
     std::array<juce::ToggleButton, 16> ToggleActCh;

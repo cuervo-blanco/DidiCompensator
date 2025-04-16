@@ -2,8 +2,6 @@ cmake_minimum_required(VERSION 3.22)
 
 project(AudioPlugin VERSION 0.2.1)
 
-# Adding a directory with the library/application name as a subfolder of the
-# include folder is a good practice. It helps avoid name clashes later on.
 set(INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include/DidiCompensate")
 
 juce_add_plugin(${PROJECT_NAME}
@@ -27,6 +25,7 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/Visu.h
         ${INCLUDE_DIR}/XCorr.h
         ${INCLUDE_DIR}/PeakFinder.h
+        ${INCLUDE_DIR}/AdaptiveFilter/LMSFilter.h
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/BufferDelay.cpp
@@ -35,6 +34,7 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Visu.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/XCorr.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PeakFinder.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/AdaptiveFilter/LMSFilter.cpp
 )
 
 target_include_directories(${PROJECT_NAME}
@@ -56,7 +56,6 @@ target_link_libraries(${PROJECT_NAME}
         juce::juce_recommended_warning_flags
 )
 
-# These definitions are recommended by JUCE.
 target_compile_definitions(${PROJECT_NAME}
     PUBLIC
         JUCE_WEB_BROWSER=0
@@ -64,8 +63,6 @@ target_compile_definitions(${PROJECT_NAME}
         JUCE_VST3_CAN_REPLACE_VST2=0
 )
 
-
-# In Visual Studio this command provides a nice grouping of source files in "filters".
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 

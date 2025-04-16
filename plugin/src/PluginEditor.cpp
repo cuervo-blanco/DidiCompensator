@@ -5,8 +5,8 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
 namespace audio_plugin {
-AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor& p, dlyCompVars& settings)
-    : AudioProcessorEditor(&p), processorRef(p), visu(&settings) {
+AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor& p, DelayState& delayState)
+    : AudioProcessorEditor(&p), processorRef(p), visu(&delayState, p.apvts) {
     juce::ignoreUnused(processorRef);
     setSize(800, 600);
     addAndMakeVisible(visu);

@@ -1,9 +1,6 @@
 #include <juce_core/juce_core.h>
 #include "DidiCompensate/Interpolation.h"
 
-Interpolation::Interpolation() {}
-Interpolation::~Interpolation() {}
-
 void Interpolation::initialise(int numCh) {
     int cantParms = 6;
     for(int i = 0; i < numCh; i++) {
@@ -53,10 +50,11 @@ float Interpolation::getNextValue(int FR, int idx) {
 }
 
 bool Interpolation::isInterpolating(int FR) {
+    juce::ignoreUnused(FR);
     return false;
 }
 
 int Interpolation::getDifferenceVectors(float y1, float y2, float y3, float y4) {
-    int diff = 0;
-    return diff;
+    juce::ignoreUnused(y1, y2, y3, y4);
+    return 0;
 }

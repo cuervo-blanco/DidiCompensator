@@ -4,8 +4,8 @@
 
 class Interpolation {
 public:
-    Interpolation();
-    ~Interpolation();
+    Interpolation() = default;
+    ~Interpolation() = default;
 
     void interpolate(int FR, float y1, float y2, float y3, float y4, int pasos);
 
@@ -13,9 +13,9 @@ public:
 
     float getNextValue(int FR, int idx);
 
-    bool isInterpolating(int FR);
+    static bool isInterpolating(int FR);
 
-    int getDifferenceVectors(float y1, float y2, float y3, float y4);
+    static int getDifferenceVectors(float y1, float y2, float y3, float y4);
 
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Interpolation)

@@ -11,7 +11,7 @@ class AudioPluginAudioProcessor;
 
 class AudioPluginAudioProcessorEditor : public juce::AudioProcessorEditor {
 public:
-    explicit AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor&, dlyCompVars& settings);
+    explicit AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor&, DelayState& delayState);
     ~AudioPluginAudioProcessorEditor() override;
 
     void paint(juce::Graphics&) override;
@@ -20,7 +20,7 @@ public:
 private:
     AudioPluginAudioProcessor& processorRef;
     Visu visu;
-    dlyCompVars dlyVars;
+    DelayState delayState;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)
 };

@@ -1,8 +1,96 @@
+#define UNIT_TESTING
 #include <doctest/doctest.h>
 #include <DidiCompensate/PluginProcessor.h>
 
 namespace {
-TEST_CASE("PluginProcessor test 1 ") {
-    CHECK(true);
+const auto EPS = 0.01f;
+
+void fillBuffer(juce::AudioBuffer<float>& buffer) {
+    for(int ch = 0; ch < buffer.getNumChannels(); ++ch) {
+        for(int i = 0; i < buffer.getNumSamples(); ++i) {
+            buffer.setSample(ch, i, static_cast<float>(i));
+        }
+    }
 }
+
+TEST_CASE("constructor sets up threshold and reference track") {
+    audio_plugin::AudioPluginAudioProcessor plugin;
+    CHECK(plugin.delayState.detectionThreshold == doctest::Approx(0.05f).epsilon(0.01));
+    CHECK(plugin.delayState.trackRef == doctest::Approx(0).epsilon(EPS));
+}
+
+TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine") {
+    audio_plugin::AudioPluginAudioProcessor plugin;
+    auto samplesPerBlock = 512;
+    plugin.prepareToPlay(48000.0, samplesPerBlock);
+
+    auto& xCorr = plugin.xCorr;
+    auto delayState = plugin.delayState;
+    auto* activeChannels = xCorr.ObtenerPistasActivasParaAnalisis();
+    auto totalNumInputChannels = plugin.getTotalNumInputChannels();
+
+    CHECK(plugin.XcorrWindow == 4096);
+    CHECK(plugin.bufferLength == samplesPerBlock);
+    CHECK(plugin.samplesPerBlockExpected == samplesPerBlock);
+    CHECK(plugin.maxDelayInSpl == 800);
+
+    CHECK(delayState.InterpNumSpls == 500);
+    CHECK(delayState.inChannels == totalNumInputChannels);
+    for(int ch = 0; ch < totalNumInputChannels; ch++) {
+        bool isActive = activeChannels->getReference(ch + 1);
+        CHECK(isActive);
+        CHECK(delayState.DelaysArrayAct[ch] == 0);
+        CHECK(delayState.DelaysArrayAnt[ch] == 0);
+        CHECK(delayState.ampMaxInst[ch] == doctest::Approx(delayState.detectionThreshold).epsilon(EPS));
+        CHECK(delayState.ampMaxGlob[ch] == doctest::Approx(delayState.detectionThreshold).epsilon(EPS));
+        CHECK(delayState.ampProm[ch] == doctest::Approx(0.0f).epsilon(EPS));
+        CHECK(delayState.CorrSumIdx[ch] == doctest::Approx(0.0f).epsilon(EPS));
+    }
+
+    CHECK(plugin.ringBuffer.internalBuffer.getNumSamples() == 65536);
+    CHECK(plugin.ringBuffer.internalBuffer.getNumChannels() == totalNumInputChannels);
+}
+
+TEST_CASE("processBlock clears extra output channels") {
+    audio_plugin::AudioPluginAudioProcessor plugin;
+
+    const int inputChannels = 1;
+    const int outputChannels = 2;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+
+    plugin.setPlayConfigDetails(inputChannels, outputChannels, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer;
+    buffer.setSize(outputChannels, samplesPerBlock);
+    fillBuffer(buffer);
+
+    juce::MidiBuffer midi;
+    plugin.processBlock(buffer, midi);
+
+    CHECK(buffer.getSample(1, 20) == doctest::Approx(20.0f));
+}
+
+TEST_CASE("processBlock writes to ringBuffer and xCorr") {
+    audio_plugin::AudioPluginAudioProcessor plugin;
+
+    const int channels = 2;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+
+    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer;
+    buffer.setSize(channels, samplesPerBlock);
+    fillBuffer(buffer);
+
+    juce::MidiBuffer midi;
+    plugin.processBlock(buffer, midi);
+
+    CHECK(plugin.xCorr.BuffDelay.dataBuffer.getNumChannels() == channels);
+    CHECK(plugin.xCorr.BuffDelay.dataBuffer.getNumSamples() >= 10);
+    CHECK(plugin.xCorr.BuffDelay.dataBuffer.getSample(0, 10) == doctest::Approx(10.0f));
+
 } //namespace

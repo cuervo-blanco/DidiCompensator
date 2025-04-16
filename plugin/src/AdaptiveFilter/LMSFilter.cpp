@@ -2,13 +2,9 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include "DidiCompensate/AdaptiveFilter/LMSFilter.h"
-#include "DidiCompensate/Settings.h"
 
-#include <cmath>
-
-void LMSFilter::prepare(audio_settings::Settings* settingsConfig) {
-    filterSettings = settingsConfig;
-    fs = filterSettings->bufferSettings().sampleRate;
+void LMSFilter::prepare(double sampleRate) {
+    fs = sampleRate;
 
     auto order = 64.0f;
     mu = 0.001f;

@@ -1,9 +1,10 @@
 #pragma once
 
-#include "Visu.h"
+#include "PluginEditor.h"
+#include "DelayState.h"
 #include "XCorr.h"
 #include "RingBuffer.h"
-#include "PluginEditor.h"
+#include "AdaptiveFilter/LMSFilter.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -42,16 +43,24 @@ public:
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
+    juce::AudioProcessorValueTreeState apvts;
+
+#ifdef UNIT_TESTING
+public:
+#else
 private:
-    dlyCompVars dlyVars;
+#endif
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+
+    DelayState delayState;
     Xcorr xCorr;
-    RingBuffer mRingBuffer;
+    RingBuffer ringBuffer;
+    LMSFilter lmsFilter;
 
     int samplesPerBlockExpected = 512;
     int bufferLength = 512;
     int maxDelayInSpl = 800;
     int XcorrWindow = 4096;
-    juce::dsp::DelayLine<float> mDelay;
 
     struct BufferWrapper {
         juce::AudioBuffer<float>* buffer = nullptr;

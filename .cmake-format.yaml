@@ -1,7 +1,7 @@
 format:
   disable: true
 
-mine_width: 100
+line_width: 100
 tab_size: 2
 use_tabchars: false
 

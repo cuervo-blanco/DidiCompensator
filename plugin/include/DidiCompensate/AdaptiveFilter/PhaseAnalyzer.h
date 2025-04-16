@@ -17,10 +17,10 @@ public:
 
     float analyze(const float* ref, const float* target, int numSamples);
 
-    float getPhaseDifference() const {
+    [[nodiscard]] float getPhaseDifference() const {
         return lastPhaseDiff;
     }
-    int fftSize() const {
+    [[nodiscard]] int fftSize() const {
         return 1 << order;
     }
     static float wrapToMinusPiToPi(float phase);

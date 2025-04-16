@@ -5,15 +5,14 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
-Visu::Visu(dlyCompVars* DlyCompVars) {
-    pDlyCompVars = DlyCompVars;
-    numTracks = 10;
-    sliderTreshold.setSliderStyle(juce::Slider::SliderStyle::LinearHorizontal);
-    sliderTreshold.setTextBoxStyle(juce::Slider::TextBoxRight, false, 100, 25);
-    sliderTreshold.setRange(0.0005f, 0.3f);
-    sliderTreshold.setValue(0.06f);
-    sliderTreshold.addListener(this);
-    addAndMakeVisible(sliderTreshold);
+Visu::Visu(DelayState* delaySetup, juce::AudioProcessorValueTreeState& apvtsRef)
+    : delayState(delaySetup), apvts(apvtsRef), numTracks {10} {
+    sliderThreshold.setSliderStyle(juce::Slider::SliderStyle::LinearHorizontal);
+    sliderThreshold.setTextBoxStyle(juce::Slider::TextBoxRight, false, 100, 25);
+    sliderThreshold.setRange(0.0005f, 0.3f);
+    sliderThreshold.setValue(0.06f);
+    sliderThreshold.addListener(this);
+    addAndMakeVisible(sliderThreshold);
 
     sliderNumSplInterpolation.setSliderStyle(juce::Slider::SliderStyle::LinearHorizontal);
     sliderNumSplInterpolation.setTextBoxStyle(juce::Slider::TextBoxRight, false, 100, 25);
@@ -22,10 +21,12 @@ Visu::Visu(dlyCompVars* DlyCompVars) {
     sliderNumSplInterpolation.addListener(this);
     addAndMakeVisible(sliderNumSplInterpolation);
 
-    ActivateButton.setToggleState(true, juce::NotificationType::dontSendNotification);
-    ActivateButton.addListener(this);
-    ActivateButton.setButtonText("Desactivar");
+    //ActivateButton.setToggleState(true, juce::NotificationType::dontSendNotification);
+    //ActivateButton.addListener(this);
+    ActivateButton.setButtonText("Compensation");
     addAndMakeVisible(ActivateButton);
+    activateButtonAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        apvts, "compensationEnabled", ActivateButton);
 
     ResetButton.addListener(this);
     ResetButton.setButtonText("Reset");
@@ -43,7 +44,7 @@ Visu::Visu(dlyCompVars* DlyCompVars) {
     ToggleCh1.onClick = [this] { updateToggleState(&ToggleCh1); };
     ToggleCh2.onClick = [this] { updateToggleState(&ToggleCh2); };
 
-    addAndMakeVisible(labelTreshold);
+    addAndMakeVisible(labelThreshold);
     addAndMakeVisible(labelNumSplsInterp);
     addAndMakeVisible(labelGuideTrack);
     addAndMakeVisible(labelActivateCh);
@@ -53,7 +54,7 @@ Visu::Visu(dlyCompVars* DlyCompVars) {
     addAndMakeVisible(labelPromAmp);
     addAndMakeVisible(labelDeltapicos);
 
-    labelTreshold.setText("Treshold", juce::NotificationType::dontSendNotification);
+    labelThreshold.setText("Threshold", juce::NotificationType::dontSendNotification);
     labelNumSplsInterp.setText("Num Spl Interpolation", juce::NotificationType::dontSendNotification);
     labelGuideTrack.setText("Guide Track", juce::NotificationType::dontSendNotification);
     labelActivateCh.setText("Act Ch", juce::NotificationType::dontSendNotification);
@@ -84,45 +85,37 @@ Visu::Visu(dlyCompVars* DlyCompVars) {
 }
 
 void Visu::changeGuideTrack() {
-    pDlyCompVars->trackRef = GuideTrack.getSelectedId() - 1;
-    pDlyCompVars->pistasActivasParaAnalisis.set(GuideTrack.getSelectedId() - 1, false);
+    delayState->trackRef = GuideTrack.getSelectedId() - 1;
+    delayState->pistasActivasParaAnalisis.set(GuideTrack.getSelectedId() - 1, false);
     actDatosInit();
 }
 
 void Visu::buttonClicked(juce::Button* button) {
-    if(button == &ActivateButton) {
-        if(pDlyCompVars->activateCompensation) {
-            pDlyCompVars->activateCompensation = false;
-            ActivateButton.setButtonText("Activar");
-        } else {
-            pDlyCompVars->activateCompensation = true;
-            ActivateButton.setButtonText("Desactivar");
+    if(button == &ResetButton) {
+        for(int i = 0; i < delayState->DelaysArrayAct.size(); i++) {
+            delayState->DelaysArrayAct.set(i, 0.0f);
+            delayState->DelaysArrayAnt.set(i, 0.0f);
         }
-    } else if(button == &ResetButton) {
-        for(int i = 0; i < pDlyCompVars->DelaysArrayAct.size(); i++) {
-            pDlyCompVars->DelaysArrayAct.set(i, 0.0f);
-            pDlyCompVars->DelaysArrayAnt.set(i, 0.0f);
-        }
-        for(int i = 0; i < pDlyCompVars->resultDly.size(); i++) {
-            pDlyCompVars->resultDly.set(i, 0.0f);
-            pDlyCompVars->resultSum.set(i, 0.0f);
-            pDlyCompVars->resultCorr.set(i, 0.0f);
-            pDlyCompVars->resultFase.set(i, 0.0f);
+        for(int i = 0; i < delayState->resultDly.size(); i++) {
+            delayState->resultDly.set(i, 0.0f);
+            delayState->resultSum.set(i, 0.0f);
+            delayState->resultCorr.set(i, 0.0f);
+            delayState->resultFase.set(i, 0.0f);
         }
 
-        for(int i = 0; i < pDlyCompVars->ampMaxGlob.size(); i++) {
-            pDlyCompVars->ampMaxGlob.set(i, pDlyCompVars->tresholdDetect);
-            pDlyCompVars->ampProm.set(i, 0.0f);
+        for(int i = 0; i < delayState->ampMaxGlob.size(); i++) {
+            delayState->ampMaxGlob.set(i, delayState->detectionThreshold);
+            delayState->ampProm.set(i, 0.0f);
         }
 
-        pDlyCompVars->MinDlySplVal = 0;
+        delayState->MinDlySplVal = 0;
 
-        for(int i = 0; i < pDlyCompVars->deltaSamples.size(); i++) {
-            pDlyCompVars->deltaSamples.set(i, 0);
+        for(int i = 0; i < delayState->deltaSamples.size(); i++) {
+            delayState->deltaSamples.set(i, 0);
         }
 
-        for(int i = 0; i < pDlyCompVars->CorrSumIdx.size(); i++) {
-            pDlyCompVars->CorrSumIdx.set(i, 0.0f);
+        for(int i = 0; i < delayState->CorrSumIdx.size(); i++) {
+            delayState->CorrSumIdx.set(i, 0.0f);
         }
     }
 }
@@ -131,15 +124,15 @@ Visu::~Visu() {
     stopTimer();
 }
 
-void Visu::init(dlyCompVars* DlyCompVars) {
-    pDlyCompVars = DlyCompVars;
+void Visu::init(DelayState* delaySetup) {
+    delayState = delaySetup;
 }
 
 void Visu::paint(juce::Graphics& g) {}
 
 void Visu::resized() {
-    labelTreshold.setBounds(50, 5, 100, 25);
-    sliderTreshold.setBounds(50, 25, getWidth() - 250, 25);
+    labelThreshold.setBounds(50, 5, 100, 25);
+    sliderThreshold.setBounds(50, 25, getWidth() - 250, 25);
 
     labelNumSplsInterp.setBounds(50, 55, 200, 25);
     sliderNumSplInterpolation.setBounds(50, 75, getWidth() - 250, 25);
@@ -180,12 +173,12 @@ void Visu::resized() {
 }
 
 void Visu::actDatosInit() {
-    sliderTreshold.setValue(pDlyCompVars->tresholdDetect);
-    sliderNumSplInterpolation.setValue(pDlyCompVars->InterpNumSpls);
+    sliderThreshold.setValue(delayState->detectionThreshold);
+    sliderNumSplInterpolation.setValue(delayState->InterpNumSpls);
 
-    ToggleCh1.setToggleState(pDlyCompVars->pistasActivasParaAnalisis.getUnchecked(0),
+    ToggleCh1.setToggleState(delayState->pistasActivasParaAnalisis.getUnchecked(0),
                              juce::NotificationType::dontSendNotification);
-    ToggleCh2.setToggleState(pDlyCompVars->pistasActivasParaAnalisis.getUnchecked(1),
+    ToggleCh2.setToggleState(delayState->pistasActivasParaAnalisis.getUnchecked(1),
                              juce::NotificationType::dontSendNotification);
 
     startTimer(50);
@@ -193,22 +186,22 @@ void Visu::actDatosInit() {
 
 void Visu::timerCallback() {
     for(int Ch = 0; Ch < 2; Ch++) {
-        bool Activa = pDlyCompVars->pistasActivasParaAnalisis.getUnchecked(Ch);
-        if(Activa || Ch == pDlyCompVars->trackRef) {
+        bool Activa = delayState->pistasActivasParaAnalisis.getUnchecked(Ch);
+        if(Activa || Ch == delayState->trackRef) {
             auto& labelDlyCh = LabelDly[Ch];
-            labelDlyCh.setText(juce::String(pDlyCompVars->DelaysArrayAct.getUnchecked(Ch)),
+            labelDlyCh.setText(juce::String(delayState->DelaysArrayAct.getUnchecked(Ch)),
                                juce::NotificationType::dontSendNotification);
 
             auto& labelDlyChmSec = LabelDlymSec[Ch];
-            float DlyInmSec = float(pDlyCompVars->DelaysArrayAct.getUnchecked(Ch)) / 48;
+            float DlyInmSec = float(delayState->DelaysArrayAct.getUnchecked(Ch)) / 48;
             labelDlyChmSec.setText(juce::String(DlyInmSec, 2), juce::NotificationType::dontSendNotification);
 
             auto& labelMaxLvlCh = LabelMaxLvl[Ch];
-            labelMaxLvlCh.setText(juce::String(pDlyCompVars->ampMaxGlob.getUnchecked(Ch), 2),
+            labelMaxLvlCh.setText(juce::String(delayState->ampMaxGlob.getUnchecked(Ch), 2),
                                   juce::NotificationType::dontSendNotification);
 
             auto& labelPromLvlCh = LabelPromLvl[Ch];
-            labelPromLvlCh.setText(juce::String(pDlyCompVars->ampProm.getUnchecked(Ch), 2),
+            labelPromLvlCh.setText(juce::String(delayState->ampProm.getUnchecked(Ch), 2),
                                    juce::NotificationType::dontSendNotification);
         }
     }

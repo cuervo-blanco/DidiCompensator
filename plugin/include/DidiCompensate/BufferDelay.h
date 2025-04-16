@@ -20,7 +20,11 @@ public:
     float getMaxLast(int Ch);
     float getProm(int Ch);
 
+#ifdef UNIT_TESTING
+public:
+#else
 private:
+#endif
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BufferDelay)
     juce::AudioBuffer<float> dataBuffer;
     int writeIdx {0};

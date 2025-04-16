@@ -2,7 +2,7 @@
 
 #include "PeakFinder.h"
 #include "BufferDelay.h"
-#include "Visu.h"
+#include "DelayState.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
@@ -15,12 +15,12 @@ public:
     ~Xcorr() override;
     void timerCallback() override;
 
-    void inicializar(int inCh, int pistRef, int XcorrWndw, int maxDlyInSpl, int BuffSize, dlyCompVars* DlyCompVars);
+    void initialize(int inCh, int pistRef, int XcorrWndw, int maxDlyInSpl, int BuffSize, DelayState* delaySetup);
 
     void activarPistaParaAnalisis(int Ch);
     void desactivarPistaParaAnalisis(int Ch);
     void pushBuffer(juce::AudioBuffer<float>* inData);
-    void AnalizarCanales();
+    void analyzeChannels();
     void applyXcorr(int Ch);
     void normalizar(juce::AudioBuffer<float>* pBuffersDeMuestra);
     void xcorrRM(juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl);
@@ -30,15 +30,20 @@ public:
     void obtenerinfoPicos(std::vector<float> inVect, std::vector<int> outVect);
     void insertarEnCuadroEstadistico(int Ch, float Corr, float fase, float Dly);
     juce::Array<bool>* ObtenerPistasActivasParaAnalisis();
-    void insertarEnCuadroBidimensional(juce::Array<float>* cuadro, int canal, int ciclo, float val) {
+    void insertarEnCuadroBidimensional(juce::Array<float>* cuadro, int canal, int ciclo, float val) const {
         cuadro->set((canal * RelRingBuff) + ciclo, val);
     }
 
-    float obtenerDeCuadroBidimensional(juce::Array<float>* cuadro, int canal, int ciclo) {
+    float obtenerDeCuadroBidimensional(juce::Array<float>* cuadro, int canal, int ciclo) const {
         return cuadro->getUnchecked((canal * RelRingBuff) + ciclo);
     }
 
+#ifdef UNIT_TESTING
+public:
+#else
 private:
+#endif
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Xcorr)
 
     BufferDelay BuffDelay;
@@ -61,5 +66,5 @@ private:
 
     bool libre {true};
 
-    dlyCompVars* pDlyCompVars;
+    DelayState* delayState;
 };
