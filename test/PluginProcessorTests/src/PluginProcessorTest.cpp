@@ -92,5 +92,5 @@ TEST_CASE("processBlock writes to ringBuffer and xCorr") {
     CHECK(plugin.xCorr.BuffDelay.dataBuffer.getNumChannels() == channels);
     CHECK(plugin.xCorr.BuffDelay.dataBuffer.getNumSamples() >= 10);
     CHECK(plugin.xCorr.BuffDelay.dataBuffer.getSample(0, 10) == doctest::Approx(10.0f));
-
+}
 } //namespace

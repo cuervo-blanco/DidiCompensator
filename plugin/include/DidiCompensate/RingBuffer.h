@@ -18,45 +18,54 @@ public:
     typedef int64_t SampleTime;
     RingBuffer();
     ~RingBuffer() override;
+
     void allocate(int nChannels, uint32_t capacityFrames);
     void deallocate();
 
-    RMJuceBufferError write(const juce::AudioBuffer<float>* buffer, uint32_t framesToWrite, int writeOffset);
-    RMJuceBufferError readTo(juce::AudioBuffer<float>* abl, uint32_t nFrames, int delayInSamples);
-    RMJuceBufferError
-        readTo(juce::AudioBuffer<float>* abl, uint32_t nFrames, int delayInSamples, int ChSource, int ChDest);
-    RMJuceBufferError readTo(juce::AudioBuffer<float>* abl,
-                             uint32_t nFrames,
-                             int delayInSamples,
-                             int ChSource,
-                             int ChDest,
-                             float Level);
-    RMJuceBufferError FetchMov(juce::AudioBuffer<float>* abl,
-                               uint32_t nFrames,
-                               int delayInSamples1,
-                               int delayInSamples2,
-                               int ChSource,
-                               int ChDest,
-                               int numSplsInterp);
+    RMJuceBufferError store(const juce::AudioBuffer<float>* sourceBuffer, uint32_t numFrames, int writeOffset);
 
-    RMJuceBufferError FetchAdd(juce::AudioBuffer<float>* abl, uint32_t nFrames, int delayInSamples);
-    RMJuceBufferError
-        FetchAdd(juce::AudioBuffer<float>* abl, uint32_t nFrames, int delayInSamples, int ChSource, int ChDest);
-    RMJuceBufferError FetchAdd(juce::AudioBuffer<float>* abl,
-                               uint32_t nFrames,
-                               int delayInSamples,
-                               int ChSource,
-                               int ChDest,
-                               float Level);
-    RMJuceBufferError FetchMovAdd(juce::AudioBuffer<float>* abl,
-                                  uint32_t nFrames,
-                                  int delayInSamples1,
-                                  int delayInSamples2,
-                                  int ChSource,
-                                  int ChDest,
-                                  int numSplsInterp);
+    RMJuceBufferError fetch(juce::AudioBuffer<float>* destinationBuffer, uint32_t numFrames, int delaySamples);
+    RMJuceBufferError fetch(juce::AudioBuffer<float>* destinationBuffer,
+                            uint32_t numFrames,
+                            int delaySamples,
+                            int sourceChannel,
+                            int destinationChannel);
+    RMJuceBufferError fetch(juce::AudioBuffer<float>* destinationBuffer,
+                            uint32_t numFrames,
+                            int delaySamples,
+                            int sourceChannel,
+                            int destinationChannel,
+                            float gain);
 
-    int32_t getOffset(int dlyInSamples, int nFrames);
+    RMJuceBufferError fetchAdd(juce::AudioBuffer<float>* destinationBuffer, uint32_t numFrames, int delaySamples);
+    RMJuceBufferError fetchAdd(juce::AudioBuffer<float>* destinationBuffer,
+                               uint32_t numFrames,
+                               int delaySamples,
+                               int sourceChannel,
+                               int destinationChannel);
+    RMJuceBufferError fetchAdd(juce::AudioBuffer<float>* destinationBuffer,
+                               uint32_t numFrames,
+                               int delaySamples,
+                               int sourceChannel,
+                               int destinationChannel,
+                               float gain);
+
+    RMJuceBufferError fetchInterpolated(juce::AudioBuffer<float>* destinationBuffer,
+                                        uint32_t numFrames,
+                                        int delaySamples1,
+                                        int delaySamples2,
+                                        int sourceChannel,
+                                        int destinationChannel,
+                                        int numSamplesToInterp);
+    RMJuceBufferError fetchInterpolatedAdd(juce::AudioBuffer<float>* destinationBuffer,
+                                           uint32_t numFrames,
+                                           int delaySamples1,
+                                           int delaySamples2,
+                                           int sourceChannel,
+                                           int destinationChannel,
+                                           int numSamplesToInterp);
+
+    int32_t getOffset(int delaySamples, int numFrames);
 
 #ifdef UNIT_TESTING
 public:
@@ -85,10 +94,57 @@ private:
     }
     void updateTimeBounds(SampleTime newStartTime, SampleTime newEndTime);
 
-    inline bool CAAtomicCompareAndSwap32Barrier(int32_t oldValue, int32_t newValue, volatile int32_t* theValue);
+    inline bool atomicCompareAndSwap(int32_t oldValue, int32_t newValue, volatile int32_t* theValue);
 
-    inline uint32_t NextPowerOfTwo(uint32_t x);
-    inline uint32_t Log2Ceil(uint32_t x);
-    inline uint32_t CountLeadingZeroes(uint32_t arg);
+    inline uint32_t nextPowerOfTwo(uint32_t x);
+    inline uint32_t log2Ceil(uint32_t x);
+    inline uint32_t countLeadingZeroes(uint32_t arg);
     Interpolation interpolator;
+
+    void copyFromBuffer(int destStartSample,
+                        const juce::AudioBuffer<float>* sourceBuffer,
+                        int sourceStartSample,
+                        int numSamples,
+                        juce::AudioBuffer<float>* destinationBuffer);
+    void copyFromBufferRegion(juce::AudioBuffer<float>* destinationBuffer,
+                              int destStartSample,
+                              int sourceStartSample,
+                              int numSamples,
+                              juce::AudioBuffer<float>* sourceBuffer);
+    void copyFromBufferRegion(juce::AudioBuffer<float>* destinationBuffer,
+                              int destStartSample,
+                              int sourceStartSample,
+                              int numSamples,
+                              juce::AudioBuffer<float>* sourceBuffer,
+                              int sourceChannel,
+                              int destinationChannel);
+
+    void copyFromBufferRegion(juce::AudioBuffer<float>* destinationBuffer,
+                              int destStartSample,
+                              int sourceStartSample,
+                              int numSamples,
+                              juce::AudioBuffer<float>* sourceBuffer,
+                              int sourceChannel,
+                              int destinationChannel,
+                              float gain);
+    void copyFromBufferRegionAdd(juce::AudioBuffer<float>* destinationBuffer,
+                                 int destStartSample,
+                                 int sourceStartSample,
+                                 int numSamples,
+                                 juce::AudioBuffer<float>* sourceBuffer);
+    void copyFromBufferRegionAdd(juce::AudioBuffer<float>* destinationBuffer,
+                                 int destStartSample,
+                                 int sourceStartSample,
+                                 int numSamples,
+                                 juce::AudioBuffer<float>* sourceBuffer,
+                                 int sourceChannel,
+                                 int destinationChannel);
+    void addBuffer(juce::AudioBuffer<float>* dest,
+                   int destChannel,
+                   int destStartSample,
+                   const juce::AudioBuffer<float>* source,
+                   int sourceChannel,
+                   int sourceStartSample,
+                   int numSamples,
+                   float gain);
 };

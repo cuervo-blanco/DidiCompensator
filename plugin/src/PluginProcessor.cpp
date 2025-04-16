@@ -141,7 +141,7 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     }
 
     xCorr.pushBuffer(&buffer);
-    ringBuffer.write(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), 0);
+    ringBuffer.store(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), 0);
     if(delayState.compensationEnabled) {
         int safeChannels = std::min(delayState.inChannels, buffer.getNumChannels());
 
@@ -151,17 +151,17 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
             if(dlyNuevo > dlyViejo + 15 || dlyNuevo < dlyViejo - 15) {
                 buffer.clear(ch, 0, buffer.getNumSamples());
 
-                ringBuffer.FetchMov(&buffer,
-                                    static_cast<uint32_t>(buffer.getNumSamples()),
-                                    dlyViejo,
-                                    dlyNuevo,
-                                    ch,
-                                    ch,
-                                    delayState.InterpNumSpls);
+                ringBuffer.fetchInterpolated(&buffer,
+                                             static_cast<uint32_t>(buffer.getNumSamples()),
+                                             dlyViejo,
+                                             dlyNuevo,
+                                             ch,
+                                             ch,
+                                             delayState.InterpNumSpls);
 
                 delayState.DelaysArrayAnt.set(ch, dlyNuevo);
             } else {
-                ringBuffer.readTo(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), dlyViejo, ch, ch);
+                ringBuffer.fetch(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), dlyViejo, ch, ch);
             }
         }
     }

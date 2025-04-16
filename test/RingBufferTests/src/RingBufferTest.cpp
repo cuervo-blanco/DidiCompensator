@@ -14,7 +14,7 @@ void fillBuffer(juce::AudioBuffer<float>& buffer) {
     }
 }
 
-TEST_CASE("RingBuffer::write writes buffer data correctly with and without wrapping") {
+TEST_CASE("RingBuffer::store writes buffer data correctly with and without wrapping") {
     const int numChannels = 2;
     const int bufferSize = 128;
     const int offset = 0;
@@ -27,13 +27,13 @@ TEST_CASE("RingBuffer::write writes buffer data correctly with and without wrapp
 
     fillBuffer(input);
 
-    SUBCASE("write returns OK when writing fits in buffer") {
-        auto result = ring.write(&input, bufferSize, offset);
+    SUBCASE("store returns OK when writing fits in buffer") {
+        auto result = ring.store(&input, bufferSize, offset);
         CHECK(result == kRMJuceBufferError_OK);
     }
 
     SUBCASE("written data matches input (no wrap)") {
-        ring.write(&input, bufferSize, offset);
+        ring.store(&input, bufferSize, offset);
 
         for(int ch = 0; ch < numChannels; ++ch) {
             float ringSample = ring.internalBuffer.getSample(ch, 100);
@@ -43,7 +43,7 @@ TEST_CASE("RingBuffer::write writes buffer data correctly with and without wrapp
     }
 
     SUBCASE("written data matches input (wrap)") {
-        ring.write(&input, bufferSize, 200);
+        ring.store(&input, bufferSize, 200);
 
         for(int ch = 0; ch < numChannels; ++ch) {
             float ringSample = ring.internalBuffer.getSample(ch, 44);
