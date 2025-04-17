@@ -7,6 +7,7 @@
 #include <juce_core/juce_core.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+namespace audio_plugin::core {
 enum class RingBufferStatus : int32_t {
     Ok = 0,
     BufferUnderrun = 1,
@@ -87,11 +88,10 @@ private:
     int writeHead;
     uint32_t timeBoundsQueuePtr;
 
+    Interpolation interpolator;
     int numChannels {0};
     uint32_t ringCapacity {0};
     juce::AudioBuffer<float> internalBuffer;
-
-    Interpolation interpolator;
 
     struct TimeBounds {
         volatile SampleTime startTime;
@@ -107,12 +107,6 @@ private:
         return timeBoundsQueue[timeBoundsQueuePtr & GENERAL_RING_TIMEBOUNDS_QUEUE_MASK].endTime;
     }
     void updateTimeBounds(SampleTime newStartTime, SampleTime newEndTime);
-
-    inline bool atomicCompareAndSwap(int32_t oldValue, int32_t newValue, volatile int32_t* theValue);
-
-    inline uint32_t nextPowerOfTwo(uint32_t x);
-    inline uint32_t log2Ceil(uint32_t x);
-    inline uint32_t countLeadingZeroes(uint32_t arg);
 
     void copyFromBuffer(int destStartSample,
                         const juce::AudioBuffer<float>* sourceBuffer,
@@ -165,3 +159,4 @@ private:
                    int numSamples,
                    float gain);
 };
+} // namespace audio_plugin::core

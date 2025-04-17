@@ -3,6 +3,7 @@
 #include <vector>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+namespace audio_plugin::dsp {
 class PeakFinder : public juce::Component {
     const float EPS = 2.2204e-16f;
 
@@ -15,3 +16,4 @@ public:
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PeakFinder)
 };
+} // namespace audio_plugin::dsp

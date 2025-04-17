@@ -1,11 +1,12 @@
 #include "DidiCompensate/PluginEditor.h"
 #include "DidiCompensate/PluginProcessor.h"
-#include "DidiCompensate/Visu.h"
+#include "DidiCompensate/UI/Visu.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
 namespace audio_plugin {
-AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor& p, DelayState& delayState)
+AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor& p,
+                                                                 core::DelayState& delayState)
     : AudioProcessorEditor(&p), processorRef(p), visu(&delayState, p.apvts) {
     juce::ignoreUnused(processorRef);
     setSize(800, 600);

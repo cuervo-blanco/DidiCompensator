@@ -3,6 +3,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+namespace audio_plugin::core {
 class DelayBuffer {
 public:
     DelayBuffer();
@@ -32,3 +33,4 @@ private:
     int relBuff;
     juce::AudioBuffer<float> tmpBuffer;
 };
+} // namespace audio_plugin::core

@@ -2,10 +2,11 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 
 #include <doctest/doctest.h>
-#include "DidiCompensate/RingBuffer.h"
+#include "DidiCompensate/Core/RingBuffer.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 
 namespace {
+using namespace audio_plugin::core;
 void fillBuffer(juce::AudioBuffer<float>& buffer) {
     for(int ch = 0; ch < buffer.getNumChannels(); ++ch) {
         for(int i = 0; i < buffer.getNumSamples(); ++i) {

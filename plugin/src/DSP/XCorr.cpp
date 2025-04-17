@@ -1,15 +1,16 @@
-#include "DidiCompensate/XCorr.h"
+#include "DidiCompensate/DSP/XCorr.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 
+namespace audio_plugin::dsp {
 void XCorr::initialize(int channelCount,
                        int referenceTrackIndex,
                        int windowSize,
                        int maxDelayInSamples,
                        int bufferSize,
-                       DelayState* delaySetup) {
+                       core::DelayState* delaySetup) {
     inputChannels = channelCount;
     referenceTrack = referenceTrackIndex;
     correlationWindowSize = windowSize;
@@ -428,3 +429,4 @@ void XCorr::updateCorrelationStats(int channel, float correlation, float phase, 
 juce::Array<bool>* XCorr::getActiveChannelsForAnalysis() {
     return &delayState->pistasActivasParaAnalisis;
 }
+} // namespace audio_plugin::dsp

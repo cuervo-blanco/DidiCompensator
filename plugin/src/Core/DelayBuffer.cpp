@@ -1,6 +1,7 @@
-#include "DidiCompensate/DelayBuffer.h"
+#include "DidiCompensate/Core/DelayBuffer.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 
+namespace audio_plugin::core {
 DelayBuffer::DelayBuffer() {}
 
 DelayBuffer::~DelayBuffer() {}
@@ -122,3 +123,4 @@ float DelayBuffer::getProm(int Ch) {
     promSample = promSample / dataBuffer.getNumSamples();
     return promSample;
 }
+} //namespace audio_plugin::core

@@ -2,6 +2,7 @@
 
 #include <juce_core/juce_core.h>
 
+namespace audio_plugin::core {
 class Interpolation {
 public:
     Interpolation() = default;
@@ -25,3 +26,4 @@ private:
 
     juce::Array<float> BDDInterpolation;
 };
+} // namespace audio_plugin::core

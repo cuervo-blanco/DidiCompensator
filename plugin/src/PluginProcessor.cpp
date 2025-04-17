@@ -1,6 +1,6 @@
 #include "DidiCompensate/PluginProcessor.h"
 #include "DidiCompensate/PluginEditor.h"
-#include "DidiCompensate/AdaptiveFilter/LMSFilter.h"
+#include "DidiCompensate/DSP/LMSFilter.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -82,9 +82,10 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     delayState.inChannels = maxInputChannels;
     bufferLength = samplesPerBlockExpected;
 
-    XCorrWindow = 4096;
+    correlationWindowSize = 4096;
     maxDelayInSpl = 800;
-    xCorr.initialize(maxInputChannels, delayState.trackRef, XCorrWindow, maxDelayInSpl, bufferLength, &delayState);
+    xCorr.initialize(
+        maxInputChannels, delayState.trackRef, correlationWindowSize, maxDelayInSpl, bufferLength, &delayState);
     xCorr.enableAnalysisForChannel(1);
     xCorr.enableAnalysisForChannel(2);
 

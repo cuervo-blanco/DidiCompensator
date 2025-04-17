@@ -1,6 +1,7 @@
 #include <juce_core/juce_core.h>
-#include "DidiCompensate/Interpolation.h"
+#include "DidiCompensate/Core/Interpolation.h"
 
+namespace audio_plugin::core {
 void Interpolation::initialise(int numCh) {
     int cantParms = 6;
     for(int i = 0; i < numCh; i++) {
@@ -58,3 +59,4 @@ int Interpolation::getDifferenceVectors(float y1, float y2, float y3, float y4) 
     juce::ignoreUnused(y1, y2, y3, y4);
     return 0;
 }
+} // namespace audio_plugin::core

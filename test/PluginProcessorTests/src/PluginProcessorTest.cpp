@@ -3,6 +3,7 @@
 #include <DidiCompensate/PluginProcessor.h>
 
 namespace {
+using namespace audio_plugin::core;
 const auto EPS = 0.01f;
 
 void fillBuffer(juce::AudioBuffer<float>& buffer) {
@@ -29,7 +30,7 @@ TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine"
     auto* activeChannels = xCorr.getActiveChannelsForAnalysis();
     auto totalNumInputChannels = plugin.getTotalNumInputChannels();
 
-    CHECK(plugin.XCorrWindow == 4096);
+    CHECK(plugin.correlationWindowSize == 4096);
     CHECK(plugin.bufferLength == samplesPerBlock);
     CHECK(plugin.samplesPerBlockExpected == samplesPerBlock);
     CHECK(plugin.maxDelayInSpl == 800);

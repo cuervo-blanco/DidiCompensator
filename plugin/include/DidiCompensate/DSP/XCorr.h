@@ -1,14 +1,15 @@
 #pragma once
 
 #include "PeakFinder.h"
-#include "DelayBuffer.h"
-#include "DelayState.h"
+#include "DidiCompensate/Core/DelayBuffer.h"
+#include "DidiCompensate/Core/DelayState.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+namespace audio_plugin::dsp {
 class XCorr : public juce::Timer {
 public:
     XCorr() = default;
@@ -20,7 +21,7 @@ public:
                     int windowSize,
                     int maxDelayInSamples,
                     int bufferSize,
-                    DelayState* delaySetup);
+                    core::DelayState* delaySetup);
 
     void analyzeChannels();
     juce::Array<bool>* getActiveChannelsForAnalysis();
@@ -55,9 +56,10 @@ private:
 #endif
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(XCorr)
 
-    DelayBuffer delayBuffer;
-    juce::AudioBuffer<float> sampleBuffer;
+    core::DelayState* delayState;
+    core::DelayBuffer delayBuffer;
 
+    juce::AudioBuffer<float> sampleBuffer;
     juce::Array<float> correlationResults;
     std::vector<float> correlationResultsVector;
 
@@ -74,6 +76,5 @@ private:
     int maxDelay;
 
     bool isReady {true};
-
-    DelayState* delayState;
 };
+} // namespace audio_plugin::dsp

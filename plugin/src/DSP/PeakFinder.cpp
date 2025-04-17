@@ -2,8 +2,9 @@
 #include <algorithm>
 #include <cmath>
 
-#include "DidiCompensate/PeakFinder.h"
+#include "DidiCompensate/DSP/PeakFinder.h"
 
+namespace audio_plugin::dsp {
 PeakFinder::PeakFinder() {}
 
 PeakFinder::~PeakFinder() {}
@@ -200,3 +201,4 @@ void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bo
         }
     }
 }
+} // namespace audio_plugin::dsp

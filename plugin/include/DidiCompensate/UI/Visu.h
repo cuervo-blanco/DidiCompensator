@@ -1,6 +1,6 @@
 #pragma once
 
-#include "DelayState.h"
+#include "DidiCompensate/Core/DelayState.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_gui_extra/juce_gui_extra.h>
@@ -8,6 +8,7 @@
 #include <juce_core/juce_core.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+namespace audio_plugin::ui {
 class VisuWaveForm : public juce::Component {
 public:
     VisuWaveForm();
@@ -26,9 +27,9 @@ private:
 
 class Visu : public juce::Component, public juce::Slider::Listener, public juce::Button::Listener, public juce::Timer {
 public:
-    explicit Visu(DelayState* visuSetup, juce::AudioProcessorValueTreeState& apvtsRef);
+    explicit Visu(core::DelayState* visuSetup, juce::AudioProcessorValueTreeState& apvtsRef);
     ~Visu() override;
-    void init(DelayState* visuSetup);
+    void init(core::DelayState* visuSetup);
     void paint(juce::Graphics&) override;
     void resized() override;
 
@@ -57,7 +58,7 @@ public:
 
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Visu)
-    DelayState* delayState;
+    core::DelayState* delayState;
     juce::AudioProcessorValueTreeState& apvts;
 
     juce::Slider sliderThreshold;
@@ -87,3 +88,4 @@ private:
     int numTracks;
     VisuWaveForm visuWaveForm;
 };
+} // namespace audio_plugin::ui

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
-#include "Visu.h"
+#include "UI/Visu.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -11,7 +11,7 @@ class AudioPluginAudioProcessor;
 
 class AudioPluginAudioProcessorEditor : public juce::AudioProcessorEditor {
 public:
-    explicit AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor&, DelayState& delayState);
+    explicit AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor&, core::DelayState& delayState);
     ~AudioPluginAudioProcessorEditor() override;
 
     void paint(juce::Graphics&) override;
@@ -19,8 +19,8 @@ public:
 
 private:
     AudioPluginAudioProcessor& processorRef;
-    Visu visu;
-    DelayState delayState;
+    ui::Visu visu;
+    core::DelayState delayState;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)
 };

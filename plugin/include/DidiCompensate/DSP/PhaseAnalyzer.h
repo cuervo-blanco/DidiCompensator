@@ -3,6 +3,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <vector>
 
+namespace audio_plugin::dsp {
 class PhaseAnalyzer {
 public:
     struct Band {
@@ -40,3 +41,4 @@ private:
     std::vector<Band> bands;
     float lastPhaseDiff {0.0f};
 };
+} // namespace audio_plugin::dsp

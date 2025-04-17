@@ -1,11 +1,12 @@
-#include "DidiCompensate/Visu.h"
+#include "DidiCompensate/UI/Visu.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
-Visu::Visu(DelayState* delaySetup, juce::AudioProcessorValueTreeState& apvtsRef)
+namespace audio_plugin::ui {
+Visu::Visu(core::DelayState* delaySetup, juce::AudioProcessorValueTreeState& apvtsRef)
     : delayState(delaySetup), apvts(apvtsRef), numTracks {10} {
     sliderThreshold.setSliderStyle(juce::Slider::SliderStyle::LinearHorizontal);
     sliderThreshold.setTextBoxStyle(juce::Slider::TextBoxRight, false, 100, 25);
@@ -124,7 +125,7 @@ Visu::~Visu() {
     stopTimer();
 }
 
-void Visu::init(DelayState* delaySetup) {
+void Visu::init(core::DelayState* delaySetup) {
     delayState = delaySetup;
 }
 
@@ -266,3 +267,4 @@ juce::Line<float> VisuWaveForm::lineaFormaDeOnda(int numSample) {
     line.setEnd(x1, y2);
     return line;
 }
+} // namespace audio_plugin::ui

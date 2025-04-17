@@ -1,8 +1,9 @@
 #include <juce_core/juce_core.h>
 #include <juce_dsp/juce_dsp.h>
 
-#include "DidiCompensate/AdaptiveFilter/LMSFilter.h"
+#include "DidiCompensate/DSP/LMSFilter.h"
 
+namespace audio_plugin::dsp {
 void LMSFilter::prepare(double sampleRate) {
     fs = sampleRate;
 
@@ -61,3 +62,4 @@ float LMSFilter::wrapPhase(float phase) {
         phase -= 2.0f * juce::MathConstants<float>::pi;
     return phase;
 }
+} // namespace audio_plugin::dsp

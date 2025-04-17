@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_core/juce_core.h>
 
+namespace audio_plugin::core {
 struct DelayState {
     // Visu, PluginProcessor
     bool compensationEnabled {true};
@@ -44,3 +45,4 @@ struct DelayState {
     // XCorr, Visu
     int MinDlySplVal;
 };
+} // namespace audio_plugin::core

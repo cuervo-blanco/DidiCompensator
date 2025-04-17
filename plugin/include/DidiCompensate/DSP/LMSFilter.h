@@ -5,6 +5,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 
+namespace audio_plugin::dsp {
 class LMSFilter {
 public:
     LMSFilter() = default;
@@ -22,3 +23,4 @@ private:
     float wrapPhase(float phase);
     double fs {44100.0};
 };
+} // namespace audio_plugin::dsp

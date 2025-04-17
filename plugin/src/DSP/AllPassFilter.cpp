@@ -1,14 +1,12 @@
 #include <juce_core/juce_core.h>
 #include <juce_dsp/juce_dsp.h>
 
-#include "DidiCompensate/AdaptiveFilter/AllPassFilter.h"
-#include "DidiCompensate/Settings.h"
-
+#include "DidiCompensate/DSP/AllPassFilter.h"
 #include <cmath>
 
-void AllPassFilter::prepare(audio_settings::Settings* settingsConfig) {
-    filterSettings = settingsConfig;
-    fs = filterSettings->bufferSettings().sampleRate;
+namespace audio_plugin::dsp {
+void AllPassFilter::prepare(double sampleRate) {
+    fs = sampleRate;
 
     constexpr float defaultFreq = 1000.0f;
     filter.coefficients = juce::dsp::IIR::Coefficients<float>::makeAllPass(fs, defaultFreq);
@@ -63,3 +61,4 @@ float AllPassFilter::wrapPhase(float phase) {
         phase -= 2.0f * juce::MathConstants<float>::pi;
     return phase;
 }
+} // namespace audio_plugin::dsp

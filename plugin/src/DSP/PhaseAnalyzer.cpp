@@ -1,7 +1,8 @@
 #include <juce_core/juce_core.h>
 #include <cmath>
-#include "DidiCompensate/AdaptiveFilter/PhaseAnalyzer.h"
+#include "DidiCompensate/DSP/PhaseAnalyzer.h"
 
+namespace audio_plugin::dsp {
 void PhaseAnalyzer::prepare(double sampleRate, int fftOrder) {
     fs = sampleRate;
     order = fftOrder;
@@ -98,3 +99,4 @@ float PhaseAnalyzer::wrapToMinusPiToPi(float phase) {
         phase -= 2.0f * juce::MathConstants<float>::pi;
     return phase;
 }
+} // namespace audio_plugin::dsp
