@@ -1,6 +1,6 @@
 #include <juce_core/juce_core.h>
 #include <cmath>
-#include "DidiCompensate/DSP/PhaseAnalyzer.h"
+#include "DidiCompensate/dsp/PhaseAnalyzer.h"
 
 namespace audio_plugin::dsp {
 void PhaseAnalyzer::prepare(double sampleRate, int fftOrder) {

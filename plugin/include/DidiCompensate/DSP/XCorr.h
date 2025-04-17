@@ -1,8 +1,8 @@
 #pragma once
 
 #include "PeakFinder.h"
-#include "DidiCompensate/Core/DelayBuffer.h"
-#include "DidiCompensate/Core/DelayState.h"
+#include "DidiCompensate/core/DelayBuffer.h"
+#include "DidiCompensate/core/DelayState.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>

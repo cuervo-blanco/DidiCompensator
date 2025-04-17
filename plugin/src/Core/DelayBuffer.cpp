@@ -1,4 +1,4 @@
-#include "DidiCompensate/Core/DelayBuffer.h"
+#include "DidiCompensate/core/DelayBuffer.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 
 namespace audio_plugin::core {

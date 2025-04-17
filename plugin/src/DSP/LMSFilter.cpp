@@ -1,7 +1,7 @@
 #include <juce_core/juce_core.h>
 #include <juce_dsp/juce_dsp.h>
 
-#include "DidiCompensate/DSP/LMSFilter.h"
+#include "DidiCompensate/dsp/LMSFilter.h"
 
 namespace audio_plugin::dsp {
 void LMSFilter::prepare(double sampleRate) {

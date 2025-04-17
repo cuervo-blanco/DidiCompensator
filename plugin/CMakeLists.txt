@@ -19,22 +19,22 @@ target_sources(${PROJECT_NAME}
     PRIVATE
         ${INCLUDE_DIR}/PluginProcessor.h
         ${INCLUDE_DIR}/PluginEditor.h
-        ${INCLUDE_DIR}/UI/Visu.h
-        ${INCLUDE_DIR}/Core/RingBuffer.h
-        ${INCLUDE_DIR}/Core/DelayBuffer.h
-        ${INCLUDE_DIR}/Core/Interpolation.h
-        ${INCLUDE_DIR}/DSP/XCorr.h
-        ${INCLUDE_DIR}/DSP/PeakFinder.h
-        ${INCLUDE_DIR}/DSP/LMSFilter.h
+        ${INCLUDE_DIR}/ui/Visu.h
+        ${INCLUDE_DIR}/core/RingBuffer.h
+        ${INCLUDE_DIR}/core/DelayBuffer.h
+        ${INCLUDE_DIR}/core/Interpolation.h
+        ${INCLUDE_DIR}/dsp/XCorr.h
+        ${INCLUDE_DIR}/dsp/PeakFinder.h
+        ${INCLUDE_DIR}/dsp/LMSFilter.h
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/Core/RingBuffer.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/Core/DelayBuffer.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/Core/Interpolation.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Visu.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/DSP/XCorr.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/DSP/PeakFinder.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/DSP/LMSFilter.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/core/RingBuffer.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/core/DelayBuffer.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/core/Interpolation.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/Visu.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/XCorr.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/PeakFinder.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/LMSFilter.cpp
 )
 
 target_include_directories(${PROJECT_NAME}

@@ -2,7 +2,7 @@
 
 #include <juce_core/juce_core.h>
 #include <juce_dsp/juce_dsp.h>
-#include "DidiCompensate/Core/DelayState.h"
+#include "DidiCompensate/core/DelayState.h"
 
 namespace audio_plugin::dsp {
 class AllPassFilter {

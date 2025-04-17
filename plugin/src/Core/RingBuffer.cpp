@@ -1,6 +1,6 @@
-#include "DidiCompensate/Core/RingBuffer.h"
-#include "DidiCompensate/Core/Interpolation.h"
-#include "DidiCompensate/Core/Utils.h"
+#include "DidiCompensate/core/RingBuffer.h"
+#include "DidiCompensate/core/Interpolation.h"
+#include "DidiCompensate/core/Utils.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>

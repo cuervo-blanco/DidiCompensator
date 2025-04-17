@@ -1,7 +1,7 @@
 #include <juce_core/juce_core.h>
 #include <juce_dsp/juce_dsp.h>
 
-#include "DidiCompensate/DSP/AllPassFilter.h"
+#include "DidiCompensate/dsp/AllPassFilter.h"
 #include <cmath>
 
 namespace audio_plugin::dsp {

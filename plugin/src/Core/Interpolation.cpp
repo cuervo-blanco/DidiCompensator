@@ -1,5 +1,5 @@
 #include <juce_core/juce_core.h>
-#include "DidiCompensate/Core/Interpolation.h"
+#include "DidiCompensate/core/Interpolation.h"
 
 namespace audio_plugin::core {
 void Interpolation::initialise(int numCh) {

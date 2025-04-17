@@ -1,10 +1,10 @@
 #pragma once
 
 #include "PluginEditor.h"
-#include "Core/DelayState.h"
-#include "Core/RingBuffer.h"
-#include "DSP/XCorr.h"
-#include "DSP/LMSFilter.h"
+#include "core/DelayState.h"
+#include "core/RingBuffer.h"
+#include "dsp/XCorr.h"
+#include "dsp/LMSFilter.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_basics/juce_audio_basics.h>

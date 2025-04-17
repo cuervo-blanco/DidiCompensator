@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "DidiCompensate/DSP/PeakFinder.h"
+#include "DidiCompensate/dsp/PeakFinder.h"
 
 namespace audio_plugin::dsp {
 PeakFinder::PeakFinder() {}

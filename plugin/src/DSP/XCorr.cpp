@@ -1,4 +1,4 @@
-#include "DidiCompensate/DSP/XCorr.h"
+#include "DidiCompensate/dsp/XCorr.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
