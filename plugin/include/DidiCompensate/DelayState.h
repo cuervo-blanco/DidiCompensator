@@ -44,33 +44,3 @@ struct DelayState {
     // XCorr, Visu
     int MinDlySplVal;
 };
-struct DelayAnalysisState {
-    // Control Flags & Settings
-    bool compensationEnabled {true};
-    float detectionThreshold = 0.05f;
-    int inputChannelCount = 0;
-    int referenceChannel = 0;
-    int interpolationSampleCount = 500;
-
-    // Amplitude Analysis
-    juce::Array<float> peakInstant; // formerly ampMaxInst
-    juce::Array<float> peakSmoothed; // formerly ampMaxGlob
-    juce::Array<float> amplitudeMean; // formerly ampProm
-
-    // Delay Tracking
-    juce::Array<int> delayPrevious; // formerly DelaysArrayAnt
-    juce::Array<int> delayCurrent; // formerly DelaysArrayAct
-    juce::Array<int> rawDelaySamples; // formerly deltaSamples
-    int minObservedDelay = 800; // formerly MinDlySplVal
-
-    // Cross-Correlation Grids
-    juce::Array<float> correlationScores; // formerly resultCorr
-    juce::Array<float> phaseOffsets; // formerly resultFase
-    juce::Array<float> correlationVotes; // formerly resultSum
-    juce::Array<float> delayEstimates; // formerly resultDly
-    juce::Array<float> peakSharpness; // formerly deltaPicoMax
-    juce::Array<float> scoreStability; // formerly CorrSumIdx
-
-    // Channel State
-    juce::Array<bool> channelEnabled; // formerly pistasActivasParaAnalisis
-};

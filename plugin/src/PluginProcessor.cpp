@@ -10,13 +10,8 @@
 namespace audio_plugin {
 AudioPluginAudioProcessor::AudioPluginAudioProcessor()
     : AudioProcessor(BusesProperties()
-#if ! JucePlugin_IsMidiEffect
-    #if ! JucePlugin_IsSynth
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
-    #endif
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-#endif
-                         ),
+                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       apvts(*this, nullptr, "Parameters", createParameterLayout()) {
     delayState.detectionThreshold = 0.05f;
     delayState.trackRef = 0;
@@ -87,11 +82,11 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     delayState.inChannels = maxInputChannels;
     bufferLength = samplesPerBlockExpected;
 
-    XcorrWindow = 4096;
+    XCorrWindow = 4096;
     maxDelayInSpl = 800;
-    xCorr.initialize(maxInputChannels, delayState.trackRef, XcorrWindow, maxDelayInSpl, bufferLength, &delayState);
-    xCorr.activarPistaParaAnalisis(1);
-    xCorr.activarPistaParaAnalisis(2);
+    xCorr.initialize(maxInputChannels, delayState.trackRef, XCorrWindow, maxDelayInSpl, bufferLength, &delayState);
+    xCorr.enableAnalysisForChannel(1);
+    xCorr.enableAnalysisForChannel(2);
 
     for(int ch = 0; ch < delayState.inChannels; ch++) {
         delayState.DelaysArrayAct.set(ch, 0);
@@ -113,10 +108,8 @@ bool AudioPluginAudioProcessor::isBusesLayoutSupported(const BusesLayout& layout
     juce::ignoreUnused(layouts);
     return true;
 #else
-    if(layouts.getMainOutputChannelSet() != juce::AudioChannelSet::mono()
-       && layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo()) {
-        return false;
-    }
+    return layouts.getMainInputChannelSet() == juce::AudioChannelSet::stereo()
+           && layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
 
     #if ! JucePlugin_IsSynth
     if(layouts.getMainOutputChannelSet() != layouts.getMainInputChannelSet()) {

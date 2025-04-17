@@ -1,7 +1,7 @@
 #pragma once
 
 #include "PeakFinder.h"
-#include "BufferDelay.h"
+#include "DelayBuffer.h"
 #include "DelayState.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -9,33 +9,43 @@
 #include <juce_events/juce_events.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
-class Xcorr : public juce::Component, public juce::Timer {
+class XCorr : public juce::Timer {
 public:
-    Xcorr();
-    ~Xcorr() override;
+    XCorr() = default;
+    ~XCorr() override = default;
     void timerCallback() override;
 
-    void initialize(int inCh, int pistRef, int XcorrWndw, int maxDlyInSpl, int BuffSize, DelayState* delaySetup);
+    void initialize(int channelCount,
+                    int referenceTrackIndex,
+                    int windowSize,
+                    int maxDelayInSamples,
+                    int bufferSize,
+                    DelayState* delaySetup);
 
-    void activarPistaParaAnalisis(int Ch);
-    void desactivarPistaParaAnalisis(int Ch);
-    void pushBuffer(juce::AudioBuffer<float>* inData);
     void analyzeChannels();
-    void applyXcorr(int Ch);
-    void normalizar(juce::AudioBuffer<float>* pBuffersDeMuestra);
-    void xcorrRM(juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl);
-    void xcorrRMVect(juce::AudioBuffer<float>* pBuffersDeMuestra, int maxDelayInSpl);
-    float obtenerDeltaPicos(std::vector<float> inVect, std::vector<int> outVect);
-    float obtenerMaxPico(std::vector<float> inVect, std::vector<int> outVect);
-    void obtenerinfoPicos(std::vector<float> inVect, std::vector<int> outVect);
-    void insertarEnCuadroEstadistico(int Ch, float Corr, float fase, float Dly);
-    juce::Array<bool>* ObtenerPistasActivasParaAnalisis();
-    void insertarEnCuadroBidimensional(juce::Array<float>* cuadro, int canal, int ciclo, float val) const {
-        cuadro->set((canal * RelRingBuff) + ciclo, val);
+    juce::Array<bool>* getActiveChannelsForAnalysis();
+    void enableAnalysisForChannel(int channel);
+    void disableAnalysisForChannel(int channel);
+
+    void applyCrossCorrelation(int channel);
+    void computeCrossCorrelation(juce::AudioBuffer<float>* buffer, int maxDelayInSamples);
+    void computeCrossCorrelationVector(juce::AudioBuffer<float>* buffer, int maxDelayInSamples);
+
+    void normalize(juce::AudioBuffer<float>* buffer);
+    void pushBuffer(juce::AudioBuffer<float>* buffer);
+
+    float getDeltaPeaks(std::vector<float> inVect, std::vector<int> outVect);
+    static float getMaxPeak(std::vector<float> inVect, std::vector<int> outVect);
+    void getPeakInfo(std::vector<float> inVect, std::vector<int> outVect);
+
+    void updateCorrelationStats(int channel, float correlation, float phase, float delay);
+
+    void setMatrixValue(juce::Array<float>* matrix, int channelIndex, int frameIndex, float value) const {
+        matrix->set((channelIndex * relativeRingBufferSize) + frameIndex, value);
     }
 
-    float obtenerDeCuadroBidimensional(juce::Array<float>* cuadro, int canal, int ciclo) const {
-        return cuadro->getUnchecked((canal * RelRingBuff) + ciclo);
+    float getMatrixValue(juce::Array<float>* matrix, int channelIndex, int frameIndex) const {
+        return matrix->getUnchecked((channelIndex * relativeRingBufferSize) + frameIndex);
     }
 
 #ifdef UNIT_TESTING
@@ -43,28 +53,27 @@ public:
 #else
 private:
 #endif
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(XCorr)
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Xcorr)
+    DelayBuffer delayBuffer;
+    juce::AudioBuffer<float> sampleBuffer;
 
-    BufferDelay BuffDelay;
-    juce::AudioBuffer<float> BuffersDeMuestra;
+    juce::Array<float> correlationResults;
+    std::vector<float> correlationResultsVector;
 
-    juce::Array<float> XCorrRes;
-    std::vector<float> XCorrResVect;
-    int dly, max1, max2, deltaMax;
-    PeakFinder fPeaks;
-    int BufferSize;
-    int RelRingBuff;
-    int inChannels;
-    int pistaRef;
-    int XcorrWindow;
+    PeakFinder peakFinder;
+    int bufferSize;
+    int relativeRingBufferSize;
+    int inputChannels;
+    int referenceTrack;
+    int correlationWindowSize;
 
-    float XCorrResDeltaPicos;
-    int XCorrResPosP1;
-    int XCorrResPosP2;
-    int maxDelayInSpl;
+    float peakContrastRatio;
+    int firstPeakPosition;
+    int secondPeakPosition;
+    int maxDelay;
 
-    bool libre {true};
+    bool isReady {true};
 
     DelayState* delayState;
 };

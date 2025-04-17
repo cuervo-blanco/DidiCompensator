@@ -19,7 +19,7 @@ target_sources(${PROJECT_NAME}
     PRIVATE
         ${INCLUDE_DIR}/PluginProcessor.h
         ${INCLUDE_DIR}/PluginEditor.h
-        ${INCLUDE_DIR}/BufferDelay.h
+        ${INCLUDE_DIR}/DelayBuffer.h
         ${INCLUDE_DIR}/RingBuffer.h
         ${INCLUDE_DIR}/Interpolation.h
         ${INCLUDE_DIR}/Visu.h
@@ -28,7 +28,7 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/AdaptiveFilter/LMSFilter.h
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/BufferDelay.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/DelayBuffer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/RingBuffer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Interpolation.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Visu.cpp

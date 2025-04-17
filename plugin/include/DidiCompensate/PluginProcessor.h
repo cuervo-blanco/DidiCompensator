@@ -53,14 +53,14 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
     DelayState delayState;
-    Xcorr xCorr;
+    XCorr xCorr;
     RingBuffer ringBuffer;
     LMSFilter lmsFilter;
 
     int samplesPerBlockExpected = 512;
     int bufferLength = 512;
     int maxDelayInSpl = 800;
-    int XcorrWindow = 4096;
+    int XCorrWindow = 4096;
 
     struct BufferWrapper {
         juce::AudioBuffer<float>* buffer = nullptr;

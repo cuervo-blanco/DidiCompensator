@@ -26,10 +26,10 @@ TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine"
 
     auto& xCorr = plugin.xCorr;
     auto delayState = plugin.delayState;
-    auto* activeChannels = xCorr.ObtenerPistasActivasParaAnalisis();
+    auto* activeChannels = xCorr.getActiveChannelsForAnalysis();
     auto totalNumInputChannels = plugin.getTotalNumInputChannels();
 
-    CHECK(plugin.XcorrWindow == 4096);
+    CHECK(plugin.XCorrWindow == 4096);
     CHECK(plugin.bufferLength == samplesPerBlock);
     CHECK(plugin.samplesPerBlockExpected == samplesPerBlock);
     CHECK(plugin.maxDelayInSpl == 800);
@@ -69,7 +69,7 @@ TEST_CASE("processBlock clears extra output channels") {
     juce::MidiBuffer midi;
     plugin.processBlock(buffer, midi);
 
-    CHECK(buffer.getSample(1, 20) == doctest::Approx(20.0f));
+    CHECK(buffer.getSample(1, 20) == doctest::Approx(20.0f).epsilon(EPS));
 }
 
 TEST_CASE("processBlock writes to ringBuffer and xCorr") {
@@ -89,8 +89,8 @@ TEST_CASE("processBlock writes to ringBuffer and xCorr") {
     juce::MidiBuffer midi;
     plugin.processBlock(buffer, midi);
 
-    CHECK(plugin.xCorr.BuffDelay.dataBuffer.getNumChannels() == channels);
-    CHECK(plugin.xCorr.BuffDelay.dataBuffer.getNumSamples() >= 10);
-    CHECK(plugin.xCorr.BuffDelay.dataBuffer.getSample(0, 10) == doctest::Approx(10.0f));
+    CHECK(plugin.xCorr.delayBuffer.dataBuffer.getNumChannels() == channels);
+    CHECK(plugin.xCorr.delayBuffer.dataBuffer.getNumSamples() >= 10);
+    CHECK(plugin.xCorr.delayBuffer.dataBuffer.getSample(0, 10) == doctest::Approx(10.0f));
 }
 } //namespace
