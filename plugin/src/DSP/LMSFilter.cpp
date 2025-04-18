@@ -56,10 +56,12 @@ void LMSFilter::processBlock(juce::AudioBuffer<float>& buffer) {
 }
 
 float LMSFilter::wrapPhase(float phase) {
-    while(phase <= -juce::MathConstants<float>::pi)
+    while(phase <= -juce::MathConstants<float>::pi) {
         phase += 2.0f * juce::MathConstants<float>::pi;
-    while(phase > juce::MathConstants<float>::pi)
+    }
+    while(phase > juce::MathConstants<float>::pi) {
         phase -= 2.0f * juce::MathConstants<float>::pi;
+    }
     return phase;
 }
 } // namespace audio_plugin::dsp

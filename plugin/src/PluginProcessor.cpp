@@ -1,6 +1,6 @@
 #include "DidiCompensate/PluginProcessor.h"
 #include "DidiCompensate/PluginEditor.h"
-#include "DidiCompensate/DSP/LMSFilter.h"
+#include "DidiCompensate/dsp/LMSFilter.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -14,7 +14,7 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       apvts(*this, nullptr, "Parameters", createParameterLayout()) {
     delayState.detectionThreshold = 0.05f;
-    delayState.trackRef = 0;
+    delayState.referenceTrack = 0;
 }
 
 AudioPluginAudioProcessor::~AudioPluginAudioProcessor() {
@@ -78,24 +78,24 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     juce::ignoreUnused(sampleRate, samplesPerBlock);
     auto maxInputChannels = getTotalNumInputChannels();
 
-    delayState.InterpNumSpls = 500;
+    delayState.numInterpolationSamples = 500;
     delayState.inChannels = maxInputChannels;
     bufferLength = samplesPerBlockExpected;
 
     correlationWindowSize = 4096;
     maxDelayInSpl = 800;
-    xCorr.initialize(
-        maxInputChannels, delayState.trackRef, correlationWindowSize, maxDelayInSpl, bufferLength, &delayState);
-    xCorr.enableAnalysisForChannel(1);
-    xCorr.enableAnalysisForChannel(2);
+    xcorr.initialize(
+        maxInputChannels, delayState.referenceTrack, correlationWindowSize, maxDelayInSpl, bufferLength, &delayState);
+    xcorr.enableAnalysisForChannel(1);
+    xcorr.enableAnalysisForChannel(2);
 
     for(int ch = 0; ch < delayState.inChannels; ch++) {
-        delayState.DelaysArrayAct.set(ch, 0);
-        delayState.DelaysArrayAnt.set(ch, 0);
-        delayState.ampMaxInst.set(ch, delayState.detectionThreshold);
-        delayState.ampMaxGlob.set(ch, delayState.detectionThreshold);
-        delayState.ampProm.set(ch, 0.0f);
-        delayState.CorrSumIdx.set(ch, 0.0f);
+        delayState.currentDelayValues.set(ch, 0);
+        delayState.previousDelayValues.set(ch, 0);
+        delayState.instantMaxAmplitude.set(ch, delayState.detectionThreshold);
+        delayState.maxGlobalAmplitude.set(ch, delayState.detectionThreshold);
+        delayState.averageAmplitude.set(ch, 0.0f);
+        delayState.correlationSumIndices.set(ch, 0.0f);
     }
 
     ringBuffer.allocate(delayState.inChannels, 65536);
@@ -134,14 +134,14 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         buffer.clear(i, 0, buffer.getNumSamples());
     }
 
-    xCorr.pushBuffer(&buffer);
+    xcorr.pushBuffer(&buffer);
     ringBuffer.store(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), 0);
     if(delayState.compensationEnabled) {
         int safeChannels = std::min(delayState.inChannels, buffer.getNumChannels());
 
         for(int ch = 0; ch < safeChannels; ++ch) {
-            int dlyNuevo = delayState.DelaysArrayAct.getUnchecked(ch);
-            int dlyViejo = delayState.DelaysArrayAnt.getUnchecked(ch);
+            int dlyNuevo = delayState.currentDelayValues.getUnchecked(ch);
+            int dlyViejo = delayState.previousDelayValues.getUnchecked(ch);
             if(dlyNuevo > dlyViejo + 15 || dlyNuevo < dlyViejo - 15) {
                 buffer.clear(ch, 0, buffer.getNumSamples());
 
@@ -151,15 +151,15 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
                                              dlyNuevo,
                                              ch,
                                              ch,
-                                             delayState.InterpNumSpls);
+                                             delayState.numInterpolationSamples);
 
-                delayState.DelaysArrayAnt.set(ch, dlyNuevo);
+                delayState.previousDelayValues.set(ch, dlyNuevo);
             } else {
                 ringBuffer.fetch(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), dlyViejo, ch, ch);
             }
         }
     }
-    xCorr.analyzeChannels();
+    xcorr.analyzeChannels();
     lmsFilter.processBlock(buffer);
 }
 

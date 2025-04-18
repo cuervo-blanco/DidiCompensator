@@ -17,7 +17,7 @@ void fillBuffer(juce::AudioBuffer<float>& buffer) {
 TEST_CASE("constructor sets up threshold and reference track") {
     audio_plugin::AudioPluginAudioProcessor plugin;
     CHECK(plugin.delayState.detectionThreshold == doctest::Approx(0.05f).epsilon(0.01));
-    CHECK(plugin.delayState.trackRef == doctest::Approx(0).epsilon(EPS));
+    CHECK(plugin.delayState.referenceTrack == doctest::Approx(0).epsilon(EPS));
 }
 
 TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine") {
@@ -25,9 +25,9 @@ TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine"
     auto samplesPerBlock = 512;
     plugin.prepareToPlay(48000.0, samplesPerBlock);
 
-    auto& xCorr = plugin.xCorr;
+    auto& xcorr = plugin.xcorr;
     auto delayState = plugin.delayState;
-    auto* activeChannels = xCorr.getActiveChannelsForAnalysis();
+    auto* activeChannels = xcorr.getActiveChannelsForAnalysis();
     auto totalNumInputChannels = plugin.getTotalNumInputChannels();
 
     CHECK(plugin.correlationWindowSize == 4096);
@@ -35,17 +35,17 @@ TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine"
     CHECK(plugin.samplesPerBlockExpected == samplesPerBlock);
     CHECK(plugin.maxDelayInSpl == 800);
 
-    CHECK(delayState.InterpNumSpls == 500);
+    CHECK(delayState.numInterpolationSamples == 500);
     CHECK(delayState.inChannels == totalNumInputChannels);
     for(int ch = 0; ch < totalNumInputChannels; ch++) {
         bool isActive = activeChannels->getReference(ch + 1);
         CHECK(isActive);
-        CHECK(delayState.DelaysArrayAct[ch] == 0);
-        CHECK(delayState.DelaysArrayAnt[ch] == 0);
-        CHECK(delayState.ampMaxInst[ch] == doctest::Approx(delayState.detectionThreshold).epsilon(EPS));
-        CHECK(delayState.ampMaxGlob[ch] == doctest::Approx(delayState.detectionThreshold).epsilon(EPS));
-        CHECK(delayState.ampProm[ch] == doctest::Approx(0.0f).epsilon(EPS));
-        CHECK(delayState.CorrSumIdx[ch] == doctest::Approx(0.0f).epsilon(EPS));
+        CHECK(delayState.currentDelayValues[ch] == 0);
+        CHECK(delayState.previousDelayValues[ch] == 0);
+        CHECK(delayState.instantMaxAmplitude[ch] == doctest::Approx(delayState.detectionThreshold).epsilon(EPS));
+        CHECK(delayState.maxGlobalAmplitude[ch] == doctest::Approx(delayState.detectionThreshold).epsilon(EPS));
+        CHECK(delayState.averageAmplitude[ch] == doctest::Approx(0.0f).epsilon(EPS));
+        CHECK(delayState.correlationSumIndices[ch] == doctest::Approx(0.0f).epsilon(EPS));
     }
 
     CHECK(plugin.ringBuffer.internalBuffer.getNumSamples() == 65536);
@@ -73,7 +73,7 @@ TEST_CASE("processBlock clears extra output channels") {
     CHECK(buffer.getSample(1, 20) == doctest::Approx(20.0f).epsilon(EPS));
 }
 
-TEST_CASE("processBlock writes to ringBuffer and xCorr") {
+TEST_CASE("processBlock writes to ringBuffer and xcorr") {
     audio_plugin::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
@@ -90,8 +90,8 @@ TEST_CASE("processBlock writes to ringBuffer and xCorr") {
     juce::MidiBuffer midi;
     plugin.processBlock(buffer, midi);
 
-    CHECK(plugin.xCorr.delayBuffer.dataBuffer.getNumChannels() == channels);
-    CHECK(plugin.xCorr.delayBuffer.dataBuffer.getNumSamples() >= 10);
-    CHECK(plugin.xCorr.delayBuffer.dataBuffer.getSample(0, 10) == doctest::Approx(10.0f));
+    CHECK(plugin.xcorr.delayBuffer.dataBuffer.getNumChannels() == channels);
+    CHECK(plugin.xcorr.delayBuffer.dataBuffer.getNumSamples() >= 10);
+    CHECK(plugin.xcorr.delayBuffer.dataBuffer.getSample(0, 10) == doctest::Approx(10.0f));
 }
 } //namespace

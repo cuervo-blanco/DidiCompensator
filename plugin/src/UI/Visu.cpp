@@ -86,37 +86,37 @@ Visu::Visu(core::DelayState* delaySetup, juce::AudioProcessorValueTreeState& apv
 }
 
 void Visu::changeGuideTrack() {
-    delayState->trackRef = GuideTrack.getSelectedId() - 1;
-    delayState->pistasActivasParaAnalisis.set(GuideTrack.getSelectedId() - 1, false);
+    delayState->referenceTrack = GuideTrack.getSelectedId() - 1;
+    delayState->channelsEnabledForAnalysis.set(GuideTrack.getSelectedId() - 1, false);
     actDatosInit();
 }
 
 void Visu::buttonClicked(juce::Button* button) {
     if(button == &ResetButton) {
-        for(int i = 0; i < delayState->DelaysArrayAct.size(); i++) {
-            delayState->DelaysArrayAct.set(i, 0.0f);
-            delayState->DelaysArrayAnt.set(i, 0.0f);
+        for(int i = 0; i < delayState->currentDelayValues.size(); i++) {
+            delayState->currentDelayValues.set(i, 0.0f);
+            delayState->previousDelayValues.set(i, 0.0f);
         }
-        for(int i = 0; i < delayState->resultDly.size(); i++) {
-            delayState->resultDly.set(i, 0.0f);
-            delayState->resultSum.set(i, 0.0f);
-            delayState->resultCorr.set(i, 0.0f);
-            delayState->resultFase.set(i, 0.0f);
-        }
-
-        for(int i = 0; i < delayState->ampMaxGlob.size(); i++) {
-            delayState->ampMaxGlob.set(i, delayState->detectionThreshold);
-            delayState->ampProm.set(i, 0.0f);
+        for(int i = 0; i < delayState->delayResults.size(); i++) {
+            delayState->delayResults.set(i, 0.0f);
+            delayState->sumResults.set(i, 0.0f);
+            delayState->correlationResults.set(i, 0.0f);
+            delayState->phaseResults.set(i, 0.0f);
         }
 
-        delayState->MinDlySplVal = 0;
+        for(int i = 0; i < delayState->maxGlobalAmplitude.size(); i++) {
+            delayState->maxGlobalAmplitude.set(i, delayState->detectionThreshold);
+            delayState->averageAmplitude.set(i, 0.0f);
+        }
+
+        delayState->minimumDelayInSamples = 0;
 
         for(int i = 0; i < delayState->deltaSamples.size(); i++) {
             delayState->deltaSamples.set(i, 0);
         }
 
-        for(int i = 0; i < delayState->CorrSumIdx.size(); i++) {
-            delayState->CorrSumIdx.set(i, 0.0f);
+        for(int i = 0; i < delayState->correlationSumIndices.size(); i++) {
+            delayState->correlationSumIndices.set(i, 0.0f);
         }
     }
 }
@@ -175,11 +175,11 @@ void Visu::resized() {
 
 void Visu::actDatosInit() {
     sliderThreshold.setValue(delayState->detectionThreshold);
-    sliderNumSplInterpolation.setValue(delayState->InterpNumSpls);
+    sliderNumSplInterpolation.setValue(delayState->numInterpolationSamples);
 
-    ToggleCh1.setToggleState(delayState->pistasActivasParaAnalisis.getUnchecked(0),
+    ToggleCh1.setToggleState(delayState->channelsEnabledForAnalysis.getUnchecked(0),
                              juce::NotificationType::dontSendNotification);
-    ToggleCh2.setToggleState(delayState->pistasActivasParaAnalisis.getUnchecked(1),
+    ToggleCh2.setToggleState(delayState->channelsEnabledForAnalysis.getUnchecked(1),
                              juce::NotificationType::dontSendNotification);
 
     startTimer(50);
@@ -187,22 +187,22 @@ void Visu::actDatosInit() {
 
 void Visu::timerCallback() {
     for(int Ch = 0; Ch < 2; Ch++) {
-        bool Activa = delayState->pistasActivasParaAnalisis.getUnchecked(Ch);
-        if(Activa || Ch == delayState->trackRef) {
+        bool isActive = delayState->channelsEnabledForAnalysis.getUnchecked(Ch);
+        if(isActive || Ch == delayState->referenceTrack) {
             auto& labelDlyCh = LabelDly[Ch];
-            labelDlyCh.setText(juce::String(delayState->DelaysArrayAct.getUnchecked(Ch)),
+            labelDlyCh.setText(juce::String(delayState->currentDelayValues.getUnchecked(Ch)),
                                juce::NotificationType::dontSendNotification);
 
             auto& labelDlyChmSec = LabelDlymSec[Ch];
-            float DlyInmSec = float(delayState->DelaysArrayAct.getUnchecked(Ch)) / 48;
+            float DlyInmSec = float(delayState->currentDelayValues.getUnchecked(Ch)) / 48;
             labelDlyChmSec.setText(juce::String(DlyInmSec, 2), juce::NotificationType::dontSendNotification);
 
             auto& labelMaxLvlCh = LabelMaxLvl[Ch];
-            labelMaxLvlCh.setText(juce::String(delayState->ampMaxGlob.getUnchecked(Ch), 2),
+            labelMaxLvlCh.setText(juce::String(delayState->maxGlobalAmplitude.getUnchecked(Ch), 2),
                                   juce::NotificationType::dontSendNotification);
 
             auto& labelPromLvlCh = LabelPromLvl[Ch];
-            labelPromLvlCh.setText(juce::String(delayState->ampProm.getUnchecked(Ch), 2),
+            labelPromLvlCh.setText(juce::String(delayState->averageAmplitude.getUnchecked(Ch), 2),
                                    juce::NotificationType::dontSendNotification);
         }
     }

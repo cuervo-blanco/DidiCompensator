@@ -41,14 +41,14 @@ public:
         if(slider == &sliderThreshold) {
             delayState->detectionThreshold = static_cast<float>(sliderThreshold.getValue());
         } else if(slider == &sliderNumSplInterpolation) {
-            delayState->InterpNumSpls = static_cast<int>(sliderNumSplInterpolation.getValue());
+            delayState->numInterpolationSamples = static_cast<int>(sliderNumSplInterpolation.getValue());
         }
     }
     void updateToggleState(juce::ToggleButton* Toggle) {
         if(Toggle == &ToggleCh1) {
-            delayState->pistasActivasParaAnalisis.set(0, ToggleCh1.getToggleState());
+            delayState->channelsEnabledForAnalysis.set(0, ToggleCh1.getToggleState());
         } else if(Toggle == &ToggleCh2) {
-            delayState->pistasActivasParaAnalisis.set(1, ToggleCh2.getToggleState());
+            delayState->channelsEnabledForAnalysis.set(1, ToggleCh2.getToggleState());
         }
     }
 

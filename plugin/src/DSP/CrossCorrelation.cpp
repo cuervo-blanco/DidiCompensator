@@ -1,16 +1,16 @@
-#include "DidiCompensate/dsp/XCorr.h"
+#include "DidiCompensate/dsp/CrossCorrelation.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 
 namespace audio_plugin::dsp {
-void XCorr::initialize(int channelCount,
-                       int referenceTrackIndex,
-                       int windowSize,
-                       int maxDelayInSamples,
-                       int bufferSize,
-                       core::DelayState* delaySetup) {
+void CrossCorrelation::initialize(int channelCount,
+                                  int referenceTrackIndex,
+                                  int windowSize,
+                                  int maxDelayInSamples,
+                                  int bufferSize,
+                                  core::DelayState* delaySetup) {
     inputChannels = channelCount;
     referenceTrack = referenceTrackIndex;
     correlationWindowSize = windowSize;
@@ -20,17 +20,17 @@ void XCorr::initialize(int channelCount,
     relativeRingBufferSize = (windowSize / this->bufferSize) + 1;
 
     delayState = delaySetup;
-    delayState->MinDlySplVal = maxDelayInSamples;
-    delayState->pistasActivasParaAnalisis.resize(inputChannels);
+    delayState->minimumDelayInSamples = maxDelayInSamples;
+    delayState->channelsEnabledForAnalysis.resize(inputChannels);
 
     for(int k = 0; k < inputChannels; k++) {
-        delayState->pistasActivasParaAnalisis.set(k, false);
+        delayState->channelsEnabledForAnalysis.set(k, false);
 
         for(int y = 0; y < relativeRingBufferSize; y++) {
-            setMatrixValue(&delayState->resultDly, k, y, 0.0f);
-            setMatrixValue(&delayState->resultSum, k, y, 0.0f);
-            setMatrixValue(&delayState->resultCorr, k, y, 0.0f);
-            setMatrixValue(&delayState->resultFase, k, y, 0.0f);
+            setMatrixValue(&delayState->delayResults, k, y, 0.0f);
+            setMatrixValue(&delayState->sumResults, k, y, 0.0f);
+            setMatrixValue(&delayState->correlationResults, k, y, 0.0f);
+            setMatrixValue(&delayState->phaseResults, k, y, 0.0f);
             setMatrixValue(&delayState->deltaPicoMax, k, y, 0.0f);
         }
 
@@ -41,43 +41,43 @@ void XCorr::initialize(int channelCount,
     sampleBuffer.setSize(2, this->bufferSize * relativeRingBufferSize);
 }
 
-void XCorr::enableAnalysisForChannel(int channel) {
-    delayState->pistasActivasParaAnalisis.set(channel, true);
+void CrossCorrelation::enableAnalysisForChannel(int channel) {
+    delayState->channelsEnabledForAnalysis.set(channel, true);
 }
 
-void XCorr::disableAnalysisForChannel(int channel) {
-    delayState->pistasActivasParaAnalisis.set(channel, false);
+void CrossCorrelation::disableAnalysisForChannel(int channel) {
+    delayState->channelsEnabledForAnalysis.set(channel, false);
 }
 
-void XCorr::pushBuffer(juce::AudioBuffer<float>* buffer) {
+void CrossCorrelation::pushBuffer(juce::AudioBuffer<float>* buffer) {
     delayBuffer.pushBuffer(buffer);
 }
 
-void XCorr::analyzeChannels() {
+void CrossCorrelation::analyzeChannels() {
     for(int Ch = 0; Ch < 2; Ch++) {
-        delayState->ampMaxInst.set(Ch, 0.0f);
-        bool canAnalyze = delayState->pistasActivasParaAnalisis.getUnchecked(Ch);
+        delayState->instantMaxAmplitude.set(Ch, 0.0f);
+        bool canAnalyze = delayState->channelsEnabledForAnalysis.getUnchecked(Ch);
         if(isReady && canAnalyze) {
-            float maxDc = delayBuffer.getMaxMiddle(Ch); // get peak value from middle of Analisys buff
-            float maxDcAnt = delayState->ampMaxGlob.getUnchecked(Ch); // get last peak value
+            float maxDc = delayBuffer.getMiddleBlockAmplitude(Ch); // get peak value from middle of Analisys buff
+            float maxDcAnt = delayState->maxGlobalAmplitude.getUnchecked(Ch); // get last peak value
             if(maxDc > maxDcAnt) { // if new peak is bigger than last peak
-                delayState->ampMaxGlob.set(Ch, maxDc); // add to array of peaks per channel
+                delayState->maxGlobalAmplitude.set(Ch, maxDc); // add to array of peaks per channel
             } else if(maxDcAnt > delayState->detectionThreshold) { //else if bigger than threshold
-                delayState->ampMaxGlob.set(Ch, maxDcAnt - 0.0005f); // reduce value from peak
+                delayState->maxGlobalAmplitude.set(Ch, maxDcAnt - 0.0005f); // reduce value from peak
             }
 
-            float promDc = delayBuffer.getProm(Ch); //get mean value from all Analisys buffer
-            float promDcAnt = delayState->ampProm.getUnchecked(Ch); // get last mean value
+            float promDc = delayBuffer.getAverageAmplitude(Ch); //get mean value from all Analisys buffer
+            float promDcAnt = delayState->averageAmplitude.getUnchecked(Ch); // get last mean value
             if(promDcAnt != 0) { // if is not the first time
-                delayState->ampProm.set(Ch, (promDcAnt + promDc) / 2); //set prom of two mean values
+                delayState->averageAmplitude.set(Ch, (promDcAnt + promDc) / 2); //set prom of two mean values
             } else
-                delayState->ampProm.set(Ch, promDc); // else set actual mean value
+                delayState->averageAmplitude.set(Ch, promDc); // else set actual mean value
             // analyse dynamic to filter valid signals
             float thresholdInst =
-                (delayState->ampMaxGlob.getUnchecked(Ch) * 0.5f) + (delayState->detectionThreshold * 0.5f);
+                (delayState->maxGlobalAmplitude.getUnchecked(Ch) * 0.5f) + (delayState->detectionThreshold * 0.5f);
 
             if(maxDc > thresholdInst) { // detectar pico señal // agragar max - prom > 50% max
-                delayState->ampMaxInst.set(Ch, maxDc);
+                delayState->instantMaxAmplitude.set(Ch, maxDc);
             }
         }
     }
@@ -85,8 +85,8 @@ void XCorr::analyzeChannels() {
     float max = 0.0f;
     float Chann = 0;
     for(int Ch = 0; Ch < 2; Ch++) {
-        bool canAnalyze = delayState->pistasActivasParaAnalisis.getUnchecked(Ch);
-        float MaxAct = delayState->ampMaxInst.getUnchecked(Ch);
+        bool canAnalyze = delayState->channelsEnabledForAnalysis.getUnchecked(Ch);
+        float MaxAct = delayState->instantMaxAmplitude.getUnchecked(Ch);
         if(canAnalyze && MaxAct > max) {
             max = MaxAct;
             Chann = Ch;
@@ -97,30 +97,30 @@ void XCorr::analyzeChannels() {
     }
 }
 
-void XCorr::applyCrossCorrelation(int channel) {
-    float maxDc = delayState->ampMaxInst.getUnchecked(channel);
-    float promDc = delayState->ampProm.getUnchecked(channel);
+void CrossCorrelation::applyCrossCorrelation(int channel) {
+    float maxDc = delayState->instantMaxAmplitude.getUnchecked(channel);
+    float promDc = delayState->averageAmplitude.getUnchecked(channel);
 
-    float maxDcRef = delayBuffer.getMaxMiddle(referenceTrack);
+    float maxDcRef = delayBuffer.getMiddleBlockAmplitude(referenceTrack);
 
-    float maxDcAntRef = delayState->ampMaxGlob.getUnchecked(referenceTrack);
+    float maxDcAntRef = delayState->maxGlobalAmplitude.getUnchecked(referenceTrack);
     if(maxDcRef > maxDcAntRef) {
-        delayState->ampMaxGlob.set(referenceTrack, maxDcRef);
+        delayState->maxGlobalAmplitude.set(referenceTrack, maxDcRef);
     } else if(maxDcAntRef > delayState->detectionThreshold) {
-        delayState->ampMaxGlob.set(referenceTrack, maxDcAntRef - 0.0005f);
+        delayState->maxGlobalAmplitude.set(referenceTrack, maxDcAntRef - 0.0005f);
     }
-    float promDcRef = delayBuffer.getProm(referenceTrack);
-    delayState->ampProm.set(referenceTrack, promDcRef);
+    float promDcRef = delayBuffer.getAverageAmplitude(referenceTrack);
+    delayState->averageAmplitude.set(referenceTrack, promDcRef);
     float thresholdInst =
-        (delayState->ampMaxGlob.getUnchecked(referenceTrack) * 0.8f) + (delayState->detectionThreshold * 0.2f);
+        (delayState->maxGlobalAmplitude.getUnchecked(referenceTrack) * 0.8f) + (delayState->detectionThreshold * 0.2f);
     if(maxDcRef > delayState->detectionThreshold * 0.8f) { // agragar max - prom > 50% max
         isReady = false;
 
-        sampleBuffer.copyFrom(0, 0, delayBuffer.getBufferCompletoPtr(referenceTrack), sampleBuffer.getNumSamples());
-        sampleBuffer.copyFrom(1, 0, delayBuffer.getBufferCompletoPtr(channel), sampleBuffer.getNumSamples());
+        sampleBuffer.copyFrom(0, 0, delayBuffer.getLinearBufferPtr(referenceTrack), sampleBuffer.getNumSamples());
+        sampleBuffer.copyFrom(1, 0, delayBuffer.getLinearBufferPtr(channel), sampleBuffer.getNumSamples());
         normalize(&sampleBuffer); // Normalizar
 
-        computeCrossCorrelationVector(&sampleBuffer, maxDelay); // Aplicar xCorr
+        computeCrossCorrelationVector(&sampleBuffer, maxDelay); // Aplicar crossCorrelation
 
         std::vector<int> out;
 
@@ -133,7 +133,7 @@ void XCorr::applyCrossCorrelation(int channel) {
     }
 }
 
-void XCorr::normalize(juce::AudioBuffer<float>* buffer) {
+void CrossCorrelation::normalize(juce::AudioBuffer<float>* buffer) {
     for(int Ch = 0; Ch < buffer->getNumChannels(); Ch++) {
         float maxSample = 0;
         float minSample = 0;
@@ -160,7 +160,7 @@ void XCorr::normalize(juce::AudioBuffer<float>* buffer) {
     }
 }
 
-void XCorr::computeCrossCorrelation(juce::AudioBuffer<float>* buffer, int maxDelayInSamples) {
+void CrossCorrelation::computeCrossCorrelation(juce::AudioBuffer<float>* buffer, int maxDelayInSamples) {
     bool normalizar = false;
     if(normalizar) {
         for(int Ch = 0; Ch < buffer->getNumChannels(); Ch++) {
@@ -219,7 +219,7 @@ void XCorr::computeCrossCorrelation(juce::AudioBuffer<float>* buffer, int maxDel
     }
 }
 
-void XCorr::computeCrossCorrelationVector(juce::AudioBuffer<float>* buffer, int maxDelayInSamples) {
+void CrossCorrelation::computeCrossCorrelationVector(juce::AudioBuffer<float>* buffer, int maxDelayInSamples) {
     bool normalizar = false;
     correlationResultsVector.clear();
 
@@ -250,7 +250,7 @@ void XCorr::computeCrossCorrelationVector(juce::AudioBuffer<float>* buffer, int 
     }
 }
 
-float XCorr::getDeltaPeaks(std::vector<float> inVect, std::vector<int> outVect) {
+float CrossCorrelation::getDeltaPeaks(std::vector<float> inVect, std::vector<int> outVect) {
     float max1 = 0.0f;
     float max2 = 0.0f;
 
@@ -267,7 +267,7 @@ float XCorr::getDeltaPeaks(std::vector<float> inVect, std::vector<int> outVect) 
     return porc;
 }
 
-float XCorr::getMaxPeak(std::vector<float> inVect, std::vector<int> outVect) {
+float CrossCorrelation::getMaxPeak(std::vector<float> inVect, std::vector<int> outVect) {
     float max1 = 0.0f;
     for(int i = 0; i < outVect.size(); ++i) {
         float actVal = inVect[outVect[i]];
@@ -278,7 +278,7 @@ float XCorr::getMaxPeak(std::vector<float> inVect, std::vector<int> outVect) {
     return max1;
 }
 
-void XCorr::getPeakInfo(std::vector<float> inVect, std::vector<int> outVect) {
+void CrossCorrelation::getPeakInfo(std::vector<float> inVect, std::vector<int> outVect) {
     float max1 = 0.0f;
     float max2 = 0.0f;
     int pos1 = 0;
@@ -296,21 +296,24 @@ void XCorr::getPeakInfo(std::vector<float> inVect, std::vector<int> outVect) {
             pos2 = outVect[i];
         }
     }
+    float refinedDelay = estimateSubSampleDelay(correlationResultsVector, pos1, maxDelay);
+
     peakContrastRatio = ((max1 - max2) * 100) / max1;
-    firstPeakPosition = pos1 - maxDelay;
+    //firstPeakPosition = pos1 - maxDelay;
+    firstPeakPosition = refinedDelay;
     secondPeakPosition = pos2 - maxDelay;
 }
 
-void XCorr::timerCallback() {
+void CrossCorrelation::timerCallback() {
     isReady = true;
     stopTimer();
 }
 
-void XCorr::updateCorrelationStats(int channel, float correlation, float phase, float delay) {
+void CrossCorrelation::updateCorrelationStats(int channel, float correlation, float phase, float delay) {
     bool noHubo = true;
 
     for(int i = 0; i < relativeRingBufferSize; i++) {
-        float DlyAct = getMatrixValue(&delayState->resultDly, channel, i);
+        float DlyAct = getMatrixValue(&delayState->delayResults, channel, i);
         float factDeltaPicoMax = 0.0f;
 
         float deltaPicoMaxAct = getMatrixValue(&delayState->deltaPicoMax, channel, i);
@@ -320,28 +323,28 @@ void XCorr::updateCorrelationStats(int channel, float correlation, float phase, 
             factDeltaPicoMax = 1.0f;
 
         if(DlyAct - 20 < delay && DlyAct + 20 > delay) {
-            setMatrixValue(&delayState->resultDly, channel, i, (DlyAct + delay) / 2);
-            setMatrixValue(&delayState->resultCorr,
+            setMatrixValue(&delayState->delayResults, channel, i, (DlyAct + delay) / 2);
+            setMatrixValue(&delayState->correlationResults,
                            channel,
                            i,
-                           (getMatrixValue(&delayState->resultCorr, channel, i) + correlation) / 2);
+                           (getMatrixValue(&delayState->correlationResults, channel, i) + correlation) / 2);
 
             if(deltaPicoMaxAct < correlation) {
                 setMatrixValue(&delayState->deltaPicoMax, channel, i, correlation);
             } else
                 setMatrixValue(&delayState->deltaPicoMax, channel, i, deltaPicoMaxAct - 0.0001f);
 
-            float resultSumAct = getMatrixValue(&delayState->resultSum, channel, i);
+            float sumResultsAct = getMatrixValue(&delayState->sumResults, channel, i);
 
-            if(resultSumAct < 10) {
-                setMatrixValue(&delayState->resultSum, channel, i, resultSumAct + factDeltaPicoMax);
+            if(sumResultsAct < 10) {
+                setMatrixValue(&delayState->sumResults, channel, i, sumResultsAct + factDeltaPicoMax);
             }
 
             noHubo = false;
         } else {
-            float resSumAct = getMatrixValue(&delayState->resultSum, channel, i);
+            float resSumAct = getMatrixValue(&delayState->sumResults, channel, i);
             if(resSumAct > 0) {
-                setMatrixValue(&delayState->resultSum, channel, i, resSumAct - factDeltaPicoMax);
+                setMatrixValue(&delayState->sumResults, channel, i, resSumAct - factDeltaPicoMax);
             }
         }
     }
@@ -350,17 +353,17 @@ void XCorr::updateCorrelationStats(int channel, float correlation, float phase, 
         int sumTemp = 20;
         int pos = 0;
         for(int o = 0 + 1; o < relativeRingBufferSize; o++) {
-            float resSumAct = getMatrixValue(&delayState->resultSum, channel, o);
+            float resSumAct = getMatrixValue(&delayState->sumResults, channel, o);
             if(sumTemp > resSumAct) {
                 sumTemp = resSumAct;
                 pos = o;
             }
         }
 
-        setMatrixValue(&delayState->resultCorr, channel, pos, correlation);
-        setMatrixValue(&delayState->resultFase, channel, pos, phase);
-        setMatrixValue(&delayState->resultSum, channel, pos, 1.0f);
-        setMatrixValue(&delayState->resultDly, channel, pos, delay);
+        setMatrixValue(&delayState->correlationResults, channel, pos, correlation);
+        setMatrixValue(&delayState->phaseResults, channel, pos, phase);
+        setMatrixValue(&delayState->sumResults, channel, pos, 1.0f);
+        setMatrixValue(&delayState->delayResults, channel, pos, delay);
     }
 
     float coutSum = 0.0f;
@@ -368,14 +371,14 @@ void XCorr::updateCorrelationStats(int channel, float correlation, float phase, 
     float coutDly = 0.0f;
 
     for(int o = 0; o < relativeRingBufferSize; o++) {
-        if(getMatrixValue(&delayState->resultSum, channel, o) > coutSum) {
-            coutSum = getMatrixValue(&delayState->resultSum, channel, o);
-            coutCorr = getMatrixValue(&delayState->resultCorr, channel, o);
-            coutDly = getMatrixValue(&delayState->resultDly, channel, o);
+        if(getMatrixValue(&delayState->sumResults, channel, o) > coutSum) {
+            coutSum = getMatrixValue(&delayState->sumResults, channel, o);
+            coutCorr = getMatrixValue(&delayState->correlationResults, channel, o);
+            coutDly = getMatrixValue(&delayState->delayResults, channel, o);
         }
     }
-    float CorrSumIdxCh = delayState->CorrSumIdx.getUnchecked(channel);
-    if(coutSum > CorrSumIdxCh) {
+    float correlationSumIndicesCh = delayState->correlationSumIndices.getUnchecked(channel);
+    if(coutSum > correlationSumIndicesCh) {
         delayState->deltaSamples.set(channel, coutDly);
 
         int max = 0;
@@ -390,23 +393,23 @@ void XCorr::updateCorrelationStats(int channel, float correlation, float phase, 
             }
         }
 
-        if(delayState->MinDlySplVal > min || delayState->MinDlySplVal < min - 20) {
-            delayState->MinDlySplVal = min;
+        if(delayState->minimumDelayInSamples > min || delayState->minimumDelayInSamples < min - 20) {
+            delayState->minimumDelayInSamples = min;
         }
 
         int dlyAct = 0;
-        int dlyAnt = delayState->DelaysArrayAct.getUnchecked(channel);
-        if(delayState->MinDlySplVal < 0) {
-            delayState->DelaysArrayAct.set(0, std::abs(delayState->MinDlySplVal));
+        int dlyAnt = delayState->currentDelayValues.getUnchecked(channel);
+        if(delayState->minimumDelayInSamples < 0) {
+            delayState->currentDelayValues.set(0, std::abs(delayState->minimumDelayInSamples));
             for(int i = 1; i < delayState->deltaSamples.size(); i++) {
-                dlyAct = std::abs(delayState->deltaSamples.getUnchecked(i) - delayState->MinDlySplVal);
-                delayState->DelaysArrayAct.set(i, dlyAct);
+                dlyAct = std::abs(delayState->deltaSamples.getUnchecked(i) - delayState->minimumDelayInSamples);
+                delayState->currentDelayValues.set(i, dlyAct);
             }
         } else {
-            delayState->DelaysArrayAct.set(0, 0);
+            delayState->currentDelayValues.set(0, 0);
             for(int i = 1; i < delayState->deltaSamples.size(); i++) {
                 dlyAct = delayState->deltaSamples.getUnchecked(i);
-                delayState->DelaysArrayAct.set(i, dlyAct);
+                delayState->currentDelayValues.set(i, dlyAct);
             }
         }
 
@@ -416,17 +419,33 @@ void XCorr::updateCorrelationStats(int channel, float correlation, float phase, 
         std::cout << "    countSum: ";
         std::cout << coutSum;
         std::cout << "    DlyRef: ";
-        std::cout << delayState->DelaysArrayAct.getUnchecked(0);
+        std::cout << delayState->currentDelayValues.getUnchecked(0);
         std::cout << "    DlyCh: ";
-        std::cout << delayState->DelaysArrayAct.getUnchecked(channel);
+        std::cout << delayState->currentDelayValues.getUnchecked(channel);
         std::cout << "\n";
-        if(CorrSumIdxCh <= 3) {
-            delayState->CorrSumIdx.set(channel, CorrSumIdxCh + 0.5f);
+        if(correlationSumIndicesCh <= 3) {
+            delayState->correlationSumIndices.set(channel, correlationSumIndicesCh + 0.5f);
         }
     }
 }
 
-juce::Array<bool>* XCorr::getActiveChannelsForAnalysis() {
-    return &delayState->pistasActivasParaAnalisis;
+float CrossCorrelation::estimateSubSampleDelay(const std::vector<float>& corr, int peakIndex, int maxDelay) {
+    if(peakIndex <= 0 || peakIndex >= (int) corr.size() - 1)
+        return (float) (peakIndex - maxDelay); // can't interpolate at edges
+
+    float y0 = corr[peakIndex - 1];
+    float y1 = corr[peakIndex];
+    float y2 = corr[peakIndex + 1];
+
+    float numerator = y0 - y2;
+    float denominator = 2 * (y0 - 2 * y1 + y2);
+    float offset = (denominator != 0.0f) ? (0.5f * numerator / denominator) : 0.0f;
+
+    return (float) (peakIndex - maxDelay) + offset;
 }
+
+juce::Array<bool>* CrossCorrelation::getActiveChannelsForAnalysis() {
+    return &delayState->channelsEnabledForAnalysis;
+}
+
 } // namespace audio_plugin::dsp

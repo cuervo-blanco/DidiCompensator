@@ -25,7 +25,7 @@ void DelayBuffer::pushBuffer(juce::AudioBuffer<float>* inData) {
     writeIdx = (writeIdx + 1) % relBuff;
 }
 
-juce::AudioBuffer<float> DelayBuffer::getBufferCompleto(int Ch) {
+juce::AudioBuffer<float> DelayBuffer::getLinearBuffer(int Ch) {
     juce::AudioBuffer<float> res;
     res.setSize(1, dataBuffer.getNumSamples());
     if(writeIdx == 0) {
@@ -37,7 +37,7 @@ juce::AudioBuffer<float> DelayBuffer::getBufferCompleto(int Ch) {
     return res;
 }
 
-const float* DelayBuffer::getBufferCompletoPtr(int Ch) {
+const float* DelayBuffer::getLinearBufferPtr(int Ch) {
     tmpBuffer.clear();
     tmpBuffer.setSize(1, dataBuffer.getNumSamples());
     if(writeIdx == 0) {
@@ -66,7 +66,7 @@ juce::AudioBuffer<float> DelayBuffer::getLastBuffer(int Ch) {
     return res;
 }
 
-float DelayBuffer::getMax(int Ch) {
+float DelayBuffer::getMaxAmplitude(int Ch) {
     float maxSample = 0;
     for(int i = 0; i < dataBuffer.getNumSamples(); i++) {
         float actSample = dataBuffer.getSample(Ch, i);
@@ -77,7 +77,7 @@ float DelayBuffer::getMax(int Ch) {
     return maxSample;
 }
 
-float DelayBuffer::getMaxLast(int Ch) {
+float DelayBuffer::getLastBlockAmplitude(int Ch) {
     float maxSample = 0;
     int idx = 0;
 
@@ -96,7 +96,7 @@ float DelayBuffer::getMaxLast(int Ch) {
     return maxSample;
 }
 
-float DelayBuffer::getMaxMiddle(int Ch) {
+float DelayBuffer::getMiddleBlockAmplitude(int Ch) {
     float maxSample = 0;
     int difPosAnalisis = relBuff / 2;
     int in = 0;
@@ -115,7 +115,7 @@ float DelayBuffer::getMaxMiddle(int Ch) {
     return maxSample;
 }
 
-float DelayBuffer::getProm(int Ch) {
+float DelayBuffer::getAverageAmplitude(int Ch) {
     float promSample = 0;
     for(int i = 0; i < dataBuffer.getNumSamples(); i++) {
         promSample += abs(dataBuffer.getSample(Ch, i));

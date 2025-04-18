@@ -3,46 +3,31 @@
 
 namespace audio_plugin::core {
 struct DelayState {
-    // Visu, PluginProcessor
+    // PluginProcessor, Visu
     bool compensationEnabled {true};
-    // PluginProcessor, Visu
-    juce::Array<int> DelaysArrayAnt;
+    juce::Array<int> previousDelayValues;
 
-    // XCorr, PluginProcessor
-    juce::Array<float> ampMaxInst;
-    // XCorr, PluginProcessor, Visu
+    // XCorr,Visu, PluginProcessor
+    juce::Array<float> instantMaxAmplitude;
     float detectionThreshold;
-    // XCorr, Visu, PluginProcessor
-    juce::Array<float> ampMaxGlob;
-    // XCorr, Visu, PluginProcessor
-    juce::Array<float> ampProm;
-    // XCorr, Visu, PluginProcessor
-    juce::Array<int> DelaysArrayAct;
-    // XCorr, Visu, PluginProcessor
-    juce::Array<float> CorrSumIdx;
+    juce::Array<float> maxGlobalAmplitude;
+    juce::Array<float> averageAmplitude;
+    juce::Array<int> currentDelayValues;
+    juce::Array<float> correlationSumIndices;
 
-    // PluginProcessor
+    // PluginProcessor, Visu
     int inChannels;
-    // PluginProcessor, Visu
-    int trackRef;
-    // PluginProcessor, Visu
-    int InterpNumSpls;
+    int referenceTrack;
+    int numInterpolationSamples;
 
     //XCorr, Visu
-    juce::Array<float> resultCorr;
-    // XCorr, Visu
-    juce::Array<float> resultFase;
-    // XCorr, Visu
-    juce::Array<float> resultSum;
-    // XCorr, Visu
-    juce::Array<float> resultDly;
-    // XCorr
+    juce::Array<float> correlationResults;
+    juce::Array<float> phaseResults;
+    juce::Array<float> sumResults;
+    juce::Array<float> delayResults;
     juce::Array<float> deltaPicoMax;
-    // XCorr, Visu
     juce::Array<int> deltaSamples;
-    // XCorr, Visu
-    juce::Array<bool> pistasActivasParaAnalisis;
-    // XCorr, Visu
-    int MinDlySplVal;
+    juce::Array<bool> channelsEnabledForAnalysis;
+    int minimumDelayInSamples;
 };
 } // namespace audio_plugin::core

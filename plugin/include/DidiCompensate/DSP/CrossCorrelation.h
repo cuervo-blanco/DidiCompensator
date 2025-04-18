@@ -10,10 +10,10 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace audio_plugin::dsp {
-class XCorr : public juce::Timer {
+class CrossCorrelation : public juce::Timer {
 public:
-    XCorr() = default;
-    ~XCorr() override = default;
+    CrossCorrelation() = default;
+    ~CrossCorrelation() override = default;
     void timerCallback() override;
 
     void initialize(int channelCount,
@@ -54,7 +54,7 @@ public:
 #else
 private:
 #endif
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(XCorr)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CrossCorrelation)
 
     core::DelayState* delayState;
     core::DelayBuffer delayBuffer;
@@ -76,5 +76,7 @@ private:
     int maxDelay;
 
     bool isReady {true};
+
+    float estimateSubSampleDelay(const std::vector<float>& corr, int peakIndex, int maxDelay);
 };
 } // namespace audio_plugin::dsp
