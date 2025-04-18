@@ -8,6 +8,7 @@
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_dsp/juce_dsp.h>
 
 namespace audio_plugin::dsp {
 class CrossCorrelation : public juce::Timer {
@@ -76,6 +77,8 @@ private:
     int maxDelay;
 
     bool isReady {true};
+    juce::dsp::IIR::Filter<float> analysisBandPassLeft;
+    juce::dsp::IIR::Filter<float> analysisBandPassRight;
 
     float estimateSubSampleDelay(const std::vector<float>& corr, int peakIndex, int maxDelay);
 };

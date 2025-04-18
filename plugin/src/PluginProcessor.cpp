@@ -80,6 +80,7 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
 
     delayState.numInterpolationSamples = 500;
     delayState.inChannels = maxInputChannels;
+    delayState.sampleRate = sampleRate;
     bufferLength = samplesPerBlockExpected;
 
     correlationWindowSize = 4096;

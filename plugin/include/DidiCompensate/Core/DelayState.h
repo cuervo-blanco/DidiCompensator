@@ -14,6 +14,7 @@ struct DelayState {
     juce::Array<float> averageAmplitude;
     juce::Array<int> currentDelayValues;
     juce::Array<float> correlationSumIndices;
+    double sampleRate;
 
     // PluginProcessor, Visu
     int inChannels;

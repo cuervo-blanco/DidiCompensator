@@ -2,6 +2,7 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
+#include <juce_dsp/juce_dsp.h>
 #include <juce_events/juce_events.h>
 
 namespace audio_plugin::dsp {
@@ -39,6 +40,11 @@ void CrossCorrelation::initialize(int channelCount,
 
     delayBuffer.initialize(channelCount, this->bufferSize, relativeRingBufferSize);
     sampleBuffer.setSize(2, this->bufferSize * relativeRingBufferSize);
+
+    auto fs = delaySetup->sampleRate;
+    auto coeff = juce::dsp::IIR::Coefficients<float>::makeBandPass(fs, 1000.0, 1.0f /* Q */);
+    analysisBandPassLeft.coefficients = coeff;
+    analysisBandPassRight.coefficients = coeff;
 }
 
 void CrossCorrelation::enableAnalysisForChannel(int channel) {
@@ -119,6 +125,16 @@ void CrossCorrelation::applyCrossCorrelation(int channel) {
         sampleBuffer.copyFrom(0, 0, delayBuffer.getLinearBufferPtr(referenceTrack), sampleBuffer.getNumSamples());
         sampleBuffer.copyFrom(1, 0, delayBuffer.getLinearBufferPtr(channel), sampleBuffer.getNumSamples());
         normalize(&sampleBuffer); // Normalizar
+
+        auto audioBlock = juce::dsp::AudioBlock<float>(sampleBuffer);
+        auto leftBlock = audioBlock.getSingleChannelBlock(0);
+        auto rightBlock = audioBlock.getSingleChannelBlock(1);
+
+        juce::dsp::ProcessContextReplacing<float> contextL(leftBlock);
+        juce::dsp::ProcessContextReplacing<float> contextR(rightBlock);
+
+        analysisBandPassLeft.process(contextL);
+        analysisBandPassRight.process(contextR);
 
         computeCrossCorrelationVector(&sampleBuffer, maxDelay); // Aplicar crossCorrelation
 
@@ -220,7 +236,6 @@ void CrossCorrelation::computeCrossCorrelation(juce::AudioBuffer<float>* buffer,
 }
 
 void CrossCorrelation::computeCrossCorrelationVector(juce::AudioBuffer<float>* buffer, int maxDelayInSamples) {
-    bool normalizar = false;
     correlationResultsVector.clear();
 
     const float* ptrA = buffer->getReadPointer(0);
@@ -319,9 +334,12 @@ void CrossCorrelation::updateCorrelationStats(int channel, float correlation, fl
         float deltaPicoMaxAct = getMatrixValue(&delayState->deltaPicoMax, channel, i);
         if(deltaPicoMaxAct > 0) {
             factDeltaPicoMax = correlation / deltaPicoMaxAct;
-        } else
+        } else {
             factDeltaPicoMax = 1.0f;
+        }
 
+        const int tolerance = juce::roundToInt(0.05f * maxDelay); // 5 %
+        //if (std::abs(DlyAct - delay) <= tolerance) {
         if(DlyAct - 20 < delay && DlyAct + 20 > delay) {
             setMatrixValue(&delayState->delayResults, channel, i, (DlyAct + delay) / 2);
             setMatrixValue(&delayState->correlationResults,
@@ -331,8 +349,9 @@ void CrossCorrelation::updateCorrelationStats(int channel, float correlation, fl
 
             if(deltaPicoMaxAct < correlation) {
                 setMatrixValue(&delayState->deltaPicoMax, channel, i, correlation);
-            } else
+            } else {
                 setMatrixValue(&delayState->deltaPicoMax, channel, i, deltaPicoMaxAct - 0.0001f);
+            }
 
             float sumResultsAct = getMatrixValue(&delayState->sumResults, channel, i);
 
