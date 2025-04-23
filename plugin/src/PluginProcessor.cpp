@@ -1,6 +1,6 @@
 #include "DidiCompensate/PluginProcessor.h"
 #include "DidiCompensate/PluginEditor.h"
-#include "DidiCompensate/dsp/LMSFilter.h"
+#include "DidiCompensate/dsp/NLMSFilter.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -99,7 +99,14 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
         delayState.correlationSumIndices.set(ch, 0.0f);
     }
 
-    ringBuffer.allocate(delayState.inChannels, 65536);
+    //const auto ringBufferSize = 65536;
+    const auto ringBufferSize = static_cast<uint32_t>(maxDelayInSpl * 2);
+    ringBuffer.allocate(delayState.inChannels, ringBufferSize);
+    dsp::NLMSParams prm;
+    prm.order = 64;
+    prm.beta = 0.2f;
+    prm.leak = 1e-4f;
+
     lmsFilter.prepare(sampleRate);
 }
 
@@ -120,6 +127,7 @@ bool AudioPluginAudioProcessor::isBusesLayoutSupported(const BusesLayout& layout
     #endif
 
     return true;
+
 #endif
 }
 
@@ -137,30 +145,34 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
 
     xcorr.pushBuffer(&buffer);
     ringBuffer.store(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), 0);
-    if(delayState.compensationEnabled) {
-        int safeChannels = std::min(delayState.inChannels, buffer.getNumChannels());
+    int safeChannels = std::min(delayState.inChannels, buffer.getNumChannels());
 
-        for(int ch = 0; ch < safeChannels; ++ch) {
-            int dlyNuevo = delayState.currentDelayValues.getUnchecked(ch);
-            int dlyViejo = delayState.previousDelayValues.getUnchecked(ch);
-            if(dlyNuevo > dlyViejo + 15 || dlyNuevo < dlyViejo - 15) {
-                buffer.clear(ch, 0, buffer.getNumSamples());
+    const int refCh = delayState.referenceTrack;
+    for(int ch = 0; ch < safeChannels; ++ch) {
+        if(ch == refCh) {
+            continue;
+        }
+        int dlyNuevo = delayState.currentDelayValues.getUnchecked(ch);
+        int dlyViejo = delayState.previousDelayValues.getUnchecked(ch);
+        if(dlyNuevo > dlyViejo + 15 || dlyNuevo < dlyViejo - 15) {
+            buffer.clear(ch, 0, buffer.getNumSamples());
 
-                ringBuffer.fetchInterpolated(&buffer,
-                                             static_cast<uint32_t>(buffer.getNumSamples()),
-                                             dlyViejo,
-                                             dlyNuevo,
-                                             ch,
-                                             ch,
-                                             delayState.numInterpolationSamples);
+            ringBuffer.fetchInterpolated(&buffer,
+                                         static_cast<uint32_t>(buffer.getNumSamples()),
+                                         dlyViejo,
+                                         dlyNuevo,
+                                         ch,
+                                         ch,
+                                         delayState.numInterpolationSamples);
 
-                delayState.previousDelayValues.set(ch, dlyNuevo);
-            } else {
-                ringBuffer.fetch(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), dlyViejo, ch, ch);
-            }
+            delayState.previousDelayValues.set(ch, dlyNuevo);
+        } else {
+            ringBuffer.fetch(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), dlyViejo, ch, ch);
         }
     }
+
     xcorr.analyzeChannels();
+
     lmsFilter.processBlock(buffer);
 }
 

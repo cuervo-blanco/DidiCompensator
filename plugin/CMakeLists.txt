@@ -26,6 +26,7 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/dsp/CrossCorrelation.h
         ${INCLUDE_DIR}/dsp/PeakFinder.h
         ${INCLUDE_DIR}/dsp/LMSFilter.h
+        ${INCLUDE_DIR}/dsp/NLMSFilter.h
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/RingBuffer.cpp
@@ -35,6 +36,7 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/CrossCorrelation.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/PeakFinder.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/LMSFilter.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/NLMSFilter.cpp
 )
 
 target_include_directories(${PROJECT_NAME}

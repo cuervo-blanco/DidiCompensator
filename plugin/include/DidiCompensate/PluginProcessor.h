@@ -5,6 +5,7 @@
 #include "core/RingBuffer.h"
 #include "dsp/CrossCorrelation.h"
 #include "dsp/LMSFilter.h"
+#include "dsp/NLMSFilter.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -56,6 +57,7 @@ private:
     core::RingBuffer ringBuffer;
     dsp::CrossCorrelation xcorr;
     dsp::LMSFilter lmsFilter;
+    std::vector<dsp::NLMSFilter> nlmsFilters;
 
     int samplesPerBlockExpected = 512;
     int bufferLength = 512;
