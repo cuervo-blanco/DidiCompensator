@@ -11,7 +11,8 @@
 #include <juce_dsp/juce_dsp.h>
 
 namespace audio_plugin::dsp {
-class CrossCorrelation : public juce::Timer {
+class CrossCorrelation : public juce::Timer
+{
 public:
     CrossCorrelation() = default;
     ~CrossCorrelation() override = default;
@@ -42,12 +43,14 @@ public:
 
     void updateCorrelationStats(int channel, float correlation, float phase, float delay);
 
-    void setMatrixValue(juce::Array<float>* matrix, int channelIndex, int frameIndex, float value) const {
-        matrix->set((channelIndex * relativeRingBufferSize) + frameIndex, value);
+    void setMatrixValue(juce::Array<float>* matrix, int channelIndex, int frameIndex, float value) const
+    {
+        matrix->set((channelIndex * numWindows) + frameIndex, value);
     }
 
-    float getMatrixValue(juce::Array<float>* matrix, int channelIndex, int frameIndex) const {
-        return matrix->getUnchecked((channelIndex * relativeRingBufferSize) + frameIndex);
+    float getMatrixValue(juce::Array<float>* matrix, int channelIndex, int frameIndex) const
+    {
+        return matrix->getUnchecked((channelIndex * numWindows) + frameIndex);
     }
 
 #ifdef UNIT_TESTING
@@ -66,7 +69,7 @@ private:
 
     PeakFinder peakFinder;
     int bufferSize;
-    int relativeRingBufferSize;
+    int numWindows;
     int inputChannels;
     int referenceTrack;
     int correlationWindowSize;

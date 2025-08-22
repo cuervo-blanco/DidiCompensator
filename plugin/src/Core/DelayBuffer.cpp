@@ -2,15 +2,13 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 namespace audio_plugin::core {
-DelayBuffer::DelayBuffer() {}
 
-DelayBuffer::~DelayBuffer() {}
-
-void DelayBuffer::initialize(int numCh, int buffSize, int numVueltas)
+void DelayBuffer::initialize(int numChannels, int bufferSize, int numBlocks)
 {
-    dataBuffer.setSize(numCh, buffSize * numVueltas);
-    bufferSize = buffSize;
-    relBuff = numVueltas;
+    const auto newNumSamples = bufferSize * numBlocks;
+    dataBuffer.setSize(numChannels, newNumSamples);
+    this->bufferSize = bufferSize;
+    blockSize = numBlocks;
 }
 
 /**
@@ -20,7 +18,7 @@ void DelayBuffer::pushBuffer(int destChannel, const float* source)
 {
     const auto destStartSample = writeIdx * bufferSize;
     dataBuffer.copyFrom(destChannel, destStartSample, source, bufferSize);
-    writeIdx = (writeIdx + 1) % relBuff;
+    writeIdx = (writeIdx + 1) % blockSize;
 }
 
 /**
@@ -34,7 +32,7 @@ void DelayBuffer::pushBuffer(juce::AudioBuffer<float>* source)
 
         dataBuffer.copyFrom(destChannel, destStartSample, channelData, bufferSize);
     }
-    writeIdx = (writeIdx + 1) % relBuff;
+    writeIdx = (writeIdx + 1) % blockSize;
 }
 
 juce::AudioBuffer<float> DelayBuffer::getLinearBuffer(int Ch)
@@ -99,7 +97,7 @@ float DelayBuffer::getLastBlockAmplitude(int Ch)
     int idx = 0;
 
     if(writeIdx == 0) {
-        idx = relBuff - 1;
+        idx = blockSize - 1;
     } else {
         idx = writeIdx - 1;
     }
@@ -116,12 +114,12 @@ float DelayBuffer::getLastBlockAmplitude(int Ch)
 float DelayBuffer::getMiddleBlockAmplitude(int Ch)
 {
     float maxSample = 0;
-    int difPosAnalisis = relBuff / 2;
+    int difPosAnalisis = blockSize / 2;
     int in = 0;
     if(writeIdx - 1 >= difPosAnalisis) {
         in = (writeIdx - 1) - difPosAnalisis;
     } else {
-        in = relBuff - (difPosAnalisis - (writeIdx - 1));
+        in = blockSize - (difPosAnalisis - (writeIdx - 1));
     }
 
     for(int i = in * bufferSize; i < (in + 1) * bufferSize; i++) {

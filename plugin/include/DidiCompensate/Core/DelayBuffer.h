@@ -7,10 +7,10 @@ namespace audio_plugin::core {
 class DelayBuffer
 {
 public:
-    DelayBuffer();
-    ~DelayBuffer();
+    DelayBuffer() = default;
+    ~DelayBuffer() = default;
 
-    void initialize(int numCh, int buffSize, int numVueltas);
+    void initialize(int numChannels, int bufferSize, int numBlocks);
     void pushBuffer(int destChannel, const float* source);
     void pushBuffer(juce::AudioBuffer<float>* source);
     juce::AudioBuffer<float> getLinearBuffer(int Ch);
@@ -31,7 +31,7 @@ private:
     juce::AudioBuffer<float> dataBuffer;
     int writeIdx {0};
     int bufferSize;
-    int relBuff;
+    int blockSize;
     juce::AudioBuffer<float> tmpBuffer;
 };
 } // namespace audio_plugin::core

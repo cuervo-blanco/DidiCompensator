@@ -11,14 +11,15 @@ void CrossCorrelation::initialize(int channelCount,
                                   int windowSize,
                                   int maxDelayInSamples,
                                   int bufferSize,
-                                  core::DelayState* delaySetup) {
+                                  core::DelayState* delaySetup)
+{
     inputChannels = channelCount;
     referenceTrack = referenceTrackIndex;
     correlationWindowSize = windowSize;
     maxDelay = maxDelayInSamples;
 
     this->bufferSize = bufferSize;
-    relativeRingBufferSize = (windowSize / this->bufferSize) + 1;
+    numWindows = (windowSize / this->bufferSize) + 1;
 
     delayState = delaySetup;
     delayState->minimumDelayInSamples = maxDelayInSamples;
@@ -27,7 +28,7 @@ void CrossCorrelation::initialize(int channelCount,
     for(int k = 0; k < inputChannels; k++) {
         delayState->channelsEnabledForAnalysis.set(k, false);
 
-        for(int y = 0; y < relativeRingBufferSize; y++) {
+        for(int y = 0; y < numWindows; y++) {
             setMatrixValue(&delayState->delayResults, k, y, 0.0f);
             setMatrixValue(&delayState->sumResults, k, y, 0.0f);
             setMatrixValue(&delayState->correlationResults, k, y, 0.0f);
@@ -38,8 +39,8 @@ void CrossCorrelation::initialize(int channelCount,
         delayState->deltaSamples.set(k, 0);
     }
 
-    delayBuffer.initialize(channelCount, this->bufferSize, relativeRingBufferSize);
-    sampleBuffer.setSize(2, this->bufferSize * relativeRingBufferSize);
+    delayBuffer.initialize(channelCount, this->bufferSize, numWindows);
+    sampleBuffer.setSize(2, this->bufferSize * numWindows);
 
     auto fs = delaySetup->sampleRate;
     auto coeff = juce::dsp::IIR::Coefficients<float>::makeBandPass(fs, 1000.0, 1.0f /* Q */);
@@ -47,19 +48,23 @@ void CrossCorrelation::initialize(int channelCount,
     analysisBandPassRight.coefficients = coeff;
 }
 
-void CrossCorrelation::enableAnalysisForChannel(int channel) {
+void CrossCorrelation::enableAnalysisForChannel(int channel)
+{
     delayState->channelsEnabledForAnalysis.set(channel, true);
 }
 
-void CrossCorrelation::disableAnalysisForChannel(int channel) {
+void CrossCorrelation::disableAnalysisForChannel(int channel)
+{
     delayState->channelsEnabledForAnalysis.set(channel, false);
 }
 
-void CrossCorrelation::pushBuffer(juce::AudioBuffer<float>* buffer) {
+void CrossCorrelation::pushBuffer(juce::AudioBuffer<float>* buffer)
+{
     delayBuffer.pushBuffer(buffer);
 }
 
-void CrossCorrelation::analyzeChannels() {
+void CrossCorrelation::analyzeChannels()
+{
     for(int Ch = 0; Ch < 2; Ch++) {
         delayState->instantMaxAmplitude.set(Ch, 0.0f);
         bool canAnalyze = delayState->channelsEnabledForAnalysis.getUnchecked(Ch);
@@ -103,7 +108,8 @@ void CrossCorrelation::analyzeChannels() {
     }
 }
 
-void CrossCorrelation::applyCrossCorrelation(int channel) {
+void CrossCorrelation::applyCrossCorrelation(int channel)
+{
     float maxDc = delayState->instantMaxAmplitude.getUnchecked(channel);
     float promDc = delayState->averageAmplitude.getUnchecked(channel);
 
@@ -149,7 +155,8 @@ void CrossCorrelation::applyCrossCorrelation(int channel) {
     }
 }
 
-void CrossCorrelation::normalize(juce::AudioBuffer<float>* buffer) {
+void CrossCorrelation::normalize(juce::AudioBuffer<float>* buffer)
+{
     for(int Ch = 0; Ch < buffer->getNumChannels(); Ch++) {
         float maxSample = 0;
         float minSample = 0;
@@ -176,7 +183,8 @@ void CrossCorrelation::normalize(juce::AudioBuffer<float>* buffer) {
     }
 }
 
-void CrossCorrelation::computeCrossCorrelation(juce::AudioBuffer<float>* buffer, int maxDelayInSamples) {
+void CrossCorrelation::computeCrossCorrelation(juce::AudioBuffer<float>* buffer, int maxDelayInSamples)
+{
     bool normalizar = false;
     if(normalizar) {
         for(int Ch = 0; Ch < buffer->getNumChannels(); Ch++) {
@@ -235,7 +243,8 @@ void CrossCorrelation::computeCrossCorrelation(juce::AudioBuffer<float>* buffer,
     }
 }
 
-void CrossCorrelation::computeCrossCorrelationVector(juce::AudioBuffer<float>* buffer, int maxDelayInSamples) {
+void CrossCorrelation::computeCrossCorrelationVector(juce::AudioBuffer<float>* buffer, int maxDelayInSamples)
+{
     correlationResultsVector.clear();
 
     const float* ptrA = buffer->getReadPointer(0);
@@ -265,7 +274,8 @@ void CrossCorrelation::computeCrossCorrelationVector(juce::AudioBuffer<float>* b
     }
 }
 
-float CrossCorrelation::getDeltaPeaks(std::vector<float> inVect, std::vector<int> outVect) {
+float CrossCorrelation::getDeltaPeaks(std::vector<float> inVect, std::vector<int> outVect)
+{
     float max1 = 0.0f;
     float max2 = 0.0f;
 
@@ -282,7 +292,8 @@ float CrossCorrelation::getDeltaPeaks(std::vector<float> inVect, std::vector<int
     return porc;
 }
 
-float CrossCorrelation::getMaxPeak(std::vector<float> inVect, std::vector<int> outVect) {
+float CrossCorrelation::getMaxPeak(std::vector<float> inVect, std::vector<int> outVect)
+{
     float max1 = 0.0f;
     for(int i = 0; i < outVect.size(); ++i) {
         float actVal = inVect[outVect[i]];
@@ -293,7 +304,8 @@ float CrossCorrelation::getMaxPeak(std::vector<float> inVect, std::vector<int> o
     return max1;
 }
 
-void CrossCorrelation::getPeakInfo(std::vector<float> inVect, std::vector<int> outVect) {
+void CrossCorrelation::getPeakInfo(std::vector<float> inVect, std::vector<int> outVect)
+{
     float max1 = 0.0f;
     float max2 = 0.0f;
     int pos1 = 0;
@@ -319,15 +331,17 @@ void CrossCorrelation::getPeakInfo(std::vector<float> inVect, std::vector<int> o
     secondPeakPosition = pos2 - maxDelay;
 }
 
-void CrossCorrelation::timerCallback() {
+void CrossCorrelation::timerCallback()
+{
     isReady = true;
     stopTimer();
 }
 
-void CrossCorrelation::updateCorrelationStats(int channel, float correlation, float phase, float delay) {
+void CrossCorrelation::updateCorrelationStats(int channel, float correlation, float phase, float delay)
+{
     bool noHubo = true;
 
-    for(int i = 0; i < relativeRingBufferSize; i++) {
+    for(int i = 0; i < numWindows; i++) {
         float DlyAct = getMatrixValue(&delayState->delayResults, channel, i);
         float factDeltaPicoMax = 0.0f;
 
@@ -371,7 +385,7 @@ void CrossCorrelation::updateCorrelationStats(int channel, float correlation, fl
     if(noHubo) {
         int sumTemp = 20;
         int pos = 0;
-        for(int o = 0 + 1; o < relativeRingBufferSize; o++) {
+        for(int o = 0 + 1; o < numWindows; o++) {
             float resSumAct = getMatrixValue(&delayState->sumResults, channel, o);
             if(sumTemp > resSumAct) {
                 sumTemp = resSumAct;
@@ -389,7 +403,7 @@ void CrossCorrelation::updateCorrelationStats(int channel, float correlation, fl
     float coutCorr = 0.0f;
     float coutDly = 0.0f;
 
-    for(int o = 0; o < relativeRingBufferSize; o++) {
+    for(int o = 0; o < numWindows; o++) {
         if(getMatrixValue(&delayState->sumResults, channel, o) > coutSum) {
             coutSum = getMatrixValue(&delayState->sumResults, channel, o);
             coutCorr = getMatrixValue(&delayState->correlationResults, channel, o);
@@ -448,7 +462,8 @@ void CrossCorrelation::updateCorrelationStats(int channel, float correlation, fl
     }
 }
 
-float CrossCorrelation::estimateSubSampleDelay(const std::vector<float>& corr, int peakIndex, int maxDelay) {
+float CrossCorrelation::estimateSubSampleDelay(const std::vector<float>& corr, int peakIndex, int maxDelay)
+{
     if(peakIndex <= 0 || peakIndex >= (int) corr.size() - 1)
         return (float) (peakIndex - maxDelay); // can't interpolate at edges
 
@@ -463,7 +478,8 @@ float CrossCorrelation::estimateSubSampleDelay(const std::vector<float>& corr, i
     return (float) (peakIndex - maxDelay) + offset;
 }
 
-juce::Array<bool>* CrossCorrelation::getActiveChannelsForAnalysis() {
+juce::Array<bool>* CrossCorrelation::getActiveChannelsForAnalysis()
+{
     return &delayState->channelsEnabledForAnalysis;
 }
 
