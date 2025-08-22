@@ -11,11 +11,13 @@ public:
     ~DelayBuffer() = default;
 
     void initialize(int numChannels, int bufferSize, int numBlocks);
+
     void pushBuffer(int destChannel, const float* source);
     void pushBuffer(juce::AudioBuffer<float>* source);
+
     juce::AudioBuffer<float> getLinearBuffer(int sourceChannel);
     const float* getLinearBufferPtr(int sourceChannel);
-    juce::AudioBuffer<float> getLastBuffer(int Ch);
+    juce::AudioBuffer<float> getLastBuffer(int sourceChannel);
 
     float getMaxAmplitude(int Ch);
     float getMiddleBlockAmplitude(int Ch);

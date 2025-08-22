@@ -101,15 +101,24 @@ const float* DelayBuffer::getLinearBufferPtr(int sourceChannel)
     return linearBufferPointer;
 }
 
-juce::AudioBuffer<float> DelayBuffer::getLastBuffer(int Ch)
+/**
+ * @brief Copies the previous block from the DelayBuffer's internal buffer and returns it.
+ * If writeIdx is 0 it implements wraparound to capture the last block from the buffer.
+ * If writeIdx is not 0 it uses the previous index to capture the previous block.
+ **/
+juce::AudioBuffer<float> DelayBuffer::getLastBuffer(int sourceChannel)
 {
+    const auto destChannel = 0;
+    const auto destStartSample = 0;
+
     juce::AudioBuffer<float> lastBuffer;
     lastBuffer.setSize(1, bufferSize);
     if(writeIdx == 0) {
-        int idx = dataBuffer.getNumSamples() - bufferSize - 1;
-        lastBuffer.copyFrom(0, 0, dataBuffer, Ch, idx, bufferSize);
+        const auto lastBlockStartSample = dataBuffer.getNumSamples() - bufferSize - 1;
+        lastBuffer.copyFrom(destChannel, destStartSample, dataBuffer, sourceChannel, lastBlockStartSample, bufferSize);
     } else {
-        lastBuffer.copyFrom(0, 0, dataBuffer, Ch, (writeIdx - 1) * bufferSize, bufferSize);
+        const auto lastBlockStartSample = (writeIdx - 1) * bufferSize;
+        lastBuffer.copyFrom(destChannel, destStartSample, dataBuffer, sourceChannel, lastBlockStartSample, bufferSize);
     }
     return lastBuffer;
 }
