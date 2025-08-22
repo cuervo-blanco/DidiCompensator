@@ -8,7 +8,7 @@ void DelayBuffer::initialize(int numChannels, int bufferSize, int numBlocks)
     const auto newNumSamples = bufferSize * numBlocks;
     dataBuffer.setSize(numChannels, newNumSamples);
     this->bufferSize = bufferSize;
-    blockSize = numBlocks;
+    this->numBlocks = numBlocks;
 }
 
 /**
@@ -18,7 +18,7 @@ void DelayBuffer::pushBuffer(int destChannel, const float* source)
 {
     const auto destStartSample = writeIdx * bufferSize;
     dataBuffer.copyFrom(destChannel, destStartSample, source, bufferSize);
-    writeIdx = (writeIdx + 1) % blockSize;
+    writeIdx = (writeIdx + 1) % numBlocks;
 }
 
 /**
@@ -32,7 +32,7 @@ void DelayBuffer::pushBuffer(juce::AudioBuffer<float>* source)
 
         dataBuffer.copyFrom(destChannel, destStartSample, channelData, bufferSize);
     }
-    writeIdx = (writeIdx + 1) % blockSize;
+    writeIdx = (writeIdx + 1) % numBlocks;
 }
 
 /**
@@ -123,65 +123,79 @@ juce::AudioBuffer<float> DelayBuffer::getLastBuffer(int sourceChannel)
     return lastBuffer;
 }
 
-float DelayBuffer::getMaxAmplitude(int Ch)
+/**
+* @brief Iterates and compares all samples in the buffer and returns the highest value
+**/
+float DelayBuffer::getMaxAmplitude(int channel)
 {
-    float maxSample = 0;
+    auto maxSample = 0.0f;
     for(int i = 0; i < dataBuffer.getNumSamples(); i++) {
-        float actSample = dataBuffer.getSample(Ch, i);
-        if(actSample > maxSample) {
-            maxSample = actSample;
-        }
+        auto currentSample = dataBuffer.getSample(channel, i);
+        maxSample = std::max(maxSample, currentSample);
     }
     return maxSample;
 }
 
-float DelayBuffer::getLastBlockAmplitude(int Ch)
+/**
+* @brief Iterates and finds the last block's highest amplitude sample.
+**/
+float DelayBuffer::getLastBlockAmplitude(int channel)
 {
-    float maxSample = 0;
-    int idx = 0;
+    auto maxSample = 0.0f;
+    auto readIdx = 0;
 
     if(writeIdx == 0) {
-        idx = blockSize - 1;
+        readIdx = numBlocks - 1;
     } else {
-        idx = writeIdx - 1;
+        readIdx = writeIdx - 1;
     }
 
-    for(int i = idx * bufferSize; i < (idx + 1) * bufferSize; i++) {
-        float actSample = dataBuffer.getSample(Ch, i);
-        if(actSample > maxSample) {
-            maxSample = actSample;
-        }
+    const auto startSampleIdx = readIdx * bufferSize;
+    const auto readSize = (readIdx + 1) * bufferSize;
+
+    for(int i = startSampleIdx; i < readSize; i++) {
+        float currentSample = dataBuffer.getSample(channel, i);
+        maxSample = std::max(maxSample, currentSample);
     }
     return maxSample;
 }
 
-float DelayBuffer::getMiddleBlockAmplitude(int Ch)
+/**
+* @brief Iterates and finds the highest amplitude in the middle block relative to the current block;
+**/
+float DelayBuffer::getMiddleBlockAmplitude(int channel)
 {
-    float maxSample = 0;
-    int difPosAnalisis = blockSize / 2;
-    int in = 0;
-    if(writeIdx - 1 >= difPosAnalisis) {
-        in = (writeIdx - 1) - difPosAnalisis;
+    auto maxSample = 0.0f;
+    int midBlockIdx = numBlocks / 2;
+    auto readIdx = 0;
+    const auto previousBlockIdx = writeIdx - 1;
+
+    if(previousBlockIdx >= midBlockIdx) {
+        readIdx = previousBlockIdx - midBlockIdx;
     } else {
-        in = blockSize - (difPosAnalisis - (writeIdx - 1));
+        readIdx = numBlocks - (midBlockIdx - previousBlockIdx);
     }
 
-    for(int i = in * bufferSize; i < (in + 1) * bufferSize; i++) {
-        float actSample = dataBuffer.getSample(Ch, i);
-        if(actSample > maxSample) {
-            maxSample = actSample;
-        }
+    const auto startSampleIdx = readIdx * bufferSize;
+    const auto readSize = (readIdx + 1) * bufferSize;
+
+    for(int i = startSampleIdx; i < readSize; i++) {
+        float currentSample = dataBuffer.getSample(channel, i);
+        maxSample = std::max(maxSample, currentSample);
     }
     return maxSample;
 }
 
-float DelayBuffer::getAverageAmplitude(int Ch)
+/**
+* @brief Sums the absolute value of all the samples in the buffer and divides by N to get the MAV
+**/
+double DelayBuffer::getMeanAbsoluteValue(int channel)
 {
-    float promSample = 0;
+    auto absSum = 0.0;
     for(int i = 0; i < dataBuffer.getNumSamples(); i++) {
-        promSample += abs(dataBuffer.getSample(Ch, i));
+        absSum += abs(dataBuffer.getSample(channel, i));
     }
-    promSample = promSample / dataBuffer.getNumSamples();
-    return promSample;
+    auto meanAbsolute = absSum / static_cast<float>(dataBuffer.getNumSamples());
+    return meanAbsolute;
 }
 } //namespace audio_plugin::core

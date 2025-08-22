@@ -77,7 +77,7 @@ void CrossCorrelation::analyzeChannels()
                 delayState->maxGlobalAmplitude.set(Ch, maxDcAnt - 0.0005f); // reduce value from peak
             }
 
-            float promDc = delayBuffer.getAverageAmplitude(Ch); //get mean value from all Analisys buffer
+            float promDc = delayBuffer.getMeanAbsoluteValue(Ch); //get mean value from all Analisys buffer
             float promDcAnt = delayState->averageAmplitude.getUnchecked(Ch); // get last mean value
             if(promDcAnt != 0) { // if is not the first time
                 delayState->averageAmplitude.set(Ch, (promDcAnt + promDc) / 2); //set prom of two mean values
@@ -121,7 +121,7 @@ void CrossCorrelation::applyCrossCorrelation(int channel)
     } else if(maxDcAntRef > delayState->detectionThreshold) {
         delayState->maxGlobalAmplitude.set(referenceTrack, maxDcAntRef - 0.0005f);
     }
-    float promDcRef = delayBuffer.getAverageAmplitude(referenceTrack);
+    float promDcRef = delayBuffer.getMeanAbsoluteValue(referenceTrack);
     delayState->averageAmplitude.set(referenceTrack, promDcRef);
     float thresholdInst =
         (delayState->maxGlobalAmplitude.getUnchecked(referenceTrack) * 0.8f) + (delayState->detectionThreshold * 0.2f);

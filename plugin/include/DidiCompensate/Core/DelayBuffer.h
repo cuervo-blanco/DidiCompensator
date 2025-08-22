@@ -19,10 +19,10 @@ public:
     const float* getLinearBufferPtr(int sourceChannel);
     juce::AudioBuffer<float> getLastBuffer(int sourceChannel);
 
-    float getMaxAmplitude(int Ch);
-    float getMiddleBlockAmplitude(int Ch);
-    float getLastBlockAmplitude(int Ch);
-    float getAverageAmplitude(int Ch);
+    float getMaxAmplitude(int channel);
+    float getMiddleBlockAmplitude(int channel);
+    float getLastBlockAmplitude(int channel);
+    double getMeanAbsoluteValue(int channel);
 
 #ifdef UNIT_TESTING
 public:
@@ -33,7 +33,7 @@ private:
     juce::AudioBuffer<float> dataBuffer;
     int writeIdx {0};
     int bufferSize;
-    int blockSize;
+    int numBlocks;
     juce::AudioBuffer<float> tmpBuffer;
 };
 } // namespace audio_plugin::core
