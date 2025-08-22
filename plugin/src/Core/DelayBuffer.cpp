@@ -6,18 +6,27 @@ DelayBuffer::DelayBuffer() {}
 
 DelayBuffer::~DelayBuffer() {}
 
-void DelayBuffer::initialize(int numCh, int buffSize, int numVueltas) {
+void DelayBuffer::initialize(int numCh, int buffSize, int numVueltas)
+{
     dataBuffer.setSize(numCh, buffSize * numVueltas);
     bufferSize = buffSize;
     relBuff = numVueltas;
 }
 
-void DelayBuffer::pushBuffer(int numCh, const float* inData) {
+/**
+ * @brief Copies samples from an array of floats into a channel and updates the write index
+ *
+ * @param numCh Channel number
+ * @param inData Array of Floats
+ **/
+void DelayBuffer::pushBuffer(int numCh, const float* inData)
+{
     dataBuffer.copyFrom(numCh, writeIdx * bufferSize, inData, bufferSize);
     writeIdx = (writeIdx + 1) % relBuff;
 }
 
-void DelayBuffer::pushBuffer(juce::AudioBuffer<float>* inData) {
+void DelayBuffer::pushBuffer(juce::AudioBuffer<float>* inData)
+{
     for(int channel = 0; channel < inData->getNumChannels(); ++channel) {
         auto* pInData = inData->getReadPointer(channel);
         dataBuffer.copyFrom(channel, writeIdx * bufferSize, pInData, bufferSize);
@@ -25,7 +34,8 @@ void DelayBuffer::pushBuffer(juce::AudioBuffer<float>* inData) {
     writeIdx = (writeIdx + 1) % relBuff;
 }
 
-juce::AudioBuffer<float> DelayBuffer::getLinearBuffer(int Ch) {
+juce::AudioBuffer<float> DelayBuffer::getLinearBuffer(int Ch)
+{
     juce::AudioBuffer<float> res;
     res.setSize(1, dataBuffer.getNumSamples());
     if(writeIdx == 0) {
@@ -37,7 +47,8 @@ juce::AudioBuffer<float> DelayBuffer::getLinearBuffer(int Ch) {
     return res;
 }
 
-const float* DelayBuffer::getLinearBufferPtr(int Ch) {
+const float* DelayBuffer::getLinearBufferPtr(int Ch)
+{
     tmpBuffer.clear();
     tmpBuffer.setSize(1, dataBuffer.getNumSamples());
     if(writeIdx == 0) {
@@ -54,7 +65,8 @@ const float* DelayBuffer::getLinearBufferPtr(int Ch) {
     return res;
 }
 
-juce::AudioBuffer<float> DelayBuffer::getLastBuffer(int Ch) {
+juce::AudioBuffer<float> DelayBuffer::getLastBuffer(int Ch)
+{
     juce::AudioBuffer<float> res;
     res.setSize(1, bufferSize);
     if(writeIdx == 0) {
@@ -66,7 +78,8 @@ juce::AudioBuffer<float> DelayBuffer::getLastBuffer(int Ch) {
     return res;
 }
 
-float DelayBuffer::getMaxAmplitude(int Ch) {
+float DelayBuffer::getMaxAmplitude(int Ch)
+{
     float maxSample = 0;
     for(int i = 0; i < dataBuffer.getNumSamples(); i++) {
         float actSample = dataBuffer.getSample(Ch, i);
@@ -77,7 +90,8 @@ float DelayBuffer::getMaxAmplitude(int Ch) {
     return maxSample;
 }
 
-float DelayBuffer::getLastBlockAmplitude(int Ch) {
+float DelayBuffer::getLastBlockAmplitude(int Ch)
+{
     float maxSample = 0;
     int idx = 0;
 
@@ -96,7 +110,8 @@ float DelayBuffer::getLastBlockAmplitude(int Ch) {
     return maxSample;
 }
 
-float DelayBuffer::getMiddleBlockAmplitude(int Ch) {
+float DelayBuffer::getMiddleBlockAmplitude(int Ch)
+{
     float maxSample = 0;
     int difPosAnalisis = relBuff / 2;
     int in = 0;
@@ -115,7 +130,8 @@ float DelayBuffer::getMiddleBlockAmplitude(int Ch) {
     return maxSample;
 }
 
-float DelayBuffer::getAverageAmplitude(int Ch) {
+float DelayBuffer::getAverageAmplitude(int Ch)
+{
     float promSample = 0;
     for(int i = 0; i < dataBuffer.getNumSamples(); i++) {
         promSample += abs(dataBuffer.getSample(Ch, i));

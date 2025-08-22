@@ -1,6 +1,5 @@
 #include "DidiCompensate/PluginProcessor.h"
 #include "DidiCompensate/PluginEditor.h"
-#include "DidiCompensate/dsp/NLMSFilter.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -12,20 +11,24 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts(*this, nullptr, "Parameters", createParameterLayout()) {
+      apvts(*this, nullptr, "Parameters", createParameterLayout())
+{
     delayState.detectionThreshold = 0.05f;
     delayState.referenceTrack = 0;
 }
 
-AudioPluginAudioProcessor::~AudioPluginAudioProcessor() {
+AudioPluginAudioProcessor::~AudioPluginAudioProcessor()
+{
     ringBuffer.deallocate();
 }
 
-const juce::String AudioPluginAudioProcessor::getName() const {
+const juce::String AudioPluginAudioProcessor::getName() const
+{
     return JucePlugin_Name;
 }
 
-bool AudioPluginAudioProcessor::acceptsMidi() const {
+bool AudioPluginAudioProcessor::acceptsMidi() const
+{
 #if JucePlugin_WantsMidiInput
     return true;
 #else
@@ -33,7 +36,8 @@ bool AudioPluginAudioProcessor::acceptsMidi() const {
 #endif
 }
 
-bool AudioPluginAudioProcessor::producesMidi() const {
+bool AudioPluginAudioProcessor::producesMidi() const
+{
 #if JucePlugin_ProducesMidiOutput
     return true;
 #else
@@ -41,7 +45,8 @@ bool AudioPluginAudioProcessor::producesMidi() const {
 #endif
 }
 
-bool AudioPluginAudioProcessor::isMidiEffect() const {
+bool AudioPluginAudioProcessor::isMidiEffect() const
+{
 #if JucePlugin_IsMidiEffect
     return true;
 #else
@@ -49,32 +54,39 @@ bool AudioPluginAudioProcessor::isMidiEffect() const {
 #endif
 }
 
-double AudioPluginAudioProcessor::getTailLengthSeconds() const {
+double AudioPluginAudioProcessor::getTailLengthSeconds() const
+{
     return 0.0;
 }
 
-int AudioPluginAudioProcessor::getNumPrograms() {
+int AudioPluginAudioProcessor::getNumPrograms()
+{
     return 1;
 }
 
-int AudioPluginAudioProcessor::getCurrentProgram() {
+int AudioPluginAudioProcessor::getCurrentProgram()
+{
     return 0;
 }
 
-void AudioPluginAudioProcessor::setCurrentProgram(int index) {
+void AudioPluginAudioProcessor::setCurrentProgram(int index)
+{
     juce::ignoreUnused(index);
 }
 
-const juce::String AudioPluginAudioProcessor::getProgramName(int index) {
+const juce::String AudioPluginAudioProcessor::getProgramName(int index)
+{
     juce::ignoreUnused(index);
     return {};
 }
 
-void AudioPluginAudioProcessor::changeProgramName(int index, const juce::String& newName) {
+void AudioPluginAudioProcessor::changeProgramName(int index, const juce::String& newName)
+{
     juce::ignoreUnused(index, newName);
 }
 
-void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
+{
     juce::ignoreUnused(sampleRate, samplesPerBlock);
     auto maxInputChannels = getTotalNumInputChannels();
 
@@ -102,17 +114,13 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     //const auto ringBufferSize = 65536;
     const auto ringBufferSize = static_cast<uint32_t>(maxDelayInSpl * 2);
     ringBuffer.allocate(delayState.inChannels, ringBufferSize);
-    dsp::NLMSParams prm;
-    prm.order = 64;
-    prm.beta = 0.2f;
-    prm.leak = 1e-4f;
-
     lmsFilter.prepare(sampleRate);
 }
 
 void AudioPluginAudioProcessor::releaseResources() {}
 
-bool AudioPluginAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
+bool AudioPluginAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
+{
 #if JucePlugin_IsMidiEffect
     juce::ignoreUnused(layouts);
     return true;
@@ -131,7 +139,8 @@ bool AudioPluginAudioProcessor::isBusesLayoutSupported(const BusesLayout& layout
 #endif
 }
 
-void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
+void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
+{
     juce::ignoreUnused(midiMessages);
 
     juce::ScopedNoDenormals noDenormals;
@@ -176,22 +185,27 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     lmsFilter.processBlock(buffer);
 }
 
-bool AudioPluginAudioProcessor::hasEditor() const {
+bool AudioPluginAudioProcessor::hasEditor() const
+{
     return true;
 }
 
-juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor() {
+juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor()
+{
     return new audio_plugin::AudioPluginAudioProcessorEditor(*this, delayState);
 }
 
-void AudioPluginAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
+void AudioPluginAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
+{
     juce::ignoreUnused(destData);
 }
 
-void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeInBytes) {
+void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
+{
     juce::ignoreUnused(data, sizeInBytes);
 }
-juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::createParameterLayout() {
+juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::createParameterLayout()
+{
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
     params.push_back(std::make_unique<juce::AudioParameterBool>("compensationEnabled", "Compensation", false));
@@ -200,6 +214,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
 }
 } // namespace audio_plugin
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
     return new audio_plugin::AudioPluginAudioProcessor();
 }

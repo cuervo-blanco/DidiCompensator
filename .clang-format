@@ -23,10 +23,10 @@ BreakAfterJavaFieldAnnotations: false
 BreakBeforeBinaryOperators: NonAssignment
 BreakBeforeBraces: Custom
 BraceWrapping: # Allman except for lambdas
-  AfterClass: false
+  AfterClass: true
   AfterCaseLabel: false
   AfterEnum: false
-  AfterFunction: false
+  AfterFunction: true
   AfterNamespace: false
   AfterStruct: false
   BeforeElse: false
