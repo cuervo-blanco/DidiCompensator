@@ -61,7 +61,7 @@ vs-build/
 *.userosscache
 *.sln.docstates
 
-docs/html/
+docs/html
 
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs
