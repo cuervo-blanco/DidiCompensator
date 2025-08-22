@@ -4,14 +4,15 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace audio_plugin::core {
-class DelayBuffer {
+class DelayBuffer
+{
 public:
     DelayBuffer();
     ~DelayBuffer();
 
     void initialize(int numCh, int buffSize, int numVueltas);
-    void pushBuffer(int numCh, const float* inData);
-    void pushBuffer(juce::AudioBuffer<float>* inData);
+    void pushBuffer(int destChannel, const float* source);
+    void pushBuffer(juce::AudioBuffer<float>* source);
     juce::AudioBuffer<float> getLinearBuffer(int Ch);
     const float* getLinearBufferPtr(int Ch);
     juce::AudioBuffer<float> getLastBuffer(int Ch);

@@ -14,22 +14,25 @@ void DelayBuffer::initialize(int numCh, int buffSize, int numVueltas)
 }
 
 /**
- * @brief Copies samples from an array of floats into a channel and updates the write index
- *
- * @param numCh Channel number
- * @param inData Array of Floats
+ * @brief Copies samples from source into destination channel and updates the write index
  **/
-void DelayBuffer::pushBuffer(int numCh, const float* inData)
+void DelayBuffer::pushBuffer(int destChannel, const float* source)
 {
-    dataBuffer.copyFrom(numCh, writeIdx * bufferSize, inData, bufferSize);
+    const auto destStartSample = writeIdx * bufferSize;
+    dataBuffer.copyFrom(destChannel, destStartSample, source, bufferSize);
     writeIdx = (writeIdx + 1) % relBuff;
 }
 
-void DelayBuffer::pushBuffer(juce::AudioBuffer<float>* inData)
+/**
+ * @brief Copies samples from source into all channels and updates the write index
+ **/
+void DelayBuffer::pushBuffer(juce::AudioBuffer<float>* source)
 {
-    for(int channel = 0; channel < inData->getNumChannels(); ++channel) {
-        auto* pInData = inData->getReadPointer(channel);
-        dataBuffer.copyFrom(channel, writeIdx * bufferSize, pInData, bufferSize);
+    for(int destChannel = 0; destChannel < source->getNumChannels(); ++destChannel) {
+        const auto* channelData = source->getReadPointer(destChannel);
+        const auto destStartSample = writeIdx * bufferSize;
+
+        dataBuffer.copyFrom(destChannel, destStartSample, channelData, bufferSize);
     }
     writeIdx = (writeIdx + 1) % relBuff;
 }
