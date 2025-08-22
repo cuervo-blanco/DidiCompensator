@@ -35,48 +35,83 @@ void DelayBuffer::pushBuffer(juce::AudioBuffer<float>* source)
     writeIdx = (writeIdx + 1) % blockSize;
 }
 
-juce::AudioBuffer<float> DelayBuffer::getLinearBuffer(int Ch)
+/**
+ * @brief Copies samples from channel of DelayBuffer's internal buffer into a linear buffer.
+ * If write index is not 0 it implements a wraparound to fill the linear buffer.
+ **/
+juce::AudioBuffer<float> DelayBuffer::getLinearBuffer(int sourceChannel)
 {
-    juce::AudioBuffer<float> res;
-    res.setSize(1, dataBuffer.getNumSamples());
+    const auto destChannel = 0;
+    const auto destStartSample = 0;
+    const auto sourceStartSample = 0;
+
+    juce::AudioBuffer<float> linearBuffer;
+    const auto numChannels = 1;
+    linearBuffer.setSize(numChannels, dataBuffer.getNumSamples());
+
     if(writeIdx == 0) {
-        res.copyFrom(0, 0, dataBuffer, Ch, 0, dataBuffer.getNumSamples());
+        linearBuffer.copyFrom(
+            destChannel, destStartSample, dataBuffer, sourceChannel, sourceStartSample, dataBuffer.getNumSamples());
     } else {
-        res.copyFrom(0, 0, dataBuffer, Ch, writeIdx * bufferSize, dataBuffer.getNumSamples() - (writeIdx * bufferSize));
-        res.copyFrom(0, dataBuffer.getNumSamples() - (writeIdx * bufferSize), dataBuffer, Ch, 0, writeIdx * bufferSize);
+        const auto blockStartSample = writeIdx * bufferSize;
+        const auto initialNumSamples = dataBuffer.getNumSamples() - blockStartSample;
+        const auto nextDestStartSample = dataBuffer.getNumSamples() - blockStartSample;
+        const auto remainingNumSamples = writeIdx * bufferSize;
+
+        linearBuffer.copyFrom(
+            destChannel, destStartSample, dataBuffer, sourceChannel, blockStartSample, initialNumSamples);
+        linearBuffer.copyFrom(
+            destChannel, nextDestStartSample, dataBuffer, sourceChannel, sourceStartSample, remainingNumSamples);
     }
-    return res;
+    return linearBuffer;
 }
 
-const float* DelayBuffer::getLinearBufferPtr(int Ch)
+/**
+ * @brief Copies samples from channel of DelayBuffer's internal buffer into DelayBuffer's temp buffer.
+ * If write index is not 0 it implements a wraparound to fill the linear buffer.
+ * @returns Pointer to temp buffer
+ **/
+const float* DelayBuffer::getLinearBufferPtr(int sourceChannel)
 {
+    const auto destChannel = 0;
+    const auto destStartSample = 0;
+    const auto sourceStartSample = 0;
+
     tmpBuffer.clear();
-    tmpBuffer.setSize(1, dataBuffer.getNumSamples());
+    const auto numChannels = 1;
+    tmpBuffer.setSize(numChannels, dataBuffer.getNumSamples());
+
     if(writeIdx == 0) {
-        tmpBuffer.copyFrom(0, 0, dataBuffer, Ch, 0, dataBuffer.getNumSamples());
+        tmpBuffer.copyFrom(
+            destChannel, destStartSample, dataBuffer, sourceChannel, sourceStartSample, dataBuffer.getNumSamples());
     } else {
+        const auto blockStartSample = writeIdx * bufferSize;
+        const auto initialNumSamples = dataBuffer.getNumSamples() - blockStartSample;
+        const auto nextDestStartSample = dataBuffer.getNumSamples() - blockStartSample;
+        const auto remainingNumSamples = writeIdx * bufferSize;
+
         tmpBuffer.copyFrom(
-            0, 0, dataBuffer, Ch, writeIdx * bufferSize, dataBuffer.getNumSamples() - (writeIdx * bufferSize));
+            destChannel, destStartSample, dataBuffer, sourceChannel, blockStartSample, initialNumSamples);
         tmpBuffer.copyFrom(
-            0, dataBuffer.getNumSamples() - (writeIdx * bufferSize), dataBuffer, Ch, 0, writeIdx * bufferSize);
+            destChannel, nextDestStartSample, dataBuffer, sourceChannel, sourceStartSample, remainingNumSamples);
     }
 
-    const float* res = tmpBuffer.getReadPointer(0);
+    const float* linearBufferPointer = tmpBuffer.getReadPointer(0);
 
-    return res;
+    return linearBufferPointer;
 }
 
 juce::AudioBuffer<float> DelayBuffer::getLastBuffer(int Ch)
 {
-    juce::AudioBuffer<float> res;
-    res.setSize(1, bufferSize);
+    juce::AudioBuffer<float> lastBuffer;
+    lastBuffer.setSize(1, bufferSize);
     if(writeIdx == 0) {
         int idx = dataBuffer.getNumSamples() - bufferSize - 1;
-        res.copyFrom(0, 0, dataBuffer, Ch, idx, bufferSize);
+        lastBuffer.copyFrom(0, 0, dataBuffer, Ch, idx, bufferSize);
     } else {
-        res.copyFrom(0, 0, dataBuffer, Ch, (writeIdx - 1) * bufferSize, bufferSize);
+        lastBuffer.copyFrom(0, 0, dataBuffer, Ch, (writeIdx - 1) * bufferSize, bufferSize);
     }
-    return res;
+    return lastBuffer;
 }
 
 float DelayBuffer::getMaxAmplitude(int Ch)

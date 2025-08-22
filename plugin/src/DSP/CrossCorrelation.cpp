@@ -132,16 +132,6 @@ void CrossCorrelation::applyCrossCorrelation(int channel)
         sampleBuffer.copyFrom(1, 0, delayBuffer.getLinearBufferPtr(channel), sampleBuffer.getNumSamples());
         normalize(&sampleBuffer); // Normalizar
 
-        //        auto audioBlock = juce::dsp::AudioBlock<float>(sampleBuffer);
-        //        auto leftBlock = audioBlock.getSingleChannelBlock(0);
-        //        auto rightBlock = audioBlock.getSingleChannelBlock(1);
-        //
-        //        juce::dsp::ProcessContextReplacing<float> contextL(leftBlock);
-        //        juce::dsp::ProcessContextReplacing<float> contextR(rightBlock);
-        //
-        //        analysisBandPassLeft.process(contextL);
-        //        analysisBandPassRight.process(contextR);
-
         computeCrossCorrelationVector(&sampleBuffer, maxDelay); // Aplicar crossCorrelation
 
         std::vector<int> out;
