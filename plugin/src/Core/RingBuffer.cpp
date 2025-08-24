@@ -7,11 +7,16 @@
 #include <juce_core/juce_core.h>
 
 namespace audio_plugin::core {
-RingBuffer::~RingBuffer() {
+RingBuffer::~RingBuffer()
+{
     deallocate();
 }
 
-void RingBuffer::allocate(int nChannels, uint32_t capacityFrames) {
+/**
+* @brief
+**/
+void RingBuffer::allocate(int nChannels, uint32_t capacityFrames)
+{
     deallocate();
 
     capacityFrames = nextPowerOfTwo(capacityFrames);
@@ -30,12 +35,14 @@ void RingBuffer::allocate(int nChannels, uint32_t capacityFrames) {
     timeBoundsQueuePtr = 0;
 }
 
-void RingBuffer::deallocate() {
+void RingBuffer::deallocate()
+{
     numChannels = 0;
     ringCapacity = 0;
 }
 
-RingBufferStatus RingBuffer::store(const juce::AudioBuffer<float>* sourceBuffer, uint32_t numFrames, int writeOffset) {
+RingBufferStatus RingBuffer::store(const juce::AudioBuffer<float>* sourceBuffer, uint32_t numFrames, int writeOffset)
+{
     if(numFrames == 0) {
         return RingBufferStatus::Ok;
     }
@@ -72,7 +79,8 @@ RingBufferStatus RingBuffer::store(const juce::AudioBuffer<float>* sourceBuffer,
     return RingBufferStatus::Ok;
 }
 
-RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destinationBuffer, uint32_t numFrames, int delaySamples) {
+RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destinationBuffer, uint32_t numFrames, int delaySamples)
+{
     int startRead = (((timeBoundsQueuePtr - 1) * numFrames) - delaySamples) % ringCapacity;
 
     if(numFrames == 0) {
@@ -99,7 +107,8 @@ RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destinationBuffer,
                                    uint32_t numFrames,
                                    int delaySamples,
                                    int sourceChannel,
-                                   int destinationChannel) {
+                                   int destinationChannel)
+{
     int startRead = (((timeBoundsQueuePtr - 1) * numFrames) - delaySamples) % ringCapacity;
 
     if(numFrames == 0) {
@@ -136,7 +145,8 @@ RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destinationBuffer,
                                    int delaySamples,
                                    int sourceChannel,
                                    int destinationChannel,
-                                   float gain) {
+                                   float gain)
+{
     int startRead = (((timeBoundsQueuePtr - 1) * numFrames) - delaySamples) % ringCapacity;
 
     if(numFrames == 0) {
@@ -170,7 +180,8 @@ RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destinationBuffer,
     return RingBufferStatus::Ok;
 }
 
-int32_t RingBuffer::getOffset(int dlyInSamples, int numFrames) {
+int32_t RingBuffer::getOffset(int dlyInSamples, int numFrames)
+{
     int startRead = (((timeBoundsQueuePtr - 1) * numFrames) - dlyInSamples) % ringCapacity;
     int32_t offset = (ringCapacity + startRead) % ringCapacity;
 
@@ -183,7 +194,8 @@ RingBufferStatus RingBuffer::fetchInterpolated(juce::AudioBuffer<float>* destina
                                                int delaySamples2,
                                                int sourceChannel,
                                                int destinationChannel,
-                                               int numSamplesToInterp) {
+                                               int numSamplesToInterp)
+{
     if(numFrames == 0) {
         return RingBufferStatus::Ok;
     }
@@ -232,8 +244,8 @@ RingBufferStatus RingBuffer::fetchInterpolated(juce::AudioBuffer<float>* destina
     return RingBufferStatus::Ok;
 }
 
-RingBufferStatus
-    RingBuffer::fetchAdd(juce::AudioBuffer<float>* destinationBuffer, uint32_t numFrames, int delaySamples) {
+RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destinationBuffer, uint32_t numFrames, int delaySamples)
+{
     int startRead = (((timeBoundsQueuePtr - 1) * numFrames) - delaySamples) % ringCapacity;
 
     if(numFrames == 0) {
@@ -261,7 +273,8 @@ RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destinationBuffe
                                       uint32_t numFrames,
                                       int delaySamples,
                                       int sourceChannel,
-                                      int destinationChannel) {
+                                      int destinationChannel)
+{
     int startRead = (((timeBoundsQueuePtr - 1) * numFrames) - delaySamples) % ringCapacity;
 
     if(numFrames == 0) {
@@ -298,7 +311,8 @@ RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destinationBuffe
                                       int delaySamples,
                                       int sourceChannel,
                                       int destinationChannel,
-                                      float gain) {
+                                      float gain)
+{
     int startRead = (((timeBoundsQueuePtr - 1) * numFrames) - delaySamples) % ringCapacity;
 
     if(numFrames == 0) {
@@ -338,7 +352,8 @@ RingBufferStatus RingBuffer::fetchInterpolatedAdd(juce::AudioBuffer<float>* dest
                                                   int delaySamples2,
                                                   int sourceChannel,
                                                   int destinationChannel,
-                                                  int numSamplesToInterp) {
+                                                  int numSamplesToInterp)
+{
     if(numFrames == 0) {
         return RingBufferStatus::Ok;
     }
@@ -392,7 +407,8 @@ inline void RingBuffer::copyFromBuffer(int destStartSample,
                                        const juce::AudioBuffer<float>* sourceBuffer,
                                        int sourceStartSample,
                                        int numSamples,
-                                       juce::AudioBuffer<float>* destinationBuffer) {
+                                       juce::AudioBuffer<float>* destinationBuffer)
+{
     int numChannels = std::min(sourceBuffer->getNumChannels(), destinationBuffer->getNumChannels());
     while(--numChannels >= 0) {
         if(sourceStartSample > sourceBuffer->getNumSamples()) {
@@ -411,7 +427,8 @@ inline void RingBuffer::copyFromBufferRegion(juce::AudioBuffer<float>* destinati
                                              int destStartSample,
                                              int sourceStartSample,
                                              int numSamples,
-                                             juce::AudioBuffer<float>* sourceBuffer) {
+                                             juce::AudioBuffer<float>* sourceBuffer)
+{
     int numChannels = std::min(destinationBuffer->getNumChannels(), sourceBuffer->getNumChannels());
     while(--numChannels >= 0) {
         if(destStartSample > sourceBuffer->getNumSamples()) { // potential bug
@@ -431,7 +448,8 @@ inline void RingBuffer::copyFromBufferRegion(juce::AudioBuffer<float>* destinati
                                              int numSamples,
                                              juce::AudioBuffer<float>* sourceBuffer,
                                              int sourceChannel,
-                                             int destinationChannel) {
+                                             int destinationChannel)
+{
     if(destStartSample < sourceBuffer->getNumSamples()) {
         auto totalSamples = std::min(numSamples, destinationBuffer->getNumSamples());
         destinationBuffer->copyFrom(
@@ -446,7 +464,8 @@ inline void RingBuffer::copyFromBufferRegion(juce::AudioBuffer<float>* destinati
                                              juce::AudioBuffer<float>* sourceBuffer,
                                              int sourceChannel,
                                              int destinationChannel,
-                                             float gain) {
+                                             float gain)
+{
     if(destStartSample < sourceBuffer->getNumSamples()) {
         auto totalSamples = std::min(numSamples, destinationBuffer->getNumSamples());
         addBuffer(destinationBuffer,
@@ -464,7 +483,8 @@ inline void RingBuffer::copyFromBufferRegionAdd(juce::AudioBuffer<float>* destin
                                                 int destStartSample,
                                                 int sourceStartSample,
                                                 int numSamples,
-                                                juce::AudioBuffer<float>* sourceBuffer) {
+                                                juce::AudioBuffer<float>* sourceBuffer)
+{
     int numChannels = std::min(destinationBuffer->getNumChannels(), sourceBuffer->getNumChannels());
 
     while(--numChannels >= 0) {
@@ -485,7 +505,8 @@ inline void RingBuffer::copyFromBufferRegionAdd(juce::AudioBuffer<float>* destin
                                                 int numSamples,
                                                 juce::AudioBuffer<float>* sourceBuffer,
                                                 int sourceChannel,
-                                                int destinationChannel) {
+                                                int destinationChannel)
+{
     if(destStartSample < sourceBuffer->getNumSamples()) {
         auto totalSamples = std::min(numSamples, destinationBuffer->getNumSamples());
         destinationBuffer->addFrom(
@@ -500,7 +521,8 @@ inline void RingBuffer::addBuffer(juce::AudioBuffer<float>* dest,
                                   int sourceChannel,
                                   int sourceStartSample,
                                   int numSamples,
-                                  float gain) {
+                                  float gain)
+{
     jassert(juce::isPositiveAndBelow(destChannel, dest->getNumChannels()));
     jassert(destStartSample >= 0 && numSamples >= 0 && destStartSample + numSamples <= dest->getNumSamples());
     jassert(juce::isPositiveAndBelow(sourceChannel, source->getNumChannels()));
@@ -516,7 +538,8 @@ inline void RingBuffer::addBuffer(juce::AudioBuffer<float>* dest,
     }
 }
 
-void RingBuffer::updateTimeBounds(SampleTime newStartTime, SampleTime newEndTime) {
+void RingBuffer::updateTimeBounds(SampleTime newStartTime, SampleTime newEndTime)
+{
     uint32_t nextPtr = timeBoundsQueuePtr + 1;
     uint32_t index = nextPtr & GENERAL_RING_TIMEBOUNDS_QUEUE_MASK;
 
