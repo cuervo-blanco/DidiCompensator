@@ -11,7 +11,8 @@ using namespace audio_plugin::core;
 namespace {
 constexpr auto EPS = 0.01;
 
-void fillSequential(juce::AudioBuffer<float>& buffer) {
+void fillSequential(juce::AudioBuffer<float>& buffer)
+{
     for(int ch = 0; ch < buffer.getNumChannels(); ++ch) {
         for(int i = 0; i < buffer.getNumSamples(); ++i) {
             buffer.setSample(ch, i, static_cast<float>((ch + 1) * 1000 + i));
@@ -21,7 +22,8 @@ void fillSequential(juce::AudioBuffer<float>& buffer) {
 
 void checkRepresentativeSamples(const juce::AudioBuffer<float>& ref,
                                 const juce::AudioBuffer<float>& test,
-                                int numSamples) {
+                                int numSamples)
+{
     const int indices[] {0, numSamples / 2, numSamples - 1};
     const int channels = std::min(ref.getNumChannels(), test.getNumChannels());
     for(int ch = 0; ch < channels; ++ch) {
@@ -30,7 +32,8 @@ void checkRepresentativeSamples(const juce::AudioBuffer<float>& ref,
         }
     }
 }
-void checkPair(const juce::AudioBuffer<float>& ref, const juce::AudioBuffer<float>& test, int idx1, int idx2) {
+void checkPair(const juce::AudioBuffer<float>& ref, const juce::AudioBuffer<float>& test, int idx1, int idx2)
+{
     const int channels = std::min(ref.getNumChannels(), test.getNumChannels());
     for(int ch = 0; ch < channels; ++ch) {
         CHECK(test.getSample(ch, idx1) == doctest::Approx(ref.getSample(ch, idx1)).epsilon(1e-6f));
@@ -38,38 +41,45 @@ void checkPair(const juce::AudioBuffer<float>& ref, const juce::AudioBuffer<floa
     }
 }
 
-TEST_SUITE("RingBuffer") {
-    TEST_CASE("allocate rounds capacity up to next power of two") {
+TEST_SUITE("RingBuffer")
+{
+    TEST_CASE("allocate rounds capacity up to next power of two")
+    {
         RingBuffer rb;
         rb.allocate(2, 300); // 300 -> 512
-        CHECK(rb.ringCapacity == 512);
+        CHECK(rb.size == 512);
     }
 
-    TEST_CASE("store followed by fetch (no wrap)") {
-        const int channels = 2, block = 128;
+    TEST_CASE("store followed by fetch (no wrap)")
+    {
+        const int channels = 2;
+        const int size = 128;
+
         RingBuffer rb;
         rb.allocate(channels, 256);
-        juce::AudioBuffer<float> src(channels, block);
-        fillSequential(src);
-        REQUIRE(rb.store(&src, block, 0) == RingBufferStatus::Ok);
 
-        juce::AudioBuffer<float> dst(channels, block);
+        juce::AudioBuffer<float> src(channels, size);
+        fillSequential(src);
+        REQUIRE(rb.store(&src, 0) == RingBufferStatus::ok);
+
+        juce::AudioBuffer<float> dst(channels, size);
         dst.clear();
 
-        REQUIRE(rb.fetch(&dst, block, 0) == RingBufferStatus::Ok);
-        checkRepresentativeSamples(src, dst, block);
+        REQUIRE(rb.fetch(&dst, size, 0) == RingBufferStatus::ok);
+        checkRepresentativeSamples(src, dst, size);
     }
 
-    TEST_CASE("written data matches input (wrap)") {
+    TEST_CASE("written data matches input (wrap)")
+    {
         const int channels = 2;
-        const int block = 128;
+        const int size = 128;
         RingBuffer rb;
         rb.allocate(channels, 256);
 
-        juce::AudioBuffer<float> src(channels, block);
+        juce::AudioBuffer<float> src(channels, size);
         fillSequential(src);
 
-        rb.store(&src, block, 200);
+        rb.store(&src, 200);
         for(int ch = 0; ch < channels; ++ch) {
             float ringSample = rb.internalBuffer.getSample(ch, 44);
             float inputSample = src.getSample(ch, 100);
@@ -77,7 +87,8 @@ TEST_SUITE("RingBuffer") {
         }
     }
 
-    TEST_CASE("store detects overrun when writing more than capacity") {
+    TEST_CASE("store detects overrun when writing more than capacity")
+    {
         RingBuffer rb;
         rb.allocate(2, 128);
         juce::AudioBuffer<float> tooBig(2, 256);
@@ -85,38 +96,41 @@ TEST_SUITE("RingBuffer") {
         CHECK(rb.store(&tooBig, 256, 0) == RingBufferStatus::Overrun);
     }
 
-    TEST_CASE("fetchAdd mixes signal into destination") {
-        const int block = 64;
+    TEST_CASE("fetchAdd mixes signal into destination")
+    {
+        const int size = 64;
         RingBuffer rb;
         rb.allocate(2, 256);
-        juce::AudioBuffer<float> src(2, block);
+        juce::AudioBuffer<float> src(2, size);
         fillSequential(src);
-        rb.store(&src, block, 0);
-        juce::AudioBuffer<float> dest(2, block);
+        rb.store(&src, 0);
+        juce::AudioBuffer<float> dest(2, size);
         dest.clear();
         dest.applyGain(0.5f);
-        rb.fetchAdd(&dest, block, 0);
+        rb.fetchAdd(&dest, size, 0);
         const float expected = 0.5f + src.getSample(0, 10);
         CHECK(dest.getSample(0, 10) == doctest::Approx(expected).epsilon(EPS));
     }
 
-    TEST_CASE("fetchInterpolated fills correct first sample") {
-        const int block = 32, interp = 8;
+    TEST_CASE("fetchInterpolated fills correct first sample")
+    {
+        const int size = 32, interp = 8;
         RingBuffer rb;
         rb.allocate(1, 256);
 
-        juce::AudioBuffer<float> src(1, block);
+        juce::AudioBuffer<float> src(1, size);
         fillSequential(src);
-        rb.store(&src, block, 0);
+        rb.store(&src, 0);
 
-        juce::AudioBuffer<float> dst(1, block);
+        juce::AudioBuffer<float> dst(1, size);
         dst.clear();
 
-        rb.fetchInterpolated(&dst, block, 0, 4, 0, 0, interp);
+        rb.fetchInterpolated(&dst, size, 0, 4, 0, 0, interp);
         CHECK(dst.getSample(0, 0) == doctest::Approx(src.getSample(0, 0)));
     }
 
-    TEST_CASE("zero‑length operations are no‑ops") {
+    TEST_CASE("zero‑length operations are no‑ops")
+    {
         RingBuffer rb;
         rb.allocate(2, 128);
         juce::AudioBuffer<float> buf(2, 0);

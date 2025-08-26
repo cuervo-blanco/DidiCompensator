@@ -153,7 +153,7 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     }
 
     xcorr.pushBuffer(&buffer);
-    ringBuffer.store(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), 0);
+    ringBuffer.store(&buffer, 0);
     int safeChannels = std::min(delayState.inChannels, buffer.getNumChannels());
 
     const int refCh = delayState.referenceTrack;

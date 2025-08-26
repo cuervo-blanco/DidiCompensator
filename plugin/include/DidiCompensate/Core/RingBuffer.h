@@ -8,13 +8,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace audio_plugin::core {
-enum class RingBufferStatus : int32_t {
-    Ok = 0,
-    BufferUnderrun = 1,
-    InvalidArguments = 2,
-    Overrun = 3,
-    CpuOverload = 4
-};
+enum class RingBufferStatus : int8_t { ok = 0, bufferUnderrun = 1, invalidArguments = 2, overrun = 3, cpuOverload = 4 };
 
 constexpr uint32_t GENERAL_RING_TIMEBOUNDS_QUEUE_SIZE = 32;
 constexpr uint32_t GENERAL_RING_TIMEBOUNDS_QUEUE_MASK = GENERAL_RING_TIMEBOUNDS_QUEUE_SIZE - 1;
@@ -22,15 +16,13 @@ constexpr uint32_t GENERAL_RING_TIMEBOUNDS_QUEUE_MASK = GENERAL_RING_TIMEBOUNDS_
 class RingBuffer
 {
 public:
-    using SampleTime = int64_t;
-
     RingBuffer() = default;
     ~RingBuffer();
 
     void allocate(int numChannels, uint32_t bufferSize);
     void deallocate();
 
-    RingBufferStatus store(const juce::AudioBuffer<float>* sourceBuffer, uint32_t numFrames, int writeOffset);
+    RingBufferStatus store(const juce::AudioBuffer<float>* sourceBuffer, int writeOffset);
 
     RingBufferStatus fetch(juce::AudioBuffer<float>* destinationBuffer, uint32_t numFrames, int delaySamples);
 
@@ -87,29 +79,29 @@ private:
 #endif
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RingBuffer)
     int writeHead;
-    uint32_t timeBoundsQueuePtr;
+    uint32_t boundsHead;
 
     Interpolation interpolator;
     int numChannels {0};
-    uint32_t ringCapacity {0};
+    uint32_t size {0};
     juce::AudioBuffer<float> internalBuffer;
 
-    struct TimeBounds {
-        volatile SampleTime startTime;
-        volatile SampleTime endTime;
-        volatile uint32_t updateCounter;
+    struct Bounds {
+        volatile int64_t start;
+        volatile int64_t end;
+        volatile uint32_t sequenceNumber;
     };
 
-    RingBuffer::TimeBounds timeBoundsQueue[GENERAL_RING_TIMEBOUNDS_QUEUE_SIZE];
-    SampleTime startTime() const
+    RingBuffer::Bounds boundsRing[GENERAL_RING_TIMEBOUNDS_QUEUE_SIZE];
+    [[nodiscard]] int64_t start() const
     {
-        return timeBoundsQueue[timeBoundsQueuePtr & GENERAL_RING_TIMEBOUNDS_QUEUE_MASK].startTime;
+        return boundsRing[boundsHead & GENERAL_RING_TIMEBOUNDS_QUEUE_MASK].start;
     }
-    SampleTime endTime() const
+    [[nodiscard]] int64_t end() const
     {
-        return timeBoundsQueue[timeBoundsQueuePtr & GENERAL_RING_TIMEBOUNDS_QUEUE_MASK].endTime;
+        return boundsRing[boundsHead & GENERAL_RING_TIMEBOUNDS_QUEUE_MASK].end;
     }
-    void updateTimeBounds(SampleTime newStartTime, SampleTime newEndTime);
+    void updateBounds(int64_t newStart, int64_t newEnd);
 
     void copyFromBuffer(int destStartSample,
                         const juce::AudioBuffer<float>* sourceBuffer,
@@ -117,22 +109,22 @@ private:
                         int numSamples,
                         juce::AudioBuffer<float>* destinationBuffer);
 
-    void copyFromBufferRegion(juce::AudioBuffer<float>* destinationBuffer,
-                              int destStartSample,
+    void copyFromBufferRegion(int destStartSample,
+                              juce::AudioBuffer<float>* destinationBuffer,
                               int sourceStartSample,
                               int numSamples,
                               juce::AudioBuffer<float>* sourceBuffer);
 
-    void copyFromBufferRegion(juce::AudioBuffer<float>* destinationBuffer,
-                              int destStartSample,
+    void copyFromBufferRegion(int destStartSample,
+                              juce::AudioBuffer<float>* destinationBuffer,
                               int sourceStartSample,
                               int numSamples,
                               juce::AudioBuffer<float>* sourceBuffer,
                               int sourceChannel,
                               int destinationChannel);
 
-    void copyFromBufferRegion(juce::AudioBuffer<float>* destinationBuffer,
-                              int destStartSample,
+    void copyFromBufferRegion(int destStartSample,
+                              juce::AudioBuffer<float>* destinationBuffer,
                               int sourceStartSample,
                               int numSamples,
                               juce::AudioBuffer<float>* sourceBuffer,
@@ -140,21 +132,21 @@ private:
                               int destinationChannel,
                               float gain);
 
-    void copyFromBufferRegionAdd(juce::AudioBuffer<float>* destinationBuffer,
-                                 int destStartSample,
+    void copyFromBufferRegionAdd(int destStartSample,
+                                 juce::AudioBuffer<float>* destinationBuffer,
                                  int sourceStartSample,
                                  int numSamples,
                                  juce::AudioBuffer<float>* sourceBuffer);
-    void copyFromBufferRegionAdd(juce::AudioBuffer<float>* destinationBuffer,
-                                 int destStartSample,
+    void copyFromBufferRegionAdd(int destStartSample,
+                                 juce::AudioBuffer<float>* destinationBuffer,
                                  int sourceStartSample,
                                  int numSamples,
                                  juce::AudioBuffer<float>* sourceBuffer,
                                  int sourceChannel,
                                  int destinationChannel);
 
-    void addBuffer(juce::AudioBuffer<float>* dest,
-                   int destChannel,
+    void addBuffer(int destChannel,
+                   juce::AudioBuffer<float>* dest,
                    int destStartSample,
                    const juce::AudioBuffer<float>* source,
                    int sourceChannel,
