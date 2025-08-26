@@ -13,32 +13,44 @@ RingBuffer::~RingBuffer()
 }
 
 /**
-* @brief
+* @brief Initializes the Ring Buffer's internal buffer to specified number of channels and buffer size.
+* Initializes the interpolator and sets all time bounds members to 0.
 **/
-void RingBuffer::allocate(int nChannels, uint32_t capacityFrames)
+void RingBuffer::allocate(int numChannels, uint32_t bufferSize)
 {
     deallocate();
 
-    capacityFrames = nextPowerOfTwo(capacityFrames);
+    bufferSize = nextPowerOfTwo(bufferSize);
 
-    internalBuffer.setSize(nChannels, static_cast<int>(capacityFrames));
+    internalBuffer.setSize(numChannels, static_cast<int>(bufferSize));
     internalBuffer.clear();
-    numChannels = nChannels;
-    ringCapacity = capacityFrames;
-    interpolator.initialise(nChannels);
+    this->numChannels = numChannels;
+    ringCapacity = bufferSize;
+    interpolator.initialise(numChannels);
 
-    for(uint32_t i = 0; i < GENERAL_RING_TIMEBOUNDS_QUEUE_SIZE; ++i) {
-        timeBoundsQueue[i].startTime = 0;
-        timeBoundsQueue[i].endTime = 0;
-        timeBoundsQueue[i].updateCounter = 0;
+    for(auto& tb : timeBoundsQueue) {
+        tb.startTime = 0;
+        tb.endTime = 0;
+        tb.updateCounter = 0;
     }
     timeBoundsQueuePtr = 0;
 }
 
+/**
+* @brief Empties internal buffer and TimeBounds, resets number of channels and ring buffer capacity.
+**/
 void RingBuffer::deallocate()
 {
+    internalBuffer.setSize(0, 0);
+    internalBuffer = {};
+
     numChannels = 0;
     ringCapacity = 0;
+
+    for(auto& tb : timeBoundsQueue) {
+        tb = {};
+    }
+    timeBoundsQueuePtr = 0;
 }
 
 RingBufferStatus RingBuffer::store(const juce::AudioBuffer<float>* sourceBuffer, uint32_t numFrames, int writeOffset)

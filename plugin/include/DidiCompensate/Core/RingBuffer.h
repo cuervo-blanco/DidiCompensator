@@ -19,14 +19,15 @@ enum class RingBufferStatus : int32_t {
 constexpr uint32_t GENERAL_RING_TIMEBOUNDS_QUEUE_SIZE = 32;
 constexpr uint32_t GENERAL_RING_TIMEBOUNDS_QUEUE_MASK = GENERAL_RING_TIMEBOUNDS_QUEUE_SIZE - 1;
 
-class RingBuffer {
+class RingBuffer
+{
 public:
     using SampleTime = int64_t;
 
     RingBuffer() = default;
     ~RingBuffer();
 
-    void allocate(int nChannels, uint32_t capacityFrames);
+    void allocate(int numChannels, uint32_t bufferSize);
     void deallocate();
 
     RingBufferStatus store(const juce::AudioBuffer<float>* sourceBuffer, uint32_t numFrames, int writeOffset);
@@ -100,10 +101,12 @@ private:
     };
 
     RingBuffer::TimeBounds timeBoundsQueue[GENERAL_RING_TIMEBOUNDS_QUEUE_SIZE];
-    SampleTime startTime() const {
+    SampleTime startTime() const
+    {
         return timeBoundsQueue[timeBoundsQueuePtr & GENERAL_RING_TIMEBOUNDS_QUEUE_MASK].startTime;
     }
-    SampleTime endTime() const {
+    SampleTime endTime() const
+    {
         return timeBoundsQueue[timeBoundsQueuePtr & GENERAL_RING_TIMEBOUNDS_QUEUE_MASK].endTime;
     }
     void updateTimeBounds(SampleTime newStartTime, SampleTime newEndTime);
