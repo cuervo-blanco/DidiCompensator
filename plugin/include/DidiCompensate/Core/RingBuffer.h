@@ -19,12 +19,12 @@ public:
     RingBuffer() = default;
     ~RingBuffer();
 
-    void allocate(int numChannels, uint32_t bufferSize);
+    void allocate(int channels, uint32_t bufferSize);
     void deallocate();
 
     RingBufferStatus store(const juce::AudioBuffer<float>* sourceBuffer, int writeOffset);
 
-    RingBufferStatus fetch(juce::AudioBuffer<float>* destinationBuffer, uint32_t numFrames, int delaySamples);
+    RingBufferStatus fetch(int numSamples, juce::AudioBuffer<float>* destinationBuffer, int delaySamples = 0);
 
     RingBufferStatus fetch(juce::AudioBuffer<float>* destinationBuffer,
                            uint32_t numFrames,
@@ -110,11 +110,11 @@ private:
                         int numSamples,
                         juce::AudioBuffer<float>* destinationBuffer);
 
-    void copyFromBufferRegion(int destStartSample,
-                              juce::AudioBuffer<float>* destinationBuffer,
-                              int sourceStartSample,
-                              int numSamples,
-                              juce::AudioBuffer<float>* sourceBuffer);
+    static void copyFromBufferRegion(int destStartSample,
+                                     juce::AudioBuffer<float>* destinationBuffer,
+                                     int sourceStartSample,
+                                     juce::AudioBuffer<float>* sourceBuffer,
+                                     int numSamples);
 
     void copyFromBufferRegion(int destStartSample,
                               juce::AudioBuffer<float>* destinationBuffer,

@@ -60,7 +60,7 @@ private:
 
     int samplesPerBlockExpected = 512;
     int bufferLength = 512;
-    int maxDelayInSpl = 800;
+    int maxDelayInSpl = 480;
     int correlationWindowSize = 4096;
 
     struct BufferWrapper {

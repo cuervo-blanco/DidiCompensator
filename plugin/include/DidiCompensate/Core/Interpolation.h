@@ -3,14 +3,15 @@
 #include <juce_core/juce_core.h>
 
 namespace audio_plugin::core {
-class Interpolation {
+class Interpolation
+{
 public:
     Interpolation() = default;
     ~Interpolation() = default;
 
-    void interpolate(int FR, float y1, float y2, float y3, float y4, int pasos);
-
     void initialise(int numCh);
+
+    void interpolate(int FR, float y1, float y2, float y3, float y4, int pasos);
 
     float getNextValue(int FR, int idx);
 

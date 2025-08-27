@@ -16,17 +16,17 @@ RingBuffer::~RingBuffer()
 * @brief Initializes the Ring Buffer's internal buffer to specified number of channels and buffer size.
 * Initializes the interpolator and sets all time bounds members to 0.
 **/
-void RingBuffer::allocate(int numChannels, uint32_t bufferSize)
+void RingBuffer::allocate(int channels, uint32_t bufferSize)
 {
     deallocate();
 
     bufferSize = nextPowerOfTwo(bufferSize);
 
-    internalBuffer.setSize(numChannels, static_cast<int>(bufferSize));
+    internalBuffer.setSize(channels, static_cast<int>(bufferSize));
     internalBuffer.clear();
-    this->numChannels = numChannels;
+    numChannels = channels;
     size = bufferSize;
-    interpolator.initialise(numChannels);
+    interpolator.initialise(channels);
 
     for(auto& tb : boundsRing) {
         tb.start = 0;
@@ -101,23 +101,30 @@ RingBufferStatus RingBuffer::store(const juce::AudioBuffer<float>* sourceBuffer,
 
     return RingBufferStatus::ok;
 }
-
-RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destinationBuffer, uint32_t numFrames, int delaySamples)
+/**
+* @brief Copies samples from RingBuffer's internalBuffer to destinationBuffer.
+* @param delaySamples Sets the copy delay of a buffer's earlier samples.
+**/
+RingBufferStatus RingBuffer::fetch(int numSamples, juce::AudioBuffer<float>* destinationBuffer, int delaySamples)
 {
-    int startRead = (((boundsHead - 1) * numFrames) - delaySamples) % size;
-
-    if(numFrames == 0) {
+    if(numSamples <= 0) {
         return RingBufferStatus::ok;
     }
 
-    int32_t sourceOffset = (size + startRead) % size;
+    const auto smask = size - 1u;
+    const auto previousBlock = boundsHead - 1u;
 
-    if((sourceOffset + numFrames) <= size) {
-        copyFromBufferRegion(0, destinationBuffer, sourceOffset, numFrames, &internalBuffer);
+    const auto blockStart = (previousBlock * uint32_t(numSamples)) & smask;
+    const auto startRead = (blockStart - uint32_t(delaySamples)) & smask;
+
+    const auto sourceOffset = int(startRead);
+    const auto firstChunk = int(size) - sourceOffset;
+
+    if((sourceOffset + numSamples) <= int(size)) {
+        copyFromBufferRegion(0, destinationBuffer, sourceOffset, &internalBuffer, numSamples);
     } else {
-        copyFromBufferRegion(0, destinationBuffer, sourceOffset, size - sourceOffset, &internalBuffer);
-        copyFromBufferRegion(
-            size - sourceOffset, destinationBuffer, 0, numFrames - (size - sourceOffset), &internalBuffer);
+        copyFromBufferRegion(0, destinationBuffer, sourceOffset, &internalBuffer, firstChunk);
+        copyFromBufferRegion(firstChunk, destinationBuffer, 0, &internalBuffer, numSamples - (firstChunk));
     }
 
     return RingBufferStatus::ok;
@@ -443,8 +450,8 @@ inline void RingBuffer::copyFromBuffer(int destStartSample,
 inline void RingBuffer::copyFromBufferRegion(int destStartSample,
                                              juce::AudioBuffer<float>* destinationBuffer,
                                              int sourceStartSample,
-                                             int numSamples,
-                                             juce::AudioBuffer<float>* sourceBuffer)
+                                             juce::AudioBuffer<float>* sourceBuffer,
+                                             int numSamples)
 {
     int minChannels = std::min(destinationBuffer->getNumChannels(), sourceBuffer->getNumChannels());
     while(--minChannels >= 0) {

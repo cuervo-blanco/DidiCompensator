@@ -11,11 +11,11 @@ using namespace audio_plugin::core;
 namespace {
 constexpr auto EPS = 0.01;
 
-void fillSequential(juce::AudioBuffer<float>& buffer)
+void fillSequential(juce::AudioBuffer<float>& buffer, int base = 1000)
 {
     for(int ch = 0; ch < buffer.getNumChannels(); ++ch) {
         for(int i = 0; i < buffer.getNumSamples(); ++i) {
-            buffer.setSample(ch, i, static_cast<float>((ch + 1) * 1000 + i));
+            buffer.setSample(ch, i, static_cast<float>(((ch + 1) * base) + i));
         }
     }
 }
@@ -65,7 +65,7 @@ TEST_SUITE("RingBuffer")
         juce::AudioBuffer<float> dst(channels, size);
         dst.clear();
 
-        REQUIRE(rb.fetch(&dst, size, 0) == RingBufferStatus::ok);
+        REQUIRE(rb.fetch(size, &dst) == RingBufferStatus::ok);
         checkRepresentativeSamples(src, dst, size);
     }
 
@@ -96,13 +96,63 @@ TEST_SUITE("RingBuffer")
         CHECK(rb.store(&tooBig, 0) == RingBufferStatus::overrun);
     }
 
+    TEST_CASE("fetch returns last written block at zero delay")
+    {
+        const int size = 64;
+        constexpr float EPS = 1e-6f;
+
+        RingBuffer rb;
+        rb.allocate(2, 256);
+
+        juce::AudioBuffer<float> src(2, size);
+        fillSequential(src);
+
+        rb.store(&src, 0);
+
+        juce::AudioBuffer<float> dest(2, size);
+        dest.clear();
+
+        REQUIRE(rb.fetch(size, &dest, 0) == RingBufferStatus::ok);
+
+        for(int i = 0; i < size; ++i) {
+            CHECK(dest.getSample(0, i) == doctest::Approx(src.getSample(0, i)).epsilon(EPS));
+        }
+    }
+
+    TEST_CASE("fetch with 1-block delay returns previous block")
+    {
+        const int size = 64;
+
+        RingBuffer rb;
+        rb.allocate(2, 256);
+
+        juce::AudioBuffer<float> older(2, size);
+        juce::AudioBuffer<float> newer(2, size);
+        fillSequential(older, 1000);
+        fillSequential(newer, 2000);
+
+        rb.store(&older, 0);
+        rb.store(&newer, 0);
+
+        juce::AudioBuffer<float> dest(2, size);
+        dest.clear();
+
+        REQUIRE(rb.fetch(size, &dest, size) == RingBufferStatus::ok);
+
+        for(int i = 0; i < 10; ++i) {
+            CHECK(dest.getSample(0, i + 10) == doctest::Approx(older.getSample(0, i + 10)).epsilon(EPS));
+        }
+    }
+
     TEST_CASE("fetchAdd mixes signal into destination")
     {
         const int size = 64;
         RingBuffer rb;
         rb.allocate(2, 256);
+
         juce::AudioBuffer<float> src(2, size);
         fillSequential(src);
+
         rb.store(&src, 0);
         juce::AudioBuffer<float> dest(2, size);
         dest.clear();
@@ -135,7 +185,7 @@ TEST_SUITE("RingBuffer")
         rb.allocate(2, 128);
         juce::AudioBuffer<float> buf(2, 0);
         CHECK(rb.store(&buf, 0) == RingBufferStatus::ok);
-        CHECK(rb.fetch(&buf, 0, 0) == RingBufferStatus::ok);
+        CHECK(rb.fetch(0, &buf) == RingBufferStatus::ok);
     }
 }
 } // namespace
