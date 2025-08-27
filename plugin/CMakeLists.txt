@@ -21,6 +21,7 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/PluginEditor.h
         ${INCLUDE_DIR}/ui/Visu.h
         ${INCLUDE_DIR}/core/Utils.h
+        ${INCLUDE_DIR}/core/ChannelFormat.h
         ${INCLUDE_DIR}/core/RingBuffer.h
         ${INCLUDE_DIR}/core/DelayBuffer.h
         ${INCLUDE_DIR}/core/Interpolation.h

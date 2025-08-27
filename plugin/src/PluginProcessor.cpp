@@ -1,6 +1,7 @@
 #include "DidiCompensate/PluginProcessor.h"
 #include "DidiCompensate/PluginEditor.h"
 #include "DidiCompensate/core/Utils.h"
+#include "DidiCompensate/core/ChannelFormat.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -88,22 +89,30 @@ void AudioPluginAudioProcessor::changeProgramName(int index, const juce::String&
 
 void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
-    juce::ignoreUnused(sampleRate, samplesPerBlock);
     auto maxInputChannels = getTotalNumInputChannels();
 
-    delayState.numInterpolationSamples = 500;
+    const double targetMs = 2.0;
+    int interp = (int) std::round(sampleRate * (targetMs / 1000.0));
+    interp = juce::jlimit(16, 256, interp);
+    delayState.numInterpolationSamples = interp;
+
     delayState.inChannels = maxInputChannels;
     delayState.sampleRate = sampleRate;
-    bufferLength = samplesPerBlockExpected;
 
-    correlationWindowSize = 4096;
-    maxDelayInSpl = 800;
+    samplesPerBlockExpected = samplesPerBlock > 0 ? samplesPerBlock : getBlockSize();
+    if(samplesPerBlockExpected <= 0) {
+        samplesPerBlockExpected = 512;
+    }
+    bufferLength = juce::nextPowerOfTwo(samplesPerBlockExpected);
+
+    correlationWindowSize = 1024;
     xcorr.initialize(
         maxInputChannels, delayState.referenceTrack, correlationWindowSize, maxDelayInSpl, bufferLength, &delayState);
-    xcorr.enableAnalysisForChannel(1);
-    xcorr.enableAnalysisForChannel(2);
 
-    for(int ch = 0; ch < delayState.inChannels; ch++) {
+    auto channelConfig = static_cast<int>(core::ChannelFormat::stereo);
+
+    for(int ch = 0; ch < channelConfig; ch++) {
+        xcorr.enableAnalysisForChannel(ch);
         delayState.currentDelayValues.set(ch, 0);
         delayState.previousDelayValues.set(ch, 0);
         delayState.instantMaxAmplitude.set(ch, delayState.detectionThreshold);
@@ -112,12 +121,12 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
         delayState.correlationSumIndices.set(ch, 0.0f);
     }
 
-    const uint32_t block = (uint32_t) samplesPerBlock;
-    const uint32_t maxDelay = (uint32_t) maxDelayInSpl;
-    const uint32_t interpTail = (uint32_t) delayState.numInterpolationSamples;
-    const uint32_t guard = block;
+    const auto block = (uint32_t) samplesPerBlock;
+    const auto maxDelay = (uint32_t) maxDelayInSpl;
+    const auto interpTail = (uint32_t) delayState.numInterpolationSamples;
+    const auto guard = block;
 
-    const uint32_t need = maxDelay + block + guard + interpTail;
+    const auto need = maxDelay + block + guard + interpTail;
     uint32_t ringBufferSize = 0;
     if(core::isPow2(block)) {
         ringBufferSize = core::chooseRingSize_pow2Blocks(need, block);
