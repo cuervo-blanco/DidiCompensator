@@ -6,7 +6,8 @@ namespace {
 using namespace audio_plugin::core;
 const auto EPS = 0.01f;
 
-void fillBuffer(juce::AudioBuffer<float>& buffer) {
+void fillBuffer(juce::AudioBuffer<float>& buffer)
+{
     for(int ch = 0; ch < buffer.getNumChannels(); ++ch) {
         for(int i = 0; i < buffer.getNumSamples(); ++i) {
             buffer.setSample(ch, i, static_cast<float>(i));
@@ -14,13 +15,15 @@ void fillBuffer(juce::AudioBuffer<float>& buffer) {
     }
 }
 
-TEST_CASE("constructor sets up threshold and reference track") {
+TEST_CASE("constructor sets up threshold and reference track")
+{
     audio_plugin::AudioPluginAudioProcessor plugin;
     CHECK(plugin.delayState.detectionThreshold == doctest::Approx(0.05f).epsilon(0.01));
     CHECK(plugin.delayState.referenceTrack == doctest::Approx(0).epsilon(EPS));
 }
 
-TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine") {
+TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine")
+{
     audio_plugin::AudioPluginAudioProcessor plugin;
     auto samplesPerBlock = 512;
     plugin.prepareToPlay(48000.0, samplesPerBlock);
@@ -48,11 +51,14 @@ TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine"
         CHECK(delayState.correlationSumIndices[ch] == doctest::Approx(0.0f).epsilon(EPS));
     }
 
-    CHECK(plugin.ringBuffer.internalBuffer.getNumSamples() == 65536);
+    auto expectedDelay =
+        juce::nextPowerOfTwo(plugin.maxDelayInSpl + (2 * samplesPerBlock) + delayState.numInterpolationSamples);
+    CHECK(plugin.ringBuffer.internalBuffer.getNumSamples() == expectedDelay);
     CHECK(plugin.ringBuffer.internalBuffer.getNumChannels() == totalNumInputChannels);
 }
 
-TEST_CASE("processBlock clears extra output channels") {
+TEST_CASE("processBlock clears extra output channels")
+{
     audio_plugin::AudioPluginAudioProcessor plugin;
 
     const int inputChannels = 1;
@@ -73,7 +79,8 @@ TEST_CASE("processBlock clears extra output channels") {
     CHECK(buffer.getSample(1, 20) == doctest::Approx(20.0f).epsilon(EPS));
 }
 
-TEST_CASE("processBlock writes to ringBuffer and xcorr") {
+TEST_CASE("processBlock writes to ringBuffer and xcorr")
+{
     audio_plugin::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;

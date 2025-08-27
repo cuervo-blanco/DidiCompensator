@@ -92,7 +92,8 @@ private:
         volatile uint32_t sequenceNumber;
     };
 
-    RingBuffer::Bounds boundsRing[GENERAL_RING_TIMEBOUNDS_QUEUE_SIZE];
+    std::array<RingBuffer::Bounds, GENERAL_RING_TIMEBOUNDS_QUEUE_SIZE> boundsRing;
+
     [[nodiscard]] int64_t start() const
     {
         return boundsRing[boundsHead & GENERAL_RING_TIMEBOUNDS_QUEUE_MASK].start;

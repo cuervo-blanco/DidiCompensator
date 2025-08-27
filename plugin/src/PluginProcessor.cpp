@@ -1,5 +1,6 @@
 #include "DidiCompensate/PluginProcessor.h"
 #include "DidiCompensate/PluginEditor.h"
+#include "DidiCompensate/core/Utils.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -111,8 +112,20 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
         delayState.correlationSumIndices.set(ch, 0.0f);
     }
 
-    //const auto ringBufferSize = 65536;
-    const auto ringBufferSize = static_cast<uint32_t>(maxDelayInSpl * 2);
+    const uint32_t block = (uint32_t) samplesPerBlock;
+    const uint32_t maxDelay = (uint32_t) maxDelayInSpl;
+    const uint32_t interpTail = (uint32_t) delayState.numInterpolationSamples;
+    const uint32_t guard = block;
+
+    const uint32_t need = maxDelay + block + guard + interpTail;
+    uint32_t ringBufferSize = 0;
+    if(core::isPow2(block)) {
+        ringBufferSize = core::chooseRingSize_pow2Blocks(need, block);
+    } else {
+        ringBufferSize = core::nextPowerOfTwo(need);
+    }
+    ringBufferSize = core::nextPowerOfTwo(ringBufferSize);
+
     ringBuffer.allocate(delayState.inChannels, ringBufferSize);
     lmsFilter.prepare(sampleRate);
 }

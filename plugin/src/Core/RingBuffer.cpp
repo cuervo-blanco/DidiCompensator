@@ -557,13 +557,16 @@ inline void RingBuffer::addBuffer(int destChannel,
 
 void RingBuffer::updateBounds(int64_t newStart, int64_t newEnd)
 {
-    int32_t nextPtr = boundsHead + 1;
+    auto const currentValue = static_cast<int32_t>(boundsHead);
+    auto const nextPtr = boundsHead + 1;
     uint32_t index = nextPtr & GENERAL_RING_TIMEBOUNDS_QUEUE_MASK;
 
     boundsRing[index].start = newStart;
     boundsRing[index].end = newEnd;
     boundsRing[index].sequenceNumber = nextPtr;
-    core::atomicCompareAndSwap(boundsHead, boundsHead + 1, (int32_t*) &boundsHead);
+
+    auto const newValue = static_cast<int32_t>(nextPtr);
+    core::atomicCompareAndSwap(currentValue, newValue, (int32_t*) &boundsHead);
 }
 
 } // namespace audio_plugin::core

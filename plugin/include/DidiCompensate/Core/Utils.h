@@ -9,7 +9,7 @@ inline bool atomicCompareAndSwap(int32_t oldValue, int32_t newValue, volatile in
     long lRetVal = InterlockedCompareExchange((volatile long*) theValue, newValue, oldValue);
     return (oldValue == lRetVal);
 #else
-    return OSAtomicCompareAndSwap32Barrier(oldValue, newValue, (volatile int32_t*) theValue);
+    return OSAtomicCompareAndSwap32Barrier(oldValue, newValue, theValue);
 #endif
 }
 
@@ -37,5 +37,32 @@ inline uint32_t nextPowerOfTwo(uint32_t x)
     }
     return 1u << log2Ceil(x);
 }
+
+static inline bool isPow2(uint32_t x)
+{
+    return x && ((x & (x - 1)) == 0);
+}
+static inline uint32_t nextPow2(uint32_t x)
+{
+    if(x <= 1)
+        return 1;
+    --x;
+    x |= x >> 1;
+    x |= x >> 2;
+    x |= x >> 4;
+    x |= x >> 8;
+    x |= x >> 16;
+    return x + 1;
+}
+static inline uint32_t ceilDiv(uint32_t a, uint32_t b)
+{
+    return (a + b - 1) / b;
+}
+static inline uint32_t roundUpToMultiple(uint32_t x, uint32_t m)
+{
+    return ceilDiv(x, m) * m;
+}
+
+uint32_t chooseRingSize_pow2Blocks(uint32_t need, uint32_t block);
 
 } // namespace audio_plugin::core

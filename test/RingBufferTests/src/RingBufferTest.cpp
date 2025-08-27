@@ -93,7 +93,7 @@ TEST_SUITE("RingBuffer")
         rb.allocate(2, 128);
         juce::AudioBuffer<float> tooBig(2, 256);
         fillSequential(tooBig);
-        CHECK(rb.store(&tooBig, 256, 0) == RingBufferStatus::Overrun);
+        CHECK(rb.store(&tooBig, 0) == RingBufferStatus::overrun);
     }
 
     TEST_CASE("fetchAdd mixes signal into destination")
@@ -134,8 +134,8 @@ TEST_SUITE("RingBuffer")
         RingBuffer rb;
         rb.allocate(2, 128);
         juce::AudioBuffer<float> buf(2, 0);
-        CHECK(rb.store(&buf, 0, 0) == RingBufferStatus::Ok);
-        CHECK(rb.fetch(&buf, 0, 0) == RingBufferStatus::Ok);
+        CHECK(rb.store(&buf, 0) == RingBufferStatus::ok);
+        CHECK(rb.fetch(&buf, 0, 0) == RingBufferStatus::ok);
     }
 }
 } // namespace
