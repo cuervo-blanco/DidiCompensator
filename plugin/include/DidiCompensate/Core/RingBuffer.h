@@ -24,53 +24,53 @@ public:
 
     RingBufferStatus store(const juce::AudioBuffer<float>* sourceBuffer, int writeOffset);
 
-    RingBufferStatus fetch(int numSamples, juce::AudioBuffer<float>* destinationBuffer, int delaySamples = 0);
+    RingBufferStatus fetch(int numSamples, juce::AudioBuffer<float>* destination, int delaySamples = 0);
 
-    RingBufferStatus fetch(juce::AudioBuffer<float>* destinationBuffer,
-                           uint32_t numFrames,
-                           int delaySamples,
+    RingBufferStatus fetch(juce::AudioBuffer<float>* destination,
+                           int destChannel,
                            int sourceChannel,
-                           int destinationChannel);
+                           int numSamples,
+                           int delaySamples);
 
-    RingBufferStatus fetch(juce::AudioBuffer<float>* destinationBuffer,
-                           uint32_t numFrames,
-                           int delaySamples,
+    RingBufferStatus fetch(juce::AudioBuffer<float>* destination,
+                           int destChannel,
                            int sourceChannel,
-                           int destinationChannel,
+                           int numSamples,
+                           int delaySamples,
                            float gain);
 
-    RingBufferStatus fetchAdd(juce::AudioBuffer<float>* destinationBuffer, uint32_t numFrames, int delaySamples);
+    RingBufferStatus fetchAdd(juce::AudioBuffer<float>* destination, int numSamples, int delaySamples);
 
-    RingBufferStatus fetchAdd(juce::AudioBuffer<float>* destinationBuffer,
-                              uint32_t numFrames,
-                              int delaySamples,
+    RingBufferStatus fetchAdd(juce::AudioBuffer<float>* destination,
+                              int destChannel,
                               int sourceChannel,
-                              int destinationChannel);
+                              int numSamples,
+                              int delaySamples);
 
-    RingBufferStatus fetchAdd(juce::AudioBuffer<float>* destinationBuffer,
-                              uint32_t numFrames,
-                              int delaySamples,
+    RingBufferStatus fetchAdd(juce::AudioBuffer<float>* destination,
+                              int destChannel,
                               int sourceChannel,
-                              int destinationChannel,
+                              int numSamples,
+                              int delaySamples,
                               float gain);
 
-    RingBufferStatus fetchInterpolated(juce::AudioBuffer<float>* destinationBuffer,
-                                       uint32_t numFrames,
+    RingBufferStatus fetchInterpolated(juce::AudioBuffer<float>* destination,
+                                       int destChannel,
+                                       int sourceChannel,
+                                       int numSamples,
                                        int delaySamples1,
                                        int delaySamples2,
-                                       int sourceChannel,
-                                       int destinationChannel,
                                        int numSamplesToInterp);
 
-    RingBufferStatus fetchInterpolatedAdd(juce::AudioBuffer<float>* destinationBuffer,
-                                          uint32_t numFrames,
+    RingBufferStatus fetchInterpolatedAdd(juce::AudioBuffer<float>* destination,
+                                          int destChannel,
+                                          int sourceChannel,
+                                          int numSamples,
                                           int delaySamples1,
                                           int delaySamples2,
-                                          int sourceChannel,
-                                          int destinationChannel,
                                           int numSamplesToInterp);
 
-    int32_t getOffset(int delaySamples, int numFrames);
+    int32_t getOffset(int numSamples, int delaySamples);
 
 #ifdef UNIT_TESTING
 public:
@@ -79,7 +79,7 @@ private:
 #endif
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RingBuffer)
     int writeHead;
-    uint32_t boundsHead;
+    uint32_t boundsLogHead;
 
     Interpolation interpolator;
     int numChannels {0};
@@ -92,62 +92,62 @@ private:
         volatile uint32_t sequenceNumber;
     };
 
-    std::array<RingBuffer::Bounds, GENERAL_RING_TIMEBOUNDS_QUEUE_SIZE> boundsRing;
+    std::array<RingBuffer::Bounds, GENERAL_RING_TIMEBOUNDS_QUEUE_SIZE> boundsLog;
 
     [[nodiscard]] int64_t start() const
     {
-        return boundsRing[boundsHead & GENERAL_RING_TIMEBOUNDS_QUEUE_MASK].start;
+        return boundsLog[boundsLogHead & GENERAL_RING_TIMEBOUNDS_QUEUE_MASK].start;
     }
     [[nodiscard]] int64_t end() const
     {
-        return boundsRing[boundsHead & GENERAL_RING_TIMEBOUNDS_QUEUE_MASK].end;
+        return boundsLog[boundsLogHead & GENERAL_RING_TIMEBOUNDS_QUEUE_MASK].end;
     }
     void updateBounds(int64_t newStart, int64_t newEnd);
 
-    void copyFromBuffer(int destStartSample,
+    void copyFromBuffer(juce::AudioBuffer<float>* destination,
+                        int destStartSample,
                         const juce::AudioBuffer<float>* sourceBuffer,
                         int sourceStartSample,
-                        int numSamples,
-                        juce::AudioBuffer<float>* destinationBuffer);
+                        int numSamples);
 
-    static void copyFromBufferRegion(int destStartSample,
-                                     juce::AudioBuffer<float>* destinationBuffer,
-                                     int sourceStartSample,
+    static void copyFromBufferRegion(juce::AudioBuffer<float>* destination,
+                                     int destStartSample,
                                      juce::AudioBuffer<float>* sourceBuffer,
+                                     int sourceStartSample,
                                      int numSamples);
 
-    void copyFromBufferRegion(int destStartSample,
-                              juce::AudioBuffer<float>* destinationBuffer,
-                              int sourceStartSample,
-                              int numSamples,
+    void copyFromBufferRegion(juce::AudioBuffer<float>* destination,
+                              int destChannel,
+                              int destStartSample,
                               juce::AudioBuffer<float>* sourceBuffer,
                               int sourceChannel,
-                              int destinationChannel);
+                              int sourceStartSample,
+                              int numSamples);
 
-    void copyFromBufferRegion(int destStartSample,
-                              juce::AudioBuffer<float>* destinationBuffer,
-                              int sourceStartSample,
-                              int numSamples,
+    void copyFromBufferRegion(juce::AudioBuffer<float>* destination,
+                              int destChannel,
+                              int destStartSample,
                               juce::AudioBuffer<float>* sourceBuffer,
                               int sourceChannel,
-                              int destinationChannel,
+                              int sourceStartSample,
+                              int numSamples,
                               float gain);
 
-    void copyFromBufferRegionAdd(int destStartSample,
-                                 juce::AudioBuffer<float>* destinationBuffer,
+    void copyFromBufferRegionAdd(juce::AudioBuffer<float>* destination,
+                                 int destStartSample,
+                                 juce::AudioBuffer<float>* sourceBuffer,
                                  int sourceStartSample,
-                                 int numSamples,
-                                 juce::AudioBuffer<float>* sourceBuffer);
-    void copyFromBufferRegionAdd(int destStartSample,
-                                 juce::AudioBuffer<float>* destinationBuffer,
-                                 int sourceStartSample,
-                                 int numSamples,
+                                 int numSamples);
+    void copyFromBufferRegionAdd(juce::AudioBuffer<float>* destination,
+                                 int destChannel,
+                                 int destStartSample,
                                  juce::AudioBuffer<float>* sourceBuffer,
                                  int sourceChannel,
-                                 int destinationChannel);
+                                 int sourceStartSample,
+                                 int numSamples);
 
-    void addBuffer(int destChannel,
-                   juce::AudioBuffer<float>* dest,
+    void addBuffer(juce::AudioBuffer<float>* destination,
+                   int destChannel,
                    int destStartSample,
                    const juce::AudioBuffer<float>* source,
                    int sourceChannel,

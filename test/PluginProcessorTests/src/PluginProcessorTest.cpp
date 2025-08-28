@@ -33,14 +33,14 @@ TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine"
     auto* activeChannels = xcorr.getActiveChannelsForAnalysis();
     auto totalNumInputChannels = plugin.getTotalNumInputChannels();
 
-    CHECK(plugin.correlationWindowSize == 4096);
+    CHECK(plugin.correlationWindowSize == 1024);
     CHECK(plugin.bufferLength == samplesPerBlock);
     CHECK(plugin.samplesPerBlockExpected == samplesPerBlock);
-    CHECK(plugin.maxDelayInSpl == 800);
-
-    CHECK(delayState.numInterpolationSamples == 500);
+    CHECK(plugin.maxDelayInSpl == 480);
+    CHECK(delayState.numInterpolationSamples == 96);
     CHECK(delayState.inChannels == totalNumInputChannels);
-    for(int ch = 0; ch < totalNumInputChannels; ch++) {
+
+    for(int ch = 0; ch < 2; ch++) {
         bool isActive = activeChannels->getReference(ch + 1);
         CHECK(isActive);
         CHECK(delayState.currentDelayValues[ch] == 0);

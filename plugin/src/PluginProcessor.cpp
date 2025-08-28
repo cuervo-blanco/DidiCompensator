@@ -109,10 +109,10 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     xcorr.initialize(
         maxInputChannels, delayState.referenceTrack, correlationWindowSize, maxDelayInSpl, bufferLength, &delayState);
 
-    auto channelConfig = static_cast<int>(core::ChannelFormat::stereo);
+    xcorr.enableAnalysisForChannel(1);
+    xcorr.enableAnalysisForChannel(2);
 
-    for(int ch = 0; ch < channelConfig; ch++) {
-        xcorr.enableAnalysisForChannel(ch);
+    for(int ch = 0; ch < 2; ch++) {
         delayState.currentDelayValues.set(ch, 0);
         delayState.previousDelayValues.set(ch, 0);
         delayState.instantMaxAmplitude.set(ch, delayState.detectionThreshold);
@@ -188,17 +188,13 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         if(dlyNuevo > dlyViejo + 15 || dlyNuevo < dlyViejo - 15) {
             buffer.clear(ch, 0, buffer.getNumSamples());
 
-            ringBuffer.fetchInterpolated(&buffer,
-                                         static_cast<uint32_t>(buffer.getNumSamples()),
-                                         dlyViejo,
-                                         dlyNuevo,
-                                         ch,
-                                         ch,
-                                         delayState.numInterpolationSamples);
+            ringBuffer.fetchInterpolated(
+                &buffer, ch, ch, buffer.getNumSamples(), dlyViejo, dlyNuevo, delayState.numInterpolationSamples);
 
             delayState.previousDelayValues.set(ch, dlyNuevo);
         } else {
-            ringBuffer.fetch(&buffer, static_cast<uint32_t>(buffer.getNumSamples()), dlyViejo, ch, ch);
+            ringBuffer.fetch(&buffer, ch, ch, buffer.getNumSamples(), dlyViejo);
+            ringBuffer.fetch(&buffer, ch, ch, buffer.getNumSamples(), dlyViejo);
         }
     }
 

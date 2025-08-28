@@ -32,6 +32,7 @@ void checkRepresentativeSamples(const juce::AudioBuffer<float>& ref,
         }
     }
 }
+
 void checkPair(const juce::AudioBuffer<float>& ref, const juce::AudioBuffer<float>& test, int idx1, int idx2)
 {
     const int channels = std::min(ref.getNumChannels(), test.getNumChannels());
@@ -164,7 +165,10 @@ TEST_SUITE("RingBuffer")
 
     TEST_CASE("fetchInterpolated fills correct first sample")
     {
-        const int size = 32, interp = 8;
+        const int size = 32;
+        const int interp = 8;
+        const auto ch = 0;
+
         RingBuffer rb;
         rb.allocate(1, 256);
 
@@ -175,7 +179,7 @@ TEST_SUITE("RingBuffer")
         juce::AudioBuffer<float> dst(1, size);
         dst.clear();
 
-        rb.fetchInterpolated(&dst, size, 0, 4, 0, 0, interp);
+        rb.fetchInterpolated(&dst, ch, ch, size, 0, 4, interp);
         CHECK(dst.getSample(0, 0) == doctest::Approx(src.getSample(0, 0)));
     }
 
@@ -186,6 +190,71 @@ TEST_SUITE("RingBuffer")
         juce::AudioBuffer<float> buf(2, 0);
         CHECK(rb.store(&buf, 0) == RingBufferStatus::ok);
         CHECK(rb.fetch(0, &buf) == RingBufferStatus::ok);
+    }
+
+    TEST_CASE("fetch retrieves written samples without wrap (per-channel)")
+    {
+        const int size = 32;
+        RingBuffer rb;
+        rb.allocate(2, 128);
+
+        juce::AudioBuffer<float> src(2, size);
+        fillSequential(src, 1000);
+        REQUIRE(rb.store(&src, 0) == RingBufferStatus::ok);
+
+        for(int ch = 0; ch < 2; ++ch) {
+            juce::AudioBuffer<float> dst(2, size);
+            dst.clear();
+
+            REQUIRE(rb.fetch(&dst, ch, ch, size, 0) == RingBufferStatus::ok);
+
+            const std::array<int, 3> indices {0, size / 2, size - 1};
+            for(int idx : indices) {
+                CHECK(dst.getSample(ch, idx) == doctest::Approx(src.getSample(ch, idx)).epsilon(1e-6f));
+            }
+
+            // Other channel should remain zero (we didn't fetch into it)
+            const int other = 1 - ch;
+            for(int idx : indices) {
+                CHECK(dst.getSample(other, idx) == doctest::Approx(0.0f).epsilon(1e-6f));
+            }
+        }
+    }
+
+    TEST_CASE("fetch handles wrap-around correctly (per-channel)")
+    {
+        const int size = 32;
+        RingBuffer rb;
+        rb.allocate(2, 64);
+
+        juce::AudioBuffer<float> src(2, size);
+        fillSequential(src, 2000);
+
+        REQUIRE(rb.store(&src, 40) == RingBufferStatus::ok);
+
+        for(int ch = 0; ch < 2; ++ch) {
+            juce::AudioBuffer<float> dst(2, size);
+            dst.clear();
+
+            REQUIRE(rb.fetch(&dst, ch, ch, size, 0) == RingBufferStatus::ok);
+
+            CHECK(dst.getSample(ch, 0) == doctest::Approx(src.getSample(ch, 24)).epsilon(1e-6f));
+            CHECK(dst.getSample(ch, size - 1) == doctest::Approx(0).epsilon(1e-6f));
+
+            const int other = 1 - ch;
+            CHECK(dst.getSample(other, 0) == doctest::Approx(0.0f).epsilon(EPS));
+            CHECK(dst.getSample(other, size - 1) == doctest::Approx(0.0f).epsilon(EPS));
+        }
+    }
+
+    TEST_CASE("fetch with zero samples is a no-op")
+    {
+        RingBuffer rb;
+        rb.allocate(2, 128);
+
+        juce::AudioBuffer<float> dst(2, 64);
+        dst.clear();
+        CHECK(rb.fetch(&dst, 0, 0, 0, 0) == RingBufferStatus::ok);
     }
 }
 } // namespace
