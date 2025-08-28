@@ -157,28 +157,22 @@ RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destination,
                                    int delaySamples,
                                    float gain)
 {
-    int startRead = (((boundsLogHead - 1) * numSamples) - delaySamples) % size;
-
     if(numSamples == 0) {
         return RingBufferStatus::ok;
     }
 
-    int32_t sourceOffset = (size + startRead) % size;
+    const auto startRead = getOffset(numSamples, delaySamples);
+    const auto sourceOffset = int(startRead);
+    const auto firstChunk = int(size) - sourceOffset;
 
-    if((sourceOffset + numSamples) <= size) {
+    if((sourceOffset + numSamples) <= int(size)) {
         copyFromBufferRegion(
             destination, destChannel, 0, &internalBuffer, sourceChannel, sourceOffset, numSamples, gain);
     } else {
         copyFromBufferRegion(
-            destination, destChannel, 0, &internalBuffer, sourceOffset, sourceChannel, size - sourceOffset, gain);
-        copyFromBufferRegion(destination,
-                             destChannel,
-                             size - sourceOffset,
-                             &internalBuffer,
-                             sourceChannel,
-                             0,
-                             numSamples - (size - sourceOffset),
-                             gain);
+            destination, destChannel, 0, &internalBuffer, sourceChannel, sourceOffset, firstChunk, gain);
+        copyFromBufferRegion(
+            destination, destChannel, firstChunk, &internalBuffer, sourceChannel, 0, numSamples - firstChunk, gain);
     }
 
     return RingBufferStatus::ok;
@@ -196,8 +190,8 @@ RingBufferStatus RingBuffer::fetchInterpolated(juce::AudioBuffer<float>* destina
         return RingBufferStatus::ok;
     }
 
-    int32_t sourceOffset1 = getOffset(numSamples, delaySamples1);
-    int32_t sourceOffset2 = getOffset(numSamples, delaySamples2 - numSamplesToInterp);
+    auto sourceOffset1 = getOffset(numSamples, delaySamples1);
+    auto sourceOffset2 = getOffset(numSamples, delaySamples2 - numSamplesToInterp);
 
     float fact = 1.0f / float(numSamplesToInterp);
 
@@ -205,36 +199,29 @@ RingBufferStatus RingBuffer::fetchInterpolated(juce::AudioBuffer<float>* destina
         float sample1 = internalBuffer.getSample(sourceChannel, sourceOffset1 + i);
         int off = sourceOffset2 - (numSamplesToInterp - i);
         if(off < 0) {
-            off = size + off;
+            off = (int) size + off;
         }
         float sample2 = internalBuffer.getSample(sourceChannel, off);
-        float sample = (sample1 * (1 - (fact * i))) + (sample2 * (fact * i));
+        float sample = (sample1 * (1 - (fact * (float) i))) + (sample2 * (fact * (float) i));
         destination->setSample(destChannel, i, sample);
     }
-    if((sourceOffset2 + (numSamples - numSamplesToInterp)) <= size) {
-        copyFromBufferRegion(destination,
-                             destChannel,
-                             numSamplesToInterp,
-                             &internalBuffer,
-                             sourceChannel,
-                             sourceOffset2,
-                             numSamples - numSamplesToInterp);
 
+    const auto firstChunk = int(size) - sourceOffset2;
+    const auto samplesToCopy = numSamples - numSamplesToInterp;
+
+    if((sourceOffset2 + samplesToCopy) <= (int) size) {
+        copyFromBufferRegion(
+            destination, destChannel, numSamplesToInterp, &internalBuffer, sourceChannel, sourceOffset2, samplesToCopy);
     } else {
+        copyFromBufferRegion(
+            destination, destChannel, numSamplesToInterp, &internalBuffer, sourceChannel, sourceOffset2, firstChunk);
         copyFromBufferRegion(destination,
                              destChannel,
-                             numSamplesToInterp,
-                             &internalBuffer,
-                             sourceChannel,
-                             sourceOffset2,
-                             size - sourceOffset2);
-        copyFromBufferRegion(destination,
-                             destChannel,
-                             size - sourceOffset2 + numSamplesToInterp,
+                             firstChunk + numSamplesToInterp,
                              &internalBuffer,
                              sourceChannel,
                              0,
-                             (numSamples - (size - sourceOffset2)) - numSamplesToInterp);
+                             (numSamples - firstChunk) - numSamplesToInterp);
     }
 
     return RingBufferStatus::ok;
@@ -242,20 +229,19 @@ RingBufferStatus RingBuffer::fetchInterpolated(juce::AudioBuffer<float>* destina
 
 RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destination, int numSamples, int delaySamples)
 {
-    int startRead = (((boundsLogHead - 1) * numSamples) - delaySamples) % size;
-
     if(numSamples == 0) {
         return RingBufferStatus::ok;
     }
 
-    int32_t sourceOffset = (size + startRead) % size;
+    const auto startRead = getOffset(numSamples, delaySamples);
+    const auto sourceOffset = int(startRead);
+    const auto firstChunk = int(size) - sourceOffset;
 
-    if((sourceOffset + numSamples) <= size) {
+    if((sourceOffset + numSamples) <= (int) size) {
         copyFromBufferRegionAdd(destination, 0, &internalBuffer, sourceOffset, numSamples);
     } else {
-        copyFromBufferRegionAdd(destination, 0, &internalBuffer, sourceOffset, size - sourceOffset);
-        copyFromBufferRegionAdd(
-            destination, size - sourceOffset, &internalBuffer, 0, numSamples - (size - sourceOffset));
+        copyFromBufferRegionAdd(destination, 0, &internalBuffer, sourceOffset, firstChunk);
+        copyFromBufferRegionAdd(destination, firstChunk, &internalBuffer, 0, numSamples - firstChunk);
     }
 
     return RingBufferStatus::ok;
@@ -267,26 +253,20 @@ RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destination,
                                       int numSamples,
                                       int delaySamples)
 {
-    int startRead = (((boundsLogHead - 1) * numSamples) - delaySamples) % size;
-
     if(numSamples == 0) {
         return RingBufferStatus::ok;
     }
 
-    int32_t sourceOffset = (size + startRead) % size;
+    const auto startRead = getOffset(numSamples, delaySamples);
+    const auto sourceOffset = int(startRead);
+    const auto firstChunk = int(size) - sourceOffset;
 
-    if((sourceOffset + numSamples) <= size) {
+    if((sourceOffset + numSamples) <= (int) size) {
         copyFromBufferRegionAdd(destination, destChannel, 0, &internalBuffer, sourceChannel, sourceOffset, numSamples);
     } else {
+        copyFromBufferRegionAdd(destination, destChannel, 0, &internalBuffer, sourceChannel, sourceOffset, firstChunk);
         copyFromBufferRegionAdd(
-            destination, destChannel, 0, &internalBuffer, sourceChannel, sourceOffset, size - sourceOffset);
-        copyFromBufferRegionAdd(destination,
-                                destChannel,
-                                size - sourceOffset,
-                                &internalBuffer,
-                                sourceChannel,
-                                0,
-                                numSamples - (size - sourceOffset));
+            destination, destChannel, firstChunk, &internalBuffer, sourceChannel, 0, numSamples - firstChunk);
     }
 
     return RingBufferStatus::ok;
@@ -299,28 +279,22 @@ RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destination,
                                       int delaySamples,
                                       float gain)
 {
-    int startRead = (((boundsLogHead - 1) * numSamples) - delaySamples) % size;
-
     if(numSamples == 0) {
         return RingBufferStatus::ok;
     }
 
-    int32_t sourceOffset = (size + startRead) % size;
+    const auto startRead = getOffset(numSamples, delaySamples);
+    const auto sourceOffset = int(startRead);
+    const auto firstChunk = int(size) - sourceOffset;
 
-    if((sourceOffset + numSamples) <= size) {
+    if((sourceOffset + numSamples) <= (int) size) {
         copyFromBufferRegion(
             destination, destChannel, 0, &internalBuffer, sourceChannel, sourceOffset, numSamples, gain);
     } else {
         copyFromBufferRegion(
-            destination, destChannel, 0, &internalBuffer, sourceChannel, sourceOffset, size - sourceOffset, gain);
-        copyFromBufferRegion(destination,
-                             destChannel,
-                             size - sourceOffset,
-                             &internalBuffer,
-                             sourceChannel,
-                             0,
-                             numSamples - (size - sourceOffset),
-                             gain);
+            destination, destChannel, 0, &internalBuffer, sourceChannel, sourceOffset, firstChunk, gain);
+        copyFromBufferRegion(
+            destination, destChannel, firstChunk, &internalBuffer, sourceChannel, 0, numSamples - firstChunk, gain);
     }
 
     return RingBufferStatus::ok;
@@ -340,14 +314,13 @@ RingBufferStatus RingBuffer::fetchInterpolatedAdd(juce::AudioBuffer<float>* dest
 
     int32_t sourceOffset1 = getOffset(numSamples, delaySamples1);
     int32_t sourceOffset2 = getOffset(numSamples, delaySamples2 - numSamplesToInterp);
-    if(sourceOffset2 == 65044) {
-    }
+
     auto y1 = internalBuffer.getSample(sourceChannel, sourceOffset1);
     auto y2 = internalBuffer.getSample(sourceChannel, sourceOffset1 + 1);
-    auto y3 = internalBuffer.getSample(sourceChannel, sourceOffset2); //
-    auto y4 = internalBuffer.getSample(sourceChannel, sourceOffset2 + 1); //
-    interpolator.interpolate(sourceChannel, y1, y2, y3, y4, numSamplesToInterp - 2);
+    auto y3 = internalBuffer.getSample(sourceChannel, sourceOffset2);
+    auto y4 = internalBuffer.getSample(sourceChannel, sourceOffset2 + 1);
 
+    interpolator.interpolate(sourceChannel, y1, y2, y3, y4, numSamplesToInterp - 2);
     destination->setSample(sourceChannel, 0, y1);
     destination->setSample(sourceChannel, 1, y2);
 
@@ -355,7 +328,10 @@ RingBufferStatus RingBuffer::fetchInterpolatedAdd(juce::AudioBuffer<float>* dest
         auto yi = interpolator.getNextValue(sourceChannel, i);
         destination->setSample(sourceChannel, i + 2, yi);
     }
-    if((sourceOffset2 + (numSamples - numSamplesToInterp)) <= size) {
+
+    const auto firstChunk = int(size) - sourceOffset2;
+
+    if((sourceOffset2 + (numSamples - numSamplesToInterp)) <= (int) size) {
         copyFromBufferRegionAdd(destination,
                                 destChannel,
                                 numSamplesToInterp,
@@ -364,20 +340,15 @@ RingBufferStatus RingBuffer::fetchInterpolatedAdd(juce::AudioBuffer<float>* dest
                                 sourceOffset2,
                                 numSamples - numSamplesToInterp);
     } else {
+        copyFromBufferRegionAdd(
+            destination, destChannel, numSamplesToInterp, &internalBuffer, sourceChannel, sourceOffset2, firstChunk);
         copyFromBufferRegionAdd(destination,
-                                destChannel,
-                                numSamplesToInterp,
-                                &internalBuffer,
-                                sourceChannel,
-                                size - sourceOffset2,
-                                sourceOffset2);
-        copyFromBufferRegionAdd(destination,
-                                size - sourceOffset2 + numSamplesToInterp,
+                                firstChunk + numSamplesToInterp,
                                 destChannel,
                                 &internalBuffer,
                                 sourceChannel,
                                 0,
-                                (numSamples - (size - sourceOffset2)) - numSamplesToInterp);
+                                (numSamples - firstChunk) - numSamplesToInterp);
     }
 
     return RingBufferStatus::ok;
