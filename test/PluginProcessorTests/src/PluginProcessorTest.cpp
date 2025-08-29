@@ -19,7 +19,7 @@ TEST_CASE("constructor sets up threshold and reference track")
 {
     audio_plugin::AudioPluginAudioProcessor plugin;
     CHECK(plugin.delayState.detectionThreshold == doctest::Approx(0.05f).epsilon(0.01));
-    CHECK(plugin.delayState.referenceTrack == doctest::Approx(0).epsilon(EPS));
+    CHECK(plugin.referenceTrack == doctest::Approx(0).epsilon(EPS));
 }
 
 TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine")
@@ -37,14 +37,14 @@ TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine"
     CHECK(plugin.bufferLength == samplesPerBlock);
     CHECK(plugin.samplesPerBlockExpected == samplesPerBlock);
     CHECK(plugin.maxDelayInSpl == 480);
-    CHECK(delayState.numInterpolationSamples == 96);
-    CHECK(delayState.inChannels == totalNumInputChannels);
+    CHECK(plugin.numInterpolationSamples == 96);
+    CHECK(plugin.inChannels == totalNumInputChannels);
 
     for(int ch = 0; ch < 2; ch++) {
         bool isActive = activeChannels->getReference(ch + 1);
         CHECK(isActive);
         CHECK(delayState.currentDelayValues[ch] == 0);
-        CHECK(delayState.previousDelayValues[ch] == 0);
+        CHECK(plugin.previousDelayValues[ch] == 0);
         CHECK(delayState.instantMaxAmplitude[ch] == doctest::Approx(delayState.detectionThreshold).epsilon(EPS));
         CHECK(delayState.maxGlobalAmplitude[ch] == doctest::Approx(delayState.detectionThreshold).epsilon(EPS));
         CHECK(delayState.averageAmplitude[ch] == doctest::Approx(0.0f).epsilon(EPS));
@@ -52,7 +52,7 @@ TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine"
     }
 
     auto expectedDelay =
-        juce::nextPowerOfTwo(plugin.maxDelayInSpl + (2 * samplesPerBlock) + delayState.numInterpolationSamples);
+        juce::nextPowerOfTwo(plugin.maxDelayInSpl + (2 * samplesPerBlock) + plugin.numInterpolationSamples);
     CHECK(plugin.ringBuffer.internalBuffer.getNumSamples() == expectedDelay);
     CHECK(plugin.ringBuffer.internalBuffer.getNumChannels() == totalNumInputChannels);
 }

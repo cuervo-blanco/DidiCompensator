@@ -22,40 +22,40 @@ void CrossCorrelation::initialize(int channelCount,
     numWindows = (windowSize / this->bufferSize) + 1;
 
     delayState = delaySetup;
-    delayState->minimumDelayInSamples = maxDelayInSamples;
-    delayState->channelsEnabledForAnalysis.resize(inputChannels);
+    results.minimumDelayInSamples = maxDelayInSamples;
+    results.channelsEnabledForAnalysis.resize(inputChannels);
 
     // Reset()
     for(int k = 0; k < inputChannels; k++) {
-        delayState->channelsEnabledForAnalysis.set(k, false);
+        results.channelsEnabledForAnalysis.set(k, false);
         for(int y = 0; y < numWindows; y++) {
-            setMatrixValue(&delayState->delayResults, k, y, 0.0f);
-            setMatrixValue(&delayState->sumResults, k, y, 0.0f);
-            setMatrixValue(&delayState->correlationResults, k, y, 0.0f);
-            setMatrixValue(&delayState->phaseResults, k, y, 0.0f);
-            setMatrixValue(&delayState->deltaPicoMax, k, y, 0.0f);
+            setMatrixValue(&results.delayResults, k, y, 0.0f);
+            setMatrixValue(&results.sumResults, k, y, 0.0f);
+            setMatrixValue(&results.correlationResults, k, y, 0.0f);
+            setMatrixValue(&results.phaseResults, k, y, 0.0f);
+            setMatrixValue(&results.deltaPicoMax, k, y, 0.0f);
         }
 
-        delayState->deltaSamples.set(k, 0);
+        results.deltaSamples.set(k, 0);
     }
 
     analysisBuffer.initialize(channelCount, this->bufferSize, numWindows);
     sampleBuffer.setSize(2, this->bufferSize * numWindows);
 
     auto fs = delaySetup->sampleRate;
-    auto coeff = juce::dsp::IIR::Coefficients<float>::makeBandPass(fs, 1000.0, 1.0f /* Q */);
+    auto coeff = juce::dsp::IIR::Coefficients<float>::makeBandPass(fs, 1000.0, 1.0f);
     analysisBandPassLeft.coefficients = coeff;
     analysisBandPassRight.coefficients = coeff;
 }
 
 void CrossCorrelation::enableAnalysisForChannel(int channel)
 {
-    delayState->channelsEnabledForAnalysis.set(channel, true);
+    results.channelsEnabledForAnalysis.set(channel, true);
 }
 
 void CrossCorrelation::disableAnalysisForChannel(int channel)
 {
-    delayState->channelsEnabledForAnalysis.set(channel, false);
+    results.channelsEnabledForAnalysis.set(channel, false);
 }
 
 void CrossCorrelation::pushBuffer(juce::AudioBuffer<float>* buffer)
@@ -67,7 +67,7 @@ void CrossCorrelation::analyzeChannels()
 {
     for(int Ch = 0; Ch < 2; Ch++) {
         delayState->instantMaxAmplitude.set(Ch, 0.0f);
-        bool canAnalyze = delayState->channelsEnabledForAnalysis.getUnchecked(Ch);
+        bool canAnalyze = results.channelsEnabledForAnalysis.getUnchecked(Ch);
         if(isReady && canAnalyze) {
             float maxDc = analysisBuffer.getMiddleBlockAmplitude(Ch); // get peak value from middle of Analisys buff
             float maxDcAnt = delayState->maxGlobalAmplitude.getUnchecked(Ch); // get last peak value
@@ -96,7 +96,7 @@ void CrossCorrelation::analyzeChannels()
     float max = 0.0f;
     float Chann = 0;
     for(int Ch = 0; Ch < 2; Ch++) {
-        bool canAnalyze = delayState->channelsEnabledForAnalysis.getUnchecked(Ch);
+        bool canAnalyze = results.channelsEnabledForAnalysis.getUnchecked(Ch);
         float MaxAct = delayState->instantMaxAmplitude.getUnchecked(Ch);
         if(canAnalyze && MaxAct > max) {
             max = MaxAct;
@@ -332,10 +332,10 @@ void CrossCorrelation::updateCorrelationStats(int channel, float correlation, fl
     bool noHubo = true;
 
     for(int i = 0; i < numWindows; i++) {
-        float DlyAct = getMatrixValue(&delayState->delayResults, channel, i);
+        float DlyAct = getMatrixValue(&results.delayResults, channel, i);
         float factDeltaPicoMax = 0.0f;
 
-        float deltaPicoMaxAct = getMatrixValue(&delayState->deltaPicoMax, channel, i);
+        float deltaPicoMaxAct = getMatrixValue(&results.deltaPicoMax, channel, i);
         if(deltaPicoMaxAct > 0) {
             factDeltaPicoMax = correlation / deltaPicoMaxAct;
         } else {
@@ -345,29 +345,29 @@ void CrossCorrelation::updateCorrelationStats(int channel, float correlation, fl
         const int tolerance = juce::roundToInt(0.05f * maxDelay); // 5 %
         //if (std::abs(DlyAct - delay) <= tolerance) {
         if(DlyAct - 20 < delay && DlyAct + 20 > delay) {
-            setMatrixValue(&delayState->delayResults, channel, i, (DlyAct + delay) / 2);
-            setMatrixValue(&delayState->correlationResults,
+            setMatrixValue(&results.delayResults, channel, i, (DlyAct + delay) / 2);
+            setMatrixValue(&results.correlationResults,
                            channel,
                            i,
-                           (getMatrixValue(&delayState->correlationResults, channel, i) + correlation) / 2);
+                           (getMatrixValue(&results.correlationResults, channel, i) + correlation) / 2);
 
             if(deltaPicoMaxAct < correlation) {
-                setMatrixValue(&delayState->deltaPicoMax, channel, i, correlation);
+                setMatrixValue(&results.deltaPicoMax, channel, i, correlation);
             } else {
-                setMatrixValue(&delayState->deltaPicoMax, channel, i, deltaPicoMaxAct - 0.0001f);
+                setMatrixValue(&results.deltaPicoMax, channel, i, deltaPicoMaxAct - 0.0001f);
             }
 
-            float sumResultsAct = getMatrixValue(&delayState->sumResults, channel, i);
+            float sumResultsAct = getMatrixValue(&results.sumResults, channel, i);
 
             if(sumResultsAct < 10) {
-                setMatrixValue(&delayState->sumResults, channel, i, sumResultsAct + factDeltaPicoMax);
+                setMatrixValue(&results.sumResults, channel, i, sumResultsAct + factDeltaPicoMax);
             }
 
             noHubo = false;
         } else {
-            float resSumAct = getMatrixValue(&delayState->sumResults, channel, i);
+            float resSumAct = getMatrixValue(&results.sumResults, channel, i);
             if(resSumAct > 0) {
-                setMatrixValue(&delayState->sumResults, channel, i, resSumAct - factDeltaPicoMax);
+                setMatrixValue(&results.sumResults, channel, i, resSumAct - factDeltaPicoMax);
             }
         }
     }
@@ -376,17 +376,17 @@ void CrossCorrelation::updateCorrelationStats(int channel, float correlation, fl
         int sumTemp = 20;
         int pos = 0;
         for(int o = 0 + 1; o < numWindows; o++) {
-            float resSumAct = getMatrixValue(&delayState->sumResults, channel, o);
+            float resSumAct = getMatrixValue(&results.sumResults, channel, o);
             if(sumTemp > resSumAct) {
                 sumTemp = resSumAct;
                 pos = o;
             }
         }
 
-        setMatrixValue(&delayState->correlationResults, channel, pos, correlation);
-        setMatrixValue(&delayState->phaseResults, channel, pos, phase);
-        setMatrixValue(&delayState->sumResults, channel, pos, 1.0f);
-        setMatrixValue(&delayState->delayResults, channel, pos, delay);
+        setMatrixValue(&results.correlationResults, channel, pos, correlation);
+        setMatrixValue(&results.phaseResults, channel, pos, phase);
+        setMatrixValue(&results.sumResults, channel, pos, 1.0f);
+        setMatrixValue(&results.delayResults, channel, pos, delay);
     }
 
     float coutSum = 0.0f;
@@ -394,21 +394,21 @@ void CrossCorrelation::updateCorrelationStats(int channel, float correlation, fl
     float coutDly = 0.0f;
 
     for(int o = 0; o < numWindows; o++) {
-        if(getMatrixValue(&delayState->sumResults, channel, o) > coutSum) {
-            coutSum = getMatrixValue(&delayState->sumResults, channel, o);
-            coutCorr = getMatrixValue(&delayState->correlationResults, channel, o);
-            coutDly = getMatrixValue(&delayState->delayResults, channel, o);
+        if(getMatrixValue(&results.sumResults, channel, o) > coutSum) {
+            coutSum = getMatrixValue(&results.sumResults, channel, o);
+            coutCorr = getMatrixValue(&results.correlationResults, channel, o);
+            coutDly = getMatrixValue(&results.delayResults, channel, o);
         }
     }
     float correlationSumIndicesCh = delayState->correlationSumIndices.getUnchecked(channel);
     if(coutSum > correlationSumIndicesCh) {
-        delayState->deltaSamples.set(channel, coutDly);
+        results.deltaSamples.set(channel, coutDly);
 
         int max = 0;
         int min = 800;
 
-        for(int i = 1; i < delayState->deltaSamples.size(); i++) {
-            int numAct = delayState->deltaSamples.getUnchecked(i);
+        for(int i = 1; i < results.deltaSamples.size(); i++) {
+            int numAct = results.deltaSamples.getUnchecked(i);
             if(numAct > max) {
                 max = numAct;
             } else if(numAct < min) {
@@ -416,22 +416,22 @@ void CrossCorrelation::updateCorrelationStats(int channel, float correlation, fl
             }
         }
 
-        if(delayState->minimumDelayInSamples > min || delayState->minimumDelayInSamples < min - 20) {
-            delayState->minimumDelayInSamples = min;
+        if(results.minimumDelayInSamples > min || results.minimumDelayInSamples < min - 20) {
+            results.minimumDelayInSamples = min;
         }
 
         int dlyAct = 0;
         int dlyAnt = delayState->currentDelayValues.getUnchecked(channel);
-        if(delayState->minimumDelayInSamples < 0) {
-            delayState->currentDelayValues.set(0, std::abs(delayState->minimumDelayInSamples));
-            for(int i = 1; i < delayState->deltaSamples.size(); i++) {
-                dlyAct = std::abs(delayState->deltaSamples.getUnchecked(i) - delayState->minimumDelayInSamples);
+        if(results.minimumDelayInSamples < 0) {
+            delayState->currentDelayValues.set(0, std::abs(results.minimumDelayInSamples));
+            for(int i = 1; i < results.deltaSamples.size(); i++) {
+                dlyAct = std::abs(results.deltaSamples.getUnchecked(i) - results.minimumDelayInSamples);
                 delayState->currentDelayValues.set(i, dlyAct);
             }
         } else {
             delayState->currentDelayValues.set(0, 0);
-            for(int i = 1; i < delayState->deltaSamples.size(); i++) {
-                dlyAct = delayState->deltaSamples.getUnchecked(i);
+            for(int i = 1; i < results.deltaSamples.size(); i++) {
+                dlyAct = results.deltaSamples.getUnchecked(i);
                 delayState->currentDelayValues.set(i, dlyAct);
             }
         }
@@ -470,7 +470,7 @@ float CrossCorrelation::estimateSubSampleDelay(const std::vector<float>& corr, i
 
 juce::Array<bool>* CrossCorrelation::getActiveChannelsForAnalysis()
 {
-    return &delayState->channelsEnabledForAnalysis;
+    return &results.channelsEnabledForAnalysis;
 }
 
 } // namespace audio_plugin::dsp

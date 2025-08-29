@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PeakFinder.h"
+#include "Results.h"
 #include "DidiCompensate/core/AnalysisBuffer.h"
 #include "DidiCompensate/core/DelayState.h"
 
@@ -62,10 +63,11 @@ private:
 
     core::DelayState* delayState;
     core::AnalysisBuffer analysisBuffer;
+    core::Results results;
 
     juce::AudioBuffer<float> sampleBuffer;
-    juce::Array<float> correlationResults;
-    std::vector<float> correlationResultsVector;
+    juce::Array<float> correlationResults; // Already
+    std::vector<float> correlationResultsVector; // Already
 
     PeakFinder peakFinder;
     int bufferSize;

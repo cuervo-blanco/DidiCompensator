@@ -3,30 +3,13 @@
 
 namespace audio_plugin::core {
 struct DelayState {
-    // PluginProcessor, Visu
-    bool compensationEnabled {true};
-    juce::Array<int> previousDelayValues;
-    int inChannels;
-    int referenceTrack;
-    int numInterpolationSamples;
-
-    // XCorr,Visu, PluginProcessor
-    juce::Array<float> instantMaxAmplitude;
+    // XCorr,  PluginProcessor
+    double sampleRate;
     float detectionThreshold;
+    juce::Array<float> instantMaxAmplitude;
     juce::Array<float> maxGlobalAmplitude;
     juce::Array<float> averageAmplitude;
     juce::Array<int> currentDelayValues;
     juce::Array<float> correlationSumIndices;
-    double sampleRate;
-
-    //XCorr, Visu
-    juce::Array<float> correlationResults;
-    juce::Array<float> phaseResults;
-    juce::Array<float> sumResults;
-    juce::Array<float> delayResults;
-    juce::Array<float> deltaPicoMax;
-    juce::Array<int> deltaSamples;
-    juce::Array<bool> channelsEnabledForAnalysis;
-    int minimumDelayInSamples;
 };
 } // namespace audio_plugin::core

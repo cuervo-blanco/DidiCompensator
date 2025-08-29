@@ -63,6 +63,12 @@ private:
     int maxDelayInSpl = 480;
     int correlationWindowSize = 4096;
 
+    bool compensationEnabled {true};
+    juce::Array<int> previousDelayValues;
+    int inChannels;
+    int referenceTrack;
+    int numInterpolationSamples;
+
     struct BufferWrapper {
         juce::AudioBuffer<float>* buffer = nullptr;
     } bufferToFill;

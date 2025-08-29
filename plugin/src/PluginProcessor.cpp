@@ -16,7 +16,7 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
       apvts(*this, nullptr, "Parameters", createParameterLayout())
 {
     delayState.detectionThreshold = 0.05f;
-    delayState.referenceTrack = 0;
+    referenceTrack = 0;
 }
 
 AudioPluginAudioProcessor::~AudioPluginAudioProcessor()
@@ -94,9 +94,9 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     const double targetMs = 2.0;
     int interp = (int) std::round(sampleRate * (targetMs / 1000.0));
     interp = juce::jlimit(16, 256, interp);
-    delayState.numInterpolationSamples = interp;
+    numInterpolationSamples = interp;
 
-    delayState.inChannels = maxInputChannels;
+    inChannels = maxInputChannels;
     delayState.sampleRate = sampleRate;
 
     samplesPerBlockExpected = samplesPerBlock > 0 ? samplesPerBlock : getBlockSize();
@@ -106,15 +106,14 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     bufferLength = juce::nextPowerOfTwo(samplesPerBlockExpected);
 
     correlationWindowSize = 1024;
-    xcorr.initialize(
-        maxInputChannels, delayState.referenceTrack, correlationWindowSize, maxDelayInSpl, bufferLength, &delayState);
+    xcorr.initialize(maxInputChannels, referenceTrack, correlationWindowSize, maxDelayInSpl, bufferLength, &delayState);
 
     xcorr.enableAnalysisForChannel(1);
     xcorr.enableAnalysisForChannel(2);
 
     for(int ch = 0; ch < 2; ch++) {
         delayState.currentDelayValues.set(ch, 0);
-        delayState.previousDelayValues.set(ch, 0);
+        previousDelayValues.set(ch, 0);
         delayState.instantMaxAmplitude.set(ch, delayState.detectionThreshold);
         delayState.maxGlobalAmplitude.set(ch, delayState.detectionThreshold);
         delayState.averageAmplitude.set(ch, 0.0f);
@@ -123,7 +122,7 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
 
     const auto block = (uint32_t) samplesPerBlock;
     const auto maxDelay = (uint32_t) maxDelayInSpl;
-    const auto interpTail = (uint32_t) delayState.numInterpolationSamples;
+    const auto interpTail = (uint32_t) numInterpolationSamples;
     const auto guard = block;
 
     const auto need = maxDelay + block + guard + interpTail;
@@ -135,7 +134,7 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     }
     ringBufferSize = core::nextPowerOfTwo(ringBufferSize);
 
-    ringBuffer.allocate(delayState.inChannels, ringBufferSize);
+    ringBuffer.allocate(inChannels, ringBufferSize);
     lmsFilter.prepare(sampleRate);
 }
 
@@ -176,22 +175,22 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
 
     xcorr.pushBuffer(&buffer);
     ringBuffer.store(&buffer, 0);
-    int safeChannels = std::min(delayState.inChannels, buffer.getNumChannels());
+    int safeChannels = std::min(inChannels, buffer.getNumChannels());
 
-    const int refCh = delayState.referenceTrack;
+    const int refCh = referenceTrack;
     for(int ch = 0; ch < safeChannels; ++ch) {
         if(ch == refCh) {
             continue;
         }
         int dlyNuevo = delayState.currentDelayValues.getUnchecked(ch);
-        int dlyViejo = delayState.previousDelayValues.getUnchecked(ch);
+        int dlyViejo = previousDelayValues.getUnchecked(ch);
         if(dlyNuevo > dlyViejo + 15 || dlyNuevo < dlyViejo - 15) {
             buffer.clear(ch, 0, buffer.getNumSamples());
 
             ringBuffer.fetchInterpolated(
-                &buffer, ch, ch, buffer.getNumSamples(), dlyViejo, dlyNuevo, delayState.numInterpolationSamples);
+                &buffer, ch, ch, buffer.getNumSamples(), dlyViejo, dlyNuevo, numInterpolationSamples);
 
-            delayState.previousDelayValues.set(ch, dlyNuevo);
+            previousDelayValues.set(ch, dlyNuevo);
         } else {
             ringBuffer.fetch(&buffer, ch, ch, buffer.getNumSamples(), dlyViejo);
             ringBuffer.fetch(&buffer, ch, ch, buffer.getNumSamples(), dlyViejo);
