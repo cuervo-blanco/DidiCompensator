@@ -6,6 +6,9 @@ struct DelayState {
     // PluginProcessor, Visu
     bool compensationEnabled {true};
     juce::Array<int> previousDelayValues;
+    int inChannels;
+    int referenceTrack;
+    int numInterpolationSamples;
 
     // XCorr,Visu, PluginProcessor
     juce::Array<float> instantMaxAmplitude;
@@ -15,11 +18,6 @@ struct DelayState {
     juce::Array<int> currentDelayValues;
     juce::Array<float> correlationSumIndices;
     double sampleRate;
-
-    // PluginProcessor, Visu
-    int inChannels;
-    int referenceTrack;
-    int numInterpolationSamples;
 
     //XCorr, Visu
     juce::Array<float> correlationResults;

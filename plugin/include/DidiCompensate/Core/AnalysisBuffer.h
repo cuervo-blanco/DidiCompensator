@@ -4,11 +4,11 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace audio_plugin::core {
-class DelayBuffer
+class AnalysisBuffer
 {
 public:
-    DelayBuffer() = default;
-    ~DelayBuffer() = default;
+    AnalysisBuffer() = default;
+    ~AnalysisBuffer() = default;
 
     void initialize(int numChannels, int bufferSize, int numBlocks);
 
@@ -29,11 +29,11 @@ public:
 #else
 private:
 #endif
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DelayBuffer)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AnalysisBuffer)
     juce::AudioBuffer<float> dataBuffer;
+    juce::AudioBuffer<float> tmpBuffer;
     int writeIdx {0};
     int bufferSize;
     int numBlocks;
-    juce::AudioBuffer<float> tmpBuffer;
 };
 } // namespace audio_plugin::core

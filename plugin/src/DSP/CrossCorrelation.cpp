@@ -13,11 +13,11 @@ void CrossCorrelation::initialize(int channelCount,
                                   int bufferSize,
                                   core::DelayState* delaySetup)
 {
+    // Config()
     inputChannels = channelCount;
     referenceTrack = referenceTrackIndex;
     correlationWindowSize = windowSize;
     maxDelay = maxDelayInSamples;
-
     this->bufferSize = bufferSize;
     numWindows = (windowSize / this->bufferSize) + 1;
 
@@ -25,9 +25,9 @@ void CrossCorrelation::initialize(int channelCount,
     delayState->minimumDelayInSamples = maxDelayInSamples;
     delayState->channelsEnabledForAnalysis.resize(inputChannels);
 
+    // Reset()
     for(int k = 0; k < inputChannels; k++) {
         delayState->channelsEnabledForAnalysis.set(k, false);
-
         for(int y = 0; y < numWindows; y++) {
             setMatrixValue(&delayState->delayResults, k, y, 0.0f);
             setMatrixValue(&delayState->sumResults, k, y, 0.0f);
@@ -39,7 +39,7 @@ void CrossCorrelation::initialize(int channelCount,
         delayState->deltaSamples.set(k, 0);
     }
 
-    delayBuffer.initialize(channelCount, this->bufferSize, numWindows);
+    analysisBuffer.initialize(channelCount, this->bufferSize, numWindows);
     sampleBuffer.setSize(2, this->bufferSize * numWindows);
 
     auto fs = delaySetup->sampleRate;
@@ -60,7 +60,7 @@ void CrossCorrelation::disableAnalysisForChannel(int channel)
 
 void CrossCorrelation::pushBuffer(juce::AudioBuffer<float>* buffer)
 {
-    delayBuffer.pushBuffer(buffer);
+    analysisBuffer.pushBuffer(buffer);
 }
 
 void CrossCorrelation::analyzeChannels()
@@ -69,7 +69,7 @@ void CrossCorrelation::analyzeChannels()
         delayState->instantMaxAmplitude.set(Ch, 0.0f);
         bool canAnalyze = delayState->channelsEnabledForAnalysis.getUnchecked(Ch);
         if(isReady && canAnalyze) {
-            float maxDc = delayBuffer.getMiddleBlockAmplitude(Ch); // get peak value from middle of Analisys buff
+            float maxDc = analysisBuffer.getMiddleBlockAmplitude(Ch); // get peak value from middle of Analisys buff
             float maxDcAnt = delayState->maxGlobalAmplitude.getUnchecked(Ch); // get last peak value
             if(maxDc > maxDcAnt) { // if new peak is bigger than last peak
                 delayState->maxGlobalAmplitude.set(Ch, maxDc); // add to array of peaks per channel
@@ -77,7 +77,7 @@ void CrossCorrelation::analyzeChannels()
                 delayState->maxGlobalAmplitude.set(Ch, maxDcAnt - 0.0005f); // reduce value from peak
             }
 
-            float promDc = delayBuffer.getMeanAbsoluteValue(Ch); //get mean value from all Analisys buffer
+            float promDc = analysisBuffer.getMeanAbsoluteValue(Ch); //get mean value from all Analisys buffer
             float promDcAnt = delayState->averageAmplitude.getUnchecked(Ch); // get last mean value
             if(promDcAnt != 0) { // if is not the first time
                 delayState->averageAmplitude.set(Ch, (promDcAnt + promDc) / 2); //set prom of two mean values
@@ -113,7 +113,7 @@ void CrossCorrelation::applyCrossCorrelation(int channel)
     float maxDc = delayState->instantMaxAmplitude.getUnchecked(channel);
     float promDc = delayState->averageAmplitude.getUnchecked(channel);
 
-    float maxDcRef = delayBuffer.getMiddleBlockAmplitude(referenceTrack);
+    float maxDcRef = analysisBuffer.getMiddleBlockAmplitude(referenceTrack);
 
     float maxDcAntRef = delayState->maxGlobalAmplitude.getUnchecked(referenceTrack);
     if(maxDcRef > maxDcAntRef) {
@@ -121,15 +121,15 @@ void CrossCorrelation::applyCrossCorrelation(int channel)
     } else if(maxDcAntRef > delayState->detectionThreshold) {
         delayState->maxGlobalAmplitude.set(referenceTrack, maxDcAntRef - 0.0005f);
     }
-    float promDcRef = delayBuffer.getMeanAbsoluteValue(referenceTrack);
+    float promDcRef = analysisBuffer.getMeanAbsoluteValue(referenceTrack);
     delayState->averageAmplitude.set(referenceTrack, promDcRef);
     float thresholdInst =
         (delayState->maxGlobalAmplitude.getUnchecked(referenceTrack) * 0.8f) + (delayState->detectionThreshold * 0.2f);
     if(maxDcRef > delayState->detectionThreshold * 0.8f) { // agragar max - prom > 50% max
         isReady = false;
 
-        sampleBuffer.copyFrom(0, 0, delayBuffer.getLinearBufferPtr(referenceTrack), sampleBuffer.getNumSamples());
-        sampleBuffer.copyFrom(1, 0, delayBuffer.getLinearBufferPtr(channel), sampleBuffer.getNumSamples());
+        sampleBuffer.copyFrom(0, 0, analysisBuffer.getLinearBufferPtr(referenceTrack), sampleBuffer.getNumSamples());
+        sampleBuffer.copyFrom(1, 0, analysisBuffer.getLinearBufferPtr(channel), sampleBuffer.getNumSamples());
         normalize(&sampleBuffer); // Normalizar
 
         computeCrossCorrelationVector(&sampleBuffer, maxDelay); // Aplicar crossCorrelation

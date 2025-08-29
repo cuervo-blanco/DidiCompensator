@@ -1,9 +1,9 @@
-#include "DidiCompensate/core/DelayBuffer.h"
+#include "DidiCompensate/core/AnalysisBuffer.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 
 namespace audio_plugin::core {
 
-void DelayBuffer::initialize(int numChannels, int bufferSize, int numBlocks)
+void AnalysisBuffer::initialize(int numChannels, int bufferSize, int numBlocks)
 {
     const auto newNumSamples = bufferSize * numBlocks;
     dataBuffer.setSize(numChannels, newNumSamples);
@@ -14,7 +14,7 @@ void DelayBuffer::initialize(int numChannels, int bufferSize, int numBlocks)
 /**
  * @brief Copies samples from source into destination channel and updates the write index
  **/
-void DelayBuffer::pushBuffer(int destChannel, const float* source)
+void AnalysisBuffer::pushBuffer(int destChannel, const float* source)
 {
     const auto destStartSample = writeIdx * bufferSize;
     dataBuffer.copyFrom(destChannel, destStartSample, source, bufferSize);
@@ -24,7 +24,7 @@ void DelayBuffer::pushBuffer(int destChannel, const float* source)
 /**
  * @brief Copies samples from source into all channels and updates the write index
  **/
-void DelayBuffer::pushBuffer(juce::AudioBuffer<float>* source)
+void AnalysisBuffer::pushBuffer(juce::AudioBuffer<float>* source)
 {
     for(int destChannel = 0; destChannel < source->getNumChannels(); ++destChannel) {
         const auto* channelData = source->getReadPointer(destChannel);
@@ -36,11 +36,11 @@ void DelayBuffer::pushBuffer(juce::AudioBuffer<float>* source)
 }
 
 /**
- * @brief Returns audio from memory. Copies samples from channel of DelayBuffer's internal buffer into a linear buffer.
+ * @brief Returns audio from memory. Copies samples from channel of AnalysisBuffer's internal buffer into a linear buffer.
  * If write index is not 0 it implements a wraparound to fill the linear buffer.
 * @returns Linear Buffer juce::AudioBuffer<float>
  **/
-juce::AudioBuffer<float> DelayBuffer::getLinearBuffer(int sourceChannel)
+juce::AudioBuffer<float> AnalysisBuffer::getLinearBuffer(int sourceChannel)
 {
     const auto destChannel = 0;
     const auto destStartSample = 0;
@@ -68,11 +68,11 @@ juce::AudioBuffer<float> DelayBuffer::getLinearBuffer(int sourceChannel)
 }
 
 /**
- * @brief Copies samples from channel of DelayBuffer's internal buffer into DelayBuffer's temp buffer.
+ * @brief Copies samples from channel of AnalysisBuffer's internal buffer into AnalysisBuffer's temp buffer.
  * If write index is not 0 it implements a wraparound to fill the linear buffer.
  * @returns Pointer to temp buffer
  **/
-const float* DelayBuffer::getLinearBufferPtr(int sourceChannel)
+const float* AnalysisBuffer::getLinearBufferPtr(int sourceChannel)
 {
     const auto destChannel = 0;
     const auto destStartSample = 0;
@@ -103,12 +103,12 @@ const float* DelayBuffer::getLinearBufferPtr(int sourceChannel)
 }
 
 /**
- * @brief Returns the previous audio data from memory. Copies the previous block from the DelayBuffer's internal buffer and returns it.
+ * @brief Returns the previous audio data from memory. Copies the previous block from the AnalysisBuffer's internal buffer and returns it.
  * If writeIdx is 0 it implements wraparound to capture the last block from the buffer.
  * If writeIdx is not 0 it uses the previous index to capture the previous block.
 * @returns
  **/
-juce::AudioBuffer<float> DelayBuffer::getLastBuffer(int sourceChannel)
+juce::AudioBuffer<float> AnalysisBuffer::getLastBuffer(int sourceChannel)
 {
     const auto destChannel = 0;
     const auto destStartSample = 0;
@@ -128,7 +128,7 @@ juce::AudioBuffer<float> DelayBuffer::getLastBuffer(int sourceChannel)
 /**
 * @brief Iterates and compares all samples in the buffer and returns the highest value
 **/
-float DelayBuffer::getMaxAmplitude(int channel)
+float AnalysisBuffer::getMaxAmplitude(int channel)
 {
     auto maxSample = 0.0f;
     for(int i = 0; i < dataBuffer.getNumSamples(); i++) {
@@ -141,7 +141,7 @@ float DelayBuffer::getMaxAmplitude(int channel)
 /**
 * @brief Iterates and finds the last block's highest amplitude sample.
 **/
-float DelayBuffer::getLastBlockAmplitude(int channel)
+float AnalysisBuffer::getLastBlockAmplitude(int channel)
 {
     auto maxSample = 0.0f;
     auto readIdx = 0;
@@ -165,7 +165,7 @@ float DelayBuffer::getLastBlockAmplitude(int channel)
 /**
 * @brief Iterates and finds the highest amplitude in the middle block relative to the current block;
 **/
-float DelayBuffer::getMiddleBlockAmplitude(int channel)
+float AnalysisBuffer::getMiddleBlockAmplitude(int channel)
 {
     auto maxSample = 0.0f;
     int midBlockIdx = numBlocks / 2;
@@ -191,7 +191,7 @@ float DelayBuffer::getMiddleBlockAmplitude(int channel)
 /**
 * @brief Sums the absolute value of all the samples in the buffer and divides by N to get the MAV
 **/
-double DelayBuffer::getMeanAbsoluteValue(int channel)
+double AnalysisBuffer::getMeanAbsoluteValue(int channel)
 {
     auto absSum = 0.0;
     for(int i = 0; i < dataBuffer.getNumSamples(); i++) {

@@ -97,8 +97,8 @@ TEST_CASE("processBlock writes to ringBuffer and xcorr")
     juce::MidiBuffer midi;
     plugin.processBlock(buffer, midi);
 
-    CHECK(plugin.xcorr.delayBuffer.dataBuffer.getNumChannels() == channels);
-    CHECK(plugin.xcorr.delayBuffer.dataBuffer.getNumSamples() >= 10);
-    CHECK(plugin.xcorr.delayBuffer.dataBuffer.getSample(0, 10) == doctest::Approx(10.0f));
+    CHECK(plugin.xcorr.analysisBuffer.dataBuffer.getNumChannels() == channels);
+    CHECK(plugin.xcorr.analysisBuffer.dataBuffer.getNumSamples() >= 10);
+    CHECK(plugin.xcorr.analysisBuffer.dataBuffer.getSample(0, 10) == doctest::Approx(10.0f));
 }
 } //namespace

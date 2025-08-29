@@ -101,10 +101,13 @@ RingBufferStatus RingBuffer::store(const juce::AudioBuffer<float>* sourceBuffer,
 
     return RingBufferStatus::ok;
 }
+
 /**
-* @brief Copies samples from RingBuffer's internalBuffer to destination.
-* @param delaySamples Sets how many samples ago fetch.
-**/
+ * @brief Copy a past window from the ring into @p destination.
+ * Copies @p numSamples per channel starting @p delaySamples in the past (per getOffset),
+ * writing at index 0 of @p destination.
+ * @return RingBufferStatus::ok on success.
+ */
 RingBufferStatus RingBuffer::fetch(int numSamples, juce::AudioBuffer<float>* destination, int delaySamples)
 {
     if(numSamples <= 0) {
@@ -125,6 +128,12 @@ RingBufferStatus RingBuffer::fetch(int numSamples, juce::AudioBuffer<float>* des
     return RingBufferStatus::ok;
 }
 
+/**
+ * @brief Copy a past window from internalBuffer[channel] into destination[channel].
+ * Copies @p numSamples from @p sourceChannel to @p destChannel, starting
+ * @p delaySamples in the past (per getOffset). Writes at index 0 of @p destination.
+ * @return RingBufferStatus::ok on success.
+ */
 RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destination,
                                    int destChannel,
                                    int sourceChannel,
@@ -150,6 +159,13 @@ RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destination,
     return RingBufferStatus::ok;
 }
 
+/**
+ * @brief Copy a past window with gain from internalBuffer to @p destination.
+ * Copies @p numSamples from @p sourceChannel to @p destChannel starting
+ * @p delaySamples in the past (per getOffset), writing at index 0 and applying
+ * multiplicative @p gain.
+ * @return RingBufferStatus::ok on success.
+ */
 RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destination,
                                    int destChannel,
                                    int sourceChannel,
@@ -157,7 +173,7 @@ RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destination,
                                    int delaySamples,
                                    float gain)
 {
-    if(numSamples == 0) {
+    if(numSamples <= 0) {
         return RingBufferStatus::ok;
     }
 
@@ -178,6 +194,13 @@ RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destination,
     return RingBufferStatus::ok;
 }
 
+/**
+ * @brief Fetch with a linear crossfade between two delays.
+ * Writes @p numSamples to @p destination[@p destChannel] from @p sourceChannel,
+ * interpolating from @p delaySamples1 to @p delaySamples2 over the first
+ * @p numSamplesToInterp samples, then reading from @p delaySamples2 for the rest.
+ * @return RingBufferStatus::ok on success.
+ */
 RingBufferStatus RingBuffer::fetchInterpolated(juce::AudioBuffer<float>* destination,
                                                int destChannel,
                                                int sourceChannel,
@@ -186,7 +209,7 @@ RingBufferStatus RingBuffer::fetchInterpolated(juce::AudioBuffer<float>* destina
                                                int delaySamples2,
                                                int numSamplesToInterp)
 {
-    if(numSamples == 0) {
+    if(numSamples <= 0) {
         return RingBufferStatus::ok;
     }
 
@@ -227,9 +250,14 @@ RingBufferStatus RingBuffer::fetchInterpolated(juce::AudioBuffer<float>* destina
     return RingBufferStatus::ok;
 }
 
+/**
+ * @brief Add a past window into @p destination.
+ * Adds @p numSamples per channel starting @p delaySamples in the past (per getOffset) at index 0.
+ * @return RingBufferStatus::ok on success.
+ */
 RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destination, int numSamples, int delaySamples)
 {
-    if(numSamples == 0) {
+    if(numSamples <= 0) {
         return RingBufferStatus::ok;
     }
 
@@ -247,13 +275,18 @@ RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destination, int
     return RingBufferStatus::ok;
 }
 
+/**
+ * @brief Add a past window from @p sourceChannel into @p destination[@p destChannel].
+ * Adds @p numSamples starting @p delaySamples in the past, writing at index 0.
+ * @return RingBufferStatus::ok on success.
+ */
 RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destination,
                                       int destChannel,
                                       int sourceChannel,
                                       int numSamples,
                                       int delaySamples)
 {
-    if(numSamples == 0) {
+    if(numSamples <= 0) {
         return RingBufferStatus::ok;
     }
 
@@ -272,6 +305,11 @@ RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destination,
     return RingBufferStatus::ok;
 }
 
+/**
+ * @brief Add a past window with gain from @p sourceChannel to @p destination[@p destChannel].
+ * Adds @p numSamples starting @p delaySamples in the past, writing at index 0 and applying @p gain.
+ * @return RingBufferStatus::ok on success.
+ */
 RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destination,
                                       int destChannel,
                                       int sourceChannel,
@@ -279,7 +317,7 @@ RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destination,
                                       int delaySamples,
                                       float gain)
 {
-    if(numSamples == 0) {
+    if(numSamples <= 0) {
         return RingBufferStatus::ok;
     }
 
@@ -300,6 +338,12 @@ RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destination,
     return RingBufferStatus::ok;
 }
 
+/**
+ * @brief Interpolated add between two delays.
+ * Fills the first @p numSamplesToInterp samples by linearly interpolating from @p delaySamples1
+ * to @p delaySamples2, then adds the remaining samples from @p delaySamples2.
+ * @return RingBufferStatus::ok on success.
+ */
 RingBufferStatus RingBuffer::fetchInterpolatedAdd(juce::AudioBuffer<float>* destination,
                                                   int destChannel,
                                                   int sourceChannel,
@@ -308,7 +352,7 @@ RingBufferStatus RingBuffer::fetchInterpolatedAdd(juce::AudioBuffer<float>* dest
                                                   int delaySamples2,
                                                   int numSamplesToInterp)
 {
-    if(numSamples == 0) {
+    if(numSamples <= 0) {
         return RingBufferStatus::ok;
     }
 
@@ -354,6 +398,10 @@ RingBufferStatus RingBuffer::fetchInterpolatedAdd(juce::AudioBuffer<float>* dest
     return RingBufferStatus::ok;
 }
 
+/**
+ * @brief Compute a block-aligned read offset in the ring.
+ * @return Offset in [0, size).
+ */
 int32_t RingBuffer::getOffset(int numSamples, int delaySamples)
 {
     const auto smask = size - 1u;
@@ -365,6 +413,7 @@ int32_t RingBuffer::getOffset(int numSamples, int delaySamples)
     return static_cast<int32_t>(offset);
 }
 
+/** @brief Copy per-channel from @p sourceBuffer[start..] into @p destination[start..], clamped to available samples. */
 inline void RingBuffer::copyFromBuffer(juce::AudioBuffer<float>* destination,
                                        int destStartSample,
                                        const juce::AudioBuffer<float>* sourceBuffer,
@@ -385,6 +434,7 @@ inline void RingBuffer::copyFromBuffer(juce::AudioBuffer<float>* destination,
     }
 }
 
+/** @brief Copy all channels from @p sourceBuffer region into @p destination at @p destStartSample (clamped). */
 inline void RingBuffer::copyFromBufferRegion(juce::AudioBuffer<float>* destination,
                                              int destStartSample,
                                              juce::AudioBuffer<float>* sourceBuffer,
@@ -404,6 +454,7 @@ inline void RingBuffer::copyFromBufferRegion(juce::AudioBuffer<float>* destinati
     }
 }
 
+/** @brief Copy selected channel region from @p sourceBuffer to @p destination at @p destStartSample (clamped). */
 inline void RingBuffer::copyFromBufferRegion(juce::AudioBuffer<float>* destination,
                                              int destChannel,
                                              int destStartSample,
@@ -419,6 +470,7 @@ inline void RingBuffer::copyFromBufferRegion(juce::AudioBuffer<float>* destinati
     }
 }
 
+/** @brief Copy with gain: selected channel region from @p sourceBuffer to @p destination (clamped). */
 inline void RingBuffer::copyFromBufferRegion(juce::AudioBuffer<float>* destination,
                                              int destChannel,
                                              int destStartSample,
@@ -441,6 +493,7 @@ inline void RingBuffer::copyFromBufferRegion(juce::AudioBuffer<float>* destinati
     }
 }
 
+/** @brief Add (accumulate) all-channel region from @p sourceBuffer into @p destination at @p destStartSample. */
 inline void RingBuffer::copyFromBufferRegionAdd(juce::AudioBuffer<float>* destination,
                                                 int destStartSample,
                                                 juce::AudioBuffer<float>* sourceBuffer,
@@ -461,6 +514,7 @@ inline void RingBuffer::copyFromBufferRegionAdd(juce::AudioBuffer<float>* destin
     }
 }
 
+/** @brief Add (accumulate) selected channel region from @p sourceBuffer into @p destination (clamped). */
 inline void RingBuffer::copyFromBufferRegionAdd(juce::AudioBuffer<float>* destination,
                                                 int destChannel,
                                                 int destStartSample,
@@ -476,6 +530,7 @@ inline void RingBuffer::copyFromBufferRegionAdd(juce::AudioBuffer<float>* destin
     }
 }
 
+/** @brief Internal: add @p numSamples from source[channel,start] into destination[channel,start] with @p gain. */
 inline void RingBuffer::addBuffer(juce::AudioBuffer<float>* destination,
                                   int destChannel,
                                   int destStartSample,
@@ -500,6 +555,7 @@ inline void RingBuffer::addBuffer(juce::AudioBuffer<float>* destination,
     }
 }
 
+/** @brief Advance bounds log with (start,end) and sequence; lock-free via CAS. */
 void RingBuffer::updateBounds(int64_t newStart, int64_t newEnd)
 {
     auto const currentValue = static_cast<int32_t>(boundsLogHead);

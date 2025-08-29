@@ -1,7 +1,7 @@
 #pragma once
 
 #include "PeakFinder.h"
-#include "DidiCompensate/core/DelayBuffer.h"
+#include "DidiCompensate/core/AnalysisBuffer.h"
 #include "DidiCompensate/core/DelayState.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -61,7 +61,7 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CrossCorrelation)
 
     core::DelayState* delayState;
-    core::DelayBuffer delayBuffer;
+    core::AnalysisBuffer analysisBuffer;
 
     juce::AudioBuffer<float> sampleBuffer;
     juce::Array<float> correlationResults;
