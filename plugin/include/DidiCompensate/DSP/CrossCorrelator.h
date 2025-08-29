@@ -14,11 +14,11 @@
 #include <juce_dsp/juce_dsp.h>
 
 namespace audio_plugin::dsp {
-class CrossCorrelation : public juce::Timer
+class CrossCorrelator : public juce::Timer
 {
 public:
-    CrossCorrelation() = default;
-    ~CrossCorrelation() override = default;
+    CrossCorrelator() = default;
+    ~CrossCorrelator() override = default;
     void timerCallback() override;
 
     void initialize(double sampleRate,
@@ -35,9 +35,9 @@ public:
     void enableAnalysisForChannel(int channel);
     void disableAnalysisForChannel(int channel);
 
-    void applyCrossCorrelation(int channel);
-    void computeCrossCorrelation(juce::AudioBuffer<float>* buffer, int maxDelayInSamples);
-    void computeCrossCorrelationVector(juce::AudioBuffer<float>* buffer, int maxDelayInSamples);
+    void applyCrossCorrelator(int channel);
+    void computeCrossCorrelator(juce::AudioBuffer<float>* buffer, int maxDelayInSamples);
+    void computeCrossCorrelatorVector(juce::AudioBuffer<float>* buffer, int maxDelayInSamples);
 
     void normalize(juce::AudioBuffer<float>* buffer);
     void pushBuffer(juce::AudioBuffer<float>* buffer);
@@ -63,8 +63,7 @@ public:
 #else
 private:
 #endif
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CrossCorrelation)
-
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CrossCorrelator)
     core::DelayHistory* delayHistory;
     core::AnalysisBuffer analysisBuffer;
     core::Results results;

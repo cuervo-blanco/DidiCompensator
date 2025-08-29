@@ -7,10 +7,10 @@
 #include <juce_core/juce_core.h>
 
 #include <DidiCompensate/PluginProcessor.h>
-#include "DidiCompensate/dsp/CrossCorrelation.h"
+#include "DidiCompensate/dsp/CrossCorrelator.h"
 #include "DidiCompensate/core/DelayHistory.h"
 
-using audio_plugin::dsp::CrossCorrelation;
+using audio_plugin::dsp::CrossCorrelator;
 namespace core = audio_plugin::core;
 
 static constexpr double sampleRate = 48000.0;
@@ -43,7 +43,7 @@ void initializeDelayHistory(core::DelayHistory& delayHistory, int inputChannels)
     }
 }
 
-void initializeDeltaSamples(CrossCorrelation& xcorr, int inputChannels)
+void initializeDeltaSamples(CrossCorrelator& xcorr, int inputChannels)
 {
     xcorr.amplitudeStats.averageAmplitude.resize(inputChannels);
     xcorr.amplitudeStats.instantMaxAmplitude.resize(inputChannels);
@@ -59,10 +59,10 @@ void initializeDeltaSamples(CrossCorrelation& xcorr, int inputChannels)
     }
 }
 
-TEST_CASE("CrossCorrelation initialises its internal state")
+TEST_CASE("CrossCorrelator initialises its internal state")
 {
     core::DelayHistory dh;
-    CrossCorrelation xcorr;
+    CrossCorrelator xcorr;
     auto threshold = 0.5f;
 
     xcorr.initialize(sampleRate,
@@ -84,7 +84,7 @@ TEST_CASE("CrossCorrelation initialises its internal state")
 TEST_CASE("enableAnalysisForChannel / disableAnalysisForChannel")
 {
     core::DelayHistory dh;
-    CrossCorrelation xcorr;
+    CrossCorrelator xcorr;
     auto threshold = 0.5f;
     xcorr.initialize(sampleRate, channelCount, 0, windowSize, maxDelay, bufferSize, &dh, &threshold);
 
@@ -103,7 +103,7 @@ TEST_CASE("normalize brings peak to ±1.0")
         b.setSample(0, i, (float) i);
     }
 
-    CrossCorrelation tmp;
+    CrossCorrelator tmp;
     tmp.normalize(&b);
 
     float max = 0.f;
@@ -114,7 +114,7 @@ TEST_CASE("normalize brings peak to ±1.0")
     CHECK(max == doctest::Approx(1.0f));
 }
 
-TEST_CASE("computeCrossCorrelationVector findh the correct peak lag")
+TEST_CASE("computeCrossCorrelatorVector findh the correct peak lag")
 {
     constexpr int testDelay = 30;
 
@@ -123,7 +123,7 @@ TEST_CASE("computeCrossCorrelationVector findh the correct peak lag")
     plugin.prepareToPlay(48000.0, samplesPerBlock);
 
     core::DelayHistory dh = plugin.delayHistory;
-    CrossCorrelation xcorr;
+    CrossCorrelator xcorr;
     auto threshold = 0.5f;
 
     initializeDelayHistory(dh, 2);
@@ -143,7 +143,7 @@ TEST_CASE("computeCrossCorrelationVector findh the correct peak lag")
         globalSample += bufferSize;
     }
 
-    xcorr.analyzeChannels(); // will internally call computeCrossCorrelationVector()
+    xcorr.analyzeChannels(); // will internally call computeCrossCorrelatorVector()
 
     CHECK(dh.currentDelayValues[1] == doctest::Approx(testDelay).epsilon(1.0)); // allow ±1 sample
 }
@@ -154,7 +154,7 @@ TEST_CASE("estimateSubSampleDelay gives zero offset for symmetrical parabola")
     const int peakIndex = 3;
     const int maxDelay = 10;
 
-    CrossCorrelation dummy;
+    CrossCorrelator dummy;
     float refined = dummy.estimateSubSampleDelay(corr, peakIndex, maxDelay);
 
     const float expected = (float) (peakIndex - maxDelay);
@@ -166,7 +166,7 @@ TEST_CASE("getDeltaPeaks and getMaxPeak produce correct metrics")
     std::vector<float> in {0.0f, 5.0f, 10.0f, 3.0f, 8.0f};
     std::vector<int> idx {2, 4, 1};
 
-    CrossCorrelation helper;
+    CrossCorrelator helper;
     CHECK(helper.getMaxPeak(in, idx) == doctest::Approx(10.0f));
     CHECK(helper.getDeltaPeaks(in, idx) == doctest::Approx((10.0f - 8.0f) * 100.0f / 10.0f));
 }

@@ -3,7 +3,7 @@
 #include "PluginEditor.h"
 #include "core/DelayHistory.h"
 #include "core/RingBuffer.h"
-#include "dsp/CrossCorrelation.h"
+#include "dsp/CrossCorrelator.h"
 #include "dsp/LMSFilter.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -55,7 +55,7 @@ private:
 
     core::DelayHistory delayHistory;
     core::RingBuffer ringBuffer;
-    dsp::CrossCorrelation xcorr;
+    dsp::CrossCorrelator xcorr;
     dsp::LMSFilter lmsFilter;
 
     int samplesPerBlockExpected = 512;

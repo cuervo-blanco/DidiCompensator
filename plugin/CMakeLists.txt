@@ -25,7 +25,7 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/core/RingBuffer.h
         ${INCLUDE_DIR}/core/AnalysisBuffer.h
         ${INCLUDE_DIR}/core/Interpolation.h
-        ${INCLUDE_DIR}/dsp/CrossCorrelation.h
+        ${INCLUDE_DIR}/dsp/CrossCorrelator.h
         ${INCLUDE_DIR}/dsp/PeakFinder.h
         ${INCLUDE_DIR}/dsp/Results.h
         ${INCLUDE_DIR}/dsp/AmplitudeStats.h
@@ -36,7 +36,7 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/RingBuffer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/AnalysisBuffer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/Interpolation.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/CrossCorrelation.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/CrossCorrelator.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/PeakFinder.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/LMSFilter.cpp
 )
