@@ -210,7 +210,7 @@ bool AudioPluginAudioProcessor::hasEditor() const
 
 juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor()
 {
-    return new audio_plugin::AudioPluginAudioProcessorEditor(*this, delayState);
+    return new audio_plugin::AudioPluginAudioProcessorEditor(*this);
 }
 
 void AudioPluginAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
