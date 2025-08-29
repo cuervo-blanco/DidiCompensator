@@ -6,51 +6,60 @@
 #include <juce_events/juce_events.h>
 
 namespace audio_plugin::dsp {
-void CrossCorrelator::initialize(double sampleRate,
-                                 int channelCount,
-                                 int referenceTrackIndex,
-                                 int windowSize,
-                                 int maxDelayInSamples,
-                                 int bufferSize,
-                                 core::DelayHistory* history,
-                                 float* threshold)
+
+void CrossCorrelator::setDelay(core::DelayHistory* history, int initialDelayRange)
 {
-    detectionThreshold = threshold;
-    inputChannels = channelCount;
-    referenceTrack = referenceTrackIndex;
-    correlationWindowSize = windowSize;
-    maxDelay = maxDelayInSamples;
-    this->bufferSize = bufferSize;
-    numWindows = (windowSize / this->bufferSize) + 1;
-
     delayHistory = history;
-    results.minimumDelayInSamples = maxDelayInSamples;
-    results.channelsEnabledForAnalysis.resize(inputChannels);
+    maxDelay = initialDelayRange;
+    results.minimumDelayInSamples = initialDelayRange;
+}
 
-    for(int k = 0; k < inputChannels; k++) {
-        amplitudeStats.instantMaxAmplitude.set(k, *detectionThreshold);
-        amplitudeStats.maxGlobalAmplitude.set(k, *detectionThreshold);
-        amplitudeStats.averageAmplitude.set(k, 0.0f);
-        correlationSumIndices.set(k, 0.0f);
-
-        results.channelsEnabledForAnalysis.set(k, false);
-        for(int y = 0; y < numWindows; y++) {
-            setMatrixValue(&results.delayResults, k, y, 0.0f);
-            setMatrixValue(&results.sumResults, k, y, 0.0f);
-            setMatrixValue(&results.correlationResults, k, y, 0.0f);
-            setMatrixValue(&results.phaseResults, k, y, 0.0f);
-            setMatrixValue(&results.deltaPicoMax, k, y, 0.0f);
-        }
-
-        results.deltaSamples.set(k, 0);
-    }
-
+void CrossCorrelator::setSize(int bufferSize, int windowSize, int channelCount)
+{
+    correlationWindowSize = windowSize;
+    this->bufferSize = bufferSize;
+    numWindows = (correlationWindowSize / this->bufferSize) + 1;
+    inputChannels = channelCount;
     analysisBuffer.initialize(channelCount, this->bufferSize, numWindows);
     sampleBuffer.setSize(2, this->bufferSize * numWindows);
+}
+void CrossCorrelator::setParameters(int referenceTrackIndex, float* threshold)
+{
+    referenceTrack = referenceTrackIndex;
+    detectionThreshold = threshold;
+}
 
+void CrossCorrelator::makeAnalysisBandPassCoeff(double sampleRate)
+{
     auto coeff = juce::dsp::IIR::Coefficients<float>::makeBandPass(sampleRate, 1000.0, 1.0f);
     analysisBandPassLeft.coefficients = coeff;
     analysisBandPassRight.coefficients = coeff;
+}
+
+void CrossCorrelator::clear()
+{
+    const int channels = (inputChannels > 0) ? inputChannels : 0;
+    const int windows = (numWindows > 0) ? numWindows : 0;
+    const float threshold = (detectionThreshold != nullptr) ? *detectionThreshold : 0.0f;
+
+    results.channelsEnabledForAnalysis.resize(channels);
+    for(int ch = 0; ch < channels; ch++) {
+        amplitudeStats.instantMaxAmplitude.set(ch, threshold);
+        amplitudeStats.maxGlobalAmplitude.set(ch, threshold);
+        amplitudeStats.averageAmplitude.set(ch, 0.0f);
+        correlationSumIndices.set(ch, 0.0f);
+
+        results.channelsEnabledForAnalysis.set(ch, false);
+        for(int win = 0; win < windows; win++) {
+            setMatrixValue(&results.delayResults, ch, win, 0.0f);
+            setMatrixValue(&results.sumResults, ch, win, 0.0f);
+            setMatrixValue(&results.correlationResults, ch, win, 0.0f);
+            setMatrixValue(&results.phaseResults, ch, win, 0.0f);
+            setMatrixValue(&results.deltaPicoMax, ch, win, 0.0f);
+        }
+
+        results.deltaSamples.set(ch, 0);
+    }
 }
 
 void CrossCorrelator::enableAnalysisForChannel(int channel)

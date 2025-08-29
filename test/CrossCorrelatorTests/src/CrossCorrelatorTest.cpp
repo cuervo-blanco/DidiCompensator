@@ -65,14 +65,11 @@ TEST_CASE("CrossCorrelator initialises its internal state")
     CrossCorrelator xcorr;
     auto threshold = 0.5f;
 
-    xcorr.initialize(sampleRate,
-                     channelCount,
-                     /*reference*/ 0,
-                     windowSize,
-                     maxDelay,
-                     bufferSize,
-                     &dh,
-                     &threshold);
+    xcorr.setDelay(&dh, maxDelay);
+    xcorr.setSize(bufferSize, windowSize, channelCount);
+    xcorr.setParameters(0, &threshold);
+    xcorr.makeAnalysisBandPassCoeff(sampleRate);
+    xcorr.clear();
 
     CHECK_EQ(xcorr.results.minimumDelayInSamples, maxDelay);
     CHECK_EQ(xcorr.results.channelsEnabledForAnalysis.size(), channelCount);
@@ -86,7 +83,12 @@ TEST_CASE("enableAnalysisForChannel / disableAnalysisForChannel")
     core::DelayHistory dh;
     CrossCorrelator xcorr;
     auto threshold = 0.5f;
-    xcorr.initialize(sampleRate, channelCount, 0, windowSize, maxDelay, bufferSize, &dh, &threshold);
+
+    xcorr.setDelay(&dh, maxDelay);
+    xcorr.setSize(bufferSize, windowSize, channelCount);
+    xcorr.setParameters(0, &threshold);
+    xcorr.makeAnalysisBandPassCoeff(sampleRate);
+    xcorr.clear();
 
     xcorr.enableAnalysisForChannel(1);
     CHECK(xcorr.results.channelsEnabledForAnalysis[1]);
@@ -129,7 +131,11 @@ TEST_CASE("computeCrossCorrelatorVector findh the correct peak lag")
     initializeDelayHistory(dh, 2);
     initializeDeltaSamples(xcorr, 2);
 
-    xcorr.initialize(sampleRate, channelCount, 0, windowSize, maxDelay, bufferSize, &dh, &threshold);
+    xcorr.setDelay(&dh, maxDelay);
+    xcorr.setSize(bufferSize, windowSize, channelCount);
+    xcorr.setParameters(0, &threshold);
+    xcorr.makeAnalysisBandPassCoeff(sampleRate);
+    xcorr.clear();
 
     xcorr.enableAnalysisForChannel(1);
 

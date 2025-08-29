@@ -105,14 +105,13 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     bufferLength = juce::nextPowerOfTwo(samplesPerBlockExpected);
 
     correlationWindowSize = 1024;
-    xcorr.initialize(sampleRate,
-                     maxInputChannels,
-                     referenceTrack,
-                     correlationWindowSize,
-                     maxDelayInSpl,
-                     bufferLength,
-                     &delayHistory,
-                     &detectionThreshold);
+
+    xcorr.setDelay(&delayHistory, maxDelayInSpl);
+    xcorr.setSize(bufferLength, correlationWindowSize, maxInputChannels);
+    xcorr.setParameters(referenceTrack, &detectionThreshold);
+    xcorr.makeAnalysisBandPassCoeff(sampleRate);
+
+    xcorr.clear();
 
     xcorr.enableAnalysisForChannel(1);
     xcorr.enableAnalysisForChannel(2);

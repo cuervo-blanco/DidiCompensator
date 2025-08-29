@@ -21,14 +21,11 @@ public:
     ~CrossCorrelator() override = default;
     void timerCallback() override;
 
-    void initialize(double sampleRate,
-                    int channelCount,
-                    int referenceTrackIndex,
-                    int windowSize,
-                    int maxDelayInSamples,
-                    int bufferSize,
-                    core::DelayHistory* delaySetup,
-                    float* threshold);
+    void setDelay(core::DelayHistory* history, int initialDelayRange);
+    void setSize(int bufferSize, int windowSize, int channelCount);
+    void setParameters(int referenceTrackIndex, float* threshold);
+    void makeAnalysisBandPassCoeff(double SampleRate);
+    void clear();
 
     void analyzeChannels();
     juce::Array<bool>* getActiveChannelsForAnalysis();
