@@ -1,7 +1,7 @@
 #pragma once
 
 #include "PluginEditor.h"
-#include "core/DelayState.h"
+#include "core/DelayHistory.h"
 #include "core/RingBuffer.h"
 #include "dsp/CrossCorrelation.h"
 #include "dsp/LMSFilter.h"
@@ -53,7 +53,7 @@ private:
 #endif
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
-    core::DelayState delayState;
+    core::DelayHistory delayHistory;
     core::RingBuffer ringBuffer;
     dsp::CrossCorrelation xcorr;
     dsp::LMSFilter lmsFilter;
@@ -68,6 +68,7 @@ private:
     int inChannels;
     int referenceTrack;
     int numInterpolationSamples;
+    float detectionThreshold;
 
     struct BufferWrapper {
         juce::AudioBuffer<float>* buffer = nullptr;

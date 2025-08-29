@@ -6,14 +6,16 @@
 #include <juce_events/juce_events.h>
 
 namespace audio_plugin::dsp {
-void CrossCorrelation::initialize(int channelCount,
+void CrossCorrelation::initialize(double sampleRate,
+                                  int channelCount,
                                   int referenceTrackIndex,
                                   int windowSize,
                                   int maxDelayInSamples,
                                   int bufferSize,
-                                  core::DelayState* delaySetup)
+                                  core::DelayHistory* history,
+                                  float* threshold)
 {
-    // Config()
+    detectionThreshold = threshold;
     inputChannels = channelCount;
     referenceTrack = referenceTrackIndex;
     correlationWindowSize = windowSize;
@@ -21,12 +23,16 @@ void CrossCorrelation::initialize(int channelCount,
     this->bufferSize = bufferSize;
     numWindows = (windowSize / this->bufferSize) + 1;
 
-    delayState = delaySetup;
+    delayHistory = history;
     results.minimumDelayInSamples = maxDelayInSamples;
     results.channelsEnabledForAnalysis.resize(inputChannels);
 
-    // Reset()
     for(int k = 0; k < inputChannels; k++) {
+        amplitudeStats.instantMaxAmplitude.set(k, *detectionThreshold);
+        amplitudeStats.maxGlobalAmplitude.set(k, *detectionThreshold);
+        amplitudeStats.averageAmplitude.set(k, 0.0f);
+        correlationSumIndices.set(k, 0.0f);
+
         results.channelsEnabledForAnalysis.set(k, false);
         for(int y = 0; y < numWindows; y++) {
             setMatrixValue(&results.delayResults, k, y, 0.0f);
@@ -42,8 +48,7 @@ void CrossCorrelation::initialize(int channelCount,
     analysisBuffer.initialize(channelCount, this->bufferSize, numWindows);
     sampleBuffer.setSize(2, this->bufferSize * numWindows);
 
-    auto fs = delaySetup->sampleRate;
-    auto coeff = juce::dsp::IIR::Coefficients<float>::makeBandPass(fs, 1000.0, 1.0f);
+    auto coeff = juce::dsp::IIR::Coefficients<float>::makeBandPass(sampleRate, 1000.0, 1.0f);
     analysisBandPassLeft.coefficients = coeff;
     analysisBandPassRight.coefficients = coeff;
 }
@@ -66,29 +71,29 @@ void CrossCorrelation::pushBuffer(juce::AudioBuffer<float>* buffer)
 void CrossCorrelation::analyzeChannels()
 {
     for(int Ch = 0; Ch < 2; Ch++) {
-        delayState->instantMaxAmplitude.set(Ch, 0.0f);
+        amplitudeStats.instantMaxAmplitude.set(Ch, 0.0f);
         bool canAnalyze = results.channelsEnabledForAnalysis.getUnchecked(Ch);
         if(isReady && canAnalyze) {
             float maxDc = analysisBuffer.getMiddleBlockAmplitude(Ch); // get peak value from middle of Analisys buff
-            float maxDcAnt = delayState->maxGlobalAmplitude.getUnchecked(Ch); // get last peak value
+            float maxDcAnt = amplitudeStats.maxGlobalAmplitude.getUnchecked(Ch); // get last peak value
             if(maxDc > maxDcAnt) { // if new peak is bigger than last peak
-                delayState->maxGlobalAmplitude.set(Ch, maxDc); // add to array of peaks per channel
-            } else if(maxDcAnt > delayState->detectionThreshold) { //else if bigger than threshold
-                delayState->maxGlobalAmplitude.set(Ch, maxDcAnt - 0.0005f); // reduce value from peak
+                amplitudeStats.maxGlobalAmplitude.set(Ch, maxDc); // add to array of peaks per channel
+            } else if(maxDcAnt > *detectionThreshold) { //else if bigger than threshold
+                amplitudeStats.maxGlobalAmplitude.set(Ch, maxDcAnt - 0.0005f); // reduce value from peak
             }
 
             float promDc = analysisBuffer.getMeanAbsoluteValue(Ch); //get mean value from all Analisys buffer
-            float promDcAnt = delayState->averageAmplitude.getUnchecked(Ch); // get last mean value
+            float promDcAnt = amplitudeStats.averageAmplitude.getUnchecked(Ch); // get last mean value
             if(promDcAnt != 0) { // if is not the first time
-                delayState->averageAmplitude.set(Ch, (promDcAnt + promDc) / 2); //set prom of two mean values
+                amplitudeStats.averageAmplitude.set(Ch, (promDcAnt + promDc) / 2); //set prom of two mean values
             } else
-                delayState->averageAmplitude.set(Ch, promDc); // else set actual mean value
+                amplitudeStats.averageAmplitude.set(Ch, promDc); // else set actual mean value
             // analyse dynamic to filter valid signals
             float thresholdInst =
-                (delayState->maxGlobalAmplitude.getUnchecked(Ch) * 0.5f) + (delayState->detectionThreshold * 0.5f);
+                (amplitudeStats.maxGlobalAmplitude.getUnchecked(Ch) * 0.5f) + (*detectionThreshold * 0.5f);
 
             if(maxDc > thresholdInst) { // detectar pico señal // agragar max - prom > 50% max
-                delayState->instantMaxAmplitude.set(Ch, maxDc);
+                amplitudeStats.instantMaxAmplitude.set(Ch, maxDc);
             }
         }
     }
@@ -97,7 +102,7 @@ void CrossCorrelation::analyzeChannels()
     float Chann = 0;
     for(int Ch = 0; Ch < 2; Ch++) {
         bool canAnalyze = results.channelsEnabledForAnalysis.getUnchecked(Ch);
-        float MaxAct = delayState->instantMaxAmplitude.getUnchecked(Ch);
+        float MaxAct = amplitudeStats.instantMaxAmplitude.getUnchecked(Ch);
         if(canAnalyze && MaxAct > max) {
             max = MaxAct;
             Chann = Ch;
@@ -110,22 +115,22 @@ void CrossCorrelation::analyzeChannels()
 
 void CrossCorrelation::applyCrossCorrelation(int channel)
 {
-    float maxDc = delayState->instantMaxAmplitude.getUnchecked(channel);
-    float promDc = delayState->averageAmplitude.getUnchecked(channel);
+    float maxDc = amplitudeStats.instantMaxAmplitude.getUnchecked(channel);
+    float promDc = amplitudeStats.averageAmplitude.getUnchecked(channel);
 
     float maxDcRef = analysisBuffer.getMiddleBlockAmplitude(referenceTrack);
 
-    float maxDcAntRef = delayState->maxGlobalAmplitude.getUnchecked(referenceTrack);
+    float maxDcAntRef = amplitudeStats.maxGlobalAmplitude.getUnchecked(referenceTrack);
     if(maxDcRef > maxDcAntRef) {
-        delayState->maxGlobalAmplitude.set(referenceTrack, maxDcRef);
-    } else if(maxDcAntRef > delayState->detectionThreshold) {
-        delayState->maxGlobalAmplitude.set(referenceTrack, maxDcAntRef - 0.0005f);
+        amplitudeStats.maxGlobalAmplitude.set(referenceTrack, maxDcRef);
+    } else if(maxDcAntRef > *detectionThreshold) {
+        amplitudeStats.maxGlobalAmplitude.set(referenceTrack, maxDcAntRef - 0.0005f);
     }
     float promDcRef = analysisBuffer.getMeanAbsoluteValue(referenceTrack);
-    delayState->averageAmplitude.set(referenceTrack, promDcRef);
+    amplitudeStats.averageAmplitude.set(referenceTrack, promDcRef);
     float thresholdInst =
-        (delayState->maxGlobalAmplitude.getUnchecked(referenceTrack) * 0.8f) + (delayState->detectionThreshold * 0.2f);
-    if(maxDcRef > delayState->detectionThreshold * 0.8f) { // agragar max - prom > 50% max
+        (amplitudeStats.maxGlobalAmplitude.getUnchecked(referenceTrack) * 0.8f) + (*detectionThreshold * 0.2f);
+    if(maxDcRef > *detectionThreshold * 0.8f) { // agragar max - prom > 50% max
         isReady = false;
 
         sampleBuffer.copyFrom(0, 0, analysisBuffer.getLinearBufferPtr(referenceTrack), sampleBuffer.getNumSamples());
@@ -400,7 +405,7 @@ void CrossCorrelation::updateCorrelationStats(int channel, float correlation, fl
             coutDly = getMatrixValue(&results.delayResults, channel, o);
         }
     }
-    float correlationSumIndicesCh = delayState->correlationSumIndices.getUnchecked(channel);
+    float correlationSumIndicesCh = correlationSumIndices.getUnchecked(channel);
     if(coutSum > correlationSumIndicesCh) {
         results.deltaSamples.set(channel, coutDly);
 
@@ -421,18 +426,18 @@ void CrossCorrelation::updateCorrelationStats(int channel, float correlation, fl
         }
 
         int dlyAct = 0;
-        int dlyAnt = delayState->currentDelayValues.getUnchecked(channel);
+        int dlyAnt = delayHistory->currentDelayValues.getUnchecked(channel);
         if(results.minimumDelayInSamples < 0) {
-            delayState->currentDelayValues.set(0, std::abs(results.minimumDelayInSamples));
+            delayHistory->currentDelayValues.set(0, std::abs(results.minimumDelayInSamples));
             for(int i = 1; i < results.deltaSamples.size(); i++) {
                 dlyAct = std::abs(results.deltaSamples.getUnchecked(i) - results.minimumDelayInSamples);
-                delayState->currentDelayValues.set(i, dlyAct);
+                delayHistory->currentDelayValues.set(i, dlyAct);
             }
         } else {
-            delayState->currentDelayValues.set(0, 0);
+            delayHistory->currentDelayValues.set(0, 0);
             for(int i = 1; i < results.deltaSamples.size(); i++) {
                 dlyAct = results.deltaSamples.getUnchecked(i);
-                delayState->currentDelayValues.set(i, dlyAct);
+                delayHistory->currentDelayValues.set(i, dlyAct);
             }
         }
 
@@ -442,12 +447,12 @@ void CrossCorrelation::updateCorrelationStats(int channel, float correlation, fl
         std::cout << "    countSum: ";
         std::cout << coutSum;
         std::cout << "    DlyRef: ";
-        std::cout << delayState->currentDelayValues.getUnchecked(0);
+        std::cout << delayHistory->currentDelayValues.getUnchecked(0);
         std::cout << "    DlyCh: ";
-        std::cout << delayState->currentDelayValues.getUnchecked(channel);
+        std::cout << delayHistory->currentDelayValues.getUnchecked(channel);
         std::cout << "\n";
         if(correlationSumIndicesCh <= 3) {
-            delayState->correlationSumIndices.set(channel, correlationSumIndicesCh + 0.5f);
+            correlationSumIndices.set(channel, correlationSumIndicesCh + 0.5f);
         }
     }
 }

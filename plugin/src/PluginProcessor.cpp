@@ -13,9 +13,9 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts(*this, nullptr, "Parameters", createParameterLayout())
+      apvts(*this, nullptr, "Parameters", createParameterLayout()),
+      detectionThreshold(0.05f)
 {
-    delayState.detectionThreshold = 0.05f;
     referenceTrack = 0;
 }
 
@@ -97,7 +97,6 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     numInterpolationSamples = interp;
 
     inChannels = maxInputChannels;
-    delayState.sampleRate = sampleRate;
 
     samplesPerBlockExpected = samplesPerBlock > 0 ? samplesPerBlock : getBlockSize();
     if(samplesPerBlockExpected <= 0) {
@@ -106,18 +105,21 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     bufferLength = juce::nextPowerOfTwo(samplesPerBlockExpected);
 
     correlationWindowSize = 1024;
-    xcorr.initialize(maxInputChannels, referenceTrack, correlationWindowSize, maxDelayInSpl, bufferLength, &delayState);
+    xcorr.initialize(sampleRate,
+                     maxInputChannels,
+                     referenceTrack,
+                     correlationWindowSize,
+                     maxDelayInSpl,
+                     bufferLength,
+                     &delayHistory,
+                     &detectionThreshold);
 
     xcorr.enableAnalysisForChannel(1);
     xcorr.enableAnalysisForChannel(2);
 
     for(int ch = 0; ch < 2; ch++) {
-        delayState.currentDelayValues.set(ch, 0);
-        previousDelayValues.set(ch, 0);
-        delayState.instantMaxAmplitude.set(ch, delayState.detectionThreshold);
-        delayState.maxGlobalAmplitude.set(ch, delayState.detectionThreshold);
-        delayState.averageAmplitude.set(ch, 0.0f);
-        delayState.correlationSumIndices.set(ch, 0.0f);
+        delayHistory.currentDelayValues.set(ch, 0);
+        delayHistory.previousDelayValues.set(ch, 0);
     }
 
     const auto block = (uint32_t) samplesPerBlock;
@@ -182,15 +184,15 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         if(ch == refCh) {
             continue;
         }
-        int dlyNuevo = delayState.currentDelayValues.getUnchecked(ch);
-        int dlyViejo = previousDelayValues.getUnchecked(ch);
+        int dlyNuevo = delayHistory.currentDelayValues.getUnchecked(ch);
+        int dlyViejo = delayHistory.previousDelayValues.getUnchecked(ch);
         if(dlyNuevo > dlyViejo + 15 || dlyNuevo < dlyViejo - 15) {
             buffer.clear(ch, 0, buffer.getNumSamples());
 
             ringBuffer.fetchInterpolated(
                 &buffer, ch, ch, buffer.getNumSamples(), dlyViejo, dlyNuevo, numInterpolationSamples);
 
-            previousDelayValues.set(ch, dlyNuevo);
+            delayHistory.previousDelayValues.set(ch, dlyNuevo);
         } else {
             ringBuffer.fetch(&buffer, ch, ch, buffer.getNumSamples(), dlyViejo);
             ringBuffer.fetch(&buffer, ch, ch, buffer.getNumSamples(), dlyViejo);

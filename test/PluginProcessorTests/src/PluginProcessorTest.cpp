@@ -18,7 +18,7 @@ void fillBuffer(juce::AudioBuffer<float>& buffer)
 TEST_CASE("constructor sets up threshold and reference track")
 {
     audio_plugin::AudioPluginAudioProcessor plugin;
-    CHECK(plugin.delayState.detectionThreshold == doctest::Approx(0.05f).epsilon(0.01));
+    CHECK(plugin.detectionThreshold == doctest::Approx(0.05f).epsilon(0.01));
     CHECK(plugin.referenceTrack == doctest::Approx(0).epsilon(EPS));
 }
 
@@ -29,7 +29,8 @@ TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine"
     plugin.prepareToPlay(48000.0, samplesPerBlock);
 
     auto& xcorr = plugin.xcorr;
-    auto delayState = plugin.delayState;
+    auto& amplitudeStats = plugin.xcorr.amplitudeStats;
+    auto delayHistory = plugin.delayHistory;
     auto* activeChannels = xcorr.getActiveChannelsForAnalysis();
     auto totalNumInputChannels = plugin.getTotalNumInputChannels();
 
@@ -43,12 +44,12 @@ TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine"
     for(int ch = 0; ch < 2; ch++) {
         bool isActive = activeChannels->getReference(ch + 1);
         CHECK(isActive);
-        CHECK(delayState.currentDelayValues[ch] == 0);
+        CHECK(delayHistory.currentDelayValues[ch] == 0);
         CHECK(plugin.previousDelayValues[ch] == 0);
-        CHECK(delayState.instantMaxAmplitude[ch] == doctest::Approx(delayState.detectionThreshold).epsilon(EPS));
-        CHECK(delayState.maxGlobalAmplitude[ch] == doctest::Approx(delayState.detectionThreshold).epsilon(EPS));
-        CHECK(delayState.averageAmplitude[ch] == doctest::Approx(0.0f).epsilon(EPS));
-        CHECK(delayState.correlationSumIndices[ch] == doctest::Approx(0.0f).epsilon(EPS));
+        CHECK(amplitudeStats.instantMaxAmplitude[ch] == doctest::Approx(plugin.detectionThreshold).epsilon(EPS));
+        CHECK(amplitudeStats.maxGlobalAmplitude[ch] == doctest::Approx(plugin.detectionThreshold).epsilon(EPS));
+        CHECK(amplitudeStats.averageAmplitude[ch] == doctest::Approx(0.0f).epsilon(EPS));
+        CHECK(xcorr.correlationSumIndices[ch] == doctest::Approx(0.0f).epsilon(EPS));
     }
 
     auto expectedDelay =

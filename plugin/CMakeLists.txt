@@ -20,6 +20,7 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/PluginProcessor.h
         ${INCLUDE_DIR}/PluginEditor.h
         ${INCLUDE_DIR}/core/Utils.h
+        ${INCLUDE_DIR}/core/DelayHistory.h
         ${INCLUDE_DIR}/core/ChannelFormat.h
         ${INCLUDE_DIR}/core/RingBuffer.h
         ${INCLUDE_DIR}/core/AnalysisBuffer.h
@@ -27,6 +28,7 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/dsp/CrossCorrelation.h
         ${INCLUDE_DIR}/dsp/PeakFinder.h
         ${INCLUDE_DIR}/dsp/Results.h
+        ${INCLUDE_DIR}/dsp/AmplitudeStats.h
         ${INCLUDE_DIR}/dsp/LMSFilter.h
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp

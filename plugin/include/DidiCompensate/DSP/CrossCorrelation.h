@@ -2,8 +2,10 @@
 
 #include "PeakFinder.h"
 #include "Results.h"
+#include "AmplitudeStats.h"
+
 #include "DidiCompensate/core/AnalysisBuffer.h"
-#include "DidiCompensate/core/DelayState.h"
+#include "DidiCompensate/core/DelayHistory.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
@@ -19,12 +21,14 @@ public:
     ~CrossCorrelation() override = default;
     void timerCallback() override;
 
-    void initialize(int channelCount,
+    void initialize(double sampleRate,
+                    int channelCount,
                     int referenceTrackIndex,
                     int windowSize,
                     int maxDelayInSamples,
                     int bufferSize,
-                    core::DelayState* delaySetup);
+                    core::DelayHistory* delaySetup,
+                    float* threshold);
 
     void analyzeChannels();
     juce::Array<bool>* getActiveChannelsForAnalysis();
@@ -61,13 +65,17 @@ private:
 #endif
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CrossCorrelation)
 
-    core::DelayState* delayState;
+    core::DelayHistory* delayHistory;
     core::AnalysisBuffer analysisBuffer;
     core::Results results;
+    core::AmplitudeStats amplitudeStats;
+
+    float* detectionThreshold;
 
     juce::AudioBuffer<float> sampleBuffer;
-    juce::Array<float> correlationResults; // Already
-    std::vector<float> correlationResultsVector; // Already
+    juce::Array<float> correlationResults; // repeated inside results
+    std::vector<float> correlationResultsVector;
+    juce::Array<float> correlationSumIndices;
 
     PeakFinder peakFinder;
     int bufferSize;
