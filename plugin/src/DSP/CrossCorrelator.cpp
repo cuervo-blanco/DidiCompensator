@@ -7,6 +7,9 @@
 
 namespace audio_plugin::dsp {
 
+/**
+* @brief Sets delay history and initializes maximum and minimum delay values.
+**/
 void CrossCorrelator::setDelay(core::DelayHistory* history, int initialDelayRange)
 {
     delayHistory = history;
@@ -14,6 +17,9 @@ void CrossCorrelator::setDelay(core::DelayHistory* history, int initialDelayRang
     results.minimumDelayInSamples = initialDelayRange;
 }
 
+/**
+* @brief Configures buffer size, window size, and channel count for analysis.
+**/
 void CrossCorrelator::setSize(int bufferSize, int windowSize, int channelCount)
 {
     correlationWindowSize = windowSize;
@@ -23,12 +29,18 @@ void CrossCorrelator::setSize(int bufferSize, int windowSize, int channelCount)
     analysisBuffer.initialize(channelCount, this->bufferSize, numWindows);
     sampleBuffer.setSize(2, this->bufferSize * numWindows);
 }
+
+/**
+* @brief Defines reference track index and detection threshold.
+**/
 void CrossCorrelator::setParameters(int referenceTrackIndex, float* threshold)
 {
     referenceTrack = referenceTrackIndex;
     detectionThreshold = threshold;
 }
-
+/**
+* @brief Creates band-pass filter coefficients for analysis.
+**/
 void CrossCorrelator::makeAnalysisBandPassCoeff(double sampleRate)
 {
     auto coeff = juce::dsp::IIR::Coefficients<float>::makeBandPass(sampleRate, 1000.0, 1.0f);
@@ -36,6 +48,9 @@ void CrossCorrelator::makeAnalysisBandPassCoeff(double sampleRate)
     analysisBandPassRight.coefficients = coeff;
 }
 
+/**
+* @brief Resets all analysis results and amplitude statistics to initial state.
+**/
 void CrossCorrelator::clear()
 {
     const int channels = (inputChannels > 0) ? inputChannels : 0;
