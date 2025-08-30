@@ -90,7 +90,6 @@ void AudioPluginAudioProcessor::changeProgramName(int index, const juce::String&
 void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     auto maxInputChannels = getTotalNumInputChannels();
-    const auto refTrack = static_cast<int>(referenceTrack->load(std::memory_order_relaxed));
 
     const double targetMs = 2.0;
     int interp = (int) std::round(sampleRate * (targetMs / 1000.0));
@@ -109,7 +108,7 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
 
     xcorr.setDelay(&delayHistory, maxDelayInSpl);
     xcorr.setSize(bufferLength, correlationWindowSize, maxInputChannels);
-    xcorr.setParameters(refTrack, detectionThreshold);
+    xcorr.setParameters(referenceTrack, detectionThreshold);
     xcorr.makeAnalysisBandPassCoeff(sampleRate);
 
     xcorr.clear();

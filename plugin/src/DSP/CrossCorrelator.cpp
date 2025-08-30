@@ -34,7 +34,7 @@ void CrossCorrelator::setSize(int bufferSize, int windowSize, int channelCount)
 /**
 * @brief Defines reference track index and detection threshold.
 **/
-void CrossCorrelator::setParameters(int referenceTrackIndex, const std::atomic<float>* threshold)
+void CrossCorrelator::setParameters(const std::atomic<float>* referenceTrackIndex, const std::atomic<float>* threshold)
 {
     referenceTrack = referenceTrackIndex;
     detectionThreshold = threshold;
@@ -94,6 +94,11 @@ void CrossCorrelator::pushBuffer(juce::AudioBuffer<float>* buffer)
     analysisBuffer.pushBuffer(buffer);
 }
 
+/**
+ * @brief Updates amplitude statistics for a channel, applying decay and mean smoothing,
+ *        then sets an instantaneous peak if the signal exceeds an adaptive threshold
+ *        (midpoint between global max and base threshold).
+ */
 void CrossCorrelator::analyzeChannel(int channel)
 {
     const float threshold =
@@ -120,13 +125,16 @@ void CrossCorrelator::analyzeChannel(int channel)
             stats.averageAmplitude.set(channel, (float) meanAbsolute);
         }
 
-        auto adaptiveThreshold = (stats.maxGlobalAmplitude.getUnchecked(channel) * 0.5f) + (threshold * 0.5f);
+        auto adaptiveThreshold = getAdaptiveThreshold(channel, threshold, 0.5f);
         if(baselineAmp > adaptiveThreshold) {
             stats.instantMaxAmplitude.set(channel, baselineAmp);
         }
     }
 }
 
+/**
+ * @brief Analyze all channels by updating amplitude statistics per channel.
+ */
 void CrossCorrelator::analyzeChannels(int numChannels)
 {
     for(int ch = 0; ch < numChannels; ch++) {
@@ -134,6 +142,9 @@ void CrossCorrelator::analyzeChannels(int numChannels)
     }
 }
 
+/**
+ * @brief Select the dominant channel by instantaneous amplitude and apply cross-correlation if active.
+ */
 void CrossCorrelator::applyCrossCorrelation()
 {
     float maxAmplitude = 0.0f;
@@ -155,26 +166,24 @@ void CrossCorrelator::apply(int channel)
 {
     const float threshold =
         (bool) detectionThreshold ? detectionThreshold->load(std::memory_order_relaxed) : defaultThreshold;
+    const auto refTrack =
+        (bool) referenceTrack ? (int) referenceTrack->load(std::memory_order_relaxed) : defaultRefTrack;
 
-    float maxDc = stats.instantMaxAmplitude.getUnchecked(channel);
-    float promDc = stats.averageAmplitude.getUnchecked(channel);
-
-    float maxDcRef = analysisBuffer.getReferenceBlockAmplitude(referenceTrack);
-
-    float maxDcAntRef = stats.maxGlobalAmplitude.getUnchecked(referenceTrack);
-    if(maxDcRef > maxDcAntRef) {
-        stats.maxGlobalAmplitude.set(referenceTrack, maxDcRef);
-    } else if(maxDcAntRef > threshold) {
-        stats.maxGlobalAmplitude.set(referenceTrack, maxDcAntRef - 0.0005f);
+    float referenceAmp = analysisBuffer.getReferenceBlockAmplitude(refTrack);
+    float prevMaxAmp = stats.maxGlobalAmplitude.getUnchecked(refTrack);
+    if(referenceAmp > prevMaxAmp) {
+        stats.maxGlobalAmplitude.set(refTrack, referenceAmp);
+    } else if(prevMaxAmp > threshold) {
+        stats.maxGlobalAmplitude.set(refTrack, prevMaxAmp - 0.0005f);
     }
-    float promDcRef = analysisBuffer.getMeanAbsoluteValue(referenceTrack);
-    stats.averageAmplitude.set(referenceTrack, promDcRef);
-    float thresholdInst = (stats.maxGlobalAmplitude.getUnchecked(referenceTrack) * 0.8f) + (threshold * 0.2f);
-    if(maxDcRef > threshold * 0.8f) { // agragar max - prom > 50% max
+
+    auto meanAbsolute = analysisBuffer.getMeanAbsoluteValue(refTrack);
+    stats.averageAmplitude.set(refTrack, (float) meanAbsolute);
+    auto adaptiveThreshold = getAdaptiveThreshold(refTrack, threshold, 0.8f);
+    if(referenceAmp > threshold * 0.8f) {
         isReady = false;
 
-        internalBuffer.copyFrom(
-            0, 0, analysisBuffer.getLinearBufferPtr(referenceTrack), internalBuffer.getNumSamples());
+        internalBuffer.copyFrom(0, 0, analysisBuffer.getLinearBufferPtr(refTrack), internalBuffer.getNumSamples());
         internalBuffer.copyFrom(1, 0, analysisBuffer.getLinearBufferPtr(channel), internalBuffer.getNumSamples());
         normalize(&internalBuffer); // Normalizar
 
@@ -189,6 +198,13 @@ void CrossCorrelator::apply(int channel)
         }
         startTimer(50);
     }
+}
+
+float CrossCorrelator::getAdaptiveThreshold(int channel, float threshold, float peakWeight) const
+{
+    const float peak = stats.maxGlobalAmplitude.getUnchecked(channel);
+    const float thresholdWeight = 1.0f - peakWeight;
+    return (peak * peakWeight) + (threshold * thresholdWeight);
 }
 
 void CrossCorrelator::normalize(juce::AudioBuffer<float>* buffer)

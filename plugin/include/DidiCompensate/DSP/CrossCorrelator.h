@@ -25,7 +25,7 @@ public:
 
     void setDelay(core::DelayHistory* history, int initialDelayRange);
     void setSize(int bufferSize, int windowSize, int channelCount);
-    void setParameters(int referenceTrackIndex, const std::atomic<float>* threshold);
+    void setParameters(const std::atomic<float>* referenceTrackIndex, const std::atomic<float>* threshold);
     void makeAnalysisBandPassCoeff(double SampleRate);
     void clear();
 
@@ -34,6 +34,8 @@ public:
     juce::Array<bool>* getActiveChannelsForAnalysis();
     void enableAnalysisForChannel(int channel);
     void disableAnalysisForChannel(int channel);
+
+    [[nodiscard]] float getAdaptiveThreshold(int channel, float threshold, float peakWeight) const;
 
     void applyCrossCorrelation();
     void apply(int channel);
@@ -70,8 +72,9 @@ private:
 
     core::DelayHistory* delayHistory;
     const std::atomic<float>* detectionThreshold;
+    const std::atomic<float>* referenceTrack;
     float defaultThreshold = 0.05f;
-    int referenceTrack;
+    int defaultRefTrack = 0;
 
     core::AnalysisBuffer analysisBuffer;
     juce::AudioBuffer<float> internalBuffer;
