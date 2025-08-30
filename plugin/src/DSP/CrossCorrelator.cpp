@@ -14,7 +14,7 @@ void CrossCorrelator::setDelay(core::DelayHistory* history, int initialDelayRang
 {
     delayHistory = history;
     maxDelay = initialDelayRange;
-    results.minimumDelayInSamples = initialDelayRange;
+    minDelay = initialDelayRange;
 }
 
 /**
@@ -22,18 +22,19 @@ void CrossCorrelator::setDelay(core::DelayHistory* history, int initialDelayRang
 **/
 void CrossCorrelator::setSize(int bufferSize, int windowSize, int channelCount)
 {
-    correlationWindowSize = windowSize;
-    this->bufferSize = bufferSize;
-    numWindows = (correlationWindowSize / this->bufferSize) + 1;
-    inputChannels = channelCount;
-    analysisBuffer.initialize(channelCount, this->bufferSize, numWindows);
-    sampleBuffer.setSize(2, this->bufferSize * numWindows);
+    config.correlationWindowSize = windowSize;
+    config.bufferSize = bufferSize;
+    config.inputChannels = channelCount;
+
+    config.numWindows = (config.correlationWindowSize / config.bufferSize) + 1;
+    analysisBuffer.initialize(channelCount, config.bufferSize, config.numWindows);
+    internalBuffer.setSize(2, config.bufferSize * config.numWindows);
 }
 
 /**
 * @brief Defines reference track index and detection threshold.
 **/
-void CrossCorrelator::setParameters(int referenceTrackIndex, float* threshold)
+void CrossCorrelator::setParameters(int referenceTrackIndex, const std::atomic<float>* threshold)
 {
     referenceTrack = referenceTrackIndex;
     detectionThreshold = threshold;
@@ -53,9 +54,10 @@ void CrossCorrelator::makeAnalysisBandPassCoeff(double sampleRate)
 **/
 void CrossCorrelator::clear()
 {
-    const int channels = (inputChannels > 0) ? inputChannels : 0;
-    const int windows = (numWindows > 0) ? numWindows : 0;
-    const float threshold = (detectionThreshold != nullptr) ? *detectionThreshold : 0.0f;
+    const int channels = (config.inputChannels > 0) ? config.inputChannels : 0;
+    const int windows = (config.numWindows > 0) ? config.numWindows : 0;
+    const float threshold =
+        (bool) detectionThreshold ? detectionThreshold->load(std::memory_order_relaxed) : defaultThreshold;
 
     results.channelsEnabledForAnalysis.resize(channels);
     for(int ch = 0; ch < channels; ch++) {
@@ -94,6 +96,9 @@ void CrossCorrelator::pushBuffer(juce::AudioBuffer<float>* buffer)
 
 void CrossCorrelator::analyzeChannels()
 {
+    const float threshold =
+        (bool) detectionThreshold ? detectionThreshold->load(std::memory_order_relaxed) : defaultThreshold;
+
     for(int Ch = 0; Ch < 2; Ch++) {
         amplitudeStats.instantMaxAmplitude.set(Ch, 0.0f);
         bool canAnalyze = results.channelsEnabledForAnalysis.getUnchecked(Ch);
@@ -102,7 +107,7 @@ void CrossCorrelator::analyzeChannels()
             float maxDcAnt = amplitudeStats.maxGlobalAmplitude.getUnchecked(Ch); // get last peak value
             if(maxDc > maxDcAnt) { // if new peak is bigger than last peak
                 amplitudeStats.maxGlobalAmplitude.set(Ch, maxDc); // add to array of peaks per channel
-            } else if(maxDcAnt > *detectionThreshold) { //else if bigger than threshold
+            } else if(maxDcAnt > threshold) { //else if bigger than threshold
                 amplitudeStats.maxGlobalAmplitude.set(Ch, maxDcAnt - 0.0005f); // reduce value from peak
             }
 
@@ -113,8 +118,7 @@ void CrossCorrelator::analyzeChannels()
             } else
                 amplitudeStats.averageAmplitude.set(Ch, promDc); // else set actual mean value
             // analyse dynamic to filter valid signals
-            float thresholdInst =
-                (amplitudeStats.maxGlobalAmplitude.getUnchecked(Ch) * 0.5f) + (*detectionThreshold * 0.5f);
+            float thresholdInst = (amplitudeStats.maxGlobalAmplitude.getUnchecked(Ch) * 0.5f) + (threshold * 0.5f);
 
             if(maxDc > thresholdInst) { // detectar pico señal // agragar max - prom > 50% max
                 amplitudeStats.instantMaxAmplitude.set(Ch, maxDc);
@@ -139,6 +143,9 @@ void CrossCorrelator::analyzeChannels()
 
 void CrossCorrelator::applyCrossCorrelator(int channel)
 {
+    const float threshold =
+        (bool) detectionThreshold ? detectionThreshold->load(std::memory_order_relaxed) : defaultThreshold;
+
     float maxDc = amplitudeStats.instantMaxAmplitude.getUnchecked(channel);
     float promDc = amplitudeStats.averageAmplitude.getUnchecked(channel);
 
@@ -147,21 +154,21 @@ void CrossCorrelator::applyCrossCorrelator(int channel)
     float maxDcAntRef = amplitudeStats.maxGlobalAmplitude.getUnchecked(referenceTrack);
     if(maxDcRef > maxDcAntRef) {
         amplitudeStats.maxGlobalAmplitude.set(referenceTrack, maxDcRef);
-    } else if(maxDcAntRef > *detectionThreshold) {
+    } else if(maxDcAntRef > threshold) {
         amplitudeStats.maxGlobalAmplitude.set(referenceTrack, maxDcAntRef - 0.0005f);
     }
     float promDcRef = analysisBuffer.getMeanAbsoluteValue(referenceTrack);
     amplitudeStats.averageAmplitude.set(referenceTrack, promDcRef);
-    float thresholdInst =
-        (amplitudeStats.maxGlobalAmplitude.getUnchecked(referenceTrack) * 0.8f) + (*detectionThreshold * 0.2f);
-    if(maxDcRef > *detectionThreshold * 0.8f) { // agragar max - prom > 50% max
+    float thresholdInst = (amplitudeStats.maxGlobalAmplitude.getUnchecked(referenceTrack) * 0.8f) + (threshold * 0.2f);
+    if(maxDcRef > threshold * 0.8f) { // agragar max - prom > 50% max
         isReady = false;
 
-        sampleBuffer.copyFrom(0, 0, analysisBuffer.getLinearBufferPtr(referenceTrack), sampleBuffer.getNumSamples());
-        sampleBuffer.copyFrom(1, 0, analysisBuffer.getLinearBufferPtr(channel), sampleBuffer.getNumSamples());
-        normalize(&sampleBuffer); // Normalizar
+        internalBuffer.copyFrom(
+            0, 0, analysisBuffer.getLinearBufferPtr(referenceTrack), internalBuffer.getNumSamples());
+        internalBuffer.copyFrom(1, 0, analysisBuffer.getLinearBufferPtr(channel), internalBuffer.getNumSamples());
+        normalize(&internalBuffer); // Normalizar
 
-        computeCrossCorrelatorVector(&sampleBuffer, maxDelay); // Aplicar crossCorrelation
+        computeCrossCorrelatorVector(&internalBuffer, maxDelay); // Aplicar crossCorrelation
 
         std::vector<int> out;
 
@@ -360,7 +367,7 @@ void CrossCorrelator::updateCorrelationStats(int channel, float correlation, flo
 {
     bool noHubo = true;
 
-    for(int i = 0; i < numWindows; i++) {
+    for(int i = 0; i < config.numWindows; i++) {
         float DlyAct = getMatrixValue(&results.delayResults, channel, i);
         float factDeltaPicoMax = 0.0f;
 
@@ -404,7 +411,7 @@ void CrossCorrelator::updateCorrelationStats(int channel, float correlation, flo
     if(noHubo) {
         int sumTemp = 20;
         int pos = 0;
-        for(int o = 0 + 1; o < numWindows; o++) {
+        for(int o = 0 + 1; o < config.numWindows; o++) {
             float resSumAct = getMatrixValue(&results.sumResults, channel, o);
             if(sumTemp > resSumAct) {
                 sumTemp = resSumAct;
@@ -422,7 +429,7 @@ void CrossCorrelator::updateCorrelationStats(int channel, float correlation, flo
     float coutCorr = 0.0f;
     float coutDly = 0.0f;
 
-    for(int o = 0; o < numWindows; o++) {
+    for(int o = 0; o < config.numWindows; o++) {
         if(getMatrixValue(&results.sumResults, channel, o) > coutSum) {
             coutSum = getMatrixValue(&results.sumResults, channel, o);
             coutCorr = getMatrixValue(&results.correlationResults, channel, o);
@@ -445,16 +452,16 @@ void CrossCorrelator::updateCorrelationStats(int channel, float correlation, flo
             }
         }
 
-        if(results.minimumDelayInSamples > min || results.minimumDelayInSamples < min - 20) {
-            results.minimumDelayInSamples = min;
+        if(minDelay > min || minDelay < min - 20) {
+            minDelay = min;
         }
 
         int dlyAct = 0;
         int dlyAnt = delayHistory->currentDelayValues.getUnchecked(channel);
-        if(results.minimumDelayInSamples < 0) {
-            delayHistory->currentDelayValues.set(0, std::abs(results.minimumDelayInSamples));
+        if(minDelay < 0) {
+            delayHistory->currentDelayValues.set(0, std::abs(minDelay));
             for(int i = 1; i < results.deltaSamples.size(); i++) {
-                dlyAct = std::abs(results.deltaSamples.getUnchecked(i) - results.minimumDelayInSamples);
+                dlyAct = std::abs(results.deltaSamples.getUnchecked(i) - minDelay);
                 delayHistory->currentDelayValues.set(i, dlyAct);
             }
         } else {

@@ -44,13 +44,12 @@ public:
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
-    juce::AudioProcessorValueTreeState apvts;
-
 #ifdef UNIT_TESTING
 public:
 #else
 private:
 #endif
+    juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
     core::DelayHistory delayHistory;
@@ -66,9 +65,10 @@ private:
     bool compensationEnabled {true};
     juce::Array<int> previousDelayValues;
     int inChannels;
-    int referenceTrack;
+
+    std::atomic<float>* detectionThreshold {nullptr};
+    std::atomic<float>* referenceTrack {nullptr};
     int numInterpolationSamples;
-    float detectionThreshold;
 
     struct BufferWrapper {
         juce::AudioBuffer<float>* buffer = nullptr;

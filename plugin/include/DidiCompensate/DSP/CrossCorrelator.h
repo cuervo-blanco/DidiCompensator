@@ -3,6 +3,7 @@
 #include "PeakFinder.h"
 #include "Results.h"
 #include "AmplitudeStats.h"
+#include "Config.h"
 
 #include "DidiCompensate/core/AnalysisBuffer.h"
 #include "DidiCompensate/core/DelayHistory.h"
@@ -14,6 +15,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 namespace audio_plugin::dsp {
+
 class CrossCorrelator : public juce::Timer
 {
 public:
@@ -23,7 +25,7 @@ public:
 
     void setDelay(core::DelayHistory* history, int initialDelayRange);
     void setSize(int bufferSize, int windowSize, int channelCount);
-    void setParameters(int referenceTrackIndex, float* threshold);
+    void setParameters(int referenceTrackIndex, const std::atomic<float>* threshold);
     void makeAnalysisBandPassCoeff(double SampleRate);
     void clear();
 
@@ -47,12 +49,12 @@ public:
 
     void setMatrixValue(juce::Array<float>* matrix, int channelIndex, int frameIndex, float value) const
     {
-        matrix->set((channelIndex * numWindows) + frameIndex, value);
+        matrix->set((channelIndex * config.numWindows) + frameIndex, value);
     }
 
     float getMatrixValue(juce::Array<float>* matrix, int channelIndex, int frameIndex) const
     {
-        return matrix->getUnchecked((channelIndex * numWindows) + frameIndex);
+        return matrix->getUnchecked((channelIndex * config.numWindows) + frameIndex);
     }
 
 #ifdef UNIT_TESTING
@@ -61,29 +63,30 @@ public:
 private:
 #endif
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CrossCorrelator)
+    Config config;
+    PeakFinder peakFinder;
+
     core::DelayHistory* delayHistory;
+    const std::atomic<float>* detectionThreshold;
+    float defaultThreshold = 0.05f;
+    int referenceTrack;
+
     core::AnalysisBuffer analysisBuffer;
+    juce::AudioBuffer<float> internalBuffer;
+
     core::Results results;
     core::AmplitudeStats amplitudeStats;
 
-    float* detectionThreshold;
-
-    juce::AudioBuffer<float> sampleBuffer;
     juce::Array<float> correlationResults; // repeated inside results
     std::vector<float> correlationResultsVector;
     juce::Array<float> correlationSumIndices;
 
-    PeakFinder peakFinder;
-    int bufferSize;
-    int numWindows;
-    int inputChannels;
-    int referenceTrack;
-    int correlationWindowSize;
-
     float peakContrastRatio;
     int firstPeakPosition;
     int secondPeakPosition;
+
     int maxDelay;
+    int minDelay;
 
     bool isReady {true};
     juce::dsp::IIR::Filter<float> analysisBandPassLeft;

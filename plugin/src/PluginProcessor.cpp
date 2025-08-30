@@ -14,9 +14,9 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       apvts(*this, nullptr, "Parameters", createParameterLayout()),
-      detectionThreshold(0.05f)
+      detectionThreshold(apvts.getRawParameterValue("detectionThreshold")),
+      referenceTrack(apvts.getRawParameterValue("referenceTrack"))
 {
-    referenceTrack = 0;
 }
 
 AudioPluginAudioProcessor::~AudioPluginAudioProcessor()
@@ -90,6 +90,7 @@ void AudioPluginAudioProcessor::changeProgramName(int index, const juce::String&
 void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     auto maxInputChannels = getTotalNumInputChannels();
+    const auto refTrack = static_cast<int>(referenceTrack->load(std::memory_order_relaxed));
 
     const double targetMs = 2.0;
     int interp = (int) std::round(sampleRate * (targetMs / 1000.0));
@@ -108,7 +109,7 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
 
     xcorr.setDelay(&delayHistory, maxDelayInSpl);
     xcorr.setSize(bufferLength, correlationWindowSize, maxInputChannels);
-    xcorr.setParameters(referenceTrack, &detectionThreshold);
+    xcorr.setParameters(refTrack, detectionThreshold);
     xcorr.makeAnalysisBandPassCoeff(sampleRate);
 
     xcorr.clear();
@@ -178,7 +179,7 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     ringBuffer.store(&buffer, 0);
     int safeChannels = std::min(inChannels, buffer.getNumChannels());
 
-    const int refCh = referenceTrack;
+    const auto refCh = static_cast<int>(referenceTrack->load(std::memory_order_relaxed));
     for(int ch = 0; ch < safeChannels; ++ch) {
         if(ch == refCh) {
             continue;
@@ -227,6 +228,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
     params.push_back(std::make_unique<juce::AudioParameterBool>("compensationEnabled", "Compensation", false));
+    params.push_back(std::make_unique<juce::AudioParameterInt>("referenceTrack", "Reference Track", 0, 7, 0));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "detectionThreshold", "Detection Threshold", juce::NormalisableRange<float>(-80.0f, 10.0f, 0.01f), 0.05f));
 
     return {params.begin(), params.end()};
 }

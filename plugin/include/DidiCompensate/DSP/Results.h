@@ -9,6 +9,5 @@ struct Results {
     juce::Array<float> deltaPicoMax;
     juce::Array<int> deltaSamples;
     juce::Array<bool> channelsEnabledForAnalysis;
-    int minimumDelayInSamples;
 };
 } // namespace audio_plugin::core

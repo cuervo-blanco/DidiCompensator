@@ -18,8 +18,10 @@ void fillBuffer(juce::AudioBuffer<float>& buffer)
 TEST_CASE("constructor sets up threshold and reference track")
 {
     audio_plugin::AudioPluginAudioProcessor plugin;
-    CHECK(plugin.detectionThreshold == doctest::Approx(0.05f).epsilon(0.01));
-    CHECK(plugin.referenceTrack == doctest::Approx(0).epsilon(EPS));
+    auto detectionThreshold = plugin.detectionThreshold->load(std::memory_order_relaxed);
+    auto referenceTrack = plugin.referenceTrack->load();
+    CHECK(detectionThreshold == doctest::Approx(0.05f).epsilon(EPS));
+    CHECK(referenceTrack == doctest::Approx(0).epsilon(EPS));
 }
 
 TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine")
@@ -41,13 +43,14 @@ TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine"
     CHECK(plugin.numInterpolationSamples == 96);
     CHECK(plugin.inChannels == totalNumInputChannels);
 
+    auto detectionThreshold = plugin.detectionThreshold->load(std::memory_order_relaxed);
     for(int ch = 0; ch < 2; ch++) {
         bool isActive = activeChannels->getReference(ch + 1);
         CHECK(isActive);
         CHECK(delayHistory.currentDelayValues[ch] == 0);
         CHECK(plugin.previousDelayValues[ch] == 0);
-        CHECK(amplitudeStats.instantMaxAmplitude[ch] == doctest::Approx(plugin.detectionThreshold).epsilon(EPS));
-        CHECK(amplitudeStats.maxGlobalAmplitude[ch] == doctest::Approx(plugin.detectionThreshold).epsilon(EPS));
+        CHECK(amplitudeStats.instantMaxAmplitude[ch] == doctest::Approx(detectionThreshold).epsilon(EPS));
+        CHECK(amplitudeStats.maxGlobalAmplitude[ch] == doctest::Approx(detectionThreshold).epsilon(EPS));
         CHECK(amplitudeStats.averageAmplitude[ch] == doctest::Approx(0.0f).epsilon(EPS));
         CHECK(xcorr.correlationSumIndices[ch] == doctest::Approx(0.0f).epsilon(EPS));
     }

@@ -35,7 +35,7 @@ static void generateSineWithDelay(juce::AudioBuffer<float>& buf, int globalOffse
     }
 }
 
-void initializeDelayHistory(core::DelayHistory& delayHistory, int inputChannels)
+static void initializeDelayHistory(core::DelayHistory& delayHistory, int inputChannels)
 {
     delayHistory.currentDelayValues.resize(inputChannels);
     for(int ch = 0; ch < inputChannels; ch++) {
@@ -43,7 +43,7 @@ void initializeDelayHistory(core::DelayHistory& delayHistory, int inputChannels)
     }
 }
 
-void initializeDeltaSamples(CrossCorrelator& xcorr, int inputChannels)
+static void initializeDeltaSamples(CrossCorrelator& xcorr, int inputChannels)
 {
     xcorr.amplitudeStats.averageAmplitude.resize(inputChannels);
     xcorr.amplitudeStats.instantMaxAmplitude.resize(inputChannels);
@@ -63,7 +63,7 @@ TEST_CASE("CrossCorrelator initialises its internal state")
 {
     core::DelayHistory dh;
     CrossCorrelator xcorr;
-    auto threshold = 0.5f;
+    const std::atomic<float> threshold = 0.5f;
 
     xcorr.setDelay(&dh, maxDelay);
     xcorr.setSize(bufferSize, windowSize, channelCount);
@@ -71,7 +71,7 @@ TEST_CASE("CrossCorrelator initialises its internal state")
     xcorr.makeAnalysisBandPassCoeff(sampleRate);
     xcorr.clear();
 
-    CHECK_EQ(xcorr.results.minimumDelayInSamples, maxDelay);
+    CHECK_EQ(xcorr.minDelay, maxDelay);
     CHECK_EQ(xcorr.results.channelsEnabledForAnalysis.size(), channelCount);
     for(int ch = 0; ch < channelCount; ++ch) {
         CHECK_FALSE(xcorr.results.channelsEnabledForAnalysis[ch]);
@@ -82,7 +82,7 @@ TEST_CASE("enableAnalysisForChannel / disableAnalysisForChannel")
 {
     core::DelayHistory dh;
     CrossCorrelator xcorr;
-    auto threshold = 0.5f;
+    const std::atomic<float> threshold = 0.5f;
 
     xcorr.setDelay(&dh, maxDelay);
     xcorr.setSize(bufferSize, windowSize, channelCount);
@@ -126,7 +126,7 @@ TEST_CASE("computeCrossCorrelatorVector findh the correct peak lag")
 
     core::DelayHistory dh = plugin.delayHistory;
     CrossCorrelator xcorr;
-    auto threshold = 0.5f;
+    const std::atomic<float> threshold = 0.5f;
 
     initializeDelayHistory(dh, 2);
     initializeDeltaSamples(xcorr, 2);
