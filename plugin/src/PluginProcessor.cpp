@@ -197,9 +197,10 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
             ringBuffer.fetch(&buffer, ch, ch, buffer.getNumSamples(), dlyViejo);
             ringBuffer.fetch(&buffer, ch, ch, buffer.getNumSamples(), dlyViejo);
         }
+        xcorr.analyzeChannel(ch);
     }
 
-    xcorr.analyzeChannels();
+    xcorr.applyCrossCorrelation();
 
     lmsFilter.processBlock(buffer);
 }

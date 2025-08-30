@@ -20,7 +20,7 @@ public:
     juce::AudioBuffer<float> getLastBuffer(int sourceChannel);
 
     float getMaxAmplitude(int channel);
-    float getMiddleBlockAmplitude(int channel);
+    float getReferenceBlockAmplitude(int channel);
     float getLastBlockAmplitude(int channel);
     double getMeanAbsoluteValue(int channel);
 

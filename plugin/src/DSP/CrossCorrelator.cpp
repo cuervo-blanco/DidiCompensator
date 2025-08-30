@@ -61,9 +61,9 @@ void CrossCorrelator::clear()
 
     results.channelsEnabledForAnalysis.resize(channels);
     for(int ch = 0; ch < channels; ch++) {
-        amplitudeStats.instantMaxAmplitude.set(ch, threshold);
-        amplitudeStats.maxGlobalAmplitude.set(ch, threshold);
-        amplitudeStats.averageAmplitude.set(ch, 0.0f);
+        stats.instantMaxAmplitude.set(ch, threshold);
+        stats.maxGlobalAmplitude.set(ch, threshold);
+        stats.averageAmplitude.set(ch, 0.0f);
         correlationSumIndices.set(ch, 0.0f);
 
         results.channelsEnabledForAnalysis.set(ch, false);
@@ -94,72 +94,82 @@ void CrossCorrelator::pushBuffer(juce::AudioBuffer<float>* buffer)
     analysisBuffer.pushBuffer(buffer);
 }
 
-void CrossCorrelator::analyzeChannels()
+void CrossCorrelator::analyzeChannel(int channel)
 {
     const float threshold =
         (bool) detectionThreshold ? detectionThreshold->load(std::memory_order_relaxed) : defaultThreshold;
 
-    for(int Ch = 0; Ch < 2; Ch++) {
-        amplitudeStats.instantMaxAmplitude.set(Ch, 0.0f);
-        bool canAnalyze = results.channelsEnabledForAnalysis.getUnchecked(Ch);
-        if(isReady && canAnalyze) {
-            float maxDc = analysisBuffer.getMiddleBlockAmplitude(Ch); // get peak value from middle of Analisys buff
-            float maxDcAnt = amplitudeStats.maxGlobalAmplitude.getUnchecked(Ch); // get last peak value
-            if(maxDc > maxDcAnt) { // if new peak is bigger than last peak
-                amplitudeStats.maxGlobalAmplitude.set(Ch, maxDc); // add to array of peaks per channel
-            } else if(maxDcAnt > threshold) { //else if bigger than threshold
-                amplitudeStats.maxGlobalAmplitude.set(Ch, maxDcAnt - 0.0005f); // reduce value from peak
-            }
+    stats.instantMaxAmplitude.set(channel, 0.0f);
+    bool isEnabledForAnalysis = results.channelsEnabledForAnalysis.getUnchecked(channel);
 
-            float promDc = analysisBuffer.getMeanAbsoluteValue(Ch); //get mean value from all Analisys buffer
-            float promDcAnt = amplitudeStats.averageAmplitude.getUnchecked(Ch); // get last mean value
-            if(promDcAnt != 0) { // if is not the first time
-                amplitudeStats.averageAmplitude.set(Ch, (promDcAnt + promDc) / 2); //set prom of two mean values
-            } else
-                amplitudeStats.averageAmplitude.set(Ch, promDc); // else set actual mean value
-            // analyse dynamic to filter valid signals
-            float thresholdInst = (amplitudeStats.maxGlobalAmplitude.getUnchecked(Ch) * 0.5f) + (threshold * 0.5f);
-
-            if(maxDc > thresholdInst) { // detectar pico señal // agragar max - prom > 50% max
-                amplitudeStats.instantMaxAmplitude.set(Ch, maxDc);
-            }
+    if(isReady && isEnabledForAnalysis) {
+        auto baselineAmp = analysisBuffer.getReferenceBlockAmplitude(channel);
+        float prevMaxAmp = stats.maxGlobalAmplitude.getUnchecked(channel);
+        if(prevMaxAmp < baselineAmp) {
+            stats.maxGlobalAmplitude.set(channel, baselineAmp);
+        } else if(prevMaxAmp > threshold) {
+            stats.maxGlobalAmplitude.set(channel, prevMaxAmp - 0.0005f);
         }
-    }
 
-    float max = 0.0f;
-    float Chann = 0;
-    for(int Ch = 0; Ch < 2; Ch++) {
-        bool canAnalyze = results.channelsEnabledForAnalysis.getUnchecked(Ch);
-        float MaxAct = amplitudeStats.instantMaxAmplitude.getUnchecked(Ch);
-        if(canAnalyze && MaxAct > max) {
-            max = MaxAct;
-            Chann = Ch;
+        auto meanAbsolute = analysisBuffer.getMeanAbsoluteValue(channel);
+        auto averageAmp = stats.averageAmplitude.getUnchecked(channel);
+        if((int) averageAmp != 0) {
+            auto midPoint = (averageAmp + meanAbsolute) / 2;
+            stats.averageAmplitude.set(channel, (float) midPoint);
+        } else {
+            stats.averageAmplitude.set(channel, (float) meanAbsolute);
         }
-    }
-    if(max > 0.000f) {
-        applyCrossCorrelator(Chann);
+
+        auto adaptiveThreshold = (stats.maxGlobalAmplitude.getUnchecked(channel) * 0.5f) + (threshold * 0.5f);
+        if(baselineAmp > adaptiveThreshold) {
+            stats.instantMaxAmplitude.set(channel, baselineAmp);
+        }
     }
 }
 
-void CrossCorrelator::applyCrossCorrelator(int channel)
+void CrossCorrelator::analyzeChannels(int numChannels)
+{
+    for(int ch = 0; ch < numChannels; ch++) {
+        analyzeChannel(ch);
+    }
+}
+
+void CrossCorrelator::applyCrossCorrelation()
+{
+    float maxAmplitude = 0.0f;
+    auto channel = 0;
+    for(int ch = 0; ch < 2; ch++) {
+        bool isEnabledForAnalysis = results.channelsEnabledForAnalysis.getUnchecked(ch);
+        float max = stats.instantMaxAmplitude.getUnchecked(ch);
+        if(isEnabledForAnalysis && max > maxAmplitude) {
+            maxAmplitude = max;
+            channel = ch;
+        }
+    }
+    if(maxAmplitude > 0.000f) {
+        apply(channel);
+    }
+}
+
+void CrossCorrelator::apply(int channel)
 {
     const float threshold =
         (bool) detectionThreshold ? detectionThreshold->load(std::memory_order_relaxed) : defaultThreshold;
 
-    float maxDc = amplitudeStats.instantMaxAmplitude.getUnchecked(channel);
-    float promDc = amplitudeStats.averageAmplitude.getUnchecked(channel);
+    float maxDc = stats.instantMaxAmplitude.getUnchecked(channel);
+    float promDc = stats.averageAmplitude.getUnchecked(channel);
 
-    float maxDcRef = analysisBuffer.getMiddleBlockAmplitude(referenceTrack);
+    float maxDcRef = analysisBuffer.getReferenceBlockAmplitude(referenceTrack);
 
-    float maxDcAntRef = amplitudeStats.maxGlobalAmplitude.getUnchecked(referenceTrack);
+    float maxDcAntRef = stats.maxGlobalAmplitude.getUnchecked(referenceTrack);
     if(maxDcRef > maxDcAntRef) {
-        amplitudeStats.maxGlobalAmplitude.set(referenceTrack, maxDcRef);
+        stats.maxGlobalAmplitude.set(referenceTrack, maxDcRef);
     } else if(maxDcAntRef > threshold) {
-        amplitudeStats.maxGlobalAmplitude.set(referenceTrack, maxDcAntRef - 0.0005f);
+        stats.maxGlobalAmplitude.set(referenceTrack, maxDcAntRef - 0.0005f);
     }
     float promDcRef = analysisBuffer.getMeanAbsoluteValue(referenceTrack);
-    amplitudeStats.averageAmplitude.set(referenceTrack, promDcRef);
-    float thresholdInst = (amplitudeStats.maxGlobalAmplitude.getUnchecked(referenceTrack) * 0.8f) + (threshold * 0.2f);
+    stats.averageAmplitude.set(referenceTrack, promDcRef);
+    float thresholdInst = (stats.maxGlobalAmplitude.getUnchecked(referenceTrack) * 0.8f) + (threshold * 0.2f);
     if(maxDcRef > threshold * 0.8f) { // agragar max - prom > 50% max
         isReady = false;
 

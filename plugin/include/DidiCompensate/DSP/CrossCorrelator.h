@@ -29,12 +29,14 @@ public:
     void makeAnalysisBandPassCoeff(double SampleRate);
     void clear();
 
-    void analyzeChannels();
+    void analyzeChannel(int channel);
+    void analyzeChannels(int numChannels);
     juce::Array<bool>* getActiveChannelsForAnalysis();
     void enableAnalysisForChannel(int channel);
     void disableAnalysisForChannel(int channel);
 
-    void applyCrossCorrelator(int channel);
+    void applyCrossCorrelation();
+    void apply(int channel);
     void computeCrossCorrelator(juce::AudioBuffer<float>* buffer, int maxDelayInSamples);
     void computeCrossCorrelatorVector(juce::AudioBuffer<float>* buffer, int maxDelayInSamples);
 
@@ -75,7 +77,7 @@ private:
     juce::AudioBuffer<float> internalBuffer;
 
     core::Results results;
-    core::AmplitudeStats amplitudeStats;
+    core::AmplitudeStats stats;
 
     juce::Array<float> correlationResults; // repeated inside results
     std::vector<float> correlationResultsVector;

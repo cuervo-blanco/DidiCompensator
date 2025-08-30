@@ -165,7 +165,7 @@ float AnalysisBuffer::getLastBlockAmplitude(int channel)
 /**
 * @brief Iterates and finds the highest amplitude in the middle block relative to the current block;
 **/
-float AnalysisBuffer::getMiddleBlockAmplitude(int channel)
+float AnalysisBuffer::getReferenceBlockAmplitude(int channel)
 {
     auto maxSample = 0.0f;
     int midBlockIdx = numBlocks / 2;

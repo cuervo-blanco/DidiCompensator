@@ -45,16 +45,16 @@ static void initializeDelayHistory(core::DelayHistory& delayHistory, int inputCh
 
 static void initializeDeltaSamples(CrossCorrelator& xcorr, int inputChannels)
 {
-    xcorr.amplitudeStats.averageAmplitude.resize(inputChannels);
-    xcorr.amplitudeStats.instantMaxAmplitude.resize(inputChannels);
-    xcorr.amplitudeStats.maxGlobalAmplitude.resize(inputChannels);
+    xcorr.stats.averageAmplitude.resize(inputChannels);
+    xcorr.stats.instantMaxAmplitude.resize(inputChannels);
+    xcorr.stats.maxGlobalAmplitude.resize(inputChannels);
     xcorr.results.deltaSamples.resize(inputChannels);
     xcorr.correlationSumIndices.resize(inputChannels);
     for(int ch = 0; ch < inputChannels; ch++) {
         xcorr.results.deltaSamples.set(ch, 0);
-        xcorr.amplitudeStats.averageAmplitude.set(ch, 0.0f);
-        xcorr.amplitudeStats.instantMaxAmplitude.set(ch, 0.0f);
-        xcorr.amplitudeStats.maxGlobalAmplitude.set(ch, 0.0f);
+        xcorr.stats.averageAmplitude.set(ch, 0.0f);
+        xcorr.stats.instantMaxAmplitude.set(ch, 0.0f);
+        xcorr.stats.maxGlobalAmplitude.set(ch, 0.0f);
         xcorr.correlationSumIndices.set(ch, 0.0f);
     }
 }
@@ -149,7 +149,7 @@ TEST_CASE("computeCrossCorrelatorVector findh the correct peak lag")
         globalSample += bufferSize;
     }
 
-    xcorr.analyzeChannels(); // will internally call computeCrossCorrelatorVector()
+    xcorr.analyzeChannels(channelCount);
 
     CHECK(dh.currentDelayValues[1] == doctest::Approx(testDelay).epsilon(1.0)); // allow ±1 sample
 }

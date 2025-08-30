@@ -31,7 +31,7 @@ TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine"
     plugin.prepareToPlay(48000.0, samplesPerBlock);
 
     auto& xcorr = plugin.xcorr;
-    auto& amplitudeStats = plugin.xcorr.amplitudeStats;
+    auto& stats = plugin.xcorr.stats;
     auto delayHistory = plugin.delayHistory;
     auto* activeChannels = xcorr.getActiveChannelsForAnalysis();
     auto totalNumInputChannels = plugin.getTotalNumInputChannels();
@@ -49,9 +49,9 @@ TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine"
         CHECK(isActive);
         CHECK(delayHistory.currentDelayValues[ch] == 0);
         CHECK(plugin.previousDelayValues[ch] == 0);
-        CHECK(amplitudeStats.instantMaxAmplitude[ch] == doctest::Approx(detectionThreshold).epsilon(EPS));
-        CHECK(amplitudeStats.maxGlobalAmplitude[ch] == doctest::Approx(detectionThreshold).epsilon(EPS));
-        CHECK(amplitudeStats.averageAmplitude[ch] == doctest::Approx(0.0f).epsilon(EPS));
+        CHECK(stats.instantMaxAmplitude[ch] == doctest::Approx(detectionThreshold).epsilon(EPS));
+        CHECK(stats.maxGlobalAmplitude[ch] == doctest::Approx(detectionThreshold).epsilon(EPS));
+        CHECK(stats.averageAmplitude[ch] == doctest::Approx(0.0f).epsilon(EPS));
         CHECK(xcorr.correlationSumIndices[ch] == doctest::Approx(0.0f).epsilon(EPS));
     }
 
