@@ -106,10 +106,10 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
 
     correlationWindowSize = 1024;
 
+    xcorr.initialize(sampleRate);
     xcorr.setDelay(&delayHistory, maxDelayInSpl);
     xcorr.setSize(bufferLength, correlationWindowSize, maxInputChannels);
     xcorr.setParameters(referenceTrack, detectionThreshold);
-    xcorr.makeAnalysisBandPassCoeff(sampleRate);
 
     xcorr.clear();
 
@@ -175,6 +175,8 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     }
 
     xcorr.pushBuffer(&buffer);
+    xcorr.tick(buffer.getNumSamples());
+
     ringBuffer.store(&buffer, 0);
     int safeChannels = std::min(inChannels, buffer.getNumChannels());
 

@@ -5,7 +5,9 @@ project(CrossCorrelatorTests)
 enable_testing()
 
 add_executable(${PROJECT_NAME}
-    src/CrossCorrelatorTest.cpp)
+    src/CrossCorrelatorTest.cpp
+    src/ClockTest.cpp
+)
 
 target_include_directories(${PROJECT_NAME}
     PRIVATE

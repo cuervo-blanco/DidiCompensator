@@ -29,6 +29,7 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/dsp/PeakFinder.h
         ${INCLUDE_DIR}/dsp/Results.h
         ${INCLUDE_DIR}/dsp/Config.h
+        ${INCLUDE_DIR}/dsp/Clock.h
         ${INCLUDE_DIR}/dsp/AmplitudeStats.h
         ${INCLUDE_DIR}/dsp/LMSFilter.h
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp

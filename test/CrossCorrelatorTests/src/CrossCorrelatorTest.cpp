@@ -1,23 +1,16 @@
+#define UNIT_TESTING
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
-
-#define UNIT_TESTING
-
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
-#include <DidiCompensate/PluginProcessor.h>
+#include "DidiCompensate/PluginProcessor.h"
 #include "DidiCompensate/dsp/CrossCorrelator.h"
 #include "DidiCompensate/core/DelayHistory.h"
+#include "Global.h"
 
 using audio_plugin::dsp::CrossCorrelator;
 namespace core = audio_plugin::core;
-
-static constexpr double sampleRate = 48000.0;
-static constexpr int bufferSize = 256;
-static constexpr int windowSize = 1024;
-static constexpr int maxDelay = 128;
-static constexpr int channelCount = 2;
 
 static void generateSineWithDelay(juce::AudioBuffer<float>& buf, int globalOffset, int delaySamples)
 {
@@ -64,11 +57,12 @@ TEST_CASE("CrossCorrelator initialises its internal state")
     core::DelayHistory dh;
     CrossCorrelator xcorr;
     const std::atomic<float> threshold = 0.5f;
+    const std::atomic<float> referenceTrack = 0;
 
+    xcorr.initialize(sampleRate);
     xcorr.setDelay(&dh, maxDelay);
     xcorr.setSize(bufferSize, windowSize, channelCount);
-    xcorr.setParameters(0, &threshold);
-    xcorr.makeAnalysisBandPassCoeff(sampleRate);
+    xcorr.setParameters(&referenceTrack, &threshold);
     xcorr.clear();
 
     CHECK_EQ(xcorr.minDelay, maxDelay);
@@ -83,11 +77,12 @@ TEST_CASE("enableAnalysisForChannel / disableAnalysisForChannel")
     core::DelayHistory dh;
     CrossCorrelator xcorr;
     const std::atomic<float> threshold = 0.5f;
+    const std::atomic<float> referenceTrack = 0;
 
+    xcorr.initialize(sampleRate);
     xcorr.setDelay(&dh, maxDelay);
     xcorr.setSize(bufferSize, windowSize, channelCount);
-    xcorr.setParameters(0, &threshold);
-    xcorr.makeAnalysisBandPassCoeff(sampleRate);
+    xcorr.setParameters(&referenceTrack, &threshold);
     xcorr.clear();
 
     xcorr.enableAnalysisForChannel(1);
@@ -127,14 +122,15 @@ TEST_CASE("computeCrossCorrelatorVector findh the correct peak lag")
     core::DelayHistory dh = plugin.delayHistory;
     CrossCorrelator xcorr;
     const std::atomic<float> threshold = 0.5f;
+    const std::atomic<float> referenceTrack = 0;
 
     initializeDelayHistory(dh, 2);
     initializeDeltaSamples(xcorr, 2);
 
+    xcorr.initialize(sampleRate);
     xcorr.setDelay(&dh, maxDelay);
     xcorr.setSize(bufferSize, windowSize, channelCount);
-    xcorr.setParameters(0, &threshold);
-    xcorr.makeAnalysisBandPassCoeff(sampleRate);
+    xcorr.setParameters(&referenceTrack, &threshold);
     xcorr.clear();
 
     xcorr.enableAnalysisForChannel(1);

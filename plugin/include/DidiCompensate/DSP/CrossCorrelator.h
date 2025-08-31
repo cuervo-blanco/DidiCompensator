@@ -4,6 +4,7 @@
 #include "Results.h"
 #include "AmplitudeStats.h"
 #include "Config.h"
+#include "Clock.h"
 
 #include "DidiCompensate/core/AnalysisBuffer.h"
 #include "DidiCompensate/core/DelayHistory.h"
@@ -16,17 +17,18 @@
 
 namespace audio_plugin::dsp {
 
-class CrossCorrelator : public juce::Timer
+class CrossCorrelator
 {
 public:
     CrossCorrelator() = default;
-    ~CrossCorrelator() override = default;
-    void timerCallback() override;
+    ~CrossCorrelator() = default;
+
+    void initialize(double sampleRate);
+    void tick(int blockSamples) noexcept;
 
     void setDelay(core::DelayHistory* history, int initialDelayRange);
     void setSize(int bufferSize, int windowSize, int channelCount);
     void setParameters(const std::atomic<float>* referenceTrackIndex, const std::atomic<float>* threshold);
-    void makeAnalysisBandPassCoeff(double SampleRate);
     void clear();
 
     void analyzeChannel(int channel);
@@ -62,6 +64,23 @@ public:
     }
 
 #ifdef UNIT_TESTING
+    Clock& _testClock() noexcept
+    {
+        return analysisClock;
+    }
+    bool _testIsReady() const noexcept
+    {
+        return isReady;
+    }
+    void _testSetIsReady(bool v) noexcept
+    {
+        isReady = v;
+    }
+    void _testPrepareClock(double sr) noexcept
+    {
+        analysisClock.prepare(sr);
+    }
+
 public:
 #else
 private:
@@ -69,6 +88,7 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CrossCorrelator)
     Config config;
     PeakFinder peakFinder;
+    Clock analysisClock;
 
     core::DelayHistory* delayHistory;
     const std::atomic<float>* detectionThreshold;
@@ -93,7 +113,7 @@ private:
     int maxDelay;
     int minDelay;
 
-    bool isReady {true};
+    std::atomic<bool> isReady {true};
     juce::dsp::IIR::Filter<float> analysisBandPassLeft;
     juce::dsp::IIR::Filter<float> analysisBandPassRight;
 

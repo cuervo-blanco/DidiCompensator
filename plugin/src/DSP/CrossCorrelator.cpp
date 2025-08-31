@@ -8,6 +8,24 @@
 namespace audio_plugin::dsp {
 
 /**
+* @brief Creates band-pass filter coefficients for analysis.
+**/
+void CrossCorrelator::initialize(double sampleRate)
+{
+    analysisClock.prepare(sampleRate);
+    auto coeff = juce::dsp::IIR::Coefficients<float>::makeBandPass(sampleRate, 1000.0, 1.0f);
+    analysisBandPassLeft.coefficients = coeff;
+    analysisBandPassRight.coefficients = coeff;
+}
+
+void CrossCorrelator::tick(int blockSamples) noexcept
+{
+    if(analysisClock.processBlockSamples(blockSamples)) {
+        isReady = true;
+    }
+}
+
+/**
 * @brief Sets delay history and initializes maximum and minimum delay values.
 **/
 void CrossCorrelator::setDelay(core::DelayHistory* history, int initialDelayRange)
@@ -38,15 +56,6 @@ void CrossCorrelator::setParameters(const std::atomic<float>* referenceTrackInde
 {
     referenceTrack = referenceTrackIndex;
     detectionThreshold = threshold;
-}
-/**
-* @brief Creates band-pass filter coefficients for analysis.
-**/
-void CrossCorrelator::makeAnalysisBandPassCoeff(double sampleRate)
-{
-    auto coeff = juce::dsp::IIR::Coefficients<float>::makeBandPass(sampleRate, 1000.0, 1.0f);
-    analysisBandPassLeft.coefficients = coeff;
-    analysisBandPassRight.coefficients = coeff;
 }
 
 /**
@@ -179,15 +188,20 @@ void CrossCorrelator::apply(int channel)
 
     auto meanAbsolute = analysisBuffer.getMeanAbsoluteValue(refTrack);
     stats.averageAmplitude.set(refTrack, (float) meanAbsolute);
-    auto adaptiveThreshold = getAdaptiveThreshold(refTrack, threshold, 0.8f);
-    if(referenceAmp > threshold * 0.8f) {
+
+    const float gate = std::max(threshold * 0.6f, getAdaptiveThreshold(refTrack, threshold, 0.8f));
+    if(referenceAmp > gate) {
         isReady = false;
 
-        internalBuffer.copyFrom(0, 0, analysisBuffer.getLinearBufferPtr(refTrack), internalBuffer.getNumSamples());
-        internalBuffer.copyFrom(1, 0, analysisBuffer.getLinearBufferPtr(channel), internalBuffer.getNumSamples());
-        normalize(&internalBuffer); // Normalizar
+        const auto* referenceBuffer = analysisBuffer.getLinearBufferPtr(refTrack);
+        const auto* channelBuffer = analysisBuffer.getLinearBufferPtr(channel);
+        const auto size = internalBuffer.getNumSamples();
+        internalBuffer.copyFrom(0, 0, referenceBuffer, size);
+        internalBuffer.copyFrom(1, 0, channelBuffer, size);
 
-        computeCrossCorrelatorVector(&internalBuffer, maxDelay); // Aplicar crossCorrelation
+        normalize(&internalBuffer);
+
+        computeCrossCorrelatorVector(&internalBuffer, maxDelay);
 
         std::vector<int> out;
 
@@ -196,7 +210,26 @@ void CrossCorrelator::apply(int channel)
         if(peakContrastRatio > 7) {
             updateCorrelationStats(channel, peakContrastRatio, 1.0f, firstPeakPosition);
         }
-        startTimer(50);
+
+        analysisClock.start(50.0);
+    }
+    if(referenceAmp > threshold * 0.8f) {
+        isReady = false;
+
+        internalBuffer.copyFrom(0, 0, analysisBuffer.getLinearBufferPtr(refTrack), internalBuffer.getNumSamples());
+        internalBuffer.copyFrom(1, 0, analysisBuffer.getLinearBufferPtr(channel), internalBuffer.getNumSamples());
+        normalize(&internalBuffer);
+
+        computeCrossCorrelatorVector(&internalBuffer, maxDelay);
+
+        std::vector<int> out;
+
+        peakFinder.findPeaks(correlationResultsVector, out, false);
+        getPeakInfo(correlationResultsVector, out);
+        if(peakContrastRatio > 7) {
+            updateCorrelationStats(channel, peakContrastRatio, 1.0f, firstPeakPosition);
+        }
+        analysisClock.start(50.0);
     }
 }
 
@@ -381,12 +414,6 @@ void CrossCorrelator::getPeakInfo(std::vector<float> inVect, std::vector<int> ou
     //firstPeakPosition = pos1 - maxDelay;
     firstPeakPosition = refinedDelay;
     secondPeakPosition = pos2 - maxDelay;
-}
-
-void CrossCorrelator::timerCallback()
-{
-    isReady = true;
-    stopTimer();
 }
 
 void CrossCorrelator::updateCorrelationStats(int channel, float correlation, float phase, float delay)
