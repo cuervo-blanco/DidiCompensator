@@ -40,7 +40,7 @@ void AnalysisBuffer::pushBuffer(juce::AudioBuffer<float>* source)
  * If write index is not 0 it implements a wraparound to fill the linear buffer.
 * @returns Linear Buffer juce::AudioBuffer<float>
  **/
-juce::AudioBuffer<float> AnalysisBuffer::getLinearBuffer(int sourceChannel)
+juce::AudioBuffer<float> AnalysisBuffer::copyLinearBuffer(int sourceChannel)
 {
     const auto destChannel = 0;
     const auto destStartSample = 0;
@@ -72,7 +72,7 @@ juce::AudioBuffer<float> AnalysisBuffer::getLinearBuffer(int sourceChannel)
  * If write index is not 0 it implements a wraparound to fill the linear buffer.
  * @returns Pointer to temp buffer
  **/
-const float* AnalysisBuffer::getLinearBufferPtr(int sourceChannel)
+const float* AnalysisBuffer::getLinearBuffer(int sourceChannel)
 {
     const auto destChannel = 0;
     const auto destStartSample = 0;

@@ -15,8 +15,8 @@ public:
     void pushBuffer(int destChannel, const float* source);
     void pushBuffer(juce::AudioBuffer<float>* source);
 
-    juce::AudioBuffer<float> getLinearBuffer(int sourceChannel);
-    const float* getLinearBufferPtr(int sourceChannel);
+    juce::AudioBuffer<float> copyLinearBuffer(int sourceChannel);
+    const float* getLinearBuffer(int sourceChannel);
     juce::AudioBuffer<float> getLastBuffer(int sourceChannel);
 
     float getMaxAmplitude(int channel);

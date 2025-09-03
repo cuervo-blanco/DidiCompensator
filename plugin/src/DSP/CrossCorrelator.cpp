@@ -189,16 +189,16 @@ void CrossCorrelator::apply(int channel)
     auto meanAbsolute = analysisBuffer.getMeanAbsoluteValue(refTrack);
     stats.averageAmplitude.set(refTrack, (float) meanAbsolute);
 
-    const float gate = std::max(threshold * 0.6f, getAdaptiveThreshold(refTrack, threshold, 0.8f));
-    if(referenceAmp > gate) {
+    const float adaptiveGate = std::max(threshold * 0.6f, getAdaptiveThreshold(refTrack, threshold, 0.8f));
+    if(referenceAmp > adaptiveGate) {
         isReady = false;
 
-        const auto* referenceBuffer = analysisBuffer.getLinearBufferPtr(refTrack);
-        const auto* channelBuffer = analysisBuffer.getLinearBufferPtr(channel);
+        const auto* referenceBuffer = analysisBuffer.getLinearBuffer(refTrack);
+        const auto* channelBuffer = analysisBuffer.getLinearBuffer(channel);
         const auto size = internalBuffer.getNumSamples();
+
         internalBuffer.copyFrom(0, 0, referenceBuffer, size);
         internalBuffer.copyFrom(1, 0, channelBuffer, size);
-
         normalize(&internalBuffer);
 
         computeCrossCorrelatorVector(&internalBuffer, maxDelay);
@@ -207,28 +207,11 @@ void CrossCorrelator::apply(int channel)
 
         peakFinder.findPeaks(correlationResultsVector, out, false);
         getPeakInfo(correlationResultsVector, out);
+
         if(peakContrastRatio > 7) {
             updateCorrelationStats(channel, peakContrastRatio, 1.0f, firstPeakPosition);
         }
 
-        analysisClock.start(50.0);
-    }
-    if(referenceAmp > threshold * 0.8f) {
-        isReady = false;
-
-        internalBuffer.copyFrom(0, 0, analysisBuffer.getLinearBufferPtr(refTrack), internalBuffer.getNumSamples());
-        internalBuffer.copyFrom(1, 0, analysisBuffer.getLinearBufferPtr(channel), internalBuffer.getNumSamples());
-        normalize(&internalBuffer);
-
-        computeCrossCorrelatorVector(&internalBuffer, maxDelay);
-
-        std::vector<int> out;
-
-        peakFinder.findPeaks(correlationResultsVector, out, false);
-        getPeakInfo(correlationResultsVector, out);
-        if(peakContrastRatio > 7) {
-            updateCorrelationStats(channel, peakContrastRatio, 1.0f, firstPeakPosition);
-        }
         analysisClock.start(50.0);
     }
 }
@@ -242,89 +225,53 @@ float CrossCorrelator::getAdaptiveThreshold(int channel, float threshold, float 
 
 void CrossCorrelator::normalize(juce::AudioBuffer<float>* buffer)
 {
-    for(int Ch = 0; Ch < buffer->getNumChannels(); Ch++) {
-        float maxSample = 0;
-        float minSample = 0;
-        float pico = 0;
-
-        for(int smpl = 0; smpl < buffer->getNumSamples(); smpl++) {
-            if(buffer->getSample(Ch, smpl) > maxSample) {
-                maxSample = buffer->getSample(Ch, smpl);
-                if(Ch == 1) {
-                    pico = smpl;
-                }
-            } else if(buffer->getSample(Ch, smpl) < minSample) {
-                minSample = buffer->getSample(Ch, smpl);
-                if(Ch == 1) {
-                    pico = smpl;
-                }
+    for(int ch = 0; ch < buffer->getNumChannels(); ch++) {
+        auto maxSample = 0.0f;
+        auto minSample = 0.0f;
+        for(int s = 0; s < buffer->getNumSamples(); s++) {
+            if(buffer->getSample(ch, s) > maxSample) {
+                maxSample = buffer->getSample(ch, s);
+            } else if(buffer->getSample(ch, s) < minSample) {
+                minSample = buffer->getSample(ch, s);
             }
         }
+
+        auto startSample = 0;
         if(maxSample > (minSample * -1)) {
-            buffer->applyGain(Ch, 0, buffer->getNumSamples(), 1 / maxSample);
+            buffer->applyGain(ch, startSample, buffer->getNumSamples(), 1 / maxSample);
         } else {
-            buffer->applyGain(Ch, 0, buffer->getNumSamples(), 1 / (minSample * -1));
+            buffer->applyGain(ch, startSample, buffer->getNumSamples(), 1 / (minSample * -1));
         }
     }
 }
 
 void CrossCorrelator::computeCrossCorrelator(juce::AudioBuffer<float>* buffer, int maxDelayInSamples)
 {
-    bool normalizar = false;
-    if(normalizar) {
-        for(int Ch = 0; Ch < buffer->getNumChannels(); Ch++) {
-            float maxSample = 0;
-            float minSample = 0;
-            float pico = 0;
-
-            for(int smpl = 0; smpl < buffer->getNumSamples(); smpl++) {
-                if(buffer->getSample(Ch, smpl) > maxSample) {
-                    maxSample = buffer->getSample(Ch, smpl);
-                    if(Ch == 1) {
-                        pico = smpl;
-                    }
-                } else if(buffer->getSample(Ch, smpl) < minSample) {
-                    minSample = buffer->getSample(Ch, smpl);
-                    if(Ch == 1) {
-                        pico = smpl;
-                    }
-                }
-            }
-            if(maxSample > (minSample * -1)) {
-                buffer->applyGain(Ch, 0, buffer->getNumSamples(), 1 / maxSample);
-            } else {
-                buffer->applyGain(Ch, 0, buffer->getNumSamples(), 1 / (minSample * -1));
-            }
-        }
-    }
-
-    const float* ptrA = buffer->getReadPointer(0);
-    const float* ptrB = buffer->getReadPointer(1);
+    const auto* channel1 = buffer->getReadPointer(0);
+    const auto* channel2 = buffer->getReadPointer(1);
 
     int numSamples = buffer->getNumSamples();
     correlationResults.clear();
-    int xsdf = 0;
 
-    for(int posCalc = numSamples - maxDelayInSamples; posCalc < numSamples + maxDelayInSamples; posCalc++) {
-        float sum = 0.0f;
-        int numCalc = 0;
+    auto minLag = numSamples - maxDelayInSamples;
+    auto maxLag = numSamples + maxDelayInSamples;
 
-        if(posCalc <= numSamples) {
-            numCalc = posCalc;
-            for(int calc = 0; calc < numCalc; calc++) {
-                sum += ptrA[calc] * ptrB[(numSamples - numCalc) + calc];
+    for(int lag = minLag; lag < maxLag; lag++) {
+        auto sum = 0.0f;
+        auto overlap = 0;
+
+        if(lag <= numSamples) {
+            overlap = lag;
+            for(int n = 0; n < overlap; n++) {
+                sum += channel1[n] * channel2[(numSamples - overlap) + n];
             }
         } else {
-            numCalc = numSamples - (posCalc - numSamples);
-            for(int calc = 0; calc < numCalc; calc++) {
-                //int asd = (numSamples-numCalc)+calc;
-                sum += ptrA[(numSamples - numCalc) + calc] * ptrB[calc];
-                //std::cout << asd;
-                //std::cout << "\n";
+            overlap = numSamples - (lag - numSamples);
+            for(int n = 0; n < overlap; n++) {
+                sum += channel1[(numSamples - overlap) + n] * channel2[n];
             }
         }
         correlationResults.add(sum);
-        xsdf++;
     }
 }
 
@@ -332,30 +279,31 @@ void CrossCorrelator::computeCrossCorrelatorVector(juce::AudioBuffer<float>* buf
 {
     correlationResultsVector.clear();
 
-    const float* ptrA = buffer->getReadPointer(0);
-    const float* ptrB = buffer->getReadPointer(1);
+    const float* channel1 = buffer->getReadPointer(0);
+    const float* channel2 = buffer->getReadPointer(1);
 
     int numSamples = buffer->getNumSamples();
     correlationResults.clear();
-    int xsdf = 0;
 
-    for(int posCalc = numSamples - maxDelayInSamples; posCalc < numSamples + maxDelayInSamples; posCalc++) {
-        float sum = 0.0f;
-        int numCalc = 0;
+    auto minLag = numSamples - maxDelayInSamples;
+    auto maxLag = numSamples + maxDelayInSamples;
 
-        if(posCalc <= numSamples) {
-            numCalc = posCalc;
-            for(int calc = 0; calc < numCalc; calc++) {
-                sum += ptrA[calc] * ptrB[(numSamples - numCalc) + calc];
+    for(int lag = minLag; lag < maxLag; lag++) {
+        auto sum = 0.0f;
+        auto overlap = 0;
+
+        if(lag <= numSamples) {
+            overlap = lag;
+            for(int n = 0; n < overlap; n++) {
+                sum += channel1[n] * channel2[(numSamples - overlap) + n];
             }
         } else {
-            numCalc = numSamples - (posCalc - numSamples);
-            for(int calc = 0; calc < numCalc; calc++) {
-                sum += ptrA[(numSamples - numCalc) + calc] * ptrB[calc];
+            overlap = numSamples - (lag - numSamples);
+            for(int n = 0; n < overlap; n++) {
+                sum += channel1[(numSamples - overlap) + n] * channel2[n];
             }
         }
         correlationResultsVector.push_back(sum);
-        xsdf++;
     }
 }
 
