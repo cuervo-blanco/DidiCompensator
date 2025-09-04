@@ -2,12 +2,12 @@
 #include <juce_core/juce_core.h>
 namespace audio_plugin::core {
 struct Results {
-    juce::Array<float> correlationResults;
-    juce::Array<float> phaseResults;
-    juce::Array<float> sumResults;
-    juce::Array<float> delayResults;
-    juce::Array<float> peakDeltaMax;
-    juce::Array<int> deltaSamples;
+    juce::Array<float> lagAvgSamples;
+    juce::Array<float> peakContrastAvg;
+    juce::Array<float> peakContrastMax;
+    juce::Array<float> phaseAvg;
+    juce::Array<float> slotConfidence;
+    juce::Array<int> committedLagSamples;
     juce::Array<bool> channelsEnabledForAnalysis;
 };
 } // namespace audio_plugin::core

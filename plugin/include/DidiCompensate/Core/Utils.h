@@ -65,69 +65,83 @@ static inline uint32_t roundUpToMultiple(uint32_t x, uint32_t m)
 
 uint32_t chooseRingSize_pow2Blocks(uint32_t need, uint32_t block);
 
-static void scalarProduct(float scalar, std::vector<float> in, std::vector<float>& out)
+static std::vector<float> scalarProduct(float scalar, const std::vector<float>& x)
 {
-    out = std::vector<float>(in.size());
+    std::vector<float> result;
 
-    for(size_t i = 0; i < in.size(); ++i) {
-        out[i] = scalar * in[i];
+    for(size_t i = 0; i < x.size(); ++i) {
+        result[i] = scalar * x[i];
     }
+
+    return result;
 }
 
-static void diff(std::vector<float> x, std::vector<float>& y)
+static std::vector<float> diff(const std::vector<float>& x)
 {
-    y = std::vector<float>(x.size() - 1);
+    std::vector<float> result;
 
     for(size_t i = 1; i < x.size(); ++i) {
-        y[i - 1] = x[i] - x[i - 1];
+        result[i - 1] = x[i] - x[i - 1];
     }
+
+    return result;
 }
 
-static void signVector(std::vector<float> x, std::vector<int>& y)
+static std::vector<int> signVector(const std::vector<float>& x)
 {
-    y = std::vector<int>(x.size());
+    std::vector<int> result(x.size());
 
     for(size_t i = 0; i < x.size(); ++i) {
         if(x[i] > 0) {
-            y[i] = 1;
+            result[i] = 1;
         } else if(x[i] < 0) {
-            y[i] = -1;
+            result[i] = -1;
         } else {
-            y[i] = 0;
+            result[i] = 0;
         }
     }
+
+    return result;
 }
 
-static void selectElementsFromIndices(std::vector<int> x, const std::vector<int>& indices, std::vector<int>& y)
+static std::vector<int> selectElementsFromIndices(const std::vector<int>& x, const std::vector<int>& indices)
 {
+    std::vector<int> result(x.size());
     for(int i : indices) {
-        y.push_back(x[(size_t) i]);
+        result.push_back(x[(size_t) i]);
     }
+    return result;
 }
 
-static void selectElementsFromIndices(std::vector<float> x, const std::vector<int>& indices, std::vector<float>& y)
+static std::vector<float> selectElementsFromIndices(const std::vector<float>& x, const std::vector<int>& indices)
 {
+    std::vector<float> result(x.size());
     for(int i : indices) {
-        y.push_back(x[(size_t) i]);
+        result.push_back(x[(size_t) i]);
     }
+    return result;
 }
 
-static void vectorElementsProduct(std::vector<float> a, std::vector<float> b, std::vector<float>& y)
+static std::vector<float> vectorElementsProduct(const std::vector<float>& a, const std::vector<float>& b)
 {
-    y = std::vector<float>(a.size());
+    std::vector<float> result;
 
     for(size_t i = 0; i < a.size(); ++i) {
-        y[i] = a[i] * b[i];
+        result[i] = a[i] * b[i];
     }
+
+    return result;
 }
 
-static void findIndicesLessThan(std::vector<float> x, float sel, std::vector<int>& indices)
+static std::vector<int> findIndicesLessThan(const std::vector<float>& values, float threshold)
 {
-    for(size_t i = 0; i < x.size(); ++i) {
-        if(x[i] < sel) {
-            indices.push_back((int) i + 1);
+    std::vector<int> result;
+    for(size_t i = 0; i < values.size(); ++i) {
+        if(values[i] < threshold) {
+            result.push_back(static_cast<int>(i) + 1);
         }
     }
+    return result;
 }
 
 } // namespace audio_plugin::core

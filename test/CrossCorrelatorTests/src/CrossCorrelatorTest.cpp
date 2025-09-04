@@ -41,10 +41,10 @@ static void initializeDeltaSamples(CrossCorrelator& xcorr, int inputChannels)
     xcorr.stats.averageAmplitude.resize(inputChannels);
     xcorr.stats.instantMaxAmplitude.resize(inputChannels);
     xcorr.stats.maxGlobalAmplitude.resize(inputChannels);
-    xcorr.results.deltaSamples.resize(inputChannels);
+    xcorr.results.committedLagSamples.resize(inputChannels);
     xcorr.correlationSumIndices.resize(inputChannels);
     for(int ch = 0; ch < inputChannels; ch++) {
-        xcorr.results.deltaSamples.set(ch, 0);
+        xcorr.results.committedLagSamples.set(ch, 0);
         xcorr.stats.averageAmplitude.set(ch, 0.0f);
         xcorr.stats.instantMaxAmplitude.set(ch, 0.0f);
         xcorr.stats.maxGlobalAmplitude.set(ch, 0.0f);

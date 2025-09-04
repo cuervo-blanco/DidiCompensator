@@ -14,9 +14,6 @@ public:
     PeakFinder() = default;
     ~PeakFinder() override = default;
 
-    void findPeaks(std::vector<float> x0,
-                   std::vector<int>& peakInds,
-                   bool includeEndpoints = true,
-                   float extrema = 1) const;
+    std::vector<int> findPeaks(std::vector<float> x0, bool includeEndpoints = true, float extrema = 1) const;
 };
 } // namespace audio_plugin::dsp

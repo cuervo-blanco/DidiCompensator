@@ -49,7 +49,7 @@ public:
 
     static float getPeakDelta(std::vector<float> x, const std::vector<int>& y);
     static float getMaxPeak(std::vector<float> x, const std::vector<int>& y);
-    void getPeakInfo(std::vector<float> x, const std::vector<int>& y);
+    void getPeakInfo(std::vector<float> x, const std::vector<int>& indices);
 
     void updateCorrelationStats(int channel, float correlation, float phase, float delay);
 
@@ -102,8 +102,8 @@ private:
     core::Results results;
     core::AmplitudeStats stats;
 
-    juce::Array<float> correlationResults; // repeated inside results
-    std::vector<float> correlationResultsVector;
+    juce::Array<float> peakContrastAvg; // repeated inside results
+    std::vector<float> peakContrastAvgVector;
     juce::Array<float> correlationSumIndices;
 
     float peakContrastRatio;

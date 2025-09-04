@@ -6,11 +6,12 @@
 #include "DidiCompensate/core/Utils.h"
 
 namespace audio_plugin::dsp {
-void PeakFinder::findPeaks(std::vector<float> x0,
-                           std::vector<int>& peakInds,
-                           bool includeEndpoints,
-                           float extrema) const
+std::vector<int> PeakFinder::findPeaks(std::vector<float> x0, bool includeEndpoints, float extrema) const
 {
+    if(x0.size() < 3) {
+        return {};
+    }
+
     auto minIt = std::ranges::min_element(x0);
     auto maxIt = std::ranges::max_element(x0);
 
@@ -20,139 +21,142 @@ void PeakFinder::findPeaks(std::vector<float> x0,
     auto sel = (x0[(size_t) maxIdx] - x0[(size_t) minIdx]) / 4.0;
     auto len0 = x0.size();
 
-    core::scalarProduct(extrema, x0, x0);
+    x0 = core::scalarProduct(extrema, x0);
 
-    std::vector<float> dx;
-    core::diff(x0, dx);
-    replace(dx.begin(), dx.end(), 0.0f, -PeakFinder::EPS);
-    std::vector<float> dx0(dx.begin(), dx.end() - 1);
-    std::vector<float> dx0_1(dx.begin() + 1, dx.end());
-    std::vector<float> dx0_2;
+    auto dx = core::diff(x0);
 
-    core::vectorElementsProduct(dx0, dx0_1, dx0_2);
+    std::ranges::replace(
+        dx.begin(),
+        dx.end(),
+        0.0f,
+        -PeakFinder::
+            EPS); // avoid having exact zeros in the difference vector (which can make peak detection ambiguous)
+    std::vector<float> dxHead(dx.begin(), dx.end() - 1);
+    std::vector<float> dxTail(dx.begin() + 1, dx.end());
 
-    std::vector<int> ind;
-    core::findIndicesLessThan(dx0_2, 0, ind);
-    std::vector<float> x;
-    float leftMin;
-    int minMagIdx;
-    float minMag;
+    auto signProduct = core::vectorElementsProduct(dxHead, dxTail);
+    auto negativeIndices = core::findIndicesLessThan(signProduct, 0);
 
+    auto baselineLeftValue = 0.f;
+    size_t minMagIdx = 0;
+    auto minMag = 0.f;
+
+    auto x = core::selectElementsFromIndices(x0, negativeIndices);
+    if(x.size() <= 2) {
+        return {};
+    }
     if(includeEndpoints) {
-        core::selectElementsFromIndices(x0, ind, x);
         x.insert(x.begin(), x0[0]);
         x.insert(x.end(), x0[x0.size() - 1]);
-        ind.insert(ind.begin(), 1);
-        ind.insert(ind.end(), (int) len0);
-        minMagIdx = distance(x.begin(), std::min_element(x.begin(), x.end()));
+
+        negativeIndices.insert(negativeIndices.begin(), 1);
+        negativeIndices.insert(negativeIndices.end(), (int) len0);
+
+        minMagIdx = (size_t) std::ranges::distance(x.begin(), std::ranges::min_element(x.begin(), x.end()));
         minMag = x[minMagIdx];
-        leftMin = minMag;
+        baselineLeftValue = minMag;
     } else {
-        core::selectElementsFromIndices(x0, ind, x);
         if(x.size() > 2) {
-            minMagIdx = distance(x.begin(), std::min_element(x.begin(), x.end()));
+            minMagIdx = (size_t) std::ranges::distance(x.begin(), std::ranges::min_element(x.begin(), x.end()));
             minMag = x[minMagIdx];
-            leftMin = x[0] < x0[0] ? x[0] : x0[0];
+            baselineLeftValue = std::min(x[0], x0[0]);
         }
     }
 
-    int len = x.size();
-
+    auto len = x.size();
     if(len > 2) {
-        float tempMag = minMag;
-        bool foundPeak = false;
-        int ii;
-
         if(includeEndpoints) {
             std::vector<float> xSub0(x.begin(), x.begin() + 3);
-            std::vector<float> xDiff;
-            core::diff(xSub0, xDiff);
 
-            std::vector<int> signDx;
-            core::signVector(xDiff, signDx);
+            auto xDiff = core::diff(xSub0);
+            auto signDx = core::signVector(xDiff);
 
             if(signDx[0] <= 0) {
                 if(signDx[0] == signDx[1]) {
                     x.erase(x.begin() + 1);
-                    ind.erase(ind.begin() + 1);
+                    negativeIndices.erase(negativeIndices.begin() + 1);
                     len = len - 1;
                 }
             } else {
                 if(signDx[0] == signDx[1]) {
                     x.erase(x.begin());
-                    ind.erase(ind.begin());
+                    negativeIndices.erase(negativeIndices.begin());
                     len = len - 1;
                 }
             }
         }
 
-        if(x[0] >= x[1]) {
-            ii = 0;
-        } else {
-            ii = 1;
-        }
+        size_t j = (x[0] >= x[1]) ? 0 : 1;
 
-        float maxPeaks = ceil((float) len / 2.0);
-        std::vector<int> peakLoc(maxPeaks, 0);
-        std::vector<float> peakMag(maxPeaks, 0.0);
-        int cInd = 1;
-        int tempLoc;
+        bool foundPeak = false;
+        auto peakCandidateValue = minMag;
 
-        while(ii < len) {
-            ii = ii + 1; //This is a peak
+        auto maxPeaks = ceil((float) len / 2.0);
+        std::vector<size_t> peakLog((size_t) maxPeaks, 0);
+        std::vector<float> peakMag((size_t) maxPeaks, 0.0);
+
+        size_t peakCount = 1;
+        size_t peakCandidateIndex = 0;
+
+        while(j < len) {
+            j++;
             if(foundPeak) {
-                tempMag = minMag;
+                peakCandidateValue = minMag;
                 foundPeak = false;
             }
 
-            if(x[ii - 1] > tempMag && x[ii - 1] > leftMin + sel) {
-                tempLoc = ii - 1;
-                tempMag = x[ii - 1];
+            if(x[j - 1] > peakCandidateValue && x[j - 1] > baselineLeftValue + sel) {
+                peakCandidateIndex = j - 1;
+                peakCandidateValue = x[j - 1];
             }
 
-            if(ii == len) {
+            if(j == len) {
                 break;
             }
 
-            ii = ii + 1; // Move onto the valley
-
-            if(! foundPeak && tempMag > sel + x[ii - 1]) {
-                foundPeak = true; //We have found a peak
-                leftMin = x[ii - 1];
-                peakLoc[cInd - 1] = tempLoc; // Add peak to index
-                peakMag[cInd - 1] = tempMag;
-                cInd = cInd + 1;
-            } else if(x[ii - 1] < leftMin) // New left minima
-                leftMin = x[ii - 1];
+            j++;
+            if(! foundPeak && peakCandidateValue > sel + x[j - 1]) {
+                foundPeak = true;
+                baselineLeftValue = x[j - 1];
+                peakLog[peakCount - 1] = peakCandidateIndex;
+                peakMag[peakCount - 1] = peakCandidateValue;
+                peakCount++;
+            } else if(x[j - 1] < baselineLeftValue) {
+                baselineLeftValue = x[j - 1];
+            }
         }
 
         if(includeEndpoints) {
-            if(x[x.size() - 1] > tempMag && x[x.size() - 1] > leftMin + sel) {
-                peakLoc[cInd - 1] = len - 1;
-                peakMag[cInd - 1] = x[x.size() - 1];
-                cInd = cInd + 1;
-            } else if(! foundPeak && tempMag > minMag) {
-                peakLoc[cInd - 1] = tempLoc;
-                peakMag[cInd - 1] = tempMag;
-                cInd = cInd + 1;
+            if(x[x.size() - 1] > peakCandidateValue && x[x.size() - 1] > baselineLeftValue + sel) {
+                peakLog[peakCount - 1] = len - 1;
+                peakMag[peakCount - 1] = x[x.size() - 1];
+                peakCount++;
+            } else if(! foundPeak && peakCandidateValue > minMag) {
+                peakLog[peakCount - 1] = peakCandidateIndex;
+                peakMag[peakCount - 1] = peakCandidateValue;
+                peakCount++;
             }
         } else if(! foundPeak) {
-            float minAux = x0[x0.size() - 1] < x[x.size() - 1] ? x0[x0.size() - 1] : x[x.size() - 1];
-            if(x[x.size() - 1] > tempMag && x[x.size() - 1] > leftMin + sel) {
-                peakLoc[cInd - 1] = len - 1;
-                peakMag[cInd - 1] = x[x.size() - 1];
-                cInd = cInd + 1;
-            } else if(! tempMag > minAux + sel) {
-                peakLoc[cInd - 1] = tempLoc;
-                peakMag[cInd - 1] = tempMag;
-                cInd = cInd + 1;
+            auto minAux = std::min(x0.back(), x.back());
+            if(x.back() > peakCandidateValue && x.back() > baselineLeftValue + sel) {
+                peakLog[peakCount - 1] = len - 1;
+                peakMag[peakCount - 1] = x[x.size() - 1];
+                peakCount++;
+            } else if(peakCandidateValue <= minAux + sel) {
+                peakLog[peakCount - 1] = peakCandidateIndex;
+                peakMag[peakCount - 1] = peakCandidateValue;
+                peakCount++;
             }
         }
 
-        if(cInd > 0) {
-            std::vector<int> peakLocTmp(peakLoc.begin(), peakLoc.begin() + cInd - 1);
-            core::selectElementsFromIndices(ind, peakLocTmp, peakInds);
+        if(peakCount > 0) {
+            std::vector<int> peakLogTmp(peakLog.begin(), peakLog.begin() + (long) peakCount - 1);
+            return core::selectElementsFromIndices(negativeIndices, peakLogTmp);
         }
+
+        return {};
     }
+
+    return {};
 }
 } // namespace audio_plugin::dsp
