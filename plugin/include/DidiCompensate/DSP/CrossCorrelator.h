@@ -41,15 +41,15 @@ public:
 
     void applyCrossCorrelation();
     void apply(int channel);
-    void computeCrossCorrelator(juce::AudioBuffer<float>* buffer, int maxDelayInSamples);
-    void computeCrossCorrelatorVector(juce::AudioBuffer<float>* buffer, int maxDelayInSamples);
+    void computeCrossCorrelation(juce::AudioBuffer<float>* buffer, int maxDelayInSamples);
+    void computeCrossCorrelationVector(juce::AudioBuffer<float>* buffer, int maxDelayInSamples);
 
     void normalize(juce::AudioBuffer<float>* buffer);
     void pushBuffer(juce::AudioBuffer<float>* buffer);
 
-    float getDeltaPeaks(std::vector<float> inVect, std::vector<int> outVect);
-    static float getMaxPeak(std::vector<float> inVect, std::vector<int> outVect);
-    void getPeakInfo(std::vector<float> inVect, std::vector<int> outVect);
+    static float getPeakDelta(std::vector<float> x, const std::vector<int>& y);
+    static float getMaxPeak(std::vector<float> x, const std::vector<int>& y);
+    void getPeakInfo(std::vector<float> x, const std::vector<int>& y);
 
     void updateCorrelationStats(int channel, float correlation, float phase, float delay);
 

@@ -3,98 +3,52 @@
 #include <cmath>
 
 #include "DidiCompensate/dsp/PeakFinder.h"
+#include "DidiCompensate/core/Utils.h"
 
 namespace audio_plugin::dsp {
-PeakFinder::PeakFinder() {}
+void PeakFinder::findPeaks(std::vector<float> x0,
+                           std::vector<int>& peakInds,
+                           bool includeEndpoints,
+                           float extrema) const
+{
+    auto minIt = std::ranges::min_element(x0);
+    auto maxIt = std::ranges::max_element(x0);
 
-PeakFinder::~PeakFinder() {}
+    auto minIdx = std::ranges::distance(x0.begin(), minIt);
+    auto maxIdx = std::ranges::distance(x0.begin(), maxIt);
 
-void diff(std::vector<float> in, std::vector<float>& out) {
-    out = std::vector<float>(in.size() - 1);
+    auto sel = (x0[(size_t) maxIdx] - x0[(size_t) minIdx]) / 4.0;
+    auto len0 = x0.size();
 
-    for(int i = 1; i < in.size(); ++i)
-        out[i - 1] = in[i] - in[i - 1];
-}
-
-void vectorElementsProduct(std::vector<float> a, std::vector<float> b, std::vector<float>& out) {
-    out = std::vector<float>(a.size());
-
-    for(int i = 0; i < a.size(); ++i)
-        out[i] = a[i] * b[i];
-}
-
-void findIndicesLessThan(std::vector<float> in, float threshold, std::vector<int>& indices) {
-    for(int i = 0; i < in.size(); ++i)
-        if(in[i] < threshold)
-            indices.push_back(i + 1);
-}
-
-void selectElementsFromIndices(std::vector<float> in, std::vector<int> indices, std::vector<float>& out) {
-    for(int i = 0; i < indices.size(); ++i)
-        out.push_back(in[indices[i]]);
-}
-
-void selectElementsFromIndices(std::vector<int> in, std::vector<int> indices, std::vector<int>& out) {
-    for(int i = 0; i < indices.size(); ++i)
-        out.push_back(in[indices[i]]);
-}
-
-void signVector(std::vector<float> in, std::vector<int>& out) {
-    out = std::vector<int>(in.size());
-
-    for(int i = 0; i < in.size(); ++i) {
-        if(in[i] > 0)
-            out[i] = 1;
-        else if(in[i] < 0)
-            out[i] = -1;
-        else
-            out[i] = 0;
-    }
-}
-
-void scalarProduct(float scalar, std::vector<float> in, std::vector<float>& out) {
-    out = std::vector<float>(in.size());
-
-    for(int i = 0; i < in.size(); ++i)
-        out[i] = scalar * in[i];
-}
-
-void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bool includeEndpoints, float extrema) {
-    int minIdx = distance(x0.begin(), min_element(x0.begin(), x0.end()));
-    int maxIdx = distance(x0.begin(), max_element(x0.begin(), x0.end()));
-
-    float sel = (x0[maxIdx] - x0[minIdx]) / 4.0;
-    int len0 = x0.size();
-
-    scalarProduct(extrema, x0, x0);
+    core::scalarProduct(extrema, x0, x0);
 
     std::vector<float> dx;
-    diff(x0, dx);
+    core::diff(x0, dx);
     replace(dx.begin(), dx.end(), 0.0f, -PeakFinder::EPS);
     std::vector<float> dx0(dx.begin(), dx.end() - 1);
     std::vector<float> dx0_1(dx.begin() + 1, dx.end());
     std::vector<float> dx0_2;
 
-    vectorElementsProduct(dx0, dx0_1, dx0_2);
+    core::vectorElementsProduct(dx0, dx0_1, dx0_2);
 
     std::vector<int> ind;
-    findIndicesLessThan(dx0_2, 0, ind); // Find where the derivative changes sign
+    core::findIndicesLessThan(dx0_2, 0, ind);
     std::vector<float> x;
     float leftMin;
     int minMagIdx;
     float minMag;
 
     if(includeEndpoints) {
-        selectElementsFromIndices(x0, ind, x);
+        core::selectElementsFromIndices(x0, ind, x);
         x.insert(x.begin(), x0[0]);
         x.insert(x.end(), x0[x0.size() - 1]);
         ind.insert(ind.begin(), 1);
-        ind.insert(ind.end(), len0);
+        ind.insert(ind.end(), (int) len0);
         minMagIdx = distance(x.begin(), std::min_element(x.begin(), x.end()));
         minMag = x[minMagIdx];
         leftMin = minMag;
     } else {
-        selectElementsFromIndices(x0, ind, x);
+        core::selectElementsFromIndices(x0, ind, x);
         if(x.size() > 2) {
             minMagIdx = distance(x.begin(), std::min_element(x.begin(), x.end()));
             minMag = x[minMagIdx];
@@ -112,10 +66,10 @@ void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bo
         if(includeEndpoints) {
             std::vector<float> xSub0(x.begin(), x.begin() + 3);
             std::vector<float> xDiff;
-            diff(xSub0, xDiff);
+            core::diff(xSub0, xDiff);
 
             std::vector<int> signDx;
-            signVector(xDiff, signDx);
+            core::signVector(xDiff, signDx);
 
             if(signDx[0] <= 0) {
                 if(signDx[0] == signDx[1]) {
@@ -197,7 +151,7 @@ void PeakFinder::findPeaks(std::vector<float> x0, std::vector<int>& peakInds, bo
 
         if(cInd > 0) {
             std::vector<int> peakLocTmp(peakLoc.begin(), peakLoc.begin() + cInd - 1);
-            selectElementsFromIndices(ind, peakLocTmp, peakInds);
+            core::selectElementsFromIndices(ind, peakLocTmp, peakInds);
         }
     }
 }

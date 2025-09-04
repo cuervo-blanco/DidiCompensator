@@ -111,7 +111,7 @@ TEST_CASE("normalize brings peak to ±1.0")
     CHECK(max == doctest::Approx(1.0f));
 }
 
-TEST_CASE("computeCrossCorrelatorVector findh the correct peak lag")
+TEST_CASE("computeCrossCorrelationVector findh the correct peak lag")
 {
     constexpr int testDelay = 30;
 
@@ -163,12 +163,12 @@ TEST_CASE("estimateSubSampleDelay gives zero offset for symmetrical parabola")
     CHECK(refined == doctest::Approx(expected).epsilon(1e-5f));
 }
 
-TEST_CASE("getDeltaPeaks and getMaxPeak produce correct metrics")
+TEST_CASE("getPeakDelta and getMaxPeak produce correct metrics")
 {
     std::vector<float> in {0.0f, 5.0f, 10.0f, 3.0f, 8.0f};
     std::vector<int> idx {2, 4, 1};
 
     CrossCorrelator helper;
     CHECK(helper.getMaxPeak(in, idx) == doctest::Approx(10.0f));
-    CHECK(helper.getDeltaPeaks(in, idx) == doctest::Approx((10.0f - 8.0f) * 100.0f / 10.0f));
+    CHECK(helper.getPeakDelta(in, idx) == doctest::Approx((10.0f - 8.0f) * 100.0f / 10.0f));
 }

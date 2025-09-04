@@ -6,7 +6,7 @@ struct Results {
     juce::Array<float> phaseResults;
     juce::Array<float> sumResults;
     juce::Array<float> delayResults;
-    juce::Array<float> deltaPicoMax;
+    juce::Array<float> peakDeltaMax;
     juce::Array<int> deltaSamples;
     juce::Array<bool> channelsEnabledForAnalysis;
 };
