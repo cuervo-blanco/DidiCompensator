@@ -42,7 +42,6 @@ public:
     void applyCrossCorrelation();
     void apply(int channel);
     void computeCrossCorrelation(juce::AudioBuffer<float>* buffer, int maxDelayInSamples);
-    void computeCrossCorrelationVector(juce::AudioBuffer<float>* buffer, int maxDelayInSamples);
 
     void normalize(juce::AudioBuffer<float>* buffer);
     void pushBuffer(juce::AudioBuffer<float>* buffer);

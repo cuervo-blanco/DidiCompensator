@@ -201,12 +201,12 @@ void CrossCorrelator::apply(int channel)
         internalBuffer.copyFrom(1, 0, channelBuffer, size);
 
         normalize(&internalBuffer);
-        computeCrossCorrelationVector(&internalBuffer, maxDelay);
+        computeCrossCorrelation(&internalBuffer, maxDelay);
 
         auto peakIndices = peakFinder.findPeaks(peakContrastAvgVector, false);
         getPeakInfo(peakContrastAvgVector, peakIndices);
 
-        if(peakContrastRatio > 7) {
+        if(peakContrastRatio > config.minPeakDominancePercent) {
             updateCorrelationStats(channel, peakContrastRatio, 1.0f, (float) firstPeakPosition);
         }
 
@@ -253,40 +253,6 @@ void CrossCorrelator::normalize(juce::AudioBuffer<float>* buffer)
 * @brief Computes the unnormalized cross-correlation between channels 0 and 1 over ±maxDelayInSamples and stores results in peakContrastAvg.
 **/
 void CrossCorrelator::computeCrossCorrelation(juce::AudioBuffer<float>* buffer, int maxDelayInSamples)
-{
-    peakContrastAvg.clear();
-
-    const auto* x = buffer->getReadPointer(0);
-    const auto* y = buffer->getReadPointer(1);
-
-    int numSamples = buffer->getNumSamples();
-
-    auto minLag = numSamples - maxDelayInSamples;
-    auto maxLag = numSamples + maxDelayInSamples;
-
-    for(int lag = minLag; lag < maxLag; lag++) {
-        auto sum = 0.0f;
-        auto overlap = 0;
-        auto k = std::abs(numSamples - lag);
-
-        if(lag <= numSamples) {
-            for(int n = 0; n < lag; ++n) {
-                sum += x[n] * y[n + k];
-            }
-        } else {
-            overlap = numSamples - k;
-            for(int n = 0; n < overlap; ++n) {
-                sum += x[n + k] * y[n];
-            }
-        }
-        peakContrastAvg.add(sum);
-    }
-}
-
-/**
-* @brief Vector-based version of cross-correlation storing results in peakContrastAvgVector over ±maxDelayInSamples.
-**/
-void CrossCorrelator::computeCrossCorrelationVector(juce::AudioBuffer<float>* buffer, int maxDelayInSamples)
 {
     peakContrastAvgVector.clear();
 
@@ -394,9 +360,9 @@ void CrossCorrelator::updateCorrelationStats(int channel, float correlation, flo
     bool noMatch = true;
 
     // channel, correlation, delay
-    for(int i = 0; i < config.numWindows; i++) {
-        auto currentWindowDelay = getMatrixValue(&results.lagAvgSamples, channel, i);
-        auto currentPeakDeltaMax = getMatrixValue(&results.peakContrastMax, channel, i);
+    for(int frameIndex = 0; frameIndex < config.numWindows; frameIndex++) {
+        auto currentWindowDelay = getMatrixValue(&results.lagAvgSamples, channel, frameIndex);
+        auto currentPeakDeltaMax = getMatrixValue(&results.peakContrastMax, channel, frameIndex);
 
         auto weight = 0.0f;
         if(currentPeakDeltaMax > 0) {
@@ -406,29 +372,29 @@ void CrossCorrelator::updateCorrelationStats(int channel, float correlation, flo
         }
 
         if(currentWindowDelay - 20 < delay && currentWindowDelay + 20 > delay) {
-            setMatrixValue(&results.lagAvgSamples, channel, i, (currentWindowDelay + delay) / 2);
+            setMatrixValue(&results.lagAvgSamples, channel, frameIndex, (currentWindowDelay + delay) / 2);
             setMatrixValue(&results.peakContrastAvg,
                            channel,
-                           i,
-                           (getMatrixValue(&results.peakContrastAvg, channel, i) + correlation) / 2);
+                           frameIndex,
+                           (getMatrixValue(&results.peakContrastAvg, channel, frameIndex) + correlation) / 2);
 
             if(currentPeakDeltaMax < correlation) {
-                setMatrixValue(&results.peakContrastMax, channel, i, correlation);
+                setMatrixValue(&results.peakContrastMax, channel, frameIndex, correlation);
             } else {
-                setMatrixValue(&results.peakContrastMax, channel, i, currentPeakDeltaMax - 0.0001f);
+                setMatrixValue(&results.peakContrastMax, channel, frameIndex, currentPeakDeltaMax - 0.0001f);
             }
 
-            auto currentSumResults = getMatrixValue(&results.slotConfidence, channel, i);
+            auto currentSumResults = getMatrixValue(&results.slotConfidence, channel, frameIndex);
 
             if(currentSumResults < 10) {
-                setMatrixValue(&results.slotConfidence, channel, i, currentSumResults + weight);
+                setMatrixValue(&results.slotConfidence, channel, frameIndex, currentSumResults + weight);
             }
 
             noMatch = false;
         } else {
-            auto currentSumResults = getMatrixValue(&results.slotConfidence, channel, i);
+            auto currentSumResults = getMatrixValue(&results.slotConfidence, channel, frameIndex);
             if(currentSumResults > 0) {
-                setMatrixValue(&results.slotConfidence, channel, i, currentSumResults - weight);
+                setMatrixValue(&results.slotConfidence, channel, frameIndex, currentSumResults - weight);
             }
         }
     }

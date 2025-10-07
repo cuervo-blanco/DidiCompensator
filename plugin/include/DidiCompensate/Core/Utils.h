@@ -44,8 +44,9 @@ static inline bool isPow2(uint32_t x)
 }
 static inline uint32_t nextPow2(uint32_t x)
 {
-    if(x <= 1)
+    if(x <= 1) {
         return 1;
+    }
     --x;
     x |= x >> 1;
     x |= x >> 2;
