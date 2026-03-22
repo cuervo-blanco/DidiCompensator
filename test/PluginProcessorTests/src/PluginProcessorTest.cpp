@@ -46,6 +46,42 @@ void writeImpulseTrainPair(juce::AudioBuffer<float>& buffer,
     }
 }
 
+struct ReflectionTap {
+    int delaySamples {0};
+    float gain {0.0f};
+};
+
+void writeReverberantImpulseTrainPair(juce::AudioBuffer<float>& buffer,
+                                      int globalOffset,
+                                      int firstImpulseSample,
+                                      int impulsePeriod,
+                                      int directDelaySamples,
+                                      float directGain,
+                                      std::initializer_list<ReflectionTap> reflectionTaps)
+{
+    buffer.clear();
+
+    for(int localSample = 0; localSample < buffer.getNumSamples(); ++localSample) {
+        const auto globalSample = globalOffset + localSample;
+
+        if(globalSample >= firstImpulseSample && ((globalSample - firstImpulseSample) % impulsePeriod) == 0) {
+            buffer.setSample(0, localSample, 1.0f);
+        }
+
+        const auto writeDelayedImpulse = [&](int sampleOffset, float gain) {
+            const auto delayedImpulseSample = firstImpulseSample + directDelaySamples + sampleOffset;
+            if(globalSample >= delayedImpulseSample && ((globalSample - delayedImpulseSample) % impulsePeriod) == 0) {
+                buffer.addSample(1, localSample, gain);
+            }
+        };
+
+        writeDelayedImpulse(0, directGain);
+        for(const auto& tap : reflectionTaps) {
+            writeDelayedImpulse(tap.delaySamples, tap.gain);
+        }
+    }
+}
+
 void writeSinePair(juce::AudioBuffer<float>& buffer,
                    int64_t globalOffset,
                    double sampleRate,
@@ -114,6 +150,7 @@ TEST_CASE("constructor sets up cleaned parameter defaults")
     CHECK(plugin.referenceChannelParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.analysisThresholdParameter->load(std::memory_order_relaxed) == doctest::Approx(0.02f).epsilon(EPS));
     CHECK(plugin.minimumConfidenceParameter->load(std::memory_order_relaxed) == doctest::Approx(0.10f).epsilon(EPS));
+    CHECK(plugin.reverbRobustParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
 }
 
 TEST_CASE("prepareToPlay initializes GCC-PHAT analysis and delay line state")
@@ -280,6 +317,49 @@ TEST_CASE("processBlock phase-aligns a steady delayed sine")
     CHECK(channelDifference < 0.05f);
     CHECK(computeRms(monoSum, 0) > 0.7f);
     CHECK(plugin.delayHistory.targetDelaySamples[0] > 0);
+}
+
+TEST_CASE("reverb robust mode holds the direct-path delay when wet reflections get stronger")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor plugin;
+
+    const int channels = 2;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+    constexpr int directDelaySamples = 180;
+    constexpr int impulsePeriod = 768;
+    constexpr int firstImpulseSample = 256;
+
+    plugin.reverbRobustParameter->store(1.0f, std::memory_order_relaxed);
+    plugin.minimumConfidenceParameter->store(0.12f, std::memory_order_relaxed);
+    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
+    juce::MidiBuffer midi;
+
+    for(int pass = 0; pass < 80; ++pass) {
+        writeImpulseTrainPair(buffer, pass * samplesPerBlock, firstImpulseSample, impulsePeriod, directDelaySamples);
+        plugin.processBlock(buffer, midi);
+    }
+
+    CHECK(plugin.delayHistory.targetDelaySamples[0] == directDelaySamples);
+
+    for(int pass = 80; pass < 160; ++pass) {
+        writeReverberantImpulseTrainPair(buffer,
+                                         pass * samplesPerBlock,
+                                         firstImpulseSample,
+                                         impulsePeriod,
+                                         directDelaySamples,
+                                         0.30f,
+                                         {{48, 0.92f}, {96, 0.58f}, {144, 0.34f}});
+        plugin.processBlock(buffer, midi);
+    }
+
+    CHECK(plugin.delayHistory.targetDelaySamples[0]
+          == doctest::Approx(static_cast<float>(directDelaySamples)).epsilon(0.15f));
+    CHECK(plugin.delayHistory.targetDelaySamples[1] == 0);
 }
 
 TEST_CASE("createEditor constructs the dashboard safely")
