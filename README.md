@@ -1,125 +1,119 @@
 # DidiCompensate
 
-A JUCE-based audio plugin for real-time delay and phase compensation using adaptive cross-correlation.
-Built with C++, tested with doctest, and powered by CMake for modern multi-platform support.
+DidiCompensate is a JUCE-based alignment plugin for lav/boom style dialogue workflows. It estimates inter-channel delay, applies fractional delay compensation, and reports polarity/correlation so you can see whether the two paths are lining up.
 
----
+## Download The Release
 
-## 🔧 Build Instructions
+Download the latest release from:
 
-### 🖥 Requirements
+[Latest release](https://github.com/cuervo-blanco/DidiCompensate/releases/latest)
 
-- **CMake ≥ 3.16**
-- **JUCE** (via CMake integration)
-- **Xcode** (for macOS builds)
-- **Ninja** (optional, faster CLI builds)
-- **pre-commit** (for contributors)
+Choose the archive that matches your platform:
 
-To verify your environment:
+- `macos-intel`
+- `macos-apple-silicon`
+- `windows`
+- `linux`
 
-```bash
-cmake --version
-xcodebuild -version
-ninja --version  # optional
-```
+After downloading:
 
----
+1. Extract the zip.
+2. Copy the plugin files to your system plugin folder, or run the standalone app/binary.
+3. Rescan plugins in your DAW if needed.
 
-### ⚙️ Standard CMake Build
+## Install On macOS
 
-```bash
-cmake -B build -S . -DCMAKE_BUILD_TYPE=Debug
-cmake --build build
-```
+The macOS release archive can contain:
 
-Build artifacts will appear in the `build/` directory. You can also switch `Debug` to `Release` as needed.
+- `DidiCompensate.vst3`
+- `DidiCompensate.component`
+- `DidiCompensate.aaxplugin`
+- `DidiCompensate.app`
 
----
+Install locations:
 
-### 🧠 Build with Ninja (Optional)
+- VST3: `~/Library/Audio/Plug-Ins/VST3` or `/Library/Audio/Plug-Ins/VST3`
+- AU: `~/Library/Audio/Plug-Ins/Components` or `/Library/Audio/Plug-Ins/Components`
+- AAX: `/Library/Application Support/Avid/Audio/Plug-Ins`
 
-```bash
-cmake -B build-ninja -S . -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build-ninja
-```
+The standalone app can be launched directly from the extracted folder or moved into `/Applications`.
 
-> Ninja builds are faster and easier to automate in CI environments.
+## Install On Windows
 
----
+The Windows release archive contains:
 
-### 🍏 Build for Xcode
+- `DidiCompensate.vst3`
+- `DidiCompensate.exe`
 
-To generate and build using an Xcode project:
+Install locations:
 
-```bash
-cmake -B build-xcode -S . -G Xcode
-cmake --build build-xcode --config Debug
-```
+- VST3: `C:\Program Files\Common Files\VST3`
+- Standalone: anywhere you want, for example `C:\Program Files\DidiCompensate`
 
-To open the project in Xcode:
+If your DAW does not see the plugin right away, run a plugin rescan.
 
-```bash
-open build-xcode/*.xcodeproj
-```
+## Install On Linux
 
----
+The Linux release archive contains:
 
-## 🧪 Running Unit Tests
+- `DidiCompensate.vst3`
+- `DidiCompensate`
 
-Tests are built from the `test/` directory. After building, you can run individual test binaries:
+Install locations:
+
+- VST3: `~/.vst3` or `/usr/lib/vst3`
+- Standalone: anywhere you want, for example `~/Applications/DidiCompensate`
+
+If the standalone file is not executable after extraction, run:
 
 ```bash
-./plugin/tests/AmplitudeAnalyzerTests/AmplitudeAnalyzerTests
-./plugin/tests/RingBufferTests/RingBufferTests
-# ...etc.
+chmod +x DidiCompensate
 ```
 
-Or, to run **all tests at once**, use the provided script:
+Then launch it with:
 
 ```bash
-./run-all-tests.sh
+./DidiCompensate
 ```
 
-This script will:
+## Build From Source
 
-- Look for test binaries in `./build/test/`
-- Run each executable
-- Report pass/fail status
-- Summarize results at the end
+Requirements:
 
-> ⚠️ **Note**: Make sure you've run a successful build with `cmake --build` first — test binaries must exist in `./build/test/`.
-> If the script fails or doesn't find any tests, double-check your build output and ensure CMake included the test targets.
+- CMake 3.22 or newer
+- A C++20 compiler
+- Git
 
----
+Quick build:
 
-## 🧼 Code Formatting & Linting (pre-commit)
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
+```
 
-This project uses [pre-commit](https://pre-commit.com/) for enforcing code style and linting before commits.
+Run tests:
 
-### 🔧 Setup
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+## Linux Build Dependencies
+
+On Debian/Ubuntu, install:
+
+```bash
+sudo apt update
+sudo apt install build-essential cmake ninja-build pkg-config \
+  libasound2-dev libjack-jackd2-dev libfreetype6-dev libfontconfig1-dev \
+  libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
+  libxrandr-dev libxrender-dev libxss-dev libgtk-3-dev libglu1-mesa-dev
+```
+
+## Contributor Note
+
+This repository uses `pre-commit` hooks. If you plan to contribute:
 
 ```bash
 pip install pre-commit
 pre-commit install
 ```
-
-From now on, every `git commit` will trigger the hooks automatically.
-You can also run them manually:
-
-```bash
-pre-commit run --all-files
-```
-
----
-
-## 🐧 Linux Compatibility
-
-This project is tested on Linux in a virtual machine to verify dependencies.
-You’ll need the following packages:
-
-```bash
-sudo apt update
-sudo apt install build-essential cmake ninja-build libfreetype6-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxss-dev libasound2-dev libjack-jackd2-dev
-```
-
----
