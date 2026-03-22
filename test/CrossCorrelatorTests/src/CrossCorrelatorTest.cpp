@@ -1,174 +1,165 @@
 #define UNIT_TESTING
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include "doctest/doctest.h"
-#include <juce_audio_basics/juce_audio_basics.h>
-#include <juce_core/juce_core.h>
 
-#include "DidiCompensate/PluginProcessor.h"
-#include "DidiCompensate/dsp/CrossCorrelator.h"
+#include "doctest/doctest.h"
+
 #include "DidiCompensate/core/DelayHistory.h"
+#include "DidiCompensate/dsp/CrossCorrelator.h"
 #include "Global.h"
 
 using audio_plugin::dsp::CrossCorrelator;
 namespace core = audio_plugin::core;
 
-static void generateSineWithDelay(juce::AudioBuffer<float>& buf, int globalOffset, int delaySamples)
+namespace {
+void writeImpulseWithDelay(juce::AudioBuffer<float>& buffer, int globalOffset, int referenceSample, int delaySamples)
 {
-    const double freq = 440.0;
-    const double twoPiOverSR = juce::MathConstants<double>::twoPi * freq / sampleRate;
+    buffer.clear();
 
-    for(int i = 0; i < buf.getNumSamples(); ++i) {
-        const int n = globalOffset + i;
-        const float s = std::sin(twoPiOverSR * n);
-        buf.setSample(0, i, s);
+    const auto referenceLocalSample = referenceSample - globalOffset;
+    if(referenceLocalSample >= 0 && referenceLocalSample < buffer.getNumSamples()) {
+        buffer.setSample(0, referenceLocalSample, 1.0f);
+    }
 
-        const int m = n - delaySamples;
-        const float delayedSample = m >= 0 ? std::sin(twoPiOverSR * m) : 0.0f;
-        buf.setSample(1, i, delayedSample);
+    const auto targetSample = referenceSample + delaySamples;
+    const auto targetLocalSample = targetSample - globalOffset;
+    if(targetLocalSample >= 0 && targetLocalSample < buffer.getNumSamples()) {
+        buffer.setSample(1, targetLocalSample, 1.0f);
     }
 }
 
-static void initializeDelayHistory(core::DelayHistory& delayHistory, int inputChannels)
+void initializeEstimator(CrossCorrelator& estimator,
+                         core::DelayHistory& delayHistory,
+                         std::atomic<float>& referenceChannel,
+                         std::atomic<float>& threshold,
+                         std::atomic<float>& minimumConfidence,
+                         int maximumDelaySamples = maxDelay,
+                         int analysisWindowSamples = windowSize)
 {
-    delayHistory.currentDelayValues.resize(inputChannels);
-    for(int ch = 0; ch < inputChannels; ch++) {
-        delayHistory.currentDelayValues.set(ch, 0);
-    }
+    estimator.initialize(sampleRate);
+    estimator.setDelayHistory(&delayHistory, maximumDelaySamples);
+    estimator.setAnalysisSize(bufferSize, analysisWindowSamples, channelCount);
+    estimator.setParameters(&referenceChannel, &threshold, &minimumConfidence);
+    estimator.clear();
+    estimator.enableAnalysisForChannel(1);
+}
+} // namespace
+
+TEST_CASE("CrossCorrelator configures GCC-PHAT analysis buffers")
+{
+    core::DelayHistory delayHistory;
+    std::atomic<float> referenceChannel = 0.0f;
+    std::atomic<float> threshold = 0.001f;
+    std::atomic<float> minimumConfidence = 0.1f;
+    CrossCorrelator estimator;
+
+    initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
+
+    CHECK(estimator.analysisWindowSize == windowSize);
+    CHECK(estimator.fftSize >= (2 * windowSize));
+    CHECK(estimator.getActiveChannelsForAnalysis()->size() == channelCount);
+    CHECK_FALSE(estimator.getActiveChannelsForAnalysis()->getUnchecked(0));
+    CHECK(estimator.getActiveChannelsForAnalysis()->getUnchecked(1));
 }
 
-static void initializeDeltaSamples(CrossCorrelator& xcorr, int inputChannels)
+TEST_CASE("enableAnalysisForChannel / disableAnalysisForChannel toggles channel state")
 {
-    xcorr.stats.averageAmplitude.resize(inputChannels);
-    xcorr.stats.instantMaxAmplitude.resize(inputChannels);
-    xcorr.stats.maxGlobalAmplitude.resize(inputChannels);
-    xcorr.results.committedLagSamples.resize(inputChannels);
-    xcorr.correlationSumIndices.resize(inputChannels);
-    for(int ch = 0; ch < inputChannels; ch++) {
-        xcorr.results.committedLagSamples.set(ch, 0);
-        xcorr.stats.averageAmplitude.set(ch, 0.0f);
-        xcorr.stats.instantMaxAmplitude.set(ch, 0.0f);
-        xcorr.stats.maxGlobalAmplitude.set(ch, 0.0f);
-        xcorr.correlationSumIndices.set(ch, 0.0f);
-    }
+    core::DelayHistory delayHistory;
+    std::atomic<float> referenceChannel = 0.0f;
+    std::atomic<float> threshold = 0.001f;
+    std::atomic<float> minimumConfidence = 0.1f;
+    CrossCorrelator estimator;
+
+    initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
+    estimator.disableAnalysisForChannel(1);
+    CHECK_FALSE(estimator.getActiveChannelsForAnalysis()->getUnchecked(1));
+
+    estimator.enableAnalysisForChannel(1);
+    CHECK(estimator.getActiveChannelsForAnalysis()->getUnchecked(1));
 }
 
-TEST_CASE("CrossCorrelator initialises its internal state")
-{
-    core::DelayHistory dh;
-    CrossCorrelator xcorr;
-    const std::atomic<float> threshold = 0.5f;
-    const std::atomic<float> referenceTrack = 0;
-
-    xcorr.initialize(sampleRate);
-    xcorr.setDelay(&dh, maxDelay);
-    xcorr.setSize(bufferSize, windowSize, channelCount);
-    xcorr.setParameters(&referenceTrack, &threshold);
-    xcorr.clear();
-
-    CHECK_EQ(xcorr.minDelay, maxDelay);
-    CHECK_EQ(xcorr.results.channelsEnabledForAnalysis.size(), channelCount);
-    for(int ch = 0; ch < channelCount; ++ch) {
-        CHECK_FALSE(xcorr.results.channelsEnabledForAnalysis[ch]);
-    }
-}
-
-TEST_CASE("enableAnalysisForChannel / disableAnalysisForChannel")
-{
-    core::DelayHistory dh;
-    CrossCorrelator xcorr;
-    const std::atomic<float> threshold = 0.5f;
-    const std::atomic<float> referenceTrack = 0;
-
-    xcorr.initialize(sampleRate);
-    xcorr.setDelay(&dh, maxDelay);
-    xcorr.setSize(bufferSize, windowSize, channelCount);
-    xcorr.setParameters(&referenceTrack, &threshold);
-    xcorr.clear();
-
-    xcorr.enableAnalysisForChannel(1);
-    CHECK(xcorr.results.channelsEnabledForAnalysis[1]);
-
-    xcorr.disableAnalysisForChannel(1);
-    CHECK_FALSE(xcorr.results.channelsEnabledForAnalysis[1]);
-}
-
-TEST_CASE("normalize brings peak to ±1.0")
-{
-    juce::AudioBuffer<float> b(1, 8);
-    // ramp 0.0 … 7.0
-    for(int i = 0; i < 8; ++i) {
-        b.setSample(0, i, (float) i);
-    }
-
-    CrossCorrelator tmp;
-    tmp.normalize(&b);
-
-    float max = 0.f;
-    for(int i = 0; i < 8; ++i) {
-        max = std::max(max, std::abs(b.getSample(0, i)));
-    }
-
-    CHECK(max == doctest::Approx(1.0f));
-}
-
-TEST_CASE("computeCrossCorrelationVector findh the correct peak lag")
+TEST_CASE("GCC-PHAT estimates a late target channel and delays the reference")
 {
     constexpr int testDelay = 30;
 
-    audio_plugin::AudioPluginAudioProcessor plugin;
-    auto samplesPerBlock = 512;
-    plugin.prepareToPlay(48000.0, samplesPerBlock);
-
-    core::DelayHistory dh = plugin.delayHistory;
-    CrossCorrelator xcorr;
-    const std::atomic<float> threshold = 0.5f;
-    const std::atomic<float> referenceTrack = 0;
-
-    initializeDelayHistory(dh, 2);
-    initializeDeltaSamples(xcorr, 2);
-
-    xcorr.initialize(sampleRate);
-    xcorr.setDelay(&dh, maxDelay);
-    xcorr.setSize(bufferSize, windowSize, channelCount);
-    xcorr.setParameters(&referenceTrack, &threshold);
-    xcorr.clear();
-
-    xcorr.enableAnalysisForChannel(1);
+    core::DelayHistory delayHistory;
+    std::atomic<float> referenceChannel = 0.0f;
+    std::atomic<float> threshold = 0.001f;
+    std::atomic<float> minimumConfidence = 0.1f;
+    CrossCorrelator estimator;
+    initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
 
     juce::AudioBuffer<float> block(channelCount, bufferSize);
-
-    int globalSample = 0;
-    const int totalSamples = windowSize + bufferSize;
-    while(globalSample < totalSamples) {
-        generateSineWithDelay(block, globalSample, testDelay);
-        xcorr.pushBuffer(&block);
-        globalSample += bufferSize;
+    const int impulseSample = 320;
+    for(int globalOffset = 0; globalOffset < windowSize; globalOffset += bufferSize) {
+        writeImpulseWithDelay(block, globalOffset, impulseSample, testDelay);
+        estimator.pushBuffer(&block);
     }
 
-    xcorr.analyzeChannels(channelCount);
+    float confidence = 0.0f;
+    const auto lag = estimator.estimateLagForChannel(0, 1, &confidence);
+    estimator.updateDelayHistory();
 
-    CHECK(dh.currentDelayValues[1] == doctest::Approx(testDelay).epsilon(1.0)); // allow ±1 sample
+    CHECK(lag == doctest::Approx(static_cast<float>(testDelay)).epsilon(0.05f));
+    CHECK(confidence > 0.9f);
+    CHECK(delayHistory.targetDelaySamples[0] == testDelay);
+    CHECK(delayHistory.targetDelaySamples[1] == 0);
 }
 
-TEST_CASE("estimateSubSampleDelay gives zero offset for symmetrical parabola")
+TEST_CASE("GCC-PHAT estimates an early target channel and delays that target")
 {
-    std::vector<float> corr {1.0f, 4.0f, 9.0f, 16.0f, 9.0f, 4.0f, 1.0f};
-    const int peakIndex = 3;
-    const int maxDelay = 10;
+    constexpr int testDelay = -24;
 
-    CrossCorrelator dummy;
-    float refined = dummy.estimateSubSampleDelay(corr, peakIndex, maxDelay);
+    core::DelayHistory delayHistory;
+    std::atomic<float> referenceChannel = 0.0f;
+    std::atomic<float> threshold = 0.001f;
+    std::atomic<float> minimumConfidence = 0.1f;
+    CrossCorrelator estimator;
+    initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
 
-    const float expected = (float) (peakIndex - maxDelay);
-    CHECK(refined == doctest::Approx(expected).epsilon(1e-5f));
+    juce::AudioBuffer<float> block(channelCount, bufferSize);
+    const int impulseSample = 320;
+    for(int globalOffset = 0; globalOffset < windowSize; globalOffset += bufferSize) {
+        writeImpulseWithDelay(block, globalOffset, impulseSample, testDelay);
+        estimator.pushBuffer(&block);
+    }
+
+    float confidence = 0.0f;
+    const auto lag = estimator.estimateLagForChannel(0, 1, &confidence);
+    estimator.updateDelayHistory();
+
+    CHECK(lag == doctest::Approx(static_cast<float>(testDelay)).epsilon(0.05f));
+    CHECK(confidence > 0.9f);
+    CHECK(delayHistory.targetDelaySamples[0] == 0);
+    CHECK(delayHistory.targetDelaySamples[1] == 24);
 }
 
-TEST_CASE("getPeakDelta and getMaxPeak produce correct metrics")
+TEST_CASE("GCC-PHAT estimates a long impulse delay when the range allows it")
 {
-    std::vector<float> in {0.0f, 5.0f, 10.0f, 3.0f, 8.0f};
-    std::vector<int> idx {2, 4, 1};
+    constexpr int testDelay = 700;
+    constexpr int longWindowSize = 4096;
+    constexpr int longMaxDelay = 2048;
 
-    CrossCorrelator helper;
-    CHECK(helper.getMaxPeak(in, idx) == doctest::Approx(10.0f));
-    CHECK(helper.getPeakDelta(in, idx) == doctest::Approx((10.0f - 8.0f) * 100.0f / 10.0f));
+    core::DelayHistory delayHistory;
+    std::atomic<float> referenceChannel = 0.0f;
+    std::atomic<float> threshold = 0.001f;
+    std::atomic<float> minimumConfidence = 0.1f;
+    CrossCorrelator estimator;
+    initializeEstimator(
+        estimator, delayHistory, referenceChannel, threshold, minimumConfidence, longMaxDelay, longWindowSize);
+
+    juce::AudioBuffer<float> block(channelCount, bufferSize);
+    const int impulseSample = 1024;
+    for(int globalOffset = 0; globalOffset < longWindowSize; globalOffset += bufferSize) {
+        writeImpulseWithDelay(block, globalOffset, impulseSample, testDelay);
+        estimator.pushBuffer(&block);
+    }
+
+    float confidence = 0.0f;
+    const auto lag = estimator.estimateLagForChannel(0, 1, &confidence);
+    estimator.updateDelayHistory();
+
+    CHECK(lag == doctest::Approx(static_cast<float>(testDelay)).epsilon(0.05f));
+    CHECK(confidence > 0.9f);
+    CHECK(delayHistory.targetDelaySamples[0] == testDelay);
+    CHECK(delayHistory.targetDelaySamples[1] == 0);
 }

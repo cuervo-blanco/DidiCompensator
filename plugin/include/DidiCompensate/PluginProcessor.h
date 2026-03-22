@@ -1,21 +1,47 @@
 #pragma once
 
-#include "PluginEditor.h"
 #include "core/DelayHistory.h"
 #include "core/RingBuffer.h"
 #include "dsp/CrossCorrelator.h"
-#include "dsp/LMSFilter.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_basics/juce_audio_basics.h>
-#include <juce_dsp/juce_dsp.h>
-#include <juce_events/juce_events.h>
+
+#include <array>
+#include <atomic>
 
 namespace audio_plugin {
 
 class AudioPluginAudioProcessor : public juce::AudioProcessor
 {
 public:
+    static constexpr int supportedChannelCount = 2;
+
+    struct ChannelUiState {
+        std::atomic<float> trackedLagSamples {0.0f};
+        std::atomic<float> confidence {0.0f};
+        std::atomic<float> inputRms {0.0f};
+        std::atomic<int> targetDelaySamples {0};
+        std::atomic<int> appliedDelaySamples {0};
+        std::atomic<bool> signalPresent {false};
+        std::atomic<bool> analysisEnabled {false};
+        std::atomic<bool> estimateAccepted {false};
+    };
+
+    struct UiState {
+        std::array<ChannelUiState, supportedChannelCount> channels;
+        std::atomic<float> sampleRateHz {44100.0f};
+        std::atomic<float> analysisThreshold {0.02f};
+        std::atomic<float> minimumConfidence {0.10f};
+        std::atomic<float> alignmentErrorSamples {0.0f};
+        std::atomic<int> inputChannelCount {0};
+        std::atomic<int> referenceChannel {0};
+        std::atomic<int> analysisWindowSamples {0};
+        std::atomic<int> maxDelaySamples {0};
+        std::atomic<bool> compensationEnabled {true};
+        std::atomic<bool> analysisPrimed {false};
+    };
+
     AudioPluginAudioProcessor();
     ~AudioPluginAudioProcessor() override;
 
@@ -44,35 +70,35 @@ public:
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
+    juce::AudioProcessorValueTreeState& getValueTreeState() noexcept;
+    const UiState& getUiState() const noexcept;
+
 #ifdef UNIT_TESTING
 public:
 #else
 private:
 #endif
-    juce::AudioProcessorValueTreeState apvts;
+    void publishUiState(bool compensationEnabled) noexcept;
+    void resetUiState() noexcept;
+
+    juce::AudioProcessorValueTreeState parameterState;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
     core::DelayHistory delayHistory;
-    core::RingBuffer ringBuffer;
-    dsp::CrossCorrelator xcorr;
-    dsp::LMSFilter lmsFilter;
+    core::RingBuffer delayLine;
+    dsp::CrossCorrelator delayEstimator;
+    UiState uiState;
 
-    int samplesPerBlockExpected = 512;
-    int bufferLength = 512;
-    int maxDelayInSpl = 480;
-    int correlationWindowSize = 4096;
+    int expectedBlockSize {512};
+    int analysisWindowSize {2048};
+    int maxDelaySamples {2048};
+    int interpolationSamples {96};
+    int inputChannelCount {0};
 
-    bool compensationEnabled {true};
-    juce::Array<int> previousDelayValues;
-    int inChannels;
-
-    std::atomic<float>* detectionThreshold {nullptr};
-    std::atomic<float>* referenceTrack {nullptr};
-    int numInterpolationSamples;
-
-    struct BufferWrapper {
-        juce::AudioBuffer<float>* buffer = nullptr;
-    } bufferToFill;
+    std::atomic<float>* compensationEnabledParameter {nullptr};
+    std::atomic<float>* referenceChannelParameter {nullptr};
+    std::atomic<float>* analysisThresholdParameter {nullptr};
+    std::atomic<float>* minimumConfidenceParameter {nullptr};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
 };

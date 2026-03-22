@@ -1,121 +1,95 @@
 #pragma once
 
-#include "PeakFinder.h"
-#include "Results.h"
-#include "AmplitudeStats.h"
-#include "Config.h"
-#include "Clock.h"
-
 #include "DidiCompensate/core/AnalysisBuffer.h"
 #include "DidiCompensate/core/DelayHistory.h"
+#include "DidiCompensate/core/Utils.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
-#include <juce_events/juce_events.h>
-#include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_dsp/juce_dsp.h>
+
+#include <atomic>
+#include <vector>
 
 namespace audio_plugin::dsp {
 
 class CrossCorrelator
 {
 public:
+    struct ChannelAnalysisState {
+        float trackedLagSamples {0.0f};
+        float confidence {0.0f};
+        float rms {0.0f};
+        bool signalPresent {false};
+        bool analysisEnabled {false};
+        bool estimateAccepted {false};
+    };
+
     CrossCorrelator() = default;
     ~CrossCorrelator() = default;
 
     void initialize(double sampleRate);
-    void tick(int blockSamples) noexcept;
-
-    void setDelay(core::DelayHistory* history, int initialDelayRange);
-    void setSize(int bufferSize, int windowSize, int channelCount);
-    void setParameters(const std::atomic<float>* referenceTrackIndex, const std::atomic<float>* threshold);
+    void setDelayHistory(core::DelayHistory* history, int maxDelayInSamples);
+    void setAnalysisSize(int blockSize, int windowSize, int channelCount);
+    void setParameters(const std::atomic<float>* referenceChannelParameter,
+                       const std::atomic<float>* analysisThresholdParameter,
+                       const std::atomic<float>* minimumConfidenceParameter);
     void clear();
 
-    void analyzeChannel(int channel);
-    void analyzeChannels(int numChannels);
-    juce::Array<bool>* getActiveChannelsForAnalysis();
     void enableAnalysisForChannel(int channel);
     void disableAnalysisForChannel(int channel);
-
-    [[nodiscard]] float getAdaptiveThreshold(int channel, float threshold, float peakWeight) const;
-
-    void applyCrossCorrelation();
-    void apply(int channel);
-    void computeCrossCorrelation(juce::AudioBuffer<float>* buffer, int maxDelayInSamples);
-
-    void normalize(juce::AudioBuffer<float>* buffer);
     void pushBuffer(juce::AudioBuffer<float>* buffer);
-
-    static float getPeakDelta(std::vector<float> x, const std::vector<int>& y);
-    static float getMaxPeak(std::vector<float> x, const std::vector<int>& y);
-    void getPeakInfo(std::vector<float> x, const std::vector<int>& indices);
-
-    void updateCorrelationStats(int channel, float correlation, float phase, float delay);
-
-    void setMatrixValue(juce::Array<float>* matrix, int channelIndex, int frameIndex, float value) const
-    {
-        matrix->set((channelIndex * config.numWindows) + frameIndex, value);
-    }
-
-    float getMatrixValue(juce::Array<float>* matrix, int channelIndex, int frameIndex) const
-    {
-        return matrix->getUnchecked((channelIndex * config.numWindows) + frameIndex);
-    }
+    void updateDelayHistory();
+    juce::Array<bool>* getActiveChannelsForAnalysis();
+    [[nodiscard]] float estimateLagForChannel(int referenceChannel, int targetChannel, float* confidence = nullptr);
+    [[nodiscard]] ChannelAnalysisState getChannelAnalysisState(int channel) const;
+    [[nodiscard]] bool isAnalysisPrimed() const noexcept;
 
 #ifdef UNIT_TESTING
-    Clock& _testClock() noexcept
-    {
-        return analysisClock;
-    }
-    bool _testIsReady() const noexcept
-    {
-        return isReady;
-    }
-    void _testSetIsReady(bool v) noexcept
-    {
-        isReady = v;
-    }
-    void _testPrepareClock(double sr) noexcept
-    {
-        analysisClock.prepare(sr);
-    }
-
 public:
 #else
 private:
 #endif
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CrossCorrelator)
-    Config config;
-    PeakFinder peakFinder;
-    Clock analysisClock;
+    struct LagEstimate {
+        float lagSamples {0.0f};
+        float confidence {0.0f};
+        bool valid {false};
+    };
 
-    core::DelayHistory* delayHistory;
-    const std::atomic<float>* detectionThreshold;
-    const std::atomic<float>* referenceTrack;
-    float defaultThreshold = 0.05f;
-    int defaultRefTrack = 0;
+    [[nodiscard]] LagEstimate estimateLagGccPhat(int referenceChannel, int targetChannel);
+    [[nodiscard]] LagEstimate estimateLagFromDominantPhase() const;
+    [[nodiscard]] int clampReferenceChannel() const;
+    [[nodiscard]] float getCurrentAnalysisThreshold() const;
+    [[nodiscard]] float getCurrentMinimumConfidence() const;
+    [[nodiscard]] float calculateRms(const float* samples, int numSamples) const;
+    [[nodiscard]] float estimateSubSampleOffset(const std::vector<float>& correlationCurve, int peakIndex) const;
 
+    core::DelayHistory* delayHistory {nullptr};
+    const std::atomic<float>* referenceChannelParameter {nullptr};
+    const std::atomic<float>* analysisThresholdParameter {nullptr};
+    const std::atomic<float>* minimumConfidenceParameter {nullptr};
+    float defaultAnalysisThreshold {0.02f};
+    float defaultMinimumConfidence {0.1f};
+    int defaultReferenceChannel {0};
+
+    int blockSize {0};
+    int analysisWindowSize {0};
+    int inputChannelCount {0};
+    int maxDelayInSamples {0};
+    int fftSize {0};
+    int fftOrder {0};
+    double sampleRate {44100.0};
+
+    juce::Array<bool> activeChannelsForAnalysis;
+    juce::Array<float> committedLagSamples;
+    juce::Array<float> lastConfidenceByChannel;
+    juce::Array<float> lastRmsByChannel;
+    juce::Array<bool> signalDetectedByChannel;
+    juce::Array<bool> acceptedEstimateByChannel;
     core::AnalysisBuffer analysisBuffer;
-    juce::AudioBuffer<float> internalBuffer;
-
-    core::Results results;
-    core::AmplitudeStats stats;
-
-    juce::Array<float> peakContrastAvg; // repeated inside results
-    std::vector<float> peakContrastAvgVector;
-    juce::Array<float> correlationSumIndices;
-
-    float peakContrastRatio;
-    int firstPeakPosition;
-    int secondPeakPosition;
-
-    int maxDelay;
-    int minDelay;
-
-    std::atomic<bool> isReady {true};
-    juce::dsp::IIR::Filter<float> analysisBandPassLeft;
-    juce::dsp::IIR::Filter<float> analysisBandPassRight;
-
-    float estimateSubSampleDelay(const std::vector<float>& corr, int peakIndex, int maxDelay);
+    juce::dsp::FFT fft {1};
+    juce::HeapBlock<juce::dsp::Complex<float>> referenceTimeData, targetTimeData, referenceSpectrum, targetSpectrum,
+        crossSpectrum, correlationSpectrum;
 };
 } // namespace audio_plugin::dsp

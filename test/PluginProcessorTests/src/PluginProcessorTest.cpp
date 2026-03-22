@@ -2,11 +2,13 @@
 #include <doctest/doctest.h>
 #include <DidiCompensate/PluginProcessor.h>
 
+#include <cmath>
+#include <memory>
+
 namespace {
-using namespace audio_plugin::core;
 const auto EPS = 0.01f;
 
-void fillBuffer(juce::AudioBuffer<float>& buffer)
+void fillRamp(juce::AudioBuffer<float>& buffer)
 {
     for(int ch = 0; ch < buffer.getNumChannels(); ++ch) {
         for(int i = 0; i < buffer.getNumSamples(); ++i) {
@@ -15,76 +17,164 @@ void fillBuffer(juce::AudioBuffer<float>& buffer)
     }
 }
 
-TEST_CASE("constructor sets up threshold and reference track")
+void writeImpulsePair(juce::AudioBuffer<float>& buffer, int referenceSample, int delayedSample)
 {
-    audio_plugin::AudioPluginAudioProcessor plugin;
-    auto detectionThreshold = plugin.detectionThreshold->load(std::memory_order_relaxed);
-    auto referenceTrack = plugin.referenceTrack->load();
-    CHECK(detectionThreshold == doctest::Approx(0.05f).epsilon(EPS));
-    CHECK(referenceTrack == doctest::Approx(0).epsilon(EPS));
+    buffer.clear();
+    buffer.setSample(0, referenceSample, 1.0f);
+    buffer.setSample(1, delayedSample, 1.0f);
 }
 
-TEST_CASE("prepareToPlay initializes correlation settings, buffer and delayLine")
+void writeImpulseTrainPair(juce::AudioBuffer<float>& buffer,
+                           int globalOffset,
+                           int firstImpulseSample,
+                           int impulsePeriod,
+                           int delaySamples)
 {
+    buffer.clear();
+
+    for(int localSample = 0; localSample < buffer.getNumSamples(); ++localSample) {
+        const auto globalSample = globalOffset + localSample;
+
+        if(globalSample >= firstImpulseSample && ((globalSample - firstImpulseSample) % impulsePeriod) == 0) {
+            buffer.setSample(0, localSample, 1.0f);
+        }
+
+        const auto delayedImpulseSample = firstImpulseSample + delaySamples;
+        if(globalSample >= delayedImpulseSample && ((globalSample - delayedImpulseSample) % impulsePeriod) == 0) {
+            buffer.setSample(1, localSample, 1.0f);
+        }
+    }
+}
+
+void writeSinePair(juce::AudioBuffer<float>& buffer,
+                   int64_t globalOffset,
+                   double sampleRate,
+                   double frequencyHz,
+                   int delaySamples,
+                   float amplitude = 0.6f)
+{
+    constexpr auto twoPi = juce::MathConstants<double>::twoPi;
+
+    for(int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+        const auto referenceIndex = static_cast<double>(globalOffset + sample);
+        const auto delayedIndex = static_cast<double>(globalOffset + sample - delaySamples);
+        const auto referenceValue =
+            amplitude * static_cast<float>(std::sin(twoPi * frequencyHz * referenceIndex / sampleRate));
+        const auto delayedValue =
+            amplitude * static_cast<float>(std::sin(twoPi * frequencyHz * delayedIndex / sampleRate));
+
+        buffer.setSample(0, sample, referenceValue);
+        buffer.setSample(1, sample, delayedValue);
+    }
+}
+
+int findPeakIndex(const juce::AudioBuffer<float>& buffer, int channel)
+{
+    auto peakIndex = 0;
+    auto peakMagnitude = 0.0f;
+
+    for(int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+        const auto magnitude = std::abs(buffer.getSample(channel, sample));
+        if(magnitude > peakMagnitude) {
+            peakMagnitude = magnitude;
+            peakIndex = sample;
+        }
+    }
+
+    return peakIndex;
+}
+
+float computeRms(const juce::AudioBuffer<float>& buffer, int channel)
+{
+    double sumSquares = 0.0;
+    for(int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+        const auto value = buffer.getSample(channel, sample);
+        sumSquares += static_cast<double>(value) * static_cast<double>(value);
+    }
+
+    return static_cast<float>(std::sqrt(sumSquares / static_cast<double>(buffer.getNumSamples())));
+}
+
+float computeRmsDifference(const juce::AudioBuffer<float>& buffer, int firstChannel, int secondChannel)
+{
+    double sumSquares = 0.0;
+    for(int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+        const auto diff = buffer.getSample(firstChannel, sample) - buffer.getSample(secondChannel, sample);
+        sumSquares += static_cast<double>(diff) * static_cast<double>(diff);
+    }
+
+    return static_cast<float>(std::sqrt(sumSquares / static_cast<double>(buffer.getNumSamples())));
+}
+
+TEST_CASE("constructor sets up cleaned parameter defaults")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor plugin;
+    CHECK(plugin.compensationEnabledParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(plugin.referenceChannelParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(plugin.analysisThresholdParameter->load(std::memory_order_relaxed) == doctest::Approx(0.02f).epsilon(EPS));
+    CHECK(plugin.minimumConfidenceParameter->load(std::memory_order_relaxed) == doctest::Approx(0.10f).epsilon(EPS));
+}
+
+TEST_CASE("prepareToPlay initializes GCC-PHAT analysis and delay line state")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
     audio_plugin::AudioPluginAudioProcessor plugin;
     auto samplesPerBlock = 512;
     plugin.prepareToPlay(48000.0, samplesPerBlock);
 
-    auto& xcorr = plugin.xcorr;
-    auto& stats = plugin.xcorr.stats;
-    auto delayHistory = plugin.delayHistory;
-    auto* activeChannels = xcorr.getActiveChannelsForAnalysis();
+    auto* activeChannels = plugin.delayEstimator.getActiveChannelsForAnalysis();
     auto totalNumInputChannels = plugin.getTotalNumInputChannels();
 
-    CHECK(plugin.correlationWindowSize == 1024);
-    CHECK(plugin.bufferLength == samplesPerBlock);
-    CHECK(plugin.samplesPerBlockExpected == samplesPerBlock);
-    CHECK(plugin.maxDelayInSpl == 480);
-    CHECK(plugin.numInterpolationSamples == 96);
-    CHECK(plugin.inChannels == totalNumInputChannels);
+    CHECK(plugin.expectedBlockSize == samplesPerBlock);
+    CHECK(plugin.analysisWindowSize >= (2 * plugin.maxDelaySamples));
+    CHECK(plugin.maxDelaySamples == 2048);
+    CHECK(plugin.interpolationSamples == 96);
+    CHECK(plugin.inputChannelCount == totalNumInputChannels);
+    CHECK(plugin.delayHistory.targetDelaySamples.size() == totalNumInputChannels);
+    CHECK(plugin.delayHistory.appliedDelaySamples.size() == totalNumInputChannels);
 
-    auto detectionThreshold = plugin.detectionThreshold->load(std::memory_order_relaxed);
     for(int ch = 0; ch < 2; ch++) {
-        bool isActive = activeChannels->getReference(ch + 1);
+        bool isActive = activeChannels->getReference(ch);
         CHECK(isActive);
-        CHECK(delayHistory.currentDelayValues[ch] == 0);
-        CHECK(plugin.previousDelayValues[ch] == 0);
-        CHECK(stats.instantMaxAmplitude[ch] == doctest::Approx(detectionThreshold).epsilon(EPS));
-        CHECK(stats.maxGlobalAmplitude[ch] == doctest::Approx(detectionThreshold).epsilon(EPS));
-        CHECK(stats.averageAmplitude[ch] == doctest::Approx(0.0f).epsilon(EPS));
-        CHECK(xcorr.correlationSumIndices[ch] == doctest::Approx(0.0f).epsilon(EPS));
+        CHECK(plugin.delayHistory.targetDelaySamples[ch] == 0);
+        CHECK(plugin.delayHistory.appliedDelaySamples[ch] == 0);
     }
 
     auto expectedDelay =
-        juce::nextPowerOfTwo(plugin.maxDelayInSpl + (2 * samplesPerBlock) + plugin.numInterpolationSamples);
-    CHECK(plugin.ringBuffer.internalBuffer.getNumSamples() == expectedDelay);
-    CHECK(plugin.ringBuffer.internalBuffer.getNumChannels() == totalNumInputChannels);
+        juce::nextPowerOfTwo(plugin.maxDelaySamples + (2 * samplesPerBlock) + plugin.interpolationSamples);
+    CHECK(plugin.delayLine.internalBuffer.getNumSamples() == expectedDelay);
+    CHECK(plugin.delayLine.internalBuffer.getNumChannels() == totalNumInputChannels);
 }
 
-TEST_CASE("processBlock clears extra output channels")
+TEST_CASE("processBlock preserves the dry input when compensation is disabled")
 {
+    juce::ScopedJuceInitialiser_GUI juceSystem;
     audio_plugin::AudioPluginAudioProcessor plugin;
 
-    const int inputChannels = 1;
-    const int outputChannels = 2;
+    const int channels = 2;
     const int samplesPerBlock = 128;
     const auto sampleRate = 48000.0;
 
-    plugin.setPlayConfigDetails(inputChannels, outputChannels, sampleRate, samplesPerBlock);
+    plugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
+    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
     plugin.prepareToPlay(sampleRate, samplesPerBlock);
 
     juce::AudioBuffer<float> buffer;
-    buffer.setSize(outputChannels, samplesPerBlock);
-    fillBuffer(buffer);
+    buffer.setSize(channels, samplesPerBlock);
+    fillRamp(buffer);
+    auto original = buffer;
 
     juce::MidiBuffer midi;
     plugin.processBlock(buffer, midi);
 
-    CHECK(buffer.getSample(1, 20) == doctest::Approx(20.0f).epsilon(EPS));
+    CHECK(buffer.getSample(0, 20) == doctest::Approx(original.getSample(0, 20)).epsilon(EPS));
+    CHECK(buffer.getSample(1, 20) == doctest::Approx(original.getSample(1, 20)).epsilon(EPS));
 }
 
-TEST_CASE("processBlock writes to ringBuffer and xcorr")
+TEST_CASE("processBlock learns delay and aligns the reference channel when target is late")
 {
+    juce::ScopedJuceInitialiser_GUI juceSystem;
     audio_plugin::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
@@ -96,13 +186,113 @@ TEST_CASE("processBlock writes to ringBuffer and xcorr")
 
     juce::AudioBuffer<float> buffer;
     buffer.setSize(channels, samplesPerBlock);
-    fillBuffer(buffer);
-
     juce::MidiBuffer midi;
+
+    for(int pass = 0; pass < 40; ++pass) {
+        writeImpulsePair(buffer, 32, 44);
+        plugin.processBlock(buffer, midi);
+    }
+
+    CHECK(plugin.delayHistory.targetDelaySamples[0] == 12);
+    CHECK(plugin.delayHistory.targetDelaySamples[1] == 0);
+
+    writeImpulsePair(buffer, 32, 44);
     plugin.processBlock(buffer, midi);
 
-    CHECK(plugin.xcorr.analysisBuffer.dataBuffer.getNumChannels() == channels);
-    CHECK(plugin.xcorr.analysisBuffer.dataBuffer.getNumSamples() >= 10);
-    CHECK(plugin.xcorr.analysisBuffer.dataBuffer.getSample(0, 10) == doctest::Approx(10.0f));
+    CHECK(buffer.getSample(0, 44) == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(buffer.getSample(1, 44) == doctest::Approx(1.0f).epsilon(EPS));
+}
+
+TEST_CASE("processBlock compensates a long delayed impulse train")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor plugin;
+
+    const int channels = 2;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+    constexpr int delaySamples = 700;
+    constexpr int impulsePeriod = 1024;
+    constexpr int firstImpulseSample = 256;
+
+    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
+    juce::MidiBuffer midi;
+
+    for(int pass = 0; pass < 96; ++pass) {
+        writeImpulseTrainPair(buffer, pass * samplesPerBlock, firstImpulseSample, impulsePeriod, delaySamples);
+        plugin.processBlock(buffer, midi);
+    }
+
+    CHECK((plugin.delayHistory.targetDelaySamples[0] + plugin.delayHistory.targetDelaySamples[1]) > 0);
+
+    auto foundAlignedImpulse = false;
+    for(int pass = 96; pass < 128; ++pass) {
+        writeImpulseTrainPair(buffer, pass * samplesPerBlock, firstImpulseSample, impulsePeriod, delaySamples);
+        plugin.processBlock(buffer, midi);
+
+        const auto peak0 = findPeakIndex(buffer, 0);
+        const auto peak1 = findPeakIndex(buffer, 1);
+        const auto peak0Value = std::abs(buffer.getSample(0, peak0));
+        const auto peak1Value = std::abs(buffer.getSample(1, peak1));
+
+        if(peak0Value > 0.9f && peak1Value > 0.9f) {
+            CHECK(peak0 == peak1);
+            foundAlignedImpulse = true;
+            break;
+        }
+    }
+
+    CHECK(foundAlignedImpulse);
+}
+
+TEST_CASE("processBlock phase-aligns a steady delayed sine")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor plugin;
+
+    const int channels = 2;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+    constexpr double frequencyHz = 1000.0;
+    constexpr int delaySamples = 744;
+
+    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
+    juce::MidiBuffer midi;
+
+    for(int pass = 0; pass < 96; ++pass) {
+        writeSinePair(buffer, static_cast<int64_t>(pass) * samplesPerBlock, sampleRate, frequencyHz, delaySamples);
+        plugin.processBlock(buffer, midi);
+    }
+
+    const auto channelDifference = computeRmsDifference(buffer, 0, 1);
+
+    juce::AudioBuffer<float> monoSum(1, samplesPerBlock);
+    for(int sample = 0; sample < samplesPerBlock; ++sample) {
+        monoSum.setSample(0, sample, buffer.getSample(0, sample) + buffer.getSample(1, sample));
+    }
+
+    CHECK(channelDifference < 0.05f);
+    CHECK(computeRms(monoSum, 0) > 0.7f);
+    CHECK(plugin.delayHistory.targetDelaySamples[0] > 0);
+}
+
+TEST_CASE("createEditor constructs the dashboard safely")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor plugin;
+
+    plugin.setPlayConfigDetails(2, 2, 48000.0, 512);
+    plugin.prepareToPlay(48000.0, 512);
+
+    std::unique_ptr<juce::AudioProcessorEditor> editor(plugin.createEditor());
+    REQUIRE(editor != nullptr);
+    CHECK(editor->getWidth() == 980);
+    CHECK(editor->getHeight() == 640);
 }
 } //namespace

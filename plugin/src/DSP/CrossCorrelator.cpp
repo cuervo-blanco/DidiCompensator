@@ -1,101 +1,85 @@
 #include "DidiCompensate/dsp/CrossCorrelator.h"
 
-#include <juce_audio_basics/juce_audio_basics.h>
-#include <juce_core/juce_core.h>
-#include <juce_dsp/juce_dsp.h>
-#include <juce_events/juce_events.h>
+#include <algorithm>
+#include <cmath>
 
 namespace audio_plugin::dsp {
-
-/**
-* @brief Creates band-pass filter coefficients for analysis.
-**/
-void CrossCorrelator::initialize(double sampleRate)
+void CrossCorrelator::initialize(double newSampleRate)
 {
-    analysisClock.prepare(sampleRate);
-    auto coeff = juce::dsp::IIR::Coefficients<float>::makeBandPass(sampleRate, 1000.0, 1.0f);
-    analysisBandPassLeft.coefficients = coeff;
-    analysisBandPassRight.coefficients = coeff;
+    sampleRate = newSampleRate > 0.0 ? newSampleRate : 44100.0;
 }
 
-void CrossCorrelator::tick(int blockSamples) noexcept
-{
-    if(analysisClock.processBlockSamples(blockSamples)) {
-        isReady = true;
-    }
-}
-
-/**
-* @brief Sets delay history and initializes maximum and minimum delay values.
-**/
-void CrossCorrelator::setDelay(core::DelayHistory* history, int initialDelayRange)
+void CrossCorrelator::setDelayHistory(core::DelayHistory* history, int newMaxDelayInSamples)
 {
     delayHistory = history;
-    maxDelay = initialDelayRange;
-    minDelay = initialDelayRange;
+    maxDelayInSamples = std::max(0, newMaxDelayInSamples);
 }
 
-/**
-* @brief Configures buffer size, window size, and channel count for analysis.
-**/
-void CrossCorrelator::setSize(int bufferSize, int windowSize, int channelCount)
+void CrossCorrelator::setAnalysisSize(int newBlockSize, int windowSize, int channelCount)
 {
-    config.correlationWindowSize = windowSize;
-    config.bufferSize = bufferSize;
-    config.inputChannels = channelCount;
+    blockSize = std::max(1, newBlockSize);
+    inputChannelCount = std::max(1, channelCount);
 
-    config.numWindows = (config.correlationWindowSize / config.bufferSize) + 1;
-    analysisBuffer.initialize(channelCount, config.bufferSize, config.numWindows);
-    internalBuffer.setSize(2, config.bufferSize * config.numWindows);
+    const auto blockCount = std::max(
+        1, static_cast<int>(core::ceilDiv(static_cast<uint32_t>(windowSize), static_cast<uint32_t>(this->blockSize))));
+    analysisWindowSize = blockCount * this->blockSize;
+    analysisBuffer.initialize(inputChannelCount, this->blockSize, blockCount);
+
+    activeChannelsForAnalysis.resize(inputChannelCount);
+    committedLagSamples.resize(inputChannelCount);
+    lastConfidenceByChannel.resize(inputChannelCount);
+    lastRmsByChannel.resize(inputChannelCount);
+    signalDetectedByChannel.resize(inputChannelCount);
+    acceptedEstimateByChannel.resize(inputChannelCount);
+
+    fftSize = static_cast<int>(core::nextPowerOfTwo(static_cast<uint32_t>(analysisWindowSize * 2)));
+    fftOrder = static_cast<int>(core::log2Ceil(static_cast<uint32_t>(fftSize)));
+    fft = juce::dsp::FFT(fftOrder);
+
+    referenceTimeData.allocate(static_cast<size_t>(fftSize), true);
+    targetTimeData.allocate(static_cast<size_t>(fftSize), true);
+    referenceSpectrum.allocate(static_cast<size_t>(fftSize), true);
+    targetSpectrum.allocate(static_cast<size_t>(fftSize), true);
+    crossSpectrum.allocate(static_cast<size_t>(fftSize), true);
+    correlationSpectrum.allocate(static_cast<size_t>(fftSize), true);
+
+    clear();
 }
 
-/**
-* @brief Defines reference track index and detection threshold.
-**/
-void CrossCorrelator::setParameters(const std::atomic<float>* referenceTrackIndex, const std::atomic<float>* threshold)
+void CrossCorrelator::setParameters(const std::atomic<float>* newReferenceChannelParameter,
+                                    const std::atomic<float>* newAnalysisThresholdParameter,
+                                    const std::atomic<float>* newMinimumConfidenceParameter)
 {
-    referenceTrack = referenceTrackIndex;
-    detectionThreshold = threshold;
+    referenceChannelParameter = newReferenceChannelParameter;
+    analysisThresholdParameter = newAnalysisThresholdParameter;
+    minimumConfidenceParameter = newMinimumConfidenceParameter;
 }
 
-/**
-* @brief Resets all analysis results and amplitude statistics to initial state.
-**/
 void CrossCorrelator::clear()
 {
-    const int channels = (config.inputChannels > 0) ? config.inputChannels : 0;
-    const int windows = (config.numWindows > 0) ? config.numWindows : 0;
-    const float threshold =
-        (bool) detectionThreshold ? detectionThreshold->load(std::memory_order_relaxed) : defaultThreshold;
+    analysisBuffer.clear();
+    for(int channel = 0; channel < inputChannelCount; ++channel) {
+        activeChannelsForAnalysis.set(channel, false);
+        committedLagSamples.set(channel, 0.0f);
+        lastConfidenceByChannel.set(channel, 0.0f);
+        lastRmsByChannel.set(channel, 0.0f);
+        signalDetectedByChannel.set(channel, false);
+        acceptedEstimateByChannel.set(channel, false);
+    }
 
-    results.channelsEnabledForAnalysis.resize(channels);
-    for(int ch = 0; ch < channels; ch++) {
-        stats.instantMaxAmplitude.set(ch, threshold);
-        stats.maxGlobalAmplitude.set(ch, threshold);
-        stats.averageAmplitude.set(ch, 0.0f);
-        correlationSumIndices.set(ch, 0.0f);
-
-        results.channelsEnabledForAnalysis.set(ch, false);
-        for(int win = 0; win < windows; win++) {
-            setMatrixValue(&results.lagAvgSamples, ch, win, 0.0f);
-            setMatrixValue(&results.slotConfidence, ch, win, 0.0f);
-            setMatrixValue(&results.peakContrastAvg, ch, win, 0.0f);
-            setMatrixValue(&results.phaseAvg, ch, win, 0.0f);
-            setMatrixValue(&results.peakContrastMax, ch, win, 0.0f);
-        }
-
-        results.committedLagSamples.set(ch, 0);
+    if(delayHistory != nullptr) {
+        delayHistory->resize(inputChannelCount);
     }
 }
 
 void CrossCorrelator::enableAnalysisForChannel(int channel)
 {
-    results.channelsEnabledForAnalysis.set(channel, true);
+    activeChannelsForAnalysis.set(channel, true);
 }
 
 void CrossCorrelator::disableAnalysisForChannel(int channel)
 {
-    results.channelsEnabledForAnalysis.set(channel, false);
+    activeChannelsForAnalysis.set(channel, false);
 }
 
 void CrossCorrelator::pushBuffer(juce::AudioBuffer<float>* buffer)
@@ -103,402 +87,286 @@ void CrossCorrelator::pushBuffer(juce::AudioBuffer<float>* buffer)
     analysisBuffer.pushBuffer(buffer);
 }
 
-/**
- * @brief Updates amplitude statistics for a channel, applying decay and mean smoothing,
- *        then sets an instantaneous peak if the signal exceeds an adaptive threshold
- *        (midpoint between global max and base threshold).
- */
-void CrossCorrelator::analyzeChannel(int channel)
+juce::Array<bool>* CrossCorrelator::getActiveChannelsForAnalysis()
 {
-    const float threshold =
-        (bool) detectionThreshold ? detectionThreshold->load(std::memory_order_relaxed) : defaultThreshold;
-
-    stats.instantMaxAmplitude.set(channel, 0.0f);
-    bool isEnabledForAnalysis = results.channelsEnabledForAnalysis.getUnchecked(channel);
-
-    if(isReady && isEnabledForAnalysis) {
-        auto baselineAmp = analysisBuffer.getReferenceBlockAmplitude(channel);
-        float prevMaxAmp = stats.maxGlobalAmplitude.getUnchecked(channel);
-        if(prevMaxAmp < baselineAmp) {
-            stats.maxGlobalAmplitude.set(channel, baselineAmp);
-        } else if(prevMaxAmp > threshold) {
-            stats.maxGlobalAmplitude.set(channel, prevMaxAmp - 0.0005f);
-        }
-
-        auto meanAbsolute = analysisBuffer.getMeanAbsoluteValue(channel);
-        auto averageAmp = stats.averageAmplitude.getUnchecked(channel);
-        if((int) averageAmp != 0) {
-            auto midPoint = (averageAmp + meanAbsolute) / 2;
-            stats.averageAmplitude.set(channel, (float) midPoint);
-        } else {
-            stats.averageAmplitude.set(channel, (float) meanAbsolute);
-        }
-
-        auto adaptiveThreshold = getAdaptiveThreshold(channel, threshold, 0.5f);
-        if(baselineAmp > adaptiveThreshold) {
-            stats.instantMaxAmplitude.set(channel, baselineAmp);
-        }
-    }
+    return &activeChannelsForAnalysis;
 }
 
-/**
- * @brief Analyze all channels by updating amplitude statistics per channel.
- */
-void CrossCorrelator::analyzeChannels(int numChannels)
+int CrossCorrelator::clampReferenceChannel() const
 {
-    for(int ch = 0; ch < numChannels; ch++) {
-        analyzeChannel(ch);
-    }
+    const auto loadedValue = referenceChannelParameter != nullptr
+                                 ? static_cast<int>(referenceChannelParameter->load(std::memory_order_relaxed))
+                                 : defaultReferenceChannel;
+    return juce::jlimit(0, std::max(0, inputChannelCount - 1), loadedValue);
 }
 
-/**
- * @brief Select the dominant channel by instantaneous amplitude and apply cross-correlation if active.
- */
-void CrossCorrelator::applyCrossCorrelation()
+float CrossCorrelator::getCurrentAnalysisThreshold() const
 {
-    float maxAmplitude = 0.0f;
-    auto channel = 0;
-    for(int ch = 0; ch < 2; ch++) {
-        bool isEnabledForAnalysis = results.channelsEnabledForAnalysis.getUnchecked(ch);
-        float max = stats.instantMaxAmplitude.getUnchecked(ch);
-        if(isEnabledForAnalysis && max > maxAmplitude) {
-            maxAmplitude = max;
-            channel = ch;
-        }
-    }
-    if(maxAmplitude > 0.000f) {
-        apply(channel);
-    }
+    return analysisThresholdParameter != nullptr ? analysisThresholdParameter->load(std::memory_order_relaxed)
+                                                 : defaultAnalysisThreshold;
 }
 
-void CrossCorrelator::apply(int channel)
+float CrossCorrelator::getCurrentMinimumConfidence() const
 {
-    const float threshold =
-        (bool) detectionThreshold ? detectionThreshold->load(std::memory_order_relaxed) : defaultThreshold;
-    const auto refTrack =
-        (bool) referenceTrack ? (int) referenceTrack->load(std::memory_order_relaxed) : defaultRefTrack;
-
-    float referenceAmp = analysisBuffer.getReferenceBlockAmplitude(refTrack);
-    float prevMaxAmp = stats.maxGlobalAmplitude.getUnchecked(refTrack);
-    if(referenceAmp > prevMaxAmp) {
-        stats.maxGlobalAmplitude.set(refTrack, referenceAmp);
-    } else if(prevMaxAmp > threshold) {
-        stats.maxGlobalAmplitude.set(refTrack, prevMaxAmp - 0.0005f);
-    }
-
-    auto meanAbsolute = analysisBuffer.getMeanAbsoluteValue(refTrack);
-    stats.averageAmplitude.set(refTrack, (float) meanAbsolute);
-
-    const float adaptiveGate = std::max(threshold * 0.6f, getAdaptiveThreshold(refTrack, threshold, 0.8f));
-    if(referenceAmp > adaptiveGate) {
-        isReady = false;
-
-        const auto* referenceBuffer = analysisBuffer.getLinearBuffer(refTrack);
-        const auto* channelBuffer = analysisBuffer.getLinearBuffer(channel);
-        const auto size = internalBuffer.getNumSamples();
-
-        internalBuffer.copyFrom(0, 0, referenceBuffer, size);
-        internalBuffer.copyFrom(1, 0, channelBuffer, size);
-
-        normalize(&internalBuffer);
-        computeCrossCorrelation(&internalBuffer, maxDelay);
-
-        auto peakIndices = peakFinder.findPeaks(peakContrastAvgVector, false);
-        getPeakInfo(peakContrastAvgVector, peakIndices);
-
-        if(peakContrastRatio > config.minPeakDominancePercent) {
-            updateCorrelationStats(channel, peakContrastRatio, 1.0f, (float) firstPeakPosition);
-        }
-
-        analysisClock.start(50.0);
-    }
+    return minimumConfidenceParameter != nullptr ? minimumConfidenceParameter->load(std::memory_order_relaxed)
+                                                 : defaultMinimumConfidence;
 }
 
-/**
-* @brief Returns a channel-specific adaptive threshold by blending the current threshold with the channel's peak amplitude.
-**/
-float CrossCorrelator::getAdaptiveThreshold(int channel, float threshold, float peakWeight) const
+float CrossCorrelator::calculateRms(const float* samples, int numSamples) const
 {
-    const float peak = stats.maxGlobalAmplitude.getUnchecked(channel);
-    const float thresholdWeight = 1.0f - peakWeight;
-    return (peak * peakWeight) + (threshold * thresholdWeight);
-}
-
-/**
-* @brief Normalizes each channel of the buffer to unity peak by scaling with the larger of |max| or |min|.
-**/
-void CrossCorrelator::normalize(juce::AudioBuffer<float>* buffer)
-{
-    for(int ch = 0; ch < buffer->getNumChannels(); ch++) {
-        auto maxSample = 0.0f;
-        auto minSample = 0.0f;
-        for(int n = 0; n < buffer->getNumSamples(); n++) {
-            if(buffer->getSample(ch, n) > maxSample) {
-                maxSample = buffer->getSample(ch, n);
-            } else if(buffer->getSample(ch, n) < minSample) {
-                minSample = buffer->getSample(ch, n);
-            }
-        }
-
-        auto startSample = 0;
-        if(maxSample > (minSample * -1)) {
-            buffer->applyGain(ch, startSample, buffer->getNumSamples(), 1 / maxSample);
-        } else {
-            buffer->applyGain(ch, startSample, buffer->getNumSamples(), 1 / (minSample * -1));
-        }
-    }
-}
-
-/**
-* @brief Computes the unnormalized cross-correlation between channels 0 and 1 over ±maxDelayInSamples and stores results in peakContrastAvg.
-**/
-void CrossCorrelator::computeCrossCorrelation(juce::AudioBuffer<float>* buffer, int maxDelayInSamples)
-{
-    peakContrastAvgVector.clear();
-
-    const auto* channel1 = buffer->getReadPointer(0);
-    const auto* channel2 = buffer->getReadPointer(1);
-
-    int numSamples = buffer->getNumSamples();
-
-    auto minLag = numSamples - maxDelayInSamples;
-    auto maxLag = numSamples + maxDelayInSamples;
-
-    for(int lag = minLag; lag < maxLag; lag++) {
-        auto sum = 0.0f;
-        auto overlap = 0;
-        auto k = std::abs(numSamples - lag);
-
-        if(lag <= numSamples) {
-            for(int n = 0; n < lag; ++n) {
-                sum += channel1[n] * channel2[n + k];
-            }
-        } else {
-            overlap = numSamples - k;
-            for(int n = 0; n < overlap; ++n) {
-                sum += channel1[n + k] * channel2[n];
-            }
-        }
-        peakContrastAvgVector.push_back(sum);
-    }
-}
-
-/**
-* @brief Computes the percentage drop from the largest to the second-largest value of x at indices y.
-**/
-float CrossCorrelator::getPeakDelta(std::vector<float> x, const std::vector<int>& y)
-{
-    auto max1 = 0.0f;
-    auto max2 = 0.0f;
-
-    for(int idx : y) {
-        if(idx < 0 || (size_t) idx >= x.size()) {
-            continue;
-        }
-
-        auto current = x[(size_t) idx];
-        if(current > max1) {
-            max2 = max1;
-            max1 = current;
-        } else if(current > max2) {
-            max2 = current;
-        }
-    }
-
-    if(! (max1 > 0.0f)) {
+    if(samples == nullptr || numSamples <= 0) {
         return 0.0f;
     }
 
-    return 100.f * (max1 - max2) / max1;
+    double sumSquares = 0.0;
+    for(int sample = 0; sample < numSamples; ++sample) {
+        const auto value = samples[sample];
+        sumSquares += static_cast<double>(value) * static_cast<double>(value);
+    }
+
+    return static_cast<float>(std::sqrt(sumSquares / static_cast<double>(numSamples)));
 }
 
-/**
-* @brief Returns the maximum value of x at the candidate peak indices y.
-**/
-float CrossCorrelator::getMaxPeak(std::vector<float> x, const std::vector<int>& y)
+float CrossCorrelator::estimateSubSampleOffset(const std::vector<float>& correlationCurve, int peakIndex) const
 {
-    auto max1 = 0.0f;
-    for(int i : y) {
-        auto current = x[(size_t) i];
-        max1 = std::max(current, max1);
+    if(peakIndex <= 0 || peakIndex >= static_cast<int>(correlationCurve.size()) - 1) {
+        return 0.0f;
     }
-    return max1;
+
+    const auto left = correlationCurve[static_cast<size_t>(peakIndex - 1)];
+    const auto center = correlationCurve[static_cast<size_t>(peakIndex)];
+    const auto right = correlationCurve[static_cast<size_t>(peakIndex + 1)];
+
+    const auto denominator = 2.0f * (left - (2.0f * center) + right);
+    if(std::abs(denominator) < 1.0e-9f) {
+        return 0.0f;
+    }
+
+    return juce::jlimit(-1.0f, 1.0f, (left - right) / denominator);
 }
 
-/**
-* @brief Identifies the top two peaks at indices, refines the primary peak’s delay, and updates peak contrast and peak positions.
-**/
-void CrossCorrelator::getPeakInfo(std::vector<float> x, const std::vector<int>& indices)
+CrossCorrelator::LagEstimate CrossCorrelator::estimateLagFromDominantPhase() const
 {
-    float max1 = 0.0f;
-    float max2 = 0.0f;
-    int pos1 = 0;
-    int pos2 = 0;
+    const auto maxPositiveBin = fftSize / 2;
+    if(maxPositiveBin <= 1 || maxDelayInSamples <= 0) {
+        return {};
+    }
 
-    for(int i : indices) {
-        auto current = x[(size_t) i];
-        if(current > max1) {
-            max2 = max1;
-            pos2 = pos1;
-            max1 = current;
-            pos1 = i;
-        } else if(current > max2) {
-            max2 = current;
-            pos2 = i;
+    double totalWeight = 0.0;
+    double dominantWeight = 0.0;
+    int dominantBin = 0;
+
+    for(int bin = 1; bin < maxPositiveBin; ++bin) {
+        const auto weight = static_cast<double>(std::abs(referenceSpectrum[static_cast<size_t>(bin)]))
+                            * static_cast<double>(std::abs(targetSpectrum[static_cast<size_t>(bin)]));
+        totalWeight += weight;
+        if(weight > dominantWeight) {
+            dominantWeight = weight;
+            dominantBin = bin;
         }
     }
 
-    auto refinedDelay = estimateSubSampleDelay(peakContrastAvgVector, pos1, maxDelay);
+    if(dominantBin <= 0 || dominantWeight <= 1.0e-9 || totalWeight <= 1.0e-9) {
+        return {};
+    }
 
-    peakContrastRatio = ((max1 - max2) * 100) / max1;
-    firstPeakPosition = (int) refinedDelay;
-    secondPeakPosition = pos2 - maxDelay;
+    const auto crossPower = referenceSpectrum[static_cast<size_t>(dominantBin)]
+                            * std::conj(targetSpectrum[static_cast<size_t>(dominantBin)]);
+    const auto confidence = dominantWeight / totalWeight;
+    if(std::abs(crossPower) <= 1.0e-9 || confidence <= 1.0e-3) {
+        return {};
+    }
+
+    const auto angularFrequency =
+        (juce::MathConstants<double>::twoPi * static_cast<double>(dominantBin)) / static_cast<double>(fftSize);
+    if(angularFrequency <= 1.0e-9) {
+        return {};
+    }
+
+    const auto phase = std::atan2(static_cast<double>(crossPower.imag()), static_cast<double>(crossPower.real()));
+    const auto wrappedLag = static_cast<float>(phase / angularFrequency);
+
+    return {juce::jlimit(static_cast<float>(-maxDelayInSamples), static_cast<float>(maxDelayInSamples), wrappedLag),
+            static_cast<float>(confidence),
+            confidence >= static_cast<double>(getCurrentMinimumConfidence())};
 }
 
-void CrossCorrelator::updateCorrelationStats(int channel, float correlation, float phase, float delay)
+CrossCorrelator::LagEstimate CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel)
 {
-    bool noMatch = true;
+    if(referenceChannel == targetChannel || analysisWindowSize <= 0 || fftSize <= 0) {
+        return {};
+    }
 
-    // channel, correlation, delay
-    for(int frameIndex = 0; frameIndex < config.numWindows; frameIndex++) {
-        auto currentWindowDelay = getMatrixValue(&results.lagAvgSamples, channel, frameIndex);
-        auto currentPeakDeltaMax = getMatrixValue(&results.peakContrastMax, channel, frameIndex);
+    const auto referenceBuffer = analysisBuffer.copyLinearBuffer(referenceChannel);
+    const auto targetBuffer = analysisBuffer.copyLinearBuffer(targetChannel);
 
-        auto weight = 0.0f;
-        if(currentPeakDeltaMax > 0) {
-            weight = correlation / currentPeakDeltaMax;
-        } else {
-            weight = 1.0f;
-        }
+    const auto* referenceSamples = referenceBuffer.getReadPointer(0);
+    const auto* targetSamples = targetBuffer.getReadPointer(0);
 
-        if(currentWindowDelay - 20 < delay && currentWindowDelay + 20 > delay) {
-            setMatrixValue(&results.lagAvgSamples, channel, frameIndex, (currentWindowDelay + delay) / 2);
-            setMatrixValue(&results.peakContrastAvg,
-                           channel,
-                           frameIndex,
-                           (getMatrixValue(&results.peakContrastAvg, channel, frameIndex) + correlation) / 2);
+    const auto threshold = getCurrentAnalysisThreshold();
+    if(calculateRms(referenceSamples, analysisWindowSize) < threshold
+       || calculateRms(targetSamples, analysisWindowSize) < threshold) {
+        return {};
+    }
 
-            if(currentPeakDeltaMax < correlation) {
-                setMatrixValue(&results.peakContrastMax, channel, frameIndex, correlation);
-            } else {
-                setMatrixValue(&results.peakContrastMax, channel, frameIndex, currentPeakDeltaMax - 0.0001f);
-            }
+    for(int bin = 0; bin < fftSize; ++bin) {
+        referenceTimeData[static_cast<size_t>(bin)] = {};
+        targetTimeData[static_cast<size_t>(bin)] = {};
+        referenceSpectrum[static_cast<size_t>(bin)] = {};
+        targetSpectrum[static_cast<size_t>(bin)] = {};
+        crossSpectrum[static_cast<size_t>(bin)] = {};
+        correlationSpectrum[static_cast<size_t>(bin)] = {};
+    }
 
-            auto currentSumResults = getMatrixValue(&results.slotConfidence, channel, frameIndex);
+    constexpr auto twoPi = juce::MathConstants<float>::twoPi;
+    for(int sample = 0; sample < analysisWindowSize; ++sample) {
+        const auto window =
+            analysisWindowSize > 1
+                ? 0.5f
+                      * (1.0f
+                         - std::cos((twoPi * static_cast<float>(sample)) / static_cast<float>(analysisWindowSize - 1)))
+                : 1.0f;
+        referenceTimeData[static_cast<size_t>(sample)] = {referenceSamples[sample] * window, 0.0f};
+        targetTimeData[static_cast<size_t>(sample)] = {targetSamples[sample] * window, 0.0f};
+    }
 
-            if(currentSumResults < 10) {
-                setMatrixValue(&results.slotConfidence, channel, frameIndex, currentSumResults + weight);
-            }
+    fft.perform(referenceTimeData.get(), referenceSpectrum.get(), false);
+    fft.perform(targetTimeData.get(), targetSpectrum.get(), false);
 
-            noMatch = false;
-        } else {
-            auto currentSumResults = getMatrixValue(&results.slotConfidence, channel, frameIndex);
-            if(currentSumResults > 0) {
-                setMatrixValue(&results.slotConfidence, channel, frameIndex, currentSumResults - weight);
-            }
+    for(int bin = 0; bin < fftSize; ++bin) {
+        const auto crossPower =
+            referenceSpectrum[static_cast<size_t>(bin)] * std::conj(targetSpectrum[static_cast<size_t>(bin)]);
+        const auto magnitude = std::abs(crossPower);
+        if(magnitude > 1.0e-9f) {
+            crossSpectrum[static_cast<size_t>(bin)] = crossPower / magnitude;
         }
     }
 
-    // channel, correlation, phase
-    if(noMatch) {
-        auto sum = 20;
-        auto frameIndex = 0;
-        for(int i = 1; i < config.numWindows; i++) {
-            auto currentSumResult = getMatrixValue(&results.slotConfidence, channel, i);
-            if(sum > (int) currentSumResult) {
-                sum = (int) currentSumResult;
-                frameIndex = i;
-            }
-        }
+    fft.perform(crossSpectrum.get(), correlationSpectrum.get(), true);
 
-        setMatrixValue(&results.peakContrastAvg, channel, frameIndex, correlation);
-        setMatrixValue(&results.phaseAvg, channel, frameIndex, phase);
-        setMatrixValue(&results.slotConfidence, channel, frameIndex, 1.0f);
-        setMatrixValue(&results.lagAvgSamples, channel, frameIndex, delay);
-    }
+    std::vector<float> correlationCurve;
+    correlationCurve.reserve(static_cast<size_t>((2 * maxDelayInSamples) + 1));
 
-    // channel
-    auto coutSum = 0.0f;
-    auto coutCorr = 0.0f;
-    auto coutDly = 0.0f;
+    float bestValue = 0.0f;
+    int bestCurveIndex = 0;
 
-    for(int i = 0; i < config.numWindows; i++) {
-        if(getMatrixValue(&results.slotConfidence, channel, i) > coutSum) {
-            coutSum = getMatrixValue(&results.slotConfidence, channel, i);
-            coutCorr = getMatrixValue(&results.peakContrastAvg, channel, i);
-            coutDly = getMatrixValue(&results.lagAvgSamples, channel, i);
+    for(int lag = -maxDelayInSamples; lag <= maxDelayInSamples; ++lag) {
+        const auto fftIndex = lag >= 0 ? lag : fftSize + lag;
+        const auto value = std::abs(correlationSpectrum[static_cast<size_t>(fftIndex)].real());
+        correlationCurve.push_back(value);
+
+        if(value > bestValue) {
+            bestValue = value;
+            bestCurveIndex = static_cast<int>(correlationCurve.size()) - 1;
         }
     }
 
-    auto currentCorrelationSumIndices = correlationSumIndices.getUnchecked(channel);
-    if(coutSum > currentCorrelationSumIndices) {
-        results.committedLagSamples.set(channel, (int) coutDly);
-
-        int max = 0;
-        int min = 800;
-
-        for(int i = 1; i < results.committedLagSamples.size(); i++) {
-            auto deltaSample = results.committedLagSamples.getUnchecked(i);
-            if(deltaSample > max) {
-                max = deltaSample;
-            } else if(deltaSample < min) {
-                min = deltaSample;
-            }
+    float secondBestValue = 0.0f;
+    for(int index = 0; index < static_cast<int>(correlationCurve.size()); ++index) {
+        if(std::abs(index - bestCurveIndex) <= 1) {
+            continue;
         }
-
-        if(minDelay > min || minDelay < min - 20) {
-            minDelay = min;
-        }
-
-        auto currentDelay = 0;
-        if(minDelay < 0) {
-            delayHistory->currentDelayValues.set(0, std::abs(minDelay));
-            for(int i = 1; i < results.committedLagSamples.size(); i++) {
-                currentDelay = std::abs(results.committedLagSamples.getUnchecked(i) - minDelay);
-                delayHistory->currentDelayValues.set(i, currentDelay);
-            }
-        } else {
-            delayHistory->currentDelayValues.set(0, 0);
-            for(int i = 1; i < results.committedLagSamples.size(); i++) {
-                currentDelay = results.committedLagSamples.getUnchecked(i);
-                delayHistory->currentDelayValues.set(i, currentDelay);
-            }
-        }
-
-        if(currentCorrelationSumIndices <= 3) {
-            correlationSumIndices.set(channel, currentCorrelationSumIndices + 0.5f);
-        }
+        secondBestValue = std::max(secondBestValue, correlationCurve[static_cast<size_t>(index)]);
     }
+
+    const auto confidence = bestValue > 1.0e-9f ? (bestValue - secondBestValue) / bestValue : 0.0f;
+    const auto coarseLag = bestCurveIndex - maxDelayInSamples;
+    const auto refinedLag =
+        -(static_cast<float>(coarseLag) + estimateSubSampleOffset(correlationCurve, bestCurveIndex));
+
+    const auto gccEstimate = LagEstimate {
+        juce::jlimit(static_cast<float>(-maxDelayInSamples), static_cast<float>(maxDelayInSamples), refinedLag),
+        confidence,
+        confidence >= getCurrentMinimumConfidence()};
+
+    if(gccEstimate.valid) {
+        return gccEstimate;
+    }
+
+    const auto tonalEstimate = estimateLagFromDominantPhase();
+    return tonalEstimate.valid ? tonalEstimate : gccEstimate;
 }
 
-/**
- * @brief Estimates sub-sample delay at a detected correlation peak by fitting a
- *        parabola to the three-point neighborhood; returns (peakIndex - maxDelayInSamples)
- *        plus the sub-sample offset, or the integer lag if the peak is at the edge.
- */
-float CrossCorrelator::estimateSubSampleDelay(const std::vector<float>& correlationCurve,
-                                              int peakIndex,
-                                              int maxDelayInSamples)
+float CrossCorrelator::estimateLagForChannel(int referenceChannel, int targetChannel, float* confidence)
 {
-    auto peakIdx = (size_t) peakIndex;
-    if(peakIdx <= 0 || peakIdx >= correlationCurve.size() - 1) {
-        return (float) (peakIndex - maxDelayInSamples);
+    const auto estimate = estimateLagGccPhat(referenceChannel, targetChannel);
+    if(confidence != nullptr) {
+        *confidence = estimate.confidence;
+    }
+    return estimate.lagSamples;
+}
+
+CrossCorrelator::ChannelAnalysisState CrossCorrelator::getChannelAnalysisState(int channel) const
+{
+    if(channel < 0 || channel >= inputChannelCount) {
+        return {};
     }
 
-    auto y0 = correlationCurve[peakIdx - 1];
-    auto y1 = correlationCurve[peakIdx];
-    auto y2 = correlationCurve[peakIdx + 1];
-
-    auto numerator = y0 - y2;
-    auto denominator = 2.f * (y0 - 2.f * y1 + y2);
-    auto offset = (denominator != 0.0f) ? (numerator / denominator) : 0.0f;
-
-    return (float) (peakIndex - maxDelayInSamples) + offset;
+    return {committedLagSamples.getUnchecked(channel),
+            lastConfidenceByChannel.getUnchecked(channel),
+            lastRmsByChannel.getUnchecked(channel),
+            signalDetectedByChannel.getUnchecked(channel),
+            activeChannelsForAnalysis.getUnchecked(channel),
+            acceptedEstimateByChannel.getUnchecked(channel)};
 }
 
-juce::Array<bool>* CrossCorrelator::getActiveChannelsForAnalysis()
+bool CrossCorrelator::isAnalysisPrimed() const noexcept
 {
-    return &results.channelsEnabledForAnalysis;
+    return analysisBuffer.isPrimed();
 }
 
+void CrossCorrelator::updateDelayHistory()
+{
+    if(delayHistory == nullptr || inputChannelCount <= 0) {
+        return;
+    }
+
+    if(! analysisBuffer.isPrimed()) {
+        return;
+    }
+
+    const auto threshold = getCurrentAnalysisThreshold();
+    for(int channel = 0; channel < inputChannelCount; ++channel) {
+        const auto linearBuffer = analysisBuffer.copyLinearBuffer(channel);
+        const auto rms = calculateRms(linearBuffer.getReadPointer(0), analysisWindowSize);
+        lastRmsByChannel.set(channel, rms);
+        signalDetectedByChannel.set(channel, rms >= threshold);
+    }
+
+    const auto referenceChannel = clampReferenceChannel();
+    committedLagSamples.set(referenceChannel, 0.0f);
+    lastConfidenceByChannel.set(referenceChannel, 1.0f);
+    acceptedEstimateByChannel.set(referenceChannel, signalDetectedByChannel.getUnchecked(referenceChannel));
+
+    for(int channel = 0; channel < inputChannelCount; ++channel) {
+        if(channel == referenceChannel) {
+            continue;
+        }
+
+        if(! activeChannelsForAnalysis.getUnchecked(channel)) {
+            committedLagSamples.set(channel, 0.0f);
+            lastConfidenceByChannel.set(channel, 0.0f);
+            acceptedEstimateByChannel.set(channel, false);
+            continue;
+        }
+
+        const auto estimate = estimateLagGccPhat(referenceChannel, channel);
+        lastConfidenceByChannel.set(channel, estimate.confidence);
+        acceptedEstimateByChannel.set(channel, estimate.valid);
+        if(estimate.valid) {
+            committedLagSamples.set(channel, estimate.lagSamples);
+        }
+    }
+
+    float latestArrivalOffset = 0.0f;
+    for(int channel = 0; channel < inputChannelCount; ++channel) {
+        latestArrivalOffset = std::max(latestArrivalOffset, committedLagSamples.getUnchecked(channel));
+    }
+
+    for(int channel = 0; channel < inputChannelCount; ++channel) {
+        const auto lag = committedLagSamples.getUnchecked(channel);
+        const auto delay = juce::jlimit(0, maxDelayInSamples, juce::roundToInt(latestArrivalOffset - lag));
+        delayHistory->targetDelaySamples.set(channel, delay);
+    }
+}
 } // namespace audio_plugin::dsp

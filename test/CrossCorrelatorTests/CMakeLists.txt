@@ -6,7 +6,6 @@ enable_testing()
 
 add_executable(${PROJECT_NAME}
     src/CrossCorrelatorTest.cpp
-    src/ClockTest.cpp
 )
 
 target_include_directories(${PROJECT_NAME}
@@ -19,6 +18,8 @@ target_link_libraries(${PROJECT_NAME}
     PRIVATE
         AudioPlugin
         doctest::doctest_with_main)
+
+add_test(NAME ${PROJECT_NAME} COMMAND ${PROJECT_NAME})
 
 if (MSVC)
     target_compile_options(${PROJECT_NAME} PRIVATE /W4 /WX)

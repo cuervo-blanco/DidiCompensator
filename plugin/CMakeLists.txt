@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioPlugin VERSION 0.2.1)
+project(AudioPlugin VERSION ${DidiCompensate_VERSION})
 
 set(INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include/DidiCompensate")
 
@@ -21,26 +21,15 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/PluginEditor.h
         ${INCLUDE_DIR}/core/Utils.h
         ${INCLUDE_DIR}/core/DelayHistory.h
-        ${INCLUDE_DIR}/core/ChannelFormat.h
         ${INCLUDE_DIR}/core/RingBuffer.h
         ${INCLUDE_DIR}/core/AnalysisBuffer.h
-        ${INCLUDE_DIR}/core/Interpolation.h
         ${INCLUDE_DIR}/dsp/CrossCorrelator.h
-        ${INCLUDE_DIR}/dsp/PeakFinder.h
-        ${INCLUDE_DIR}/dsp/Results.h
-        ${INCLUDE_DIR}/dsp/Config.h
-        ${INCLUDE_DIR}/dsp/Clock.h
-        ${INCLUDE_DIR}/dsp/AmplitudeStats.h
-        ${INCLUDE_DIR}/dsp/LMSFilter.h
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/Utils.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/RingBuffer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/AnalysisBuffer.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/core/Interpolation.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/CrossCorrelator.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/PeakFinder.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/LMSFilter.cpp
 )
 
 target_include_directories(${PROJECT_NAME}
@@ -70,5 +59,3 @@ target_compile_definitions(${PROJECT_NAME}
 )
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/..)
-
-

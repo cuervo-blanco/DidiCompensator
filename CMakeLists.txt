@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
 
+if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0")
+  set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+endif()
+
 project(DidiCompensate VERSION 0.3.0)
 
 set(CMAKE_CXX_STANDARD 20)

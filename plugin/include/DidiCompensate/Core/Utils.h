@@ -1,21 +1,12 @@
-#include <juce_audio_basics/juce_audio_basics.h>
-#include <juce_core/juce_core.h>
-#include <juce_dsp/juce_dsp.h>
+#pragma once
 
-namespace audio_plugin::core {
-inline bool atomicCompareAndSwap(int32_t oldValue, int32_t newValue, volatile int32_t* theValue)
-{
-#if TARGET_OS_WIN32
-    long lRetVal = InterlockedCompareExchange((volatile long*) theValue, newValue, oldValue);
-    return (oldValue == lRetVal);
-#else
-    return OSAtomicCompareAndSwap32Barrier(oldValue, newValue, theValue);
-#endif
-}
+#include <bit>
+#include <cstdint>
 
 /**
 * @brief Computes ⌈log₂(x)⌉ (the exponent of the smallest power of two ≥ x).
 **/
+namespace audio_plugin::core {
 inline uint32_t log2Ceil(uint32_t x)
 {
     if(x <= 1) {
@@ -65,84 +56,4 @@ static inline uint32_t roundUpToMultiple(uint32_t x, uint32_t m)
 }
 
 uint32_t chooseRingSize_pow2Blocks(uint32_t need, uint32_t block);
-
-static std::vector<float> scalarProduct(float scalar, const std::vector<float>& x)
-{
-    std::vector<float> result;
-
-    for(size_t i = 0; i < x.size(); ++i) {
-        result[i] = scalar * x[i];
-    }
-
-    return result;
-}
-
-static std::vector<float> diff(const std::vector<float>& x)
-{
-    std::vector<float> result;
-
-    for(size_t i = 1; i < x.size(); ++i) {
-        result[i - 1] = x[i] - x[i - 1];
-    }
-
-    return result;
-}
-
-static std::vector<int> signVector(const std::vector<float>& x)
-{
-    std::vector<int> result(x.size());
-
-    for(size_t i = 0; i < x.size(); ++i) {
-        if(x[i] > 0) {
-            result[i] = 1;
-        } else if(x[i] < 0) {
-            result[i] = -1;
-        } else {
-            result[i] = 0;
-        }
-    }
-
-    return result;
-}
-
-static std::vector<int> selectElementsFromIndices(const std::vector<int>& x, const std::vector<int>& indices)
-{
-    std::vector<int> result(x.size());
-    for(int i : indices) {
-        result.push_back(x[(size_t) i]);
-    }
-    return result;
-}
-
-static std::vector<float> selectElementsFromIndices(const std::vector<float>& x, const std::vector<int>& indices)
-{
-    std::vector<float> result(x.size());
-    for(int i : indices) {
-        result.push_back(x[(size_t) i]);
-    }
-    return result;
-}
-
-static std::vector<float> vectorElementsProduct(const std::vector<float>& a, const std::vector<float>& b)
-{
-    std::vector<float> result;
-
-    for(size_t i = 0; i < a.size(); ++i) {
-        result[i] = a[i] * b[i];
-    }
-
-    return result;
-}
-
-static std::vector<int> findIndicesLessThan(const std::vector<float>& values, float threshold)
-{
-    std::vector<int> result;
-    for(size_t i = 0; i < values.size(); ++i) {
-        if(values[i] < threshold) {
-            result.push_back(static_cast<int>(i) + 1);
-        }
-    }
-    return result;
-}
-
 } // namespace audio_plugin::core

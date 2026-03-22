@@ -1,7 +1,6 @@
 #pragma once
 
 #include <juce_audio_basics/juce_audio_basics.h>
-#include <juce_gui_basics/juce_gui_basics.h>
 
 namespace audio_plugin::core {
 class AnalysisBuffer
@@ -11,18 +10,18 @@ public:
     ~AnalysisBuffer() = default;
 
     void initialize(int numChannels, int bufferSize, int numBlocks);
-
-    void pushBuffer(int destChannel, const float* source);
+    void clear();
     void pushBuffer(juce::AudioBuffer<float>* source);
 
-    juce::AudioBuffer<float> copyLinearBuffer(int sourceChannel);
-    const float* getLinearBuffer(int sourceChannel);
-    juce::AudioBuffer<float> getLastBuffer(int sourceChannel);
-
-    float getMaxAmplitude(int channel);
-    float getReferenceBlockAmplitude(int channel);
-    float getLastBlockAmplitude(int channel);
-    double getMeanAbsoluteValue(int channel);
+    [[nodiscard]] juce::AudioBuffer<float> copyLinearBuffer(int sourceChannel) const;
+    [[nodiscard]] int getNumSamples() const noexcept
+    {
+        return dataBuffer.getNumSamples();
+    }
+    [[nodiscard]] bool isPrimed() const noexcept
+    {
+        return blocksWritten >= numBlocks;
+    }
 
 #ifdef UNIT_TESTING
 public:
@@ -31,9 +30,9 @@ private:
 #endif
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AnalysisBuffer)
     juce::AudioBuffer<float> dataBuffer;
-    juce::AudioBuffer<float> tmpBuffer;
     int writeIdx {0};
-    int bufferSize;
-    int numBlocks;
+    int bufferSize {0};
+    int numBlocks {0};
+    int blocksWritten {0};
 };
 } // namespace audio_plugin::core

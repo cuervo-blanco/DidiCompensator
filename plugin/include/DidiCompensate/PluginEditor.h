@@ -1,14 +1,15 @@
 #pragma once
 
-#include "PluginProcessor.h"
-
-#include <juce_gui_extra/juce_gui_extra.h>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_extra/juce_gui_extra.h>
+
+#include <array>
+#include <memory>
 
 namespace audio_plugin {
 class AudioPluginAudioProcessor;
 
-class AudioPluginAudioProcessorEditor : public juce::AudioProcessorEditor
+class AudioPluginAudioProcessorEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor&);
@@ -18,7 +19,75 @@ public:
     void resized() override;
 
 private:
+    static constexpr int channelDisplayCount = 2;
+
+    using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
+    using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
+    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
+
+    void timerCallback() override;
+    void configureLabel(juce::Label& label, float fontHeight, bool bold = false);
+    void configureValueLabel(juce::Label& label, float fontHeight);
+    void configureSlider(juce::Slider& slider, const juce::String& suffix);
+    void refreshTelemetry();
+
+    [[nodiscard]] juce::String formatSamplesAndMilliseconds(float samples, float sampleRate, int decimals = 1) const;
+    [[nodiscard]] juce::String formatRms(float rms) const;
+
     AudioPluginAudioProcessor& processorRef;
+
+    juce::Label titleLabel;
+    juce::Label subtitleLabel;
+    juce::Label statusLabel;
+
+    juce::Label controlsHeaderLabel;
+    juce::ToggleButton compensationToggle;
+    juce::Label referenceChannelLabel;
+    juce::ComboBox referenceChannelBox;
+    juce::Label analysisThresholdLabel;
+    juce::Slider analysisThresholdSlider;
+    juce::Label minimumConfidenceLabel;
+    juce::Slider minimumConfidenceSlider;
+    juce::Label maxRangeLabel;
+    juce::Label maxRangeValueLabel;
+
+    juce::Label overviewHeaderLabel;
+    juce::Label outputSkewTitleLabel;
+    juce::Label outputSkewValueLabel;
+    juce::Label analysisStateTitleLabel;
+    juce::Label analysisStateValueLabel;
+    juce::Label sampleRateTitleLabel;
+    juce::Label sampleRateValueLabel;
+    juce::Label analysisWindowTitleLabel;
+    juce::Label analysisWindowValueLabel;
+
+    std::array<juce::Label, channelDisplayCount> channelTitleLabels;
+    std::array<juce::Label, channelDisplayCount> channelRoleLabels;
+    std::array<juce::Label, channelDisplayCount> lagValueLabels;
+    std::array<juce::Label, channelDisplayCount> targetDelayValueLabels;
+    std::array<juce::Label, channelDisplayCount> appliedDelayValueLabels;
+    std::array<juce::Label, channelDisplayCount> inputLevelValueLabels;
+    std::array<juce::Label, channelDisplayCount> confidenceValueLabels;
+
+    std::array<double, channelDisplayCount> inputLevelProgress {};
+    std::array<double, channelDisplayCount> confidenceProgress {};
+    std::array<double, channelDisplayCount> delayProgress {};
+
+    std::array<std::unique_ptr<juce::ProgressBar>, channelDisplayCount> inputLevelBars;
+    std::array<std::unique_ptr<juce::ProgressBar>, channelDisplayCount> confidenceBars;
+    std::array<std::unique_ptr<juce::ProgressBar>, channelDisplayCount> delayBars;
+
+    std::unique_ptr<ButtonAttachment> compensationAttachment;
+    std::unique_ptr<ComboBoxAttachment> referenceChannelAttachment;
+    std::unique_ptr<SliderAttachment> analysisThresholdAttachment;
+    std::unique_ptr<SliderAttachment> minimumConfidenceAttachment;
+
+    juce::Rectangle<int> headerBounds;
+    juce::Rectangle<int> controlsCardBounds;
+    juce::Rectangle<int> overviewCardBounds;
+    std::array<juce::Rectangle<int>, channelDisplayCount> channelCardBounds;
+
+    juce::Colour statusColour {juce::Colour::fromRGB(70, 179, 143)};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)
 };

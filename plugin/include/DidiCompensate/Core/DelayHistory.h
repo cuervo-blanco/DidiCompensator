@@ -1,9 +1,21 @@
 #pragma once
+
 #include <juce_core/juce_core.h>
 
 namespace audio_plugin::core {
 struct DelayHistory {
-    juce::Array<int> currentDelayValues; // updateCorrelationStats, prepareToPlay, processBlock
-    juce::Array<int> previousDelayValues;
+    void resize(int channelCount)
+    {
+        targetDelaySamples.resize(channelCount);
+        appliedDelaySamples.resize(channelCount);
+
+        for(int channel = 0; channel < channelCount; ++channel) {
+            targetDelaySamples.set(channel, 0);
+            appliedDelaySamples.set(channel, 0);
+        }
+    }
+
+    juce::Array<int> targetDelaySamples;
+    juce::Array<int> appliedDelaySamples;
 };
 } // namespace audio_plugin::core
