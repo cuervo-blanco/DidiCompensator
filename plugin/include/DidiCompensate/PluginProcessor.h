@@ -39,6 +39,7 @@ public:
         std::atomic<int> analysisWindowSamples {0};
         std::atomic<int> maxDelaySamples {0};
         std::atomic<bool> compensationEnabled {true};
+        std::atomic<bool> reverbRobustEnabled {false};
         std::atomic<bool> analysisPrimed {false};
     };
 
@@ -99,6 +100,7 @@ private:
     std::atomic<float>* referenceChannelParameter {nullptr};
     std::atomic<float>* analysisThresholdParameter {nullptr};
     std::atomic<float>* minimumConfidenceParameter {nullptr};
+    std::atomic<float>* reverbRobustParameter {nullptr};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
 };
