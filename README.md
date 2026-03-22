@@ -2,6 +2,40 @@
 
 DidiCompensate is a JUCE-based alignment plugin for lav/boom style dialogue workflows. It estimates inter-channel delay, applies fractional delay compensation, and reports polarity/correlation so you can see whether the two paths are lining up.
 
+## Understanding The GUI
+
+The plugin now includes a `Quick guide` area in the editor. Hover a control or readout to see a short explanation of what it means.
+
+### Main Controls
+
+- `Enable compensation`: turns delay compensation on or off while the analyzer keeps listening.
+- `Reverb robust mode`: makes the tracker favor the direct sound and resist reflections or wet reverb.
+- `Invert measured path polarity`: manually flips the measured path if polarity looks wrong.
+- `Reference channel`: chooses which input path acts as the timing anchor.
+- `Frame rate`: converts added delay into film frames for the display only.
+- `Signal threshold`: minimum input level needed before the analyzer trusts the signal.
+- `Confidence floor`: minimum certainty required before the plugin accepts a lag estimate.
+- `Analysis window`: how much audio is used for each lag estimate. Larger windows are more robust and allow larger corrections.
+- `Compensation range`: the largest delay the plugin can correct with the current analysis window.
+
+### Main Measurements
+
+- `Added delay`: the extra latency currently being introduced to align the paths. This is shown in samples, milliseconds, and frames.
+- `Output skew`: the remaining mismatch between the output paths after processing. Lower is better.
+- `Analyzer`: whether the tracker is still gathering history, running in standard mode, or running in robust mode.
+- `Sample rate`: the current stream sample rate.
+- `Analysis window`: the effective analysis size being used by the estimator.
+- `Polarity`: whether the measured path looks normal, potentially inverted, or inverted and manually corrected.
+- `Correlation meter (post)`: similarity between the two paths after compensation. Closer to `+1` is better.
+
+### Per-Channel Readouts
+
+- `Late by` / `Early by`: measured lag before compensation.
+- `Target compensation`: the delay the analyzer wants for that path.
+- `Applied compensation`: the delay currently being applied after smoothing.
+- `Input level`: measured signal level for that path over the analysis window.
+- `Confidence`: how sure the analyzer is that the lag estimate is trustworthy.
+
 ## Download The Release
 
 Download the latest release from:

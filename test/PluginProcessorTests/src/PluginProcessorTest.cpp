@@ -601,6 +601,6 @@ TEST_CASE("createEditor constructs the dashboard safely")
     std::unique_ptr<juce::AudioProcessorEditor> editor(plugin.createEditor());
     REQUIRE(editor != nullptr);
     CHECK(editor->getWidth() == 980);
-    CHECK(editor->getHeight() == 640);
+    CHECK(editor->getHeight() == 680);
 }
 } //namespace

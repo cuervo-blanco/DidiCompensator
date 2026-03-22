@@ -5,6 +5,8 @@
 
 #include <array>
 #include <memory>
+#include <utility>
+#include <vector>
 
 namespace audio_plugin {
 class AudioPluginAudioProcessor;
@@ -29,7 +31,10 @@ private:
     void configureLabel(juce::Label& label, float fontHeight, bool bold = false);
     void configureValueLabel(juce::Label& label, float fontHeight);
     void configureSlider(juce::Slider& slider, const juce::String& suffix);
+    void registerHelpText(juce::Component& component, juce::String text);
+    void updateHelpText();
     void refreshTelemetry();
+    [[nodiscard]] juce::String getHoveredHelpText() const;
 
     [[nodiscard]] juce::String formatSamplesAndMilliseconds(float samples, float sampleRate, int decimals = 1) const;
     [[nodiscard]] juce::String
@@ -59,6 +64,8 @@ private:
     juce::Slider minimumConfidenceSlider;
     juce::Label maxRangeLabel;
     juce::Label maxRangeValueLabel;
+    juce::Label helpHeaderLabel;
+    juce::Label helpValueLabel;
 
     juce::Label overviewHeaderLabel;
     juce::Label addedDelayTitleLabel;
@@ -106,6 +113,8 @@ private:
     juce::Rectangle<int> overviewCardBounds;
     juce::Rectangle<int> correlationMeterBounds;
     std::array<juce::Rectangle<int>, channelDisplayCount> channelCardBounds;
+    std::vector<std::pair<juce::Component*, juce::String>> helpEntries;
+    juce::String currentHelpText;
 
     juce::Colour statusColour {juce::Colour::fromRGB(70, 179, 143)};
     juce::Colour correlationMeterColour {juce::Colour::fromRGB(92, 198, 164)};

@@ -79,6 +79,11 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     configureLabel(maxRangeLabel, 13.0f, true);
     configureValueLabel(maxRangeValueLabel, 14.0f);
 
+    helpHeaderLabel.setText("Quick guide", juce::dontSendNotification);
+    configureLabel(helpHeaderLabel, 13.0f, true);
+    configureValueLabel(helpValueLabel, 12.5f);
+    helpValueLabel.setJustificationType(juce::Justification::topLeft);
+
     overviewHeaderLabel.setText("Alignment Overview", juce::dontSendNotification);
     configureLabel(overviewHeaderLabel, 18.0f, true);
 
@@ -121,6 +126,8 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(minimumConfidenceLabel);
     addAndMakeVisible(maxRangeLabel);
     addAndMakeVisible(maxRangeValueLabel);
+    addAndMakeVisible(helpHeaderLabel);
+    addAndMakeVisible(helpValueLabel);
     addAndMakeVisible(overviewHeaderLabel);
     addAndMakeVisible(addedDelayTitleLabel);
     addAndMakeVisible(addedDelayValueLabel);
@@ -142,6 +149,11 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(framesPerSecondBox);
     addAndMakeVisible(analysisThresholdSlider);
     addAndMakeVisible(minimumConfidenceSlider);
+
+    currentHelpText =
+        "Hover any control or readout to see what it means. Lower output skew is better, while added delay shows "
+        "the latency introduced to align the paths.";
+    helpValueLabel.setText(currentHelpText, juce::dontSendNotification);
 
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
         channelTitleLabels[static_cast<size_t>(channel)].setText("Channel " + juce::String(channel + 1),
@@ -187,7 +199,95 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         addAndMakeVisible(appliedDelayValueLabels[static_cast<size_t>(channel)]);
         addAndMakeVisible(inputLevelValueLabels[static_cast<size_t>(channel)]);
         addAndMakeVisible(confidenceValueLabels[static_cast<size_t>(channel)]);
+
+        registerHelpText(channelTitleLabels[static_cast<size_t>(channel)],
+                         "This card shows one path in the stereo pair. The reference path is the timing anchor, and "
+                         "the measured path is the one being analyzed against it.");
+        registerHelpText(channelRoleLabels[static_cast<size_t>(channel)],
+                         "Reference path means this lane is the timing anchor. Measured path means this lane is "
+                         "being compared against the reference to estimate lag.");
+        registerHelpText(lagValueLabels[static_cast<size_t>(channel)],
+                         "Measured lag before compensation. If the measured path is late, the plugin delays the "
+                         "earlier path to meet it.");
+        registerHelpText(targetDelayValueLabels[static_cast<size_t>(channel)],
+                         "The compensation the analyzer currently wants for this path, based on the latest accepted "
+                         "lag estimate.");
+        registerHelpText(appliedDelayValueLabels[static_cast<size_t>(channel)],
+                         "The delay that is actually being applied right now. This can briefly trail the target while "
+                         "the plugin smooths the transition.");
+        registerHelpText(inputLevelValueLabels[static_cast<size_t>(channel)],
+                         "Input level for this path over the current analysis window. If the signal stays below the "
+                         "threshold, the analyzer will not trust it.");
+        registerHelpText(confidenceValueLabels[static_cast<size_t>(channel)],
+                         "How sure the analyzer is that the detected lag is reliable. Higher is better.");
+        registerHelpText(*inputLevelBars[static_cast<size_t>(channel)],
+                         "Input level for this path over the current analysis window. If the signal stays below the "
+                         "threshold, the analyzer will not trust it.");
+        registerHelpText(*confidenceBars[static_cast<size_t>(channel)],
+                         "How sure the analyzer is that the detected lag is reliable. Higher is better.");
+        registerHelpText(*delayBars[static_cast<size_t>(channel)],
+                         "Applied compensation for this path, shown relative to the current compensation range.");
     }
+
+    const auto addSharedHelp = [this](const juce::String& text, auto&... components) {
+        (registerHelpText(components, text), ...);
+    };
+
+    addSharedHelp("Turns delay compensation on or off. When bypassed, the plugin still analyzes but stops adding "
+                  "alignment delay.",
+                  compensationToggle,
+                  statusLabel);
+    addSharedHelp("Makes the lag tracker favor the direct sound and resist reverb or strong reflections. It is "
+                  "usually steadier on wet material, but can react a little more slowly.",
+                  reverbRobustToggle,
+                  analysisStateTitleLabel,
+                  analysisStateValueLabel);
+    addSharedHelp("Manually flips the measured path polarity. Use this if the plugin warns about inverse polarity or "
+                  "if the paths sum better when one side is inverted.",
+                  invertMeasuredPolarityToggle,
+                  polarityStateTitleLabel,
+                  polarityStateValueLabel);
+    addSharedHelp("Selects which input path acts as the timing anchor. The other path is measured against this one.",
+                  referenceChannelLabel,
+                  referenceChannelBox);
+    addSharedHelp("How much audio the analyzer uses at once. Larger windows are more robust and allow larger delay "
+                  "corrections, while smaller windows react faster but reduce the range.",
+                  analysisWindowLabel,
+                  analysisWindowBox,
+                  analysisWindowTitleLabel,
+                  analysisWindowValueLabel);
+    addSharedHelp("Used to convert added delay into film frames. It does not affect the DSP, only the displayed frame "
+                  "readout.",
+                  framesPerSecondLabel,
+                  framesPerSecondBox);
+    addSharedHelp("Minimum input level needed before the analyzer trusts the material. Raise it to ignore weak noise; "
+                  "lower it if the plugin is refusing soft dialogue.",
+                  analysisThresholdLabel,
+                  analysisThresholdSlider);
+    addSharedHelp("Minimum certainty required before a lag estimate is accepted. Higher values are safer but may hold "
+                  "or reject more often.",
+                  minimumConfidenceLabel,
+                  minimumConfidenceSlider);
+    addSharedHelp("The largest delay the plugin can correct with the current analysis window. Smaller analysis windows "
+                  "reduce this range.",
+                  maxRangeLabel,
+                  maxRangeValueLabel);
+    addSharedHelp("Extra latency currently being added to align the two paths. This is the number to watch if you "
+                  "care about monitoring delay or frame offset to picture.",
+                  addedDelayTitleLabel,
+                  addedDelayValueLabel);
+    addSharedHelp("Residual mismatch after processing. Lower is better. If compensation is working well, this should "
+                  "settle near zero.",
+                  outputSkewTitleLabel,
+                  outputSkewValueLabel);
+    addSharedHelp("Sample rate of the current audio stream.", sampleRateTitleLabel, sampleRateValueLabel);
+    addSharedHelp("Post-compensation similarity between the two paths at zero lag. Closer to +1 means they are "
+                  "lining up well.",
+                  correlationTitleLabel,
+                  correlationValueLabel);
+    addSharedHelp("This overview summarizes whether the analyzer is ready, whether a stable lag has been found, and "
+                  "how well the two paths line up after processing.",
+                  overviewHeaderLabel);
 
     compensationAttachment = std::make_unique<ButtonAttachment>(parameters, "compensationEnabled", compensationToggle);
     reverbRobustAttachment = std::make_unique<ButtonAttachment>(parameters, "reverbRobust", reverbRobustToggle);
@@ -203,8 +303,9 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     minimumConfidenceAttachment =
         std::make_unique<SliderAttachment>(parameters, "minimumConfidence", minimumConfidenceSlider);
 
-    setSize(980, 640);
+    setSize(980, 680);
     refreshTelemetry();
+    updateHelpText();
     startTimerHz(30);
 }
 
@@ -382,6 +483,10 @@ void AudioPluginAudioProcessorEditor::resized()
     analysisValueRow.removeFromLeft(12);
     analysisWindowBox.setBounds(leftAnalysisValue);
     maxRangeValueLabel.setBounds(analysisValueRow);
+    controlsBounds.removeFromTop(12);
+    helpHeaderLabel.setBounds(controlsBounds.removeFromTop(18));
+    controlsBounds.removeFromTop(6);
+    helpValueLabel.setBounds(controlsBounds);
 
     auto overviewBounds = overviewCardBounds.reduced(20);
     overviewHeaderLabel.setBounds(overviewBounds.removeFromTop(28));
@@ -450,6 +555,7 @@ void AudioPluginAudioProcessorEditor::resized()
 void AudioPluginAudioProcessorEditor::timerCallback()
 {
     refreshTelemetry();
+    updateHelpText();
 }
 
 void AudioPluginAudioProcessorEditor::configureLabel(juce::Label& label, float fontHeight, bool bold)
@@ -474,6 +580,37 @@ void AudioPluginAudioProcessorEditor::configureSlider(juce::Slider& slider, cons
     slider.setColour(juce::Slider::thumbColourId, juce::Colour::fromRGB(238, 244, 244));
     slider.setColour(juce::Slider::trackColourId, juce::Colour::fromRGB(70, 179, 143));
     slider.setColour(juce::Slider::backgroundColourId, juce::Colour::fromRGB(38, 58, 62));
+}
+
+void AudioPluginAudioProcessorEditor::registerHelpText(juce::Component& component, juce::String text)
+{
+    helpEntries.emplace_back(&component, std::move(text));
+}
+
+juce::String AudioPluginAudioProcessorEditor::getHoveredHelpText() const
+{
+    for(auto it = helpEntries.rbegin(); it != helpEntries.rend(); ++it) {
+        if(it->first != nullptr && it->first->isShowing() && it->first->isMouseOver(true)) {
+            return it->second;
+        }
+    }
+
+    return {};
+}
+
+void AudioPluginAudioProcessorEditor::updateHelpText()
+{
+    auto helpText = getHoveredHelpText();
+    if(helpText.isEmpty()) {
+        helpText =
+            "Hover any control or readout to see what it means. Lower output skew is better, while added delay shows "
+            "the latency introduced to align the paths.";
+    }
+
+    if(helpText != currentHelpText) {
+        currentHelpText = helpText;
+        helpValueLabel.setText(currentHelpText, juce::dontSendNotification);
+    }
 }
 
 juce::String
