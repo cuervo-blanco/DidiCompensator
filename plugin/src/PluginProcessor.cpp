@@ -17,7 +17,8 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
       compensationEnabledParameter(parameterState.getRawParameterValue("compensationEnabled")),
       referenceChannelParameter(parameterState.getRawParameterValue("referenceChannel")),
       analysisThresholdParameter(parameterState.getRawParameterValue("analysisThreshold")),
-      minimumConfidenceParameter(parameterState.getRawParameterValue("minimumConfidence"))
+      minimumConfidenceParameter(parameterState.getRawParameterValue("minimumConfidence")),
+      reverbRobustParameter(parameterState.getRawParameterValue("reverbRobust"))
 {
     resetUiState();
 }
@@ -108,7 +109,8 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     delayEstimator.initialize(sampleRate);
     delayEstimator.setDelayHistory(&delayHistory, maxDelaySamples);
     delayEstimator.setAnalysisSize(expectedBlockSize, analysisWindowSize, maxInputChannels);
-    delayEstimator.setParameters(referenceChannelParameter, analysisThresholdParameter, minimumConfidenceParameter);
+    delayEstimator.setParameters(
+        referenceChannelParameter, analysisThresholdParameter, minimumConfidenceParameter, reverbRobustParameter);
     delayEstimator.clear();
 
     for(int channel = 0; channel < maxInputChannels; ++channel) {
@@ -250,6 +252,7 @@ void AudioPluginAudioProcessor::resetUiState() noexcept
     uiState.analysisWindowSamples.store(0, std::memory_order_relaxed);
     uiState.maxDelaySamples.store(maxDelaySamples, std::memory_order_relaxed);
     uiState.compensationEnabled.store(true, std::memory_order_relaxed);
+    uiState.reverbRobustEnabled.store(false, std::memory_order_relaxed);
     uiState.analysisPrimed.store(false, std::memory_order_relaxed);
 
     for(auto& channelState : uiState.channels) {
@@ -285,6 +288,9 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
     uiState.analysisWindowSamples.store(analysisWindowSize, std::memory_order_relaxed);
     uiState.maxDelaySamples.store(maxDelaySamples, std::memory_order_relaxed);
     uiState.compensationEnabled.store(compensationEnabled, std::memory_order_relaxed);
+    uiState.reverbRobustEnabled.store(reverbRobustParameter != nullptr
+                                          && reverbRobustParameter->load(std::memory_order_relaxed) >= 0.5f,
+                                      std::memory_order_relaxed);
     uiState.analysisPrimed.store(delayEstimator.isAnalysisPrimed(), std::memory_order_relaxed);
 
     float minimumArrival = std::numeric_limits<float>::max();
@@ -351,6 +357,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
                                                                  "Confidence Floor",
                                                                  juce::NormalisableRange<float>(0.0f, 0.95f, 0.01f),
                                                                  0.10f));
+    params.push_back(
+        std::make_unique<juce::AudioParameterBool>(juce::ParameterID {"reverbRobust", 5}, "Reverb Robust", false));
 
     return {params.begin(), params.end()};
 }
