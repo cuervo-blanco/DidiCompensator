@@ -1,6 +1,6 @@
 # DidiCompensate
 
-DidiCompensate is a JUCE-based alignment plugin for lav/boom style dialogue workflows. It estimates inter-channel delay, applies fractional delay compensation, and reports polarity/correlation so you can see whether the two paths are lining up.
+DidiCompensate is a JUCE-based alignment plugin for lav/boom style dialogue workflows. It estimates inter-channel delay with GCC-PHAT, applies fractional delay compensation, and gives you film-friendly feedback about polarity, correlation, residual skew, and added latency so you can see whether the two paths are actually lining up.
 
 ## Understanding The GUI
 
@@ -12,23 +12,22 @@ The plugin now includes a `Quick guide` area in the editor. Hover a control or r
 - `Reverb robust mode`: makes the tracker favor the direct sound and resist reflections or wet reverb.
 - `Phase assist`: optional post-delay phase correction. `Broad` uses one gentle all-pass section; `Cascade` uses a two-band all-pass chain for more complex residual mismatch.
 - `Invert measured path polarity`: manually flips the measured path if polarity looks wrong.
-- `Adaptive FIR match`: optional post-alignment tone-matching stage for gentle lav/boom matching.
-- `Adaptive mode`: `Learn` updates the FIR during stable sections, while `Freeze` holds the current learned filter.
-- `Adaptive mix`: wet/dry amount for the adaptive FIR stage.
 - `Reference channel`: chooses which input path acts as the timing anchor.
 - `Frame rate`: converts added delay into film frames for the display only.
+- `Adaptive FIR match`: optional post-alignment tone-matching stage for gentle lav/boom matching.
+- `Adaptive mode`: `Learn` updates the FIR only during stable sections, while `Freeze` keeps the current learned filter and stops further adaptation.
+- `Adaptive mix`: wet/dry amount for the adaptive FIR stage so the correction can stay subtle.
 - `Signal threshold`: minimum input level needed before the analyzer trusts the signal.
 - `Confidence floor`: minimum certainty required before the plugin accepts a lag estimate.
 - `Analysis window`: how much audio is used for each lag estimate. Larger windows are more robust and allow larger corrections.
-- `Compensation range`: the largest delay the plugin can correct with the current analysis window.
 
 ### Main Measurements
 
 - `Added delay`: the extra latency currently being introduced to align the paths. This is shown in samples, milliseconds, and frames.
 - `Output skew`: the remaining mismatch between the output paths after processing. Lower is better.
-- `Analyzer`: whether the tracker is still gathering history, running in standard or robust mode, and whether Phase Assist or the adaptive FIR stage are currently active.
+- `Analyzer`: whether the tracker is still gathering history, running in standard or robust mode, and whether Phase Assist or the adaptive FIR stage are currently armed, learning, frozen, or active.
 - `Sample rate`: the current stream sample rate.
-- `Analysis window`: the effective analysis size being used by the estimator.
+- `Compensation range`: the largest delay the plugin can currently correct with the selected analysis window.
 - `Polarity`: whether the measured path looks normal, potentially inverted, or inverted and manually corrected.
 - `Correlation meter (post)`: similarity between the two paths after compensation. Closer to `+1` is better.
 
@@ -39,6 +38,14 @@ The plugin now includes a `Quick guide` area in the editor. Hover a control or r
 - `Applied compensation`: the delay currently being applied after smoothing.
 - `Input level`: measured signal level for that path over the analysis window.
 - `Confidence`: how sure the analyzer is that the lag estimate is trustworthy.
+
+## Current Processing Order
+
+1. The analyzer estimates inter-channel delay.
+2. Fractional delay compensation aligns the earlier path to the later one.
+3. Optional polarity inversion can flip the measured path.
+4. Optional `Phase assist` can apply a conservative all-pass phase correction.
+5. Optional `Adaptive FIR match` can gently reduce remaining tonal mismatch.
 
 ## Download The Release
 
