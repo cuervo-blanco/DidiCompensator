@@ -32,6 +32,10 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     compensationToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
     addAndMakeVisible(compensationToggle);
 
+    reverbRobustToggle.setButtonText("Reverb robust mode");
+    reverbRobustToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
+    addAndMakeVisible(reverbRobustToggle);
+
     referenceChannelLabel.setText("Reference channel", juce::dontSendNotification);
     configureLabel(referenceChannelLabel, 13.0f, true);
     referenceChannelBox.addItem("Channel 1", 1);
@@ -137,6 +141,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     }
 
     compensationAttachment = std::make_unique<ButtonAttachment>(parameters, "compensationEnabled", compensationToggle);
+    reverbRobustAttachment = std::make_unique<ButtonAttachment>(parameters, "reverbRobust", reverbRobustToggle);
     referenceChannelAttachment =
         std::make_unique<ComboBoxAttachment>(parameters, "referenceChannel", referenceChannelBox);
     analysisThresholdAttachment =
@@ -219,6 +224,8 @@ void AudioPluginAudioProcessorEditor::resized()
     controlsHeaderLabel.setBounds(controlsBounds.removeFromTop(28));
     controlsBounds.removeFromTop(12);
     compensationToggle.setBounds(controlsBounds.removeFromTop(28));
+    controlsBounds.removeFromTop(12);
+    reverbRobustToggle.setBounds(controlsBounds.removeFromTop(28));
     controlsBounds.removeFromTop(12);
     referenceChannelLabel.setBounds(controlsBounds.removeFromTop(20));
     referenceChannelBox.setBounds(controlsBounds.removeFromTop(28));
@@ -334,6 +341,7 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto minimumConfidence = state.minimumConfidence.load(std::memory_order_relaxed);
     const auto analysisWindow = state.analysisWindowSamples.load(std::memory_order_relaxed);
     const auto maxDelaySamples = state.maxDelaySamples.load(std::memory_order_relaxed);
+    const auto reverbRobustEnabled = state.reverbRobustEnabled.load(std::memory_order_relaxed);
 
     auto anySignal = false;
     auto anyAcceptedEstimate = false;
@@ -413,7 +421,9 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     statusLabel.setColour(juce::Label::textColourId, statusColour.brighter(0.8f));
     outputSkewValueLabel.setText(formatSamplesAndMilliseconds(alignmentError, sampleRate), juce::dontSendNotification);
     analysisStateValueLabel.setText(
-        analysisPrimed ? "Primed | floor " + juce::String(minimumConfidence * 100.0f, 0) + "%" : "Gathering history",
+        analysisPrimed ? (reverbRobustEnabled ? "Primed | robust mode | floor " : "Primed | standard mode | floor ")
+                             + juce::String(minimumConfidence * 100.0f, 0) + "%"
+                       : "Gathering history",
         juce::dontSendNotification);
     sampleRateValueLabel.setText(juce::String(sampleRate, 0) + " Hz", juce::dontSendNotification);
     analysisWindowValueLabel.setText(juce::String(analysisWindow) + " samples", juce::dontSendNotification);
