@@ -15,6 +15,9 @@ namespace {
     constexpr auto invertMeasuredPolarityId = "invertMeasuredPolarity";
     constexpr auto reverbRobustId = "reverbRobust";
     constexpr auto phaseAssistModeId = "phaseAssistMode";
+    constexpr auto adaptiveFirEnabledId = "adaptiveFirEnabled";
+    constexpr auto adaptiveFirModeId = "adaptiveFirMode";
+    constexpr auto adaptiveFirMixId = "adaptiveFirMix";
 
     struct SerializablePluginState {
         juce::String pluginName {JucePlugin_Name};
@@ -27,6 +30,9 @@ namespace {
         bool invertMeasuredPolarity {false};
         bool reverbRobust {false};
         int phaseAssistModeIndex {0};
+        bool adaptiveFirEnabled {false};
+        int adaptiveFirModeIndex {0};
+        float adaptiveFirMix {0.35f};
     };
 
     float readFloatParameter(const juce::AudioProcessorValueTreeState& parameters,
@@ -52,6 +58,9 @@ namespace {
         state.invertMeasuredPolarity = readFloatParameter(parameters, invertMeasuredPolarityId, 0.0f) >= 0.5f;
         state.reverbRobust = readFloatParameter(parameters, reverbRobustId, 0.0f) >= 0.5f;
         state.phaseAssistModeIndex = juce::roundToInt(readFloatParameter(parameters, phaseAssistModeId, 0.0f));
+        state.adaptiveFirEnabled = readFloatParameter(parameters, adaptiveFirEnabledId, 0.0f) >= 0.5f;
+        state.adaptiveFirModeIndex = juce::roundToInt(readFloatParameter(parameters, adaptiveFirModeId, 0.0f));
+        state.adaptiveFirMix = readFloatParameter(parameters, adaptiveFirMixId, 0.35f);
         return state;
     }
 
@@ -79,6 +88,9 @@ namespace {
         serializedState->setProperty("invertMeasuredPolarity", state.invertMeasuredPolarity);
         serializedState->setProperty("reverbRobust", state.reverbRobust);
         serializedState->setProperty("phaseAssistModeIndex", state.phaseAssistModeIndex);
+        serializedState->setProperty("adaptiveFirEnabled", state.adaptiveFirEnabled);
+        serializedState->setProperty("adaptiveFirModeIndex", state.adaptiveFirModeIndex);
+        serializedState->setProperty("adaptiveFirMix", state.adaptiveFirMix);
         return juce::var(serializedState.get());
     }
 
@@ -100,6 +112,9 @@ namespace {
             static_cast<bool>(readPropertyOrDefault(object, "invertMeasuredPolarity", false));
         state.reverbRobust = static_cast<bool>(readPropertyOrDefault(object, "reverbRobust", false));
         state.phaseAssistModeIndex = static_cast<int>(readPropertyOrDefault(object, "phaseAssistModeIndex", 0));
+        state.adaptiveFirEnabled = static_cast<bool>(readPropertyOrDefault(object, "adaptiveFirEnabled", false));
+        state.adaptiveFirModeIndex = static_cast<int>(readPropertyOrDefault(object, "adaptiveFirModeIndex", 0));
+        state.adaptiveFirMix = static_cast<float>(double(readPropertyOrDefault(object, "adaptiveFirMix", 0.35)));
         return juce::Result::ok();
     }
 
@@ -122,7 +137,7 @@ namespace {
             return juce::Result::fail("State belongs to a different plugin");
         }
 
-        const std::array<juce::Result, 9> results {
+        const std::array<juce::Result, 12> results {
             applyParameterValue(parameters, compensationEnabledId, state.compensationEnabled ? 1.0f : 0.0f),
             applyParameterValue(parameters, referenceChannelId, static_cast<float>(state.referenceChannel)),
             applyParameterValue(parameters, analysisThresholdId, state.analysisThreshold),
@@ -132,6 +147,9 @@ namespace {
             applyParameterValue(parameters, invertMeasuredPolarityId, state.invertMeasuredPolarity ? 1.0f : 0.0f),
             applyParameterValue(parameters, reverbRobustId, state.reverbRobust ? 1.0f : 0.0f),
             applyParameterValue(parameters, phaseAssistModeId, static_cast<float>(state.phaseAssistModeIndex)),
+            applyParameterValue(parameters, adaptiveFirEnabledId, state.adaptiveFirEnabled ? 1.0f : 0.0f),
+            applyParameterValue(parameters, adaptiveFirModeId, static_cast<float>(state.adaptiveFirModeIndex)),
+            applyParameterValue(parameters, adaptiveFirMixId, state.adaptiveFirMix),
         };
 
         for(const auto& result : results) {

@@ -20,6 +20,7 @@ public:
     struct ChannelAnalysisState {
         float trackedLagSamples {0.0f};
         float confidence {0.0f};
+        float coherence {0.0f};
         float rms {0.0f};
         float polarityCorrelation {1.0f};
         bool signalPresent {false};
@@ -58,6 +59,7 @@ private:
     struct LagEstimate {
         float lagSamples {0.0f};
         float confidence {0.0f};
+        float coherence {0.0f};
         bool valid {false};
     };
 
@@ -97,6 +99,7 @@ private:
     juce::Array<bool> activeChannelsForAnalysis;
     juce::Array<float> committedLagSamples;
     juce::Array<float> lastConfidenceByChannel;
+    juce::Array<float> lastCoherenceByChannel;
     juce::Array<float> lastRmsByChannel;
     juce::Array<float> lastPolarityCorrelationByChannel;
     juce::Array<bool> signalDetectedByChannel;

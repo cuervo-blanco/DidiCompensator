@@ -40,6 +40,10 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     invertMeasuredPolarityToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
     addAndMakeVisible(invertMeasuredPolarityToggle);
 
+    adaptiveFirToggle.setButtonText("Adaptive FIR match");
+    adaptiveFirToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
+    addAndMakeVisible(adaptiveFirToggle);
+
     referenceChannelLabel.setText("Reference channel", juce::dontSendNotification);
     configureLabel(referenceChannelLabel, 13.0f, true);
     referenceChannelBox.addItem("Channel 1", 1);
@@ -52,6 +56,12 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     phaseAssistBox.addItem("Broad", 2);
     phaseAssistBox.addItem("Cascade", 3);
     addAndMakeVisible(phaseAssistBox);
+
+    adaptiveFirModeLabel.setText("Adaptive mode", juce::dontSendNotification);
+    configureLabel(adaptiveFirModeLabel, 13.0f, true);
+    adaptiveFirModeBox.addItem("Learn", 1);
+    adaptiveFirModeBox.addItem("Freeze", 2);
+    addAndMakeVisible(adaptiveFirModeBox);
 
     analysisWindowLabel.setText("Analysis window", juce::dontSendNotification);
     configureLabel(analysisWindowLabel, 13.0f, true);
@@ -79,6 +89,14 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     configureSlider(minimumConfidenceSlider, " %");
     minimumConfidenceSlider.textFromValueFunction = [](double value) { return juce::String(value * 100.0, 0) + " %"; };
     minimumConfidenceSlider.valueFromTextFunction = [](const juce::String& text) {
+        return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
+    };
+
+    adaptiveFirMixLabel.setText("Adaptive mix", juce::dontSendNotification);
+    configureLabel(adaptiveFirMixLabel, 13.0f, true);
+    configureSlider(adaptiveFirMixSlider, " %");
+    adaptiveFirMixSlider.textFromValueFunction = [](double value) { return juce::String(value * 100.0, 0) + " %"; };
+    adaptiveFirMixSlider.valueFromTextFunction = [](const juce::String& text) {
         return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
     };
 
@@ -130,8 +148,10 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(controlsHeaderLabel);
     addAndMakeVisible(referenceChannelLabel);
     addAndMakeVisible(phaseAssistLabel);
+    addAndMakeVisible(adaptiveFirModeLabel);
     addAndMakeVisible(analysisThresholdLabel);
     addAndMakeVisible(minimumConfidenceLabel);
+    addAndMakeVisible(adaptiveFirMixLabel);
     addAndMakeVisible(maxRangeLabel);
     addAndMakeVisible(maxRangeValueLabel);
     addAndMakeVisible(helpHeaderLabel);
@@ -157,6 +177,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(framesPerSecondBox);
     addAndMakeVisible(analysisThresholdSlider);
     addAndMakeVisible(minimumConfidenceSlider);
+    addAndMakeVisible(adaptiveFirMixSlider);
 
     currentHelpText =
         "Hover any control or readout to see what it means. Lower output skew is better, while added delay shows "
@@ -260,9 +281,16 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                   invertMeasuredPolarityToggle,
                   polarityStateTitleLabel,
                   polarityStateValueLabel);
+    addSharedHelp("Enables the optional post-alignment adaptive FIR matcher. It tries to gently reduce the remaining "
+                  "tone mismatch between the measured path and the reference path.",
+                  adaptiveFirToggle);
     addSharedHelp("Selects which input path acts as the timing anchor. The other path is measured against this one.",
                   referenceChannelLabel,
                   referenceChannelBox);
+    addSharedHelp("Learn updates the FIR only during stable, high-confidence sections. Freeze stops learning and "
+                  "holds the current filter shape.",
+                  adaptiveFirModeLabel,
+                  adaptiveFirModeBox);
     addSharedHelp("How much audio the analyzer uses at once. Larger windows are more robust and allow larger delay "
                   "corrections, while smaller windows react faster but reduce the range.",
                   analysisWindowLabel,
@@ -281,6 +309,10 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                   "or reject more often.",
                   minimumConfidenceLabel,
                   minimumConfidenceSlider);
+    addSharedHelp("Wet/dry balance for the adaptive FIR stage. Lower values keep the correction subtle, while higher "
+                  "values make the learned match more audible.",
+                  adaptiveFirMixLabel,
+                  adaptiveFirMixSlider);
     addSharedHelp("The largest delay the plugin can correct with the current analysis window. Smaller analysis windows "
                   "reduce this range.",
                   maxRangeLabel,
@@ -306,9 +338,11 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     reverbRobustAttachment = std::make_unique<ButtonAttachment>(parameters, "reverbRobust", reverbRobustToggle);
     invertMeasuredPolarityAttachment =
         std::make_unique<ButtonAttachment>(parameters, "invertMeasuredPolarity", invertMeasuredPolarityToggle);
+    adaptiveFirAttachment = std::make_unique<ButtonAttachment>(parameters, "adaptiveFirEnabled", adaptiveFirToggle);
     referenceChannelAttachment =
         std::make_unique<ComboBoxAttachment>(parameters, "referenceChannel", referenceChannelBox);
     phaseAssistAttachment = std::make_unique<ComboBoxAttachment>(parameters, "phaseAssistMode", phaseAssistBox);
+    adaptiveFirModeAttachment = std::make_unique<ComboBoxAttachment>(parameters, "adaptiveFirMode", adaptiveFirModeBox);
     analysisWindowAttachment =
         std::make_unique<ComboBoxAttachment>(parameters, "analysisWindowSize", analysisWindowBox);
     framesPerSecondAttachment = std::make_unique<ComboBoxAttachment>(parameters, "framesPerSecond", framesPerSecondBox);
@@ -316,8 +350,9 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         std::make_unique<SliderAttachment>(parameters, "analysisThreshold", analysisThresholdSlider);
     minimumConfidenceAttachment =
         std::make_unique<SliderAttachment>(parameters, "minimumConfidence", minimumConfidenceSlider);
+    adaptiveFirMixAttachment = std::make_unique<SliderAttachment>(parameters, "adaptiveFirMix", adaptiveFirMixSlider);
 
-    setSize(980, 680);
+    setSize(980, 760);
     refreshTelemetry();
     updateHelpText();
     startTimerHz(30);
@@ -466,44 +501,52 @@ void AudioPluginAudioProcessorEditor::resized()
     reverbRobustToggle.setBounds(controlsBounds.removeFromTop(28));
     controlsBounds.removeFromTop(8);
     invertMeasuredPolarityToggle.setBounds(controlsBounds.removeFromTop(28));
+    controlsBounds.removeFromTop(8);
+    adaptiveFirToggle.setBounds(controlsBounds.removeFromTop(28));
     controlsBounds.removeFromTop(12);
 
-    auto routingHeaderRow = controlsBounds.removeFromTop(18);
-    auto routingValueRow = controlsBounds.removeFromTop(28);
-    auto leftRoutingLabel = routingHeaderRow.removeFromLeft((routingHeaderRow.getWidth() - 12) / 2);
-    routingHeaderRow.removeFromLeft(12);
-    referenceChannelLabel.setBounds(leftRoutingLabel);
-    phaseAssistLabel.setBounds(routingHeaderRow);
-    auto leftRoutingValue = routingValueRow.removeFromLeft((routingValueRow.getWidth() - 12) / 2);
-    routingValueRow.removeFromLeft(12);
-    referenceChannelBox.setBounds(leftRoutingValue);
-    phaseAssistBox.setBounds(routingValueRow);
+    const auto splitRow = [](juce::Rectangle<int> row, int leftWidth) {
+        leftWidth = juce::jlimit(0, row.getWidth(), leftWidth);
+        auto left = row.removeFromLeft(leftWidth);
+        row.removeFromLeft(12);
+        return std::pair {left, row};
+    };
+
+    auto referenceHeaderRow = controlsBounds.removeFromTop(18);
+    auto referenceValueRow = controlsBounds.removeFromTop(28);
+    auto [referenceHeaderLeft, referenceHeaderRight] =
+        splitRow(referenceHeaderRow, juce::roundToInt(referenceHeaderRow.getWidth() * 0.58f));
+    auto [referenceValueLeft, referenceValueRight] =
+        splitRow(referenceValueRow, juce::roundToInt(referenceValueRow.getWidth() * 0.58f));
+    referenceChannelLabel.setBounds(referenceHeaderLeft);
+    framesPerSecondLabel.setBounds(referenceHeaderRight);
+    referenceChannelBox.setBounds(referenceValueLeft);
+    framesPerSecondBox.setBounds(referenceValueRight);
     controlsBounds.removeFromTop(12);
 
-    auto frameHeaderRow = controlsBounds.removeFromTop(18);
-    auto frameValueRow = controlsBounds.removeFromTop(28);
-    framesPerSecondLabel.setBounds(frameHeaderRow);
-    framesPerSecondBox.setBounds(frameValueRow);
+    auto phaseHeaderRow = controlsBounds.removeFromTop(18);
+    auto phaseValueRow = controlsBounds.removeFromTop(28);
+    auto [phaseHeaderLeft, phaseHeaderRight] = splitRow(phaseHeaderRow, (phaseHeaderRow.getWidth() - 12) / 2);
+    auto [phaseValueLeft, phaseValueRight] = splitRow(phaseValueRow, (phaseValueRow.getWidth() - 12) / 2);
+    phaseAssistLabel.setBounds(phaseHeaderLeft);
+    adaptiveFirModeLabel.setBounds(phaseHeaderRight);
+    phaseAssistBox.setBounds(phaseValueLeft);
+    adaptiveFirModeBox.setBounds(phaseValueRight);
     controlsBounds.removeFromTop(12);
 
-    analysisThresholdLabel.setBounds(controlsBounds.removeFromTop(20));
-    analysisThresholdSlider.setBounds(controlsBounds.removeFromTop(44));
+    analysisThresholdLabel.setBounds(controlsBounds.removeFromTop(16));
+    analysisThresholdSlider.setBounds(controlsBounds.removeFromTop(34));
+    controlsBounds.removeFromTop(4);
+    minimumConfidenceLabel.setBounds(controlsBounds.removeFromTop(16));
+    minimumConfidenceSlider.setBounds(controlsBounds.removeFromTop(34));
+    controlsBounds.removeFromTop(4);
+    adaptiveFirMixLabel.setBounds(controlsBounds.removeFromTop(16));
+    adaptiveFirMixSlider.setBounds(controlsBounds.removeFromTop(34));
     controlsBounds.removeFromTop(10);
-    minimumConfidenceLabel.setBounds(controlsBounds.removeFromTop(20));
-    minimumConfidenceSlider.setBounds(controlsBounds.removeFromTop(44));
-    controlsBounds.removeFromTop(12);
 
-    auto analysisHeaderRow = controlsBounds.removeFromTop(18);
-    auto analysisValueRow = controlsBounds.removeFromTop(28);
-    auto leftAnalysisLabel = analysisHeaderRow.removeFromLeft((analysisHeaderRow.getWidth() - 12) / 2);
-    analysisHeaderRow.removeFromLeft(12);
-    analysisWindowLabel.setBounds(leftAnalysisLabel);
-    maxRangeLabel.setBounds(analysisHeaderRow);
-    auto leftAnalysisValue = analysisValueRow.removeFromLeft((analysisValueRow.getWidth() - 12) / 2);
-    analysisValueRow.removeFromLeft(12);
-    analysisWindowBox.setBounds(leftAnalysisValue);
-    maxRangeValueLabel.setBounds(analysisValueRow);
-    controlsBounds.removeFromTop(12);
+    analysisWindowLabel.setBounds(controlsBounds.removeFromTop(16));
+    analysisWindowBox.setBounds(controlsBounds.removeFromTop(28));
+    controlsBounds.removeFromTop(10);
     helpHeaderLabel.setBounds(controlsBounds.removeFromTop(18));
     controlsBounds.removeFromTop(6);
     helpValueLabel.setBounds(controlsBounds);
@@ -532,10 +575,12 @@ void AudioPluginAudioProcessorEditor::resized()
     metricsBounds.removeFromTop(8);
     auto bottomMetrics = metricsBounds.removeFromTop(46);
     auto leftBottomMetric = bottomMetrics.removeFromLeft(bottomMetrics.getWidth() / 2);
-    analysisWindowTitleLabel.setBounds(leftBottomMetric.removeFromTop(18));
-    analysisWindowValueLabel.setBounds(leftBottomMetric);
+    maxRangeLabel.setBounds(leftBottomMetric.removeFromTop(18));
+    maxRangeValueLabel.setBounds(leftBottomMetric);
     polarityStateTitleLabel.setBounds(bottomMetrics.removeFromTop(18));
     polarityStateValueLabel.setBounds(bottomMetrics);
+    analysisWindowTitleLabel.setBounds({});
+    analysisWindowValueLabel.setBounds({});
 
     metricsBounds.removeFromTop(12);
     auto correlationHeaderBounds = overviewBounds.removeFromTop(24);
@@ -698,6 +743,11 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto reverbRobustEnabled = state.reverbRobustEnabled.load(std::memory_order_relaxed);
     const auto phaseAssistModeIndex = state.phaseAssistModeIndex.load(std::memory_order_relaxed);
     const auto phaseAssistActive = state.phaseAssistActive.load(std::memory_order_relaxed);
+    const auto adaptiveFirEnabled = state.adaptiveFirEnabled.load(std::memory_order_relaxed);
+    const auto adaptiveFirModeIndex = state.adaptiveFirModeIndex.load(std::memory_order_relaxed);
+    const auto adaptiveFirLearning = state.adaptiveFirLearning.load(std::memory_order_relaxed);
+    const auto adaptiveFirGateOpen = state.adaptiveFirGateOpen.load(std::memory_order_relaxed);
+    const auto adaptiveFirActive = state.adaptiveFirActive.load(std::memory_order_relaxed);
     const auto measuredChannel = referenceChannel == 0 ? 1 : 0;
     const auto framesPerSecond = getSelectedFramesPerSecond();
 
@@ -851,6 +901,15 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
                          : (phaseAssistModeIndex == 2 ? (phaseAssistActive ? " | phase assist cascade active"
                                                                            : " | phase assist cascade armed")
                                                       : ""))
+                  + (adaptiveFirEnabled
+                         ? (adaptiveFirModeIndex == 0
+                                ? (adaptiveFirLearning
+                                       ? (adaptiveFirActive ? " | adaptive learn active" : " | adaptive learn")
+                                       : (adaptiveFirGateOpen
+                                              ? " | adaptive warmup"
+                                              : (adaptiveFirActive ? " | adaptive held active" : " | adaptive held")))
+                                : (adaptiveFirActive ? " | adaptive freeze active" : " | adaptive freeze"))
+                         : "")
                   + " | floor " + juce::String(minimumConfidence * 100.0f, 0) + "%"
             : "Gathering history",
         juce::dontSendNotification);

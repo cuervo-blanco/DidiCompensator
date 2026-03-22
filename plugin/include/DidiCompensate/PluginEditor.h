@@ -52,10 +52,13 @@ private:
     juce::ToggleButton compensationToggle;
     juce::ToggleButton reverbRobustToggle;
     juce::ToggleButton invertMeasuredPolarityToggle;
+    juce::ToggleButton adaptiveFirToggle;
     juce::Label referenceChannelLabel;
     juce::ComboBox referenceChannelBox;
     juce::Label phaseAssistLabel;
     juce::ComboBox phaseAssistBox;
+    juce::Label adaptiveFirModeLabel;
+    juce::ComboBox adaptiveFirModeBox;
     juce::Label analysisWindowLabel;
     juce::ComboBox analysisWindowBox;
     juce::Label framesPerSecondLabel;
@@ -64,6 +67,8 @@ private:
     juce::Slider analysisThresholdSlider;
     juce::Label minimumConfidenceLabel;
     juce::Slider minimumConfidenceSlider;
+    juce::Label adaptiveFirMixLabel;
+    juce::Slider adaptiveFirMixSlider;
     juce::Label maxRangeLabel;
     juce::Label maxRangeValueLabel;
     juce::Label helpHeaderLabel;
@@ -104,12 +109,15 @@ private:
     std::unique_ptr<ButtonAttachment> compensationAttachment;
     std::unique_ptr<ButtonAttachment> reverbRobustAttachment;
     std::unique_ptr<ButtonAttachment> invertMeasuredPolarityAttachment;
+    std::unique_ptr<ButtonAttachment> adaptiveFirAttachment;
     std::unique_ptr<ComboBoxAttachment> referenceChannelAttachment;
     std::unique_ptr<ComboBoxAttachment> phaseAssistAttachment;
+    std::unique_ptr<ComboBoxAttachment> adaptiveFirModeAttachment;
     std::unique_ptr<ComboBoxAttachment> analysisWindowAttachment;
     std::unique_ptr<ComboBoxAttachment> framesPerSecondAttachment;
     std::unique_ptr<SliderAttachment> analysisThresholdAttachment;
     std::unique_ptr<SliderAttachment> minimumConfidenceAttachment;
+    std::unique_ptr<SliderAttachment> adaptiveFirMixAttachment;
 
     juce::Rectangle<int> headerBounds;
     juce::Rectangle<int> controlsCardBounds;

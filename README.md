@@ -12,6 +12,9 @@ The plugin now includes a `Quick guide` area in the editor. Hover a control or r
 - `Reverb robust mode`: makes the tracker favor the direct sound and resist reflections or wet reverb.
 - `Phase assist`: optional post-delay phase correction. `Broad` uses one gentle all-pass section; `Cascade` uses a two-band all-pass chain for more complex residual mismatch.
 - `Invert measured path polarity`: manually flips the measured path if polarity looks wrong.
+- `Adaptive FIR match`: optional post-alignment tone-matching stage for gentle lav/boom matching.
+- `Adaptive mode`: `Learn` updates the FIR during stable sections, while `Freeze` holds the current learned filter.
+- `Adaptive mix`: wet/dry amount for the adaptive FIR stage.
 - `Reference channel`: chooses which input path acts as the timing anchor.
 - `Frame rate`: converts added delay into film frames for the display only.
 - `Signal threshold`: minimum input level needed before the analyzer trusts the signal.
@@ -23,7 +26,7 @@ The plugin now includes a `Quick guide` area in the editor. Hover a control or r
 
 - `Added delay`: the extra latency currently being introduced to align the paths. This is shown in samples, milliseconds, and frames.
 - `Output skew`: the remaining mismatch between the output paths after processing. Lower is better.
-- `Analyzer`: whether the tracker is still gathering history, running in standard mode, or running in robust mode.
+- `Analyzer`: whether the tracker is still gathering history, running in standard or robust mode, and whether Phase Assist or the adaptive FIR stage are currently active.
 - `Sample rate`: the current stream sample rate.
 - `Analysis window`: the effective analysis size being used by the estimator.
 - `Polarity`: whether the measured path looks normal, potentially inverted, or inverted and manually corrected.

@@ -162,6 +162,43 @@ std::vector<float> createDeterministicNoise(int totalSamples)
     return signal;
 }
 
+std::vector<float> createDelayedSignal(const std::vector<float>& sourceSignal, int delaySamples)
+{
+    std::vector<float> delayedSignal(sourceSignal.size(), 0.0f);
+
+    for(size_t index = 0; index < sourceSignal.size(); ++index) {
+        const auto delayedIndex = static_cast<int>(index) - delaySamples;
+        if(delayedIndex < 0) {
+            continue;
+        }
+
+        delayedSignal[index] = sourceSignal[static_cast<size_t>(delayedIndex)];
+    }
+
+    return delayedSignal;
+}
+
+std::vector<float> applyFir(const std::vector<float>& sourceSignal, std::initializer_list<float> coefficients)
+{
+    const std::vector<float> coefficientVector(coefficients);
+    std::vector<float> filteredSignal(sourceSignal.size(), 0.0f);
+
+    for(size_t sample = 0; sample < sourceSignal.size(); ++sample) {
+        auto outputSample = 0.0f;
+        for(size_t tap = 0; tap < coefficientVector.size(); ++tap) {
+            if(sample < tap) {
+                continue;
+            }
+
+            outputSample += coefficientVector[tap] * sourceSignal[sample - tap];
+        }
+
+        filteredSignal[sample] = outputSample;
+    }
+
+    return filteredSignal;
+}
+
 float makeAllPassCoefficient(float phaseLagRadians, float centerFrequencyHz, double sampleRate)
 {
     if(phaseLagRadians < 0.01f || centerFrequencyHz <= 10.0f || sampleRate <= 0.0) {
@@ -252,6 +289,9 @@ TEST_CASE("constructor sets up cleaned parameter defaults")
           == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.reverbRobustParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.phaseAssistModeParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(plugin.adaptiveFirEnabledParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(plugin.adaptiveFirModeParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(plugin.adaptiveFirMixParameter->load(std::memory_order_relaxed) == doctest::Approx(0.35f).epsilon(EPS));
 }
 
 TEST_CASE("prepareToPlay initializes GCC-PHAT analysis and delay line state")
@@ -323,6 +363,9 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     sourcePlugin.invertMeasuredPolarityParameter->store(1.0f, std::memory_order_relaxed);
     sourcePlugin.reverbRobustParameter->store(1.0f, std::memory_order_relaxed);
     sourcePlugin.phaseAssistModeParameter->store(2.0f, std::memory_order_relaxed);
+    sourcePlugin.adaptiveFirEnabledParameter->store(1.0f, std::memory_order_relaxed);
+    sourcePlugin.adaptiveFirModeParameter->store(1.0f, std::memory_order_relaxed);
+    sourcePlugin.adaptiveFirMixParameter->store(0.62f, std::memory_order_relaxed);
 
     juce::MemoryBlock stateData;
     sourcePlugin.getStateInformation(stateData);
@@ -335,6 +378,9 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     CHECK(parsedState.getDynamicObject()->hasProperty("pluginName"));
     CHECK(parsedState.getDynamicObject()->hasProperty("analysisWindowIndex"));
     CHECK(parsedState.getDynamicObject()->hasProperty("phaseAssistModeIndex"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirEnabled"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirModeIndex"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirMix"));
 
     audio_plugin::AudioPluginAudioProcessor restoredPlugin;
     restoredPlugin.setStateInformation(stateData.getData(), (int) stateData.getSize());
@@ -356,6 +402,12 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     CHECK(restoredPlugin.reverbRobustParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.phaseAssistModeParameter->load(std::memory_order_relaxed)
           == doctest::Approx(2.0f).epsilon(EPS));
+    CHECK(restoredPlugin.adaptiveFirEnabledParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.adaptiveFirModeParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.adaptiveFirMixParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(0.62f).epsilon(EPS));
 }
 
 TEST_CASE("plugin state still restores from legacy XML")
@@ -384,6 +436,9 @@ TEST_CASE("plugin state still restores from legacy XML")
     setLegacyValue("invertMeasuredPolarity", 0.0f);
     setLegacyValue("reverbRobust", 1.0f);
     setLegacyValue("phaseAssistMode", 1.0f);
+    setLegacyValue("adaptiveFirEnabled", 1.0f);
+    setLegacyValue("adaptiveFirMode", 1.0f);
+    setLegacyValue("adaptiveFirMix", 0.57f);
 
     juce::MemoryBlock legacyStateData;
     if(auto xmlState = legacyState.createXml()) {
@@ -412,6 +467,12 @@ TEST_CASE("plugin state still restores from legacy XML")
     CHECK(restoredPlugin.reverbRobustParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.phaseAssistModeParameter->load(std::memory_order_relaxed)
           == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.adaptiveFirEnabledParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.adaptiveFirModeParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.adaptiveFirMixParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(0.57f).epsilon(EPS));
 }
 
 TEST_CASE("processBlock preserves the dry input when compensation is disabled")
@@ -827,6 +888,121 @@ TEST_CASE("cascade phase assist stays neutral when it cannot prove a better corr
     CHECK(averageCorrelationWithAssist >= averageCorrelationWithoutAssist - 0.01f);
 }
 
+TEST_CASE("adaptive FIR learn mode improves a mild reference tone mismatch")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor pluginWithoutAdaptive;
+    audio_plugin::AudioPluginAudioProcessor pluginWithAdaptive;
+
+    const int channels = 2;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+    constexpr int totalBlocks = 280;
+    constexpr int delaySamples = 72;
+    const auto totalSamples = totalBlocks * samplesPerBlock;
+
+    const auto drySignal = createDeterministicNoise(totalSamples);
+    const auto referenceSignal = applyFir(drySignal, {0.78f, 0.18f, -0.05f});
+    const auto measuredSignal = createDelayedSignal(drySignal, delaySamples);
+
+    pluginWithAdaptive.adaptiveFirEnabledParameter->store(1.0f, std::memory_order_relaxed);
+    pluginWithAdaptive.adaptiveFirModeParameter->store(0.0f, std::memory_order_relaxed);
+    pluginWithAdaptive.adaptiveFirMixParameter->store(1.0f, std::memory_order_relaxed);
+
+    for(auto* plugin : {&pluginWithoutAdaptive, &pluginWithAdaptive}) {
+        plugin->setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+        plugin->prepareToPlay(sampleRate, samplesPerBlock);
+    }
+
+    juce::AudioBuffer<float> bufferWithoutAdaptive(channels, samplesPerBlock);
+    juce::AudioBuffer<float> bufferWithAdaptive(channels, samplesPerBlock);
+    juce::MidiBuffer midi;
+
+    auto accumulatedDifferenceWithoutAdaptive = 0.0f;
+    auto accumulatedDifferenceWithAdaptive = 0.0f;
+    auto accumulatedCorrelationWithoutAdaptive = 0.0f;
+    auto accumulatedCorrelationWithAdaptive = 0.0f;
+    auto evaluationBlocks = 0;
+
+    for(int block = 0; block < totalBlocks; ++block) {
+        const auto blockStartSample = block * samplesPerBlock;
+
+        writeSignalBlock(bufferWithoutAdaptive, referenceSignal, measuredSignal, blockStartSample);
+        bufferWithAdaptive.makeCopyOf(bufferWithoutAdaptive);
+
+        pluginWithoutAdaptive.processBlock(bufferWithoutAdaptive, midi);
+        pluginWithAdaptive.processBlock(bufferWithAdaptive, midi);
+
+        if(block >= (totalBlocks - 50)) {
+            accumulatedDifferenceWithoutAdaptive += computeRmsDifference(bufferWithoutAdaptive, 0, 1);
+            accumulatedDifferenceWithAdaptive += computeRmsDifference(bufferWithAdaptive, 0, 1);
+            accumulatedCorrelationWithoutAdaptive +=
+                pluginWithoutAdaptive.getUiState().postCorrelation.load(std::memory_order_relaxed);
+            accumulatedCorrelationWithAdaptive +=
+                pluginWithAdaptive.getUiState().postCorrelation.load(std::memory_order_relaxed);
+            ++evaluationBlocks;
+        }
+    }
+
+    REQUIRE(evaluationBlocks > 0);
+    const auto averageDifferenceWithoutAdaptive =
+        accumulatedDifferenceWithoutAdaptive / static_cast<float>(evaluationBlocks);
+    const auto averageDifferenceWithAdaptive = accumulatedDifferenceWithAdaptive / static_cast<float>(evaluationBlocks);
+    const auto averageCorrelationWithoutAdaptive =
+        accumulatedCorrelationWithoutAdaptive / static_cast<float>(evaluationBlocks);
+    const auto averageCorrelationWithAdaptive =
+        accumulatedCorrelationWithAdaptive / static_cast<float>(evaluationBlocks);
+
+    CHECK(pluginWithAdaptive.getUiState().adaptiveFirEnabled.load(std::memory_order_relaxed));
+    CHECK(pluginWithAdaptive.getUiState().adaptiveFirActive.load(std::memory_order_relaxed));
+    CHECK(pluginWithAdaptive.getUiState().adaptiveFirLearning.load(std::memory_order_relaxed));
+    CHECK(averageDifferenceWithAdaptive < averageDifferenceWithoutAdaptive - 0.01f);
+    CHECK(averageCorrelationWithAdaptive > averageCorrelationWithoutAdaptive + 0.01f);
+}
+
+TEST_CASE("adaptive FIR learn mode freezes immediately on low-level sections")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor plugin;
+
+    const int channels = 2;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+    constexpr int totalBlocks = 160;
+    constexpr int delaySamples = 56;
+    const auto totalSamples = totalBlocks * samplesPerBlock;
+
+    const auto drySignal = createDeterministicNoise(totalSamples);
+    const auto referenceSignal = applyFir(drySignal, {0.84f, 0.16f});
+    const auto measuredSignal = createDelayedSignal(drySignal, delaySamples);
+
+    plugin.adaptiveFirEnabledParameter->store(1.0f, std::memory_order_relaxed);
+    plugin.adaptiveFirModeParameter->store(0.0f, std::memory_order_relaxed);
+    plugin.adaptiveFirMixParameter->store(0.8f, std::memory_order_relaxed);
+    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
+    juce::MidiBuffer midi;
+
+    for(int block = 0; block < totalBlocks; ++block) {
+        writeSignalBlock(buffer, referenceSignal, measuredSignal, block * samplesPerBlock);
+        plugin.processBlock(buffer, midi);
+    }
+
+    CHECK(plugin.getUiState().adaptiveFirLearning.load(std::memory_order_relaxed));
+    CHECK(plugin.getUiState().adaptiveFirGateOpen.load(std::memory_order_relaxed));
+
+    for(int block = 0; block < 12; ++block) {
+        buffer.clear();
+        plugin.processBlock(buffer, midi);
+    }
+
+    CHECK(! plugin.getUiState().adaptiveFirLearning.load(std::memory_order_relaxed));
+    CHECK(! plugin.getUiState().adaptiveFirGateOpen.load(std::memory_order_relaxed));
+    CHECK(plugin.getUiState().adaptiveFirActive.load(std::memory_order_relaxed));
+}
+
 TEST_CASE("createEditor constructs the dashboard safely")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
@@ -838,6 +1014,6 @@ TEST_CASE("createEditor constructs the dashboard safely")
     std::unique_ptr<juce::AudioProcessorEditor> editor(plugin.createEditor());
     REQUIRE(editor != nullptr);
     CHECK(editor->getWidth() == 980);
-    CHECK(editor->getHeight() == 680);
+    CHECK(editor->getHeight() == 760);
 }
 } //namespace

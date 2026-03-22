@@ -2,6 +2,7 @@
 
 #include "core/DelayHistory.h"
 #include "core/RingBuffer.h"
+#include "dsp/AdaptiveFirFilter.h"
 #include "dsp/CrossCorrelator.h"
 #include "dsp/PhaseAssist.h"
 
@@ -24,6 +25,7 @@ public:
         std::atomic<float> inputRms {0.0f};
         std::atomic<float> targetDelaySamples {0.0f};
         std::atomic<float> appliedDelaySamples {0.0f};
+        std::atomic<float> coherence {0.0f};
         std::atomic<float> polarityCorrelation {0.0f};
         std::atomic<bool> signalPresent {false};
         std::atomic<bool> analysisEnabled {false};
@@ -49,6 +51,12 @@ public:
         std::atomic<bool> reverbRobustEnabled {false};
         std::atomic<int> phaseAssistModeIndex {0};
         std::atomic<bool> phaseAssistActive {false};
+        std::atomic<bool> adaptiveFirEnabled {false};
+        std::atomic<int> adaptiveFirModeIndex {0};
+        std::atomic<float> adaptiveFirMix {0.35f};
+        std::atomic<bool> adaptiveFirLearning {false};
+        std::atomic<bool> adaptiveFirGateOpen {false};
+        std::atomic<bool> adaptiveFirActive {false};
         std::atomic<bool> analysisPrimed {false};
         std::atomic<bool> preCorrelationAvailable {false};
         std::atomic<bool> postCorrelationAvailable {false};
@@ -106,6 +114,7 @@ private:
     core::RingBuffer delayLine;
     dsp::CrossCorrelator delayEstimator;
     dsp::PhaseAssist phaseAssist;
+    dsp::AdaptiveFirFilter adaptiveFirFilter;
     UiState uiState;
 
     int expectedBlockSize {512};
@@ -123,6 +132,9 @@ private:
     std::atomic<float>* invertMeasuredPolarityParameter {nullptr};
     std::atomic<float>* reverbRobustParameter {nullptr};
     std::atomic<float>* phaseAssistModeParameter {nullptr};
+    std::atomic<float>* adaptiveFirEnabledParameter {nullptr};
+    std::atomic<float>* adaptiveFirModeParameter {nullptr};
+    std::atomic<float>* adaptiveFirMixParameter {nullptr};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
 };

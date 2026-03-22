@@ -1,0 +1,76 @@
+#pragma once
+
+#include <juce_audio_basics/juce_audio_basics.h>
+
+#include <vector>
+
+namespace audio_plugin::dsp {
+
+class AdaptiveFirFilter
+{
+public:
+    enum class Mode : int {
+        learn = 0,
+        freeze = 1,
+    };
+
+    struct GateState {
+        bool analysisPrimed {false};
+        bool signalPresent {false};
+        bool levelStable {false};
+        bool lagLocked {false};
+        bool confidenceStable {false};
+        bool correlationStable {false};
+        bool coherenceStable {false};
+        bool reverbHeavy {false};
+    };
+
+    void prepare(double sampleRate, int maximumBlockSize);
+    void reset();
+    void processBlock(juce::AudioBuffer<float>& buffer,
+                      int referenceChannel,
+                      int targetChannel,
+                      bool enabled,
+                      Mode mode,
+                      float wetDry,
+                      const GateState& gateState);
+
+    [[nodiscard]] bool isActive() const noexcept;
+    [[nodiscard]] bool isLearning() const noexcept;
+    [[nodiscard]] bool isGateOpen() const noexcept;
+
+#ifdef UNIT_TESTING
+public:
+#else
+private:
+#endif
+    static constexpr int tapCount = 24;
+
+    void ensureCapacity(int maximumBlockSize);
+    void resetRuntimeState();
+    void updateLearnedCoefficients(const float* referenceSamples,
+                                   const std::vector<float>& extendedInput,
+                                   int numSamples);
+    void smoothAppliedCoefficients();
+    void constrainCoefficientDeviation(std::vector<float>& coefficients) const;
+    [[nodiscard]] float calculateDeviationNorm(const std::vector<float>& coefficients) const noexcept;
+    void copyHistoryFromBlock(const std::vector<float>& extendedInput, int numSamples);
+
+    double sampleRate {44100.0};
+    int maximumBlockSize {0};
+    int lastReferenceChannel {-1};
+    int lastTargetChannel {-1};
+    int stableBlockCount {0};
+    float smoothedWetDry {0.0f};
+    bool gateOpen {false};
+    bool learning {false};
+
+    std::vector<float> inputHistory;
+    std::vector<float> dryInput;
+    std::vector<float> filteredOutput;
+    std::vector<float> extendedInput;
+    std::vector<float> learnedCoefficients;
+    std::vector<float> appliedCoefficients;
+};
+
+} // namespace audio_plugin::dsp
