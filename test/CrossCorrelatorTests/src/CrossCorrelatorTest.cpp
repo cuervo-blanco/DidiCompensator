@@ -107,8 +107,8 @@ TEST_CASE("GCC-PHAT estimates a late target channel and delays the reference")
 
     CHECK(lag == doctest::Approx(static_cast<float>(testDelay)).epsilon(0.05f));
     CHECK(confidence > 0.9f);
-    CHECK(delayHistory.targetDelaySamples[0] == testDelay);
-    CHECK(delayHistory.targetDelaySamples[1] == 0);
+    CHECK(delayHistory.targetDelaySamples[0] == doctest::Approx(static_cast<float>(testDelay)).epsilon(0.05f));
+    CHECK(delayHistory.targetDelaySamples[1] == doctest::Approx(0.0f).epsilon(0.05f));
 }
 
 TEST_CASE("GCC-PHAT estimates an early target channel and delays that target")
@@ -136,8 +136,8 @@ TEST_CASE("GCC-PHAT estimates an early target channel and delays that target")
 
     CHECK(lag == doctest::Approx(static_cast<float>(testDelay)).epsilon(0.05f));
     CHECK(confidence > 0.9f);
-    CHECK(delayHistory.targetDelaySamples[0] == 0);
-    CHECK(delayHistory.targetDelaySamples[1] == 24);
+    CHECK(delayHistory.targetDelaySamples[0] == doctest::Approx(0.0f).epsilon(0.05f));
+    CHECK(delayHistory.targetDelaySamples[1] == doctest::Approx(24.0f).epsilon(0.05f));
 }
 
 TEST_CASE("GCC-PHAT estimates a long impulse delay when the range allows it")
@@ -174,6 +174,6 @@ TEST_CASE("GCC-PHAT estimates a long impulse delay when the range allows it")
 
     CHECK(lag == doctest::Approx(static_cast<float>(testDelay)).epsilon(0.05f));
     CHECK(confidence > 0.9f);
-    CHECK(delayHistory.targetDelaySamples[0] == testDelay);
-    CHECK(delayHistory.targetDelaySamples[1] == 0);
+    CHECK(delayHistory.targetDelaySamples[0] == doctest::Approx(static_cast<float>(testDelay)).epsilon(0.05f));
+    CHECK(delayHistory.targetDelaySamples[1] == doctest::Approx(0.0f).epsilon(0.05f));
 }

@@ -7,6 +7,7 @@ namespace audio_plugin::dsp {
 namespace {
     constexpr float spectrumEpsilon = 1.0e-9f;
     constexpr float coherenceSmoothing = 0.85f;
+    constexpr float polarityInversionThreshold = -0.35f;
     constexpr float localPeakCompetitiveRatio = 0.30f;
     constexpr float jumpPeakStrengthRatio = 1.60f;
     constexpr float jumpConfidenceBias = 0.20f;
@@ -40,8 +41,10 @@ void CrossCorrelator::setAnalysisSize(int newBlockSize, int windowSize, int chan
     committedLagSamples.resize(inputChannelCount);
     lastConfidenceByChannel.resize(inputChannelCount);
     lastRmsByChannel.resize(inputChannelCount);
+    lastPolarityCorrelationByChannel.resize(inputChannelCount);
     signalDetectedByChannel.resize(inputChannelCount);
     acceptedEstimateByChannel.resize(inputChannelCount);
+    potentialPolarityInversionByChannel.resize(inputChannelCount);
     trackedLagInitializedByChannel.resize(inputChannelCount);
 
     fftSize = static_cast<int>(core::nextPowerOfTwo(static_cast<uint32_t>(analysisWindowSize * 2)));
@@ -84,8 +87,10 @@ void CrossCorrelator::clear()
         committedLagSamples.set(channel, 0.0f);
         lastConfidenceByChannel.set(channel, 0.0f);
         lastRmsByChannel.set(channel, 0.0f);
+        lastPolarityCorrelationByChannel.set(channel, 0.0f);
         signalDetectedByChannel.set(channel, false);
         acceptedEstimateByChannel.set(channel, false);
+        potentialPolarityInversionByChannel.set(channel, false);
         trackedLagInitializedByChannel.set(channel, false);
     }
     resetCoherenceState();
@@ -155,6 +160,61 @@ float CrossCorrelator::calculateRms(const float* samples, int numSamples) const
     }
 
     return static_cast<float>(std::sqrt(sumSquares / static_cast<double>(numSamples)));
+}
+
+float CrossCorrelator::sampleFromLinearBuffer(const float* samples, int numSamples, double sampleIndex) const
+{
+    if(samples == nullptr || numSamples <= 0 || sampleIndex < 0.0
+       || sampleIndex > static_cast<double>(numSamples - 1)) {
+        return 0.0f;
+    }
+
+    const auto baseIndex = static_cast<int>(std::floor(sampleIndex));
+    const auto nextIndex = std::min(baseIndex + 1, numSamples - 1);
+    const auto fraction = static_cast<float>(sampleIndex - static_cast<double>(baseIndex));
+    const auto firstSample = samples[baseIndex];
+
+    if(fraction <= 1.0e-6f) {
+        return firstSample;
+    }
+
+    return juce::jmap(fraction, firstSample, samples[nextIndex]);
+}
+
+float CrossCorrelator::calculateAlignedCorrelation(const float* referenceSamples,
+                                                   const float* targetSamples,
+                                                   int numSamples,
+                                                   float lagSamples) const
+{
+    if(referenceSamples == nullptr || targetSamples == nullptr || numSamples <= 1) {
+        return 0.0f;
+    }
+
+    double crossSum = 0.0;
+    double referencePower = 0.0;
+    double targetPower = 0.0;
+    int overlapCount = 0;
+
+    for(int sample = 0; sample < numSamples; ++sample) {
+        const auto targetIndex = static_cast<double>(sample) + static_cast<double>(lagSamples);
+        if(targetIndex < 0.0 || targetIndex > static_cast<double>(numSamples - 1)) {
+            continue;
+        }
+
+        const auto referenceValue = referenceSamples[sample];
+        const auto targetValue = sampleFromLinearBuffer(targetSamples, numSamples, targetIndex);
+        crossSum += static_cast<double>(referenceValue) * static_cast<double>(targetValue);
+        referencePower += static_cast<double>(referenceValue) * static_cast<double>(referenceValue);
+        targetPower += static_cast<double>(targetValue) * static_cast<double>(targetValue);
+        ++overlapCount;
+    }
+
+    const auto denominator = std::sqrt(referencePower * targetPower);
+    if(overlapCount < numSamples / 4 || denominator <= spectrumEpsilon) {
+        return 0.0f;
+    }
+
+    return juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
 }
 
 float CrossCorrelator::estimateSubSampleOffset(const std::vector<float>& correlationCurve, int peakIndex) const
@@ -476,9 +536,11 @@ CrossCorrelator::ChannelAnalysisState CrossCorrelator::getChannelAnalysisState(i
     return {committedLagSamples.getUnchecked(channel),
             lastConfidenceByChannel.getUnchecked(channel),
             lastRmsByChannel.getUnchecked(channel),
+            lastPolarityCorrelationByChannel.getUnchecked(channel),
             signalDetectedByChannel.getUnchecked(channel),
             activeChannelsForAnalysis.getUnchecked(channel),
-            acceptedEstimateByChannel.getUnchecked(channel)};
+            acceptedEstimateByChannel.getUnchecked(channel),
+            potentialPolarityInversionByChannel.getUnchecked(channel)};
 }
 
 bool CrossCorrelator::isAnalysisPrimed() const noexcept
@@ -503,6 +565,8 @@ void CrossCorrelator::updateDelayHistory()
         const auto rms = calculateRms(linearBuffer.getReadPointer(0), analysisWindowSize);
         lastRmsByChannel.set(channel, rms);
         signalDetectedByChannel.set(channel, rms >= threshold);
+        lastPolarityCorrelationByChannel.set(channel, 0.0f);
+        potentialPolarityInversionByChannel.set(channel, false);
     }
 
     const auto referenceChannel = clampReferenceChannel();
@@ -520,7 +584,12 @@ void CrossCorrelator::updateDelayHistory()
     committedLagSamples.set(referenceChannel, 0.0f);
     lastConfidenceByChannel.set(referenceChannel, 1.0f);
     acceptedEstimateByChannel.set(referenceChannel, signalDetectedByChannel.getUnchecked(referenceChannel));
+    lastPolarityCorrelationByChannel.set(referenceChannel, 1.0f);
+    potentialPolarityInversionByChannel.set(referenceChannel, false);
     trackedLagInitializedByChannel.set(referenceChannel, false);
+
+    const auto referenceBuffer = analysisBuffer.copyLinearBuffer(referenceChannel);
+    const auto* referenceSamples = referenceBuffer.getReadPointer(0);
 
     for(int channel = 0; channel < inputChannelCount; ++channel) {
         if(channel == referenceChannel) {
@@ -531,6 +600,8 @@ void CrossCorrelator::updateDelayHistory()
             committedLagSamples.set(channel, 0.0f);
             lastConfidenceByChannel.set(channel, 0.0f);
             acceptedEstimateByChannel.set(channel, false);
+            lastPolarityCorrelationByChannel.set(channel, 0.0f);
+            potentialPolarityInversionByChannel.set(channel, false);
             trackedLagInitializedByChannel.set(channel, false);
             continue;
         }
@@ -541,6 +612,17 @@ void CrossCorrelator::updateDelayHistory()
         if(estimate.valid) {
             committedLagSamples.set(channel, estimate.lagSamples);
             trackedLagInitializedByChannel.set(channel, true);
+
+            const auto targetBuffer = analysisBuffer.copyLinearBuffer(channel);
+            const auto polarityCorrelation = calculateAlignedCorrelation(
+                referenceSamples, targetBuffer.getReadPointer(0), analysisWindowSize, estimate.lagSamples);
+            lastPolarityCorrelationByChannel.set(channel, polarityCorrelation);
+            potentialPolarityInversionByChannel.set(channel,
+                                                    signalDetectedByChannel.getUnchecked(channel)
+                                                        && polarityCorrelation <= polarityInversionThreshold);
+        } else {
+            lastPolarityCorrelationByChannel.set(channel, 0.0f);
+            potentialPolarityInversionByChannel.set(channel, false);
         }
     }
 
@@ -551,7 +633,7 @@ void CrossCorrelator::updateDelayHistory()
 
     for(int channel = 0; channel < inputChannelCount; ++channel) {
         const auto lag = committedLagSamples.getUnchecked(channel);
-        const auto delay = juce::jlimit(0, maxDelayInSamples, juce::roundToInt(latestArrivalOffset - lag));
+        const auto delay = juce::jlimit(0.0f, static_cast<float>(maxDelayInSamples), latestArrivalOffset - lag);
         delayHistory->targetDelaySamples.set(channel, delay);
     }
 }

@@ -126,6 +126,29 @@ TEST_SUITE("RingBuffer")
         CHECK(dst.getSample(0, 4) == doctest::Approx(1.0f).epsilon(1e-6f));
     }
 
+    TEST_CASE("fetch reads fractional delays with linear interpolation")
+    {
+        const int blockSize = 8;
+        RingBuffer rb;
+        rb.allocate(1, 32);
+
+        juce::AudioBuffer<float> src(1, blockSize);
+        for(int sample = 0; sample < blockSize; ++sample) {
+            src.setSample(0, sample, static_cast<float>(sample));
+        }
+
+        REQUIRE(rb.store(&src, 0) == RingBufferStatus::ok);
+
+        juce::AudioBuffer<float> dst(1, 4);
+        dst.clear();
+
+        REQUIRE(rb.fetch(&dst, 0, 0, 4, 0.5f) == RingBufferStatus::ok);
+        CHECK(dst.getSample(0, 0) == doctest::Approx(3.5f).epsilon(1e-6f));
+        CHECK(dst.getSample(0, 1) == doctest::Approx(4.5f).epsilon(1e-6f));
+        CHECK(dst.getSample(0, 2) == doctest::Approx(5.5f).epsilon(1e-6f));
+        CHECK(dst.getSample(0, 3) == doctest::Approx(6.5f).epsilon(1e-6f));
+    }
+
     TEST_CASE("zero‑length operations are no‑ops")
     {
         RingBuffer rb;

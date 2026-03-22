@@ -21,9 +21,11 @@ public:
         float trackedLagSamples {0.0f};
         float confidence {0.0f};
         float rms {0.0f};
+        float polarityCorrelation {1.0f};
         bool signalPresent {false};
         bool analysisEnabled {false};
         bool estimateAccepted {false};
+        bool potentialPolarityInversion {false};
     };
 
     CrossCorrelator() = default;
@@ -66,6 +68,11 @@ private:
     [[nodiscard]] float getCurrentMinimumConfidence() const;
     [[nodiscard]] bool isRobustModeEnabled() const;
     [[nodiscard]] float calculateRms(const float* samples, int numSamples) const;
+    [[nodiscard]] float sampleFromLinearBuffer(const float* samples, int numSamples, double sampleIndex) const;
+    [[nodiscard]] float calculateAlignedCorrelation(const float* referenceSamples,
+                                                    const float* targetSamples,
+                                                    int numSamples,
+                                                    float lagSamples) const;
     [[nodiscard]] float estimateSubSampleOffset(const std::vector<float>& correlationCurve, int peakIndex) const;
     void resetCoherenceState();
     void resetTrackingState();
@@ -91,8 +98,10 @@ private:
     juce::Array<float> committedLagSamples;
     juce::Array<float> lastConfidenceByChannel;
     juce::Array<float> lastRmsByChannel;
+    juce::Array<float> lastPolarityCorrelationByChannel;
     juce::Array<bool> signalDetectedByChannel;
     juce::Array<bool> acceptedEstimateByChannel;
+    juce::Array<bool> potentialPolarityInversionByChannel;
     juce::Array<bool> trackedLagInitializedByChannel;
     core::AnalysisBuffer analysisBuffer;
     juce::dsp::FFT fft {1};

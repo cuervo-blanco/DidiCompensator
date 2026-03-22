@@ -43,6 +43,7 @@ private:
     juce::Label controlsHeaderLabel;
     juce::ToggleButton compensationToggle;
     juce::ToggleButton reverbRobustToggle;
+    juce::ToggleButton invertMeasuredPolarityToggle;
     juce::Label referenceChannelLabel;
     juce::ComboBox referenceChannelBox;
     juce::Label analysisThresholdLabel;
@@ -61,6 +62,8 @@ private:
     juce::Label sampleRateValueLabel;
     juce::Label analysisWindowTitleLabel;
     juce::Label analysisWindowValueLabel;
+    juce::Label polarityStateTitleLabel;
+    juce::Label polarityStateValueLabel;
 
     std::array<juce::Label, channelDisplayCount> channelTitleLabels;
     std::array<juce::Label, channelDisplayCount> channelRoleLabels;
@@ -80,6 +83,7 @@ private:
 
     std::unique_ptr<ButtonAttachment> compensationAttachment;
     std::unique_ptr<ButtonAttachment> reverbRobustAttachment;
+    std::unique_ptr<ButtonAttachment> invertMeasuredPolarityAttachment;
     std::unique_ptr<ComboBoxAttachment> referenceChannelAttachment;
     std::unique_ptr<SliderAttachment> analysisThresholdAttachment;
     std::unique_ptr<SliderAttachment> minimumConfidenceAttachment;

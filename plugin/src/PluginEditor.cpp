@@ -36,6 +36,10 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     reverbRobustToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
     addAndMakeVisible(reverbRobustToggle);
 
+    invertMeasuredPolarityToggle.setButtonText("Invert measured path polarity");
+    invertMeasuredPolarityToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
+    addAndMakeVisible(invertMeasuredPolarityToggle);
+
     referenceChannelLabel.setText("Reference channel", juce::dontSendNotification);
     configureLabel(referenceChannelLabel, 13.0f, true);
     referenceChannelBox.addItem("Channel 1", 1);
@@ -73,6 +77,10 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     configureLabel(analysisWindowTitleLabel, 13.0f, true);
     configureValueLabel(analysisWindowValueLabel, 15.0f);
 
+    polarityStateTitleLabel.setText("Polarity", juce::dontSendNotification);
+    configureLabel(polarityStateTitleLabel, 13.0f, true);
+    configureValueLabel(polarityStateValueLabel, 15.0f);
+
     addAndMakeVisible(titleLabel);
     addAndMakeVisible(subtitleLabel);
     addAndMakeVisible(statusLabel);
@@ -91,6 +99,8 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(sampleRateValueLabel);
     addAndMakeVisible(analysisWindowTitleLabel);
     addAndMakeVisible(analysisWindowValueLabel);
+    addAndMakeVisible(polarityStateTitleLabel);
+    addAndMakeVisible(polarityStateValueLabel);
     addAndMakeVisible(analysisThresholdSlider);
     addAndMakeVisible(minimumConfidenceSlider);
 
@@ -142,6 +152,8 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 
     compensationAttachment = std::make_unique<ButtonAttachment>(parameters, "compensationEnabled", compensationToggle);
     reverbRobustAttachment = std::make_unique<ButtonAttachment>(parameters, "reverbRobust", reverbRobustToggle);
+    invertMeasuredPolarityAttachment =
+        std::make_unique<ButtonAttachment>(parameters, "invertMeasuredPolarity", invertMeasuredPolarityToggle);
     referenceChannelAttachment =
         std::make_unique<ComboBoxAttachment>(parameters, "referenceChannel", referenceChannelBox);
     analysisThresholdAttachment =
@@ -227,6 +239,8 @@ void AudioPluginAudioProcessorEditor::resized()
     controlsBounds.removeFromTop(12);
     reverbRobustToggle.setBounds(controlsBounds.removeFromTop(28));
     controlsBounds.removeFromTop(12);
+    invertMeasuredPolarityToggle.setBounds(controlsBounds.removeFromTop(28));
+    controlsBounds.removeFromTop(12);
     referenceChannelLabel.setBounds(controlsBounds.removeFromTop(20));
     referenceChannelBox.setBounds(controlsBounds.removeFromTop(28));
     controlsBounds.removeFromTop(16);
@@ -260,6 +274,8 @@ void AudioPluginAudioProcessorEditor::resized()
     auto leftBottomMetric = bottomMetrics.removeFromLeft(bottomMetrics.getWidth() / 2);
     analysisWindowTitleLabel.setBounds(leftBottomMetric.removeFromTop(20));
     analysisWindowValueLabel.setBounds(leftBottomMetric);
+    polarityStateTitleLabel.setBounds(bottomMetrics.removeFromTop(20));
+    polarityStateValueLabel.setBounds(bottomMetrics);
 
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
         auto cardBounds = channelCardBounds[static_cast<size_t>(channel)].reduced(20);
@@ -337,11 +353,16 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto referenceChannel = state.referenceChannel.load(std::memory_order_relaxed);
     const auto analysisPrimed = state.analysisPrimed.load(std::memory_order_relaxed);
     const auto compensationEnabled = state.compensationEnabled.load(std::memory_order_relaxed);
+    const auto invertMeasuredPolarityEnabled = state.invertMeasuredPolarityEnabled.load(std::memory_order_relaxed);
     const auto alignmentError = state.alignmentErrorSamples.load(std::memory_order_relaxed);
     const auto minimumConfidence = state.minimumConfidence.load(std::memory_order_relaxed);
     const auto analysisWindow = state.analysisWindowSamples.load(std::memory_order_relaxed);
     const auto maxDelaySamples = state.maxDelaySamples.load(std::memory_order_relaxed);
     const auto reverbRobustEnabled = state.reverbRobustEnabled.load(std::memory_order_relaxed);
+    const auto measuredChannel = referenceChannel == 0 ? 1 : 0;
+
+    juce::String polarityStateText {"Waiting for estimate"};
+    auto polarityStateColour = juce::Colour::fromRGB(205, 226, 229);
 
     auto anySignal = false;
     auto anyAcceptedEstimate = false;
@@ -353,8 +374,10 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         const auto rms = channelState.inputRms.load(std::memory_order_relaxed);
         const auto targetDelay = channelState.targetDelaySamples.load(std::memory_order_relaxed);
         const auto appliedDelay = channelState.appliedDelaySamples.load(std::memory_order_relaxed);
+        const auto polarityCorrelation = channelState.polarityCorrelation.load(std::memory_order_relaxed);
         const auto signalPresent = channelState.signalPresent.load(std::memory_order_relaxed);
         const auto estimateAccepted = channelState.estimateAccepted.load(std::memory_order_relaxed);
+        const auto potentialPolarityInversion = channelState.potentialPolarityInversion.load(std::memory_order_relaxed);
 
         anySignal = anySignal || (channel != referenceChannel && signalPresent);
         anyAcceptedEstimate = anyAcceptedEstimate || (channel != referenceChannel && estimateAccepted);
@@ -380,10 +403,10 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         }
 
         targetDelayValueLabels[static_cast<size_t>(channel)].setText(
-            "Target compensation: " + formatSamplesAndMilliseconds(static_cast<float>(targetDelay), sampleRate, 0),
+            "Target compensation: " + formatSamplesAndMilliseconds(targetDelay, sampleRate, 2),
             juce::dontSendNotification);
         appliedDelayValueLabels[static_cast<size_t>(channel)].setText(
-            "Applied compensation: " + formatSamplesAndMilliseconds(static_cast<float>(appliedDelay), sampleRate, 0),
+            "Applied compensation: " + formatSamplesAndMilliseconds(appliedDelay, sampleRate, 2),
             juce::dontSendNotification);
         inputLevelValueLabels[static_cast<size_t>(channel)].setText("Input level: " + formatRms(rms),
                                                                     juce::dontSendNotification);
@@ -396,6 +419,31 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
             maxDelaySamples > 0
                 ? juce::jlimit(0.0, 1.0, static_cast<double>(appliedDelay) / static_cast<double>(maxDelaySamples))
                 : 0.0;
+
+        if(channel == measuredChannel) {
+            if(! analysisPrimed) {
+                polarityStateText = "Waiting for history";
+                polarityStateColour = juce::Colour::fromRGB(90, 166, 242);
+            } else if(! signalPresent) {
+                polarityStateText = "Need measured signal";
+                polarityStateColour = juce::Colour::fromRGB(214, 132, 75);
+            } else if(! estimateAccepted) {
+                polarityStateText = "Need stable lag";
+                polarityStateColour = juce::Colour::fromRGB(242, 189, 87);
+            } else if(potentialPolarityInversion && invertMeasuredPolarityEnabled) {
+                polarityStateText = "Potential inverse, corrected | corr " + juce::String(polarityCorrelation, 2);
+                polarityStateColour = juce::Colour::fromRGB(92, 198, 164);
+            } else if(potentialPolarityInversion) {
+                polarityStateText = "Potential inverse | corr " + juce::String(polarityCorrelation, 2);
+                polarityStateColour = juce::Colour::fromRGB(242, 189, 87);
+            } else if(invertMeasuredPolarityEnabled) {
+                polarityStateText = "Manual invert active | corr " + juce::String(polarityCorrelation, 2);
+                polarityStateColour = juce::Colour::fromRGB(90, 166, 242);
+            } else {
+                polarityStateText = "Normal | corr " + juce::String(polarityCorrelation, 2);
+                polarityStateColour = juce::Colour::fromRGB(92, 198, 164);
+            }
+        }
     }
 
     if(! compensationEnabled) {
@@ -427,6 +475,8 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         juce::dontSendNotification);
     sampleRateValueLabel.setText(juce::String(sampleRate, 0) + " Hz", juce::dontSendNotification);
     analysisWindowValueLabel.setText(juce::String(analysisWindow) + " samples", juce::dontSendNotification);
+    polarityStateValueLabel.setText(polarityStateText, juce::dontSendNotification);
+    polarityStateValueLabel.setColour(juce::Label::textColourId, polarityStateColour);
     maxRangeValueLabel.setText(formatSamplesAndMilliseconds(static_cast<float>(maxDelaySamples), sampleRate, 0),
                                juce::dontSendNotification);
 

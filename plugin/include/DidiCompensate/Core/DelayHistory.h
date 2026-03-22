@@ -10,12 +10,12 @@ struct DelayHistory {
         appliedDelaySamples.resize(channelCount);
 
         for(int channel = 0; channel < channelCount; ++channel) {
-            targetDelaySamples.set(channel, 0);
-            appliedDelaySamples.set(channel, 0);
+            targetDelaySamples.set(channel, 0.0f);
+            appliedDelaySamples.set(channel, 0.0f);
         }
     }
 
-    juce::Array<int> targetDelaySamples;
-    juce::Array<int> appliedDelaySamples;
+    juce::Array<float> targetDelaySamples;
+    juce::Array<float> appliedDelaySamples;
 };
 } // namespace audio_plugin::core

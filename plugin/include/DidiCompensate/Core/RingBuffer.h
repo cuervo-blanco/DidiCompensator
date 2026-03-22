@@ -19,53 +19,53 @@ public:
 
     RingBufferStatus store(const juce::AudioBuffer<float>* sourceBuffer, int writeOffset);
 
-    RingBufferStatus fetch(int numSamples, juce::AudioBuffer<float>* destination, int delaySamples = 0);
+    RingBufferStatus fetch(int numSamples, juce::AudioBuffer<float>* destination, float delaySamples = 0.0f);
 
     RingBufferStatus fetch(juce::AudioBuffer<float>* destination,
                            int destChannel,
                            int sourceChannel,
                            int numSamples,
-                           int delaySamples);
+                           float delaySamples);
 
     RingBufferStatus fetch(juce::AudioBuffer<float>* destination,
                            int destChannel,
                            int sourceChannel,
                            int numSamples,
-                           int delaySamples,
+                           float delaySamples,
                            float gain);
 
-    RingBufferStatus fetchAdd(juce::AudioBuffer<float>* destination, int numSamples, int delaySamples);
+    RingBufferStatus fetchAdd(juce::AudioBuffer<float>* destination, int numSamples, float delaySamples);
 
     RingBufferStatus fetchAdd(juce::AudioBuffer<float>* destination,
                               int destChannel,
                               int sourceChannel,
                               int numSamples,
-                              int delaySamples);
+                              float delaySamples);
 
     RingBufferStatus fetchAdd(juce::AudioBuffer<float>* destination,
                               int destChannel,
                               int sourceChannel,
                               int numSamples,
-                              int delaySamples,
+                              float delaySamples,
                               float gain);
 
     RingBufferStatus fetchInterpolated(juce::AudioBuffer<float>* destination,
                                        int destChannel,
                                        int sourceChannel,
                                        int numSamples,
-                                       int delaySamples1,
-                                       int delaySamples2,
+                                       float delaySamples1,
+                                       float delaySamples2,
                                        int numSamplesToInterp);
 
     RingBufferStatus fetchInterpolatedAdd(juce::AudioBuffer<float>* destination,
                                           int destChannel,
                                           int sourceChannel,
                                           int numSamples,
-                                          int delaySamples1,
-                                          int delaySamples2,
+                                          float delaySamples1,
+                                          float delaySamples2,
                                           int numSamplesToInterp);
 
-    int32_t getOffset(int numSamples, int delaySamples);
+    int32_t getOffset(int numSamples, float delaySamples);
 
 #ifdef UNIT_TESTING
 public:
@@ -80,6 +80,7 @@ private:
     juce::AudioBuffer<float> internalBuffer;
 
     [[nodiscard]] float readSample(int sourceChannel, int64_t absoluteSampleIndex) const;
+    [[nodiscard]] float readSampleInterpolated(int sourceChannel, double absoluteSampleIndex) const;
     RingBufferStatus validateRequest(int destChannel, int sourceChannel, int numSamples) const;
 };
 } // namespace audio_plugin::core

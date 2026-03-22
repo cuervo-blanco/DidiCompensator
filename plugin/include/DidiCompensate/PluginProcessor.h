@@ -21,11 +21,13 @@ public:
         std::atomic<float> trackedLagSamples {0.0f};
         std::atomic<float> confidence {0.0f};
         std::atomic<float> inputRms {0.0f};
-        std::atomic<int> targetDelaySamples {0};
-        std::atomic<int> appliedDelaySamples {0};
+        std::atomic<float> targetDelaySamples {0.0f};
+        std::atomic<float> appliedDelaySamples {0.0f};
+        std::atomic<float> polarityCorrelation {0.0f};
         std::atomic<bool> signalPresent {false};
         std::atomic<bool> analysisEnabled {false};
         std::atomic<bool> estimateAccepted {false};
+        std::atomic<bool> potentialPolarityInversion {false};
     };
 
     struct UiState {
@@ -39,6 +41,7 @@ public:
         std::atomic<int> analysisWindowSamples {0};
         std::atomic<int> maxDelaySamples {0};
         std::atomic<bool> compensationEnabled {true};
+        std::atomic<bool> invertMeasuredPolarityEnabled {false};
         std::atomic<bool> reverbRobustEnabled {false};
         std::atomic<bool> analysisPrimed {false};
     };
@@ -100,6 +103,7 @@ private:
     std::atomic<float>* referenceChannelParameter {nullptr};
     std::atomic<float>* analysisThresholdParameter {nullptr};
     std::atomic<float>* minimumConfidenceParameter {nullptr};
+    std::atomic<float>* invertMeasuredPolarityParameter {nullptr};
     std::atomic<float>* reverbRobustParameter {nullptr};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)

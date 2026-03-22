@@ -2,6 +2,7 @@
 #include "DidiCompensate/core/Utils.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace audio_plugin::core {
 RingBuffer::~RingBuffer()
@@ -63,7 +64,7 @@ RingBufferStatus RingBuffer::store(const juce::AudioBuffer<float>* sourceBuffer,
     return RingBufferStatus::ok;
 }
 
-RingBufferStatus RingBuffer::fetch(int numSamples, juce::AudioBuffer<float>* destination, int delaySamples)
+RingBufferStatus RingBuffer::fetch(int numSamples, juce::AudioBuffer<float>* destination, float delaySamples)
 {
     if(destination == nullptr) {
         return RingBufferStatus::invalidArguments;
@@ -84,7 +85,7 @@ RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destination,
                                    int destChannel,
                                    int sourceChannel,
                                    int numSamples,
-                                   int delaySamples)
+                                   float delaySamples)
 {
     return fetch(destination, destChannel, sourceChannel, numSamples, delaySamples, 1.0f);
 }
@@ -93,7 +94,7 @@ RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destination,
                                    int destChannel,
                                    int sourceChannel,
                                    int numSamples,
-                                   int delaySamples,
+                                   float delaySamples,
                                    float gain)
 {
     auto status = validateRequest(destChannel, sourceChannel, numSamples);
@@ -101,15 +102,16 @@ RingBufferStatus RingBuffer::fetch(juce::AudioBuffer<float>* destination,
         return status;
     }
 
-    const auto readStart = writePosition - numSamples - static_cast<int64_t>(delaySamples);
+    const auto readStart = static_cast<double>(writePosition - numSamples) - static_cast<double>(delaySamples);
     for(int sample = 0; sample < numSamples; ++sample) {
-        destination->setSample(destChannel, sample, gain * readSample(sourceChannel, readStart + sample));
+        destination->setSample(
+            destChannel, sample, gain * readSampleInterpolated(sourceChannel, readStart + static_cast<double>(sample)));
     }
 
     return RingBufferStatus::ok;
 }
 
-RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destination, int numSamples, int delaySamples)
+RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destination, int numSamples, float delaySamples)
 {
     if(destination == nullptr) {
         return RingBufferStatus::invalidArguments;
@@ -130,7 +132,7 @@ RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destination,
                                       int destChannel,
                                       int sourceChannel,
                                       int numSamples,
-                                      int delaySamples)
+                                      float delaySamples)
 {
     return fetchAdd(destination, destChannel, sourceChannel, numSamples, delaySamples, 1.0f);
 }
@@ -139,7 +141,7 @@ RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destination,
                                       int destChannel,
                                       int sourceChannel,
                                       int numSamples,
-                                      int delaySamples,
+                                      float delaySamples,
                                       float gain)
 {
     auto status = validateRequest(destChannel, sourceChannel, numSamples);
@@ -147,10 +149,10 @@ RingBufferStatus RingBuffer::fetchAdd(juce::AudioBuffer<float>* destination,
         return status;
     }
 
-    const auto readStart = writePosition - numSamples - static_cast<int64_t>(delaySamples);
+    const auto readStart = static_cast<double>(writePosition - numSamples) - static_cast<double>(delaySamples);
     for(int sample = 0; sample < numSamples; ++sample) {
-        const auto value =
-            destination->getSample(destChannel, sample) + (gain * readSample(sourceChannel, readStart + sample));
+        const auto value = destination->getSample(destChannel, sample)
+                           + (gain * readSampleInterpolated(sourceChannel, readStart + static_cast<double>(sample)));
         destination->setSample(destChannel, sample, value);
     }
 
@@ -161,8 +163,8 @@ RingBufferStatus RingBuffer::fetchInterpolated(juce::AudioBuffer<float>* destina
                                                int destChannel,
                                                int sourceChannel,
                                                int numSamples,
-                                               int delaySamples1,
-                                               int delaySamples2,
+                                               float delaySamples1,
+                                               float delaySamples2,
                                                int numSamplesToInterp)
 {
     auto status = validateRequest(destChannel, sourceChannel, numSamples);
@@ -171,18 +173,19 @@ RingBufferStatus RingBuffer::fetchInterpolated(juce::AudioBuffer<float>* destina
     }
 
     const auto transitionSamples = std::max(1, std::min(numSamplesToInterp, numSamples));
-    const auto oldReadStart = writePosition - numSamples - static_cast<int64_t>(delaySamples1);
-    const auto newReadStart = writePosition - numSamples - static_cast<int64_t>(delaySamples2);
+    const auto oldReadStart = static_cast<double>(writePosition - numSamples) - static_cast<double>(delaySamples1);
+    const auto newReadStart = static_cast<double>(writePosition - numSamples) - static_cast<double>(delaySamples2);
 
     for(int sample = 0; sample < transitionSamples; ++sample) {
         const auto alpha = static_cast<float>(sample) / static_cast<float>(transitionSamples);
-        const auto oldValue = readSample(sourceChannel, oldReadStart + sample);
-        const auto newValue = readSample(sourceChannel, newReadStart + sample);
+        const auto oldValue = readSampleInterpolated(sourceChannel, oldReadStart + static_cast<double>(sample));
+        const auto newValue = readSampleInterpolated(sourceChannel, newReadStart + static_cast<double>(sample));
         destination->setSample(destChannel, sample, juce::jmap(alpha, oldValue, newValue));
     }
 
     for(int sample = transitionSamples; sample < numSamples; ++sample) {
-        destination->setSample(destChannel, sample, readSample(sourceChannel, newReadStart + sample));
+        destination->setSample(
+            destChannel, sample, readSampleInterpolated(sourceChannel, newReadStart + static_cast<double>(sample)));
     }
 
     return RingBufferStatus::ok;
@@ -192,8 +195,8 @@ RingBufferStatus RingBuffer::fetchInterpolatedAdd(juce::AudioBuffer<float>* dest
                                                   int destChannel,
                                                   int sourceChannel,
                                                   int numSamples,
-                                                  int delaySamples1,
-                                                  int delaySamples2,
+                                                  float delaySamples1,
+                                                  float delaySamples2,
                                                   int numSamplesToInterp)
 {
     auto status = validateRequest(destChannel, sourceChannel, numSamples);
@@ -202,34 +205,35 @@ RingBufferStatus RingBuffer::fetchInterpolatedAdd(juce::AudioBuffer<float>* dest
     }
 
     const auto transitionSamples = std::max(1, std::min(numSamplesToInterp, numSamples));
-    const auto oldReadStart = writePosition - numSamples - static_cast<int64_t>(delaySamples1);
-    const auto newReadStart = writePosition - numSamples - static_cast<int64_t>(delaySamples2);
+    const auto oldReadStart = static_cast<double>(writePosition - numSamples) - static_cast<double>(delaySamples1);
+    const auto newReadStart = static_cast<double>(writePosition - numSamples) - static_cast<double>(delaySamples2);
 
     for(int sample = 0; sample < transitionSamples; ++sample) {
         const auto alpha = static_cast<float>(sample) / static_cast<float>(transitionSamples);
-        const auto oldValue = readSample(sourceChannel, oldReadStart + sample);
-        const auto newValue = readSample(sourceChannel, newReadStart + sample);
+        const auto oldValue = readSampleInterpolated(sourceChannel, oldReadStart + static_cast<double>(sample));
+        const auto newValue = readSampleInterpolated(sourceChannel, newReadStart + static_cast<double>(sample));
         const auto value = destination->getSample(destChannel, sample) + juce::jmap(alpha, oldValue, newValue);
         destination->setSample(destChannel, sample, value);
     }
 
     for(int sample = transitionSamples; sample < numSamples; ++sample) {
-        const auto value =
-            destination->getSample(destChannel, sample) + readSample(sourceChannel, newReadStart + sample);
+        const auto value = destination->getSample(destChannel, sample)
+                           + readSampleInterpolated(sourceChannel, newReadStart + static_cast<double>(sample));
         destination->setSample(destChannel, sample, value);
     }
 
     return RingBufferStatus::ok;
 }
 
-int32_t RingBuffer::getOffset(int numSamples, int delaySamples)
+int32_t RingBuffer::getOffset(int numSamples, float delaySamples)
 {
     if(size == 0) {
         return 0;
     }
 
     const auto mask = static_cast<int64_t>(size - 1u);
-    const auto readStart = writePosition - numSamples - static_cast<int64_t>(delaySamples);
+    const auto readStart = static_cast<int64_t>(
+        std::floor(static_cast<double>(writePosition - numSamples) - static_cast<double>(delaySamples)));
     return static_cast<int32_t>(readStart & mask);
 }
 
@@ -247,6 +251,20 @@ float RingBuffer::readSample(int sourceChannel, int64_t absoluteSampleIndex) con
     const auto mask = static_cast<int64_t>(size - 1u);
     const auto sourceIndex = static_cast<int>(absoluteSampleIndex & mask);
     return internalBuffer.getSample(sourceChannel, sourceIndex);
+}
+
+float RingBuffer::readSampleInterpolated(int sourceChannel, double absoluteSampleIndex) const
+{
+    const auto baseIndex = static_cast<int64_t>(std::floor(absoluteSampleIndex));
+    const auto fractionalPart = static_cast<float>(absoluteSampleIndex - static_cast<double>(baseIndex));
+    const auto firstSample = readSample(sourceChannel, baseIndex);
+
+    if(fractionalPart <= 1.0e-6f) {
+        return firstSample;
+    }
+
+    const auto secondSample = readSample(sourceChannel, baseIndex + 1);
+    return juce::jmap(fractionalPart, firstSample, secondSample);
 }
 
 RingBufferStatus RingBuffer::validateRequest(int destChannel, int sourceChannel, int numSamples) const
