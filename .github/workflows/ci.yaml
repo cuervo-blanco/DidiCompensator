@@ -1,122 +1,182 @@
-name: CMake
+name: CI
 
 on:
-  push:
-    branches: [ "main" ]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
+  push:
+    branches: ["main"]
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       create_release:
-        description: 'Create a new GitHub Release after a successful build'
+        description: "Create a GitHub Release from the current version"
         required: false
-        default: 'false'
+        default: "false"
         type: choice
-        options: ['true', 'false']
+        options: ["true", "false"]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   build:
-    strategy:
-      matrix:
-        os: [macos-14, windows-latest]
-        build_type: [Debug, Release]
-
+    name: Build ${{ matrix.artifact_suffix }}
     runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            artifact_suffix: macos
+          - os: windows-2022
+            artifact_suffix: windows
 
     steps:
-    - name: Checkout Repository
-      uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    - name: Get Version from CMakeLists.txt
-      id: get_version
-      run: echo "VERSION=$(sed -n 's/set(PROJECT_VERSION \([0-9.]*\))/\1/p' CMakeLists.txt)" >> $GITHUB_ENV
+      - name: Read project version
+        id: version
+        shell: bash
+        run: |
+          version="$(grep -oE 'project\(DidiCompensate VERSION [0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | awk '{print $3}')"
+          if [[ -z "$version" ]]; then
+            echo "Could not determine project version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-    - name: Create AAX plugin folder on Mac and grant access
-      if: matrix.os == 'macos-14'
-      run: sudo mkdir -p "/Library/Application Support/Avid/Audio/Plug-Ins" && sudo chmod -R 777 "/Library/Application Support/Avid/Audio/Plug-Ins"
+      - name: Prepare AAX directory on macOS
+        if: runner.os == 'macOS'
+        run: sudo mkdir -p "/Library/Application Support/Avid/Audio/Plug-Ins" && sudo chmod -R 777 "/Library/Application Support/Avid/Audio/Plug-Ins"
 
-    - name: List Xcode installations
-      if: matrix.os == 'macos-14'
-      run: sudo ls -1 /Applications | grep "Xcode"
+      - name: Configure CMake
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
-    - name: Select Xcode 16.2
-      if: matrix.os == 'macos-14'
-      run: sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer
+      - name: Build
+        run: cmake --build build --config Release --parallel
 
-    - name: Cache dependencies
-      id: cache-libs
-      uses: actions/cache@v4
-      with:
-        path: ${{github.workspace}}
-        key: libs
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure --parallel 2
 
-    - name: Configure CMake
-      run: cmake -S . -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+      - name: Package release artifacts
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == 'true')
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
 
-    - name: Build
-      run: cmake --build ${{github.workspace}}/build --config ${{ matrix.build_type }}
+          version="${{ steps.version.outputs.version }}"
+          artifact_root="$GITHUB_WORKSPACE/build/plugin/AudioPlugin_artefacts/Release"
+          staging_root="$GITHUB_WORKSPACE/release"
+          package_dir="$staging_root/DidiCompensate_${version}_${{ matrix.artifact_suffix }}"
+          archive_path="$GITHUB_WORKSPACE/dist/DidiCompensate_${version}_${{ matrix.artifact_suffix }}.zip"
 
-    - name: Test
-      working-directory: ${{github.workspace}}/build
-      run: ctest -C ${{ matrix.build_type }}
+          mkdir -p "$package_dir" "$GITHUB_WORKSPACE/dist"
 
-    - name: Package Plugins
-      run: |
-        mkdir -p ${{github.workspace}}/release
-        cp -r ${{github.workspace}}/build/plugin/AudioPlugin_artefacts/* ${{github.workspace}}/release/
-        cd ${{github.workspace}}/release
-        zip -r AudioPlugin_${{ env.VERSION }}_${{ matrix.os }}.zip .
+          copy_if_exists() {
+            local path="$1"
+            if [[ -e "$path" ]]; then
+              cp -R "$path" "$package_dir/"
+            fi
+          }
 
-    - name: Upload Build Artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: AudioPlugin_${{ env.VERSION }}_${{ matrix.os }}
-        path: ${{github.workspace}}/release/AudioPlugin_${{ env.VERSION }}_${{ matrix.os }}.zip
-        if-no-files-found: warn
-        compression-level: 6
-        overwrite: true
-        include-hidden-files: false
+          if [[ "${{ runner.os }}" == "macOS" ]]; then
+            copy_if_exists "$artifact_root/VST3/DidiCompensate.vst3"
+            copy_if_exists "$artifact_root/AU/DidiCompensate.component"
+            copy_if_exists "$artifact_root/AAX/DidiCompensate.aaxplugin"
+            copy_if_exists "$artifact_root/Standalone/DidiCompensate.app"
+          else
+            shopt -s nullglob
+            for artifact in \
+              "$artifact_root"/VST3/*.vst3 \
+              "$artifact_root"/AAX/*.aaxplugin \
+              "$artifact_root"/Standalone/*.exe; do
+              cp -R "$artifact" "$package_dir/"
+            done
+          fi
+
+          if [[ -z "$(find "$package_dir" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+            echo "No release artifacts were packaged for ${{ matrix.artifact_suffix }}" >&2
+            exit 1
+          fi
+
+          tar -a -cf "$archive_path" -C "$staging_root" "$(basename "$package_dir")"
+          echo "archive=$archive_path" >> "$GITHUB_OUTPUT"
+
+      - name: Upload packaged artifacts
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == 'true')
+        uses: actions/upload-artifact@v4
+        with:
+          name: DidiCompensate_${{ steps.version.outputs.version }}_${{ matrix.artifact_suffix }}
+          path: ${{ steps.package.outputs.archive }}
+          if-no-files-found: error
+          compression-level: 0
 
   release:
+    name: Create GitHub release
     needs: build
     runs-on: ubuntu-latest
-    if: (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.create_release == 'true')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == 'true')
+    permissions:
+      contents: write
+
     steps:
-    - name: Checkout Repository
-      uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    - name: Get Version from CMakeLists.txt
-      id: get_version
-      run: echo "VERSION=$(grep -oP 'set\(PROJECT_VERSION \K[^\)]+' CMakeLists.txt)" >> $GITHUB_ENV
+      - name: Read project version
+        id: version
+        shell: bash
+        run: |
+          version="$(grep -oE 'project\(DidiCompensate VERSION [0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | awk '{print $3}')"
+          if [[ -z "$version" ]]; then
+            echo "Could not determine project version" >&2
+            exit 1
+          fi
 
-    - name: Check for existing release
-      id: check_release
-      run: |
-        if gh release view "v${{ env.VERSION }}" &>/dev/null; then
-          echo "RELEASE_EXISTS=true" >> $GITHUB_ENV
-        else
-          echo "RELEASE_EXISTS=false" >> $GITHUB_ENV
-        fi
-      env:
-        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            tag_name="${GITHUB_REF#refs/tags/}"
+          else
+            tag_name="v${version}"
+          fi
 
-    - name: Download Build Artifacts
-      uses: actions/download-artifact@v4
-      with:
-        path: ${{github.workspace}}/artifacts
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag_name=$tag_name" >> "$GITHUB_OUTPUT"
 
-    - name: Create GitHub Release
-      if: env.RELEASE_EXISTS == 'false'
-      uses: softprops/action-gh-release@v2
-      with:
-        tag_name: v${{ env.VERSION }}
-        name: Release v${{ env.VERSION }}
-        body: |
-          🎵 **New Release v${{ env.VERSION }}** 🎵
-          - Includes VST3, AAX, and standalone versions.
-        draft: false
-        prerelease: false
-        files: ${{github.workspace}}/artifacts/**/*.zip
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download packaged artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
 
+      - name: Check for existing release
+        id: check_release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${{ steps.version.outputs.tag_name }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub release
+        if: steps.check_release.outputs.exists == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: Release ${{ steps.version.outputs.tag_name }}
+          draft: false
+          prerelease: false
+          files: artifacts/**/*.zip
+          body: |
+            DidiCompensate ${{ steps.version.outputs.version }}
+
+            Included artifacts:
+            - macOS: VST3, AU, AAX, Standalone
+            - Windows: VST3, Standalone, plus any additional generated plugin formats
