@@ -31,10 +31,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: macos-13
+            artifact_suffix: macos-intel
+            cmake_args: -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64
           - os: macos-14
-            artifact_suffix: macos
+            artifact_suffix: macos-apple-silicon
+            cmake_args: -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
           - os: windows-2022
             artifact_suffix: windows
+            cmake_args: -DCMAKE_BUILD_TYPE=Release
 
     steps:
       - name: Checkout repository
@@ -56,7 +61,7 @@ jobs:
         run: sudo mkdir -p "/Library/Application Support/Avid/Audio/Plug-Ins" && sudo chmod -R 777 "/Library/Application Support/Avid/Audio/Plug-Ins"
 
       - name: Configure CMake
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build ${{ matrix.cmake_args }}
 
       - name: Build
         run: cmake --build build --config Release --parallel
@@ -72,12 +77,12 @@ jobs:
           set -euo pipefail
 
           version="${{ steps.version.outputs.version }}"
-          artifact_root="$GITHUB_WORKSPACE/build/plugin/AudioPlugin_artefacts/Release"
-          staging_root="$GITHUB_WORKSPACE/release"
+          artifact_root="build/plugin/AudioPlugin_artefacts/Release"
+          staging_root="release"
           package_dir="$staging_root/DidiCompensate_${version}_${{ matrix.artifact_suffix }}"
-          archive_path="$GITHUB_WORKSPACE/dist/DidiCompensate_${version}_${{ matrix.artifact_suffix }}.zip"
+          archive_path="dist/DidiCompensate_${version}_${{ matrix.artifact_suffix }}.zip"
 
-          mkdir -p "$package_dir" "$GITHUB_WORKSPACE/dist"
+          mkdir -p "$package_dir" "dist"
 
           copy_if_exists() {
             local path="$1"
@@ -178,5 +183,6 @@ jobs:
             DidiCompensate ${{ steps.version.outputs.version }}
 
             Included artifacts:
-            - macOS: VST3, AU, AAX, Standalone
+            - macOS Intel: VST3, AU, AAX, Standalone
+            - macOS Apple Silicon: VST3, AU, AAX, Standalone
             - Windows: VST3, Standalone, plus any additional generated plugin formats
