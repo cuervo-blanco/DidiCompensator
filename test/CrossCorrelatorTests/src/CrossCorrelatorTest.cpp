@@ -11,6 +11,8 @@ using audio_plugin::dsp::CrossCorrelator;
 namespace core = audio_plugin::core;
 
 namespace {
+using namespace cross_correlator_test;
+
 void writeImpulseWithDelay(juce::AudioBuffer<float>& buffer, int globalOffset, int referenceSample, int delaySamples)
 {
     buffer.clear();
@@ -32,12 +34,12 @@ void initializeEstimator(CrossCorrelator& estimator,
                          std::atomic<float>& referenceChannel,
                          std::atomic<float>& threshold,
                          std::atomic<float>& minimumConfidence,
-                         int maximumDelaySamples = maxDelay,
-                         int analysisWindowSamples = windowSize)
+                         int maximumDelaySamples = kMaxDelay,
+                         int analysisWindowSamples = kWindowSize)
 {
-    estimator.initialize(sampleRate);
+    estimator.initialize(kSampleRate);
     estimator.setDelayHistory(&delayHistory, maximumDelaySamples);
-    estimator.setAnalysisSize(bufferSize, analysisWindowSamples, channelCount);
+    estimator.setAnalysisSize(kBufferSize, analysisWindowSamples, kChannelCount);
     estimator.setParameters(&referenceChannel, &threshold, &minimumConfidence);
     estimator.clear();
     estimator.enableAnalysisForChannel(1);
@@ -54,9 +56,9 @@ TEST_CASE("CrossCorrelator configures GCC-PHAT analysis buffers")
 
     initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
 
-    CHECK(estimator.analysisWindowSize == windowSize);
-    CHECK(estimator.fftSize >= (2 * windowSize));
-    CHECK(estimator.getActiveChannelsForAnalysis()->size() == channelCount);
+    CHECK(estimator.analysisWindowSize == kWindowSize);
+    CHECK(estimator.fftSize >= (2 * kWindowSize));
+    CHECK(estimator.getActiveChannelsForAnalysis()->size() == kChannelCount);
     CHECK_FALSE(estimator.getActiveChannelsForAnalysis()->getUnchecked(0));
     CHECK(estimator.getActiveChannelsForAnalysis()->getUnchecked(1));
 }
@@ -88,9 +90,9 @@ TEST_CASE("GCC-PHAT estimates a late target channel and delays the reference")
     CrossCorrelator estimator;
     initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
 
-    juce::AudioBuffer<float> block(channelCount, bufferSize);
+    juce::AudioBuffer<float> block(kChannelCount, kBufferSize);
     const int impulseSample = 320;
-    for(int globalOffset = 0; globalOffset < windowSize; globalOffset += bufferSize) {
+    for(int globalOffset = 0; globalOffset < kWindowSize; globalOffset += kBufferSize) {
         writeImpulseWithDelay(block, globalOffset, impulseSample, testDelay);
         estimator.pushBuffer(&block);
     }
@@ -116,9 +118,9 @@ TEST_CASE("GCC-PHAT estimates an early target channel and delays that target")
     CrossCorrelator estimator;
     initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
 
-    juce::AudioBuffer<float> block(channelCount, bufferSize);
+    juce::AudioBuffer<float> block(kChannelCount, kBufferSize);
     const int impulseSample = 320;
-    for(int globalOffset = 0; globalOffset < windowSize; globalOffset += bufferSize) {
+    for(int globalOffset = 0; globalOffset < kWindowSize; globalOffset += kBufferSize) {
         writeImpulseWithDelay(block, globalOffset, impulseSample, testDelay);
         estimator.pushBuffer(&block);
     }
@@ -147,9 +149,9 @@ TEST_CASE("GCC-PHAT estimates a long impulse delay when the range allows it")
     initializeEstimator(
         estimator, delayHistory, referenceChannel, threshold, minimumConfidence, longMaxDelay, longWindowSize);
 
-    juce::AudioBuffer<float> block(channelCount, bufferSize);
+    juce::AudioBuffer<float> block(kChannelCount, kBufferSize);
     const int impulseSample = 1024;
-    for(int globalOffset = 0; globalOffset < longWindowSize; globalOffset += bufferSize) {
+    for(int globalOffset = 0; globalOffset < longWindowSize; globalOffset += kBufferSize) {
         writeImpulseWithDelay(block, globalOffset, impulseSample, testDelay);
         estimator.pushBuffer(&block);
     }
