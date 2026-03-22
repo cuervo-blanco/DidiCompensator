@@ -4,6 +4,17 @@
 #include <cmath>
 
 namespace audio_plugin::dsp {
+namespace {
+    constexpr float spectrumEpsilon = 1.0e-9f;
+    constexpr float coherenceSmoothing = 0.85f;
+    constexpr float localPeakCompetitiveRatio = 0.30f;
+    constexpr float jumpPeakStrengthRatio = 1.60f;
+    constexpr float jumpConfidenceBias = 0.20f;
+    constexpr float minimumJumpConfidence = 0.55f;
+    constexpr float holdConfidenceDecay = 0.85f;
+    constexpr float trackingBlendAmount = 0.35f;
+} // namespace
+
 void CrossCorrelator::initialize(double newSampleRate)
 {
     sampleRate = newSampleRate > 0.0 ? newSampleRate : 44100.0;
@@ -31,6 +42,7 @@ void CrossCorrelator::setAnalysisSize(int newBlockSize, int windowSize, int chan
     lastRmsByChannel.resize(inputChannelCount);
     signalDetectedByChannel.resize(inputChannelCount);
     acceptedEstimateByChannel.resize(inputChannelCount);
+    trackedLagInitializedByChannel.resize(inputChannelCount);
 
     fftSize = static_cast<int>(core::nextPowerOfTwo(static_cast<uint32_t>(analysisWindowSize * 2)));
     fftOrder = static_cast<int>(core::log2Ceil(static_cast<uint32_t>(fftSize)));
@@ -42,17 +54,26 @@ void CrossCorrelator::setAnalysisSize(int newBlockSize, int windowSize, int chan
     targetSpectrum.allocate(static_cast<size_t>(fftSize), true);
     crossSpectrum.allocate(static_cast<size_t>(fftSize), true);
     correlationSpectrum.allocate(static_cast<size_t>(fftSize), true);
+    smoothedReferenceAutoPowerByChannel.assign(static_cast<size_t>(inputChannelCount),
+                                               std::vector<float>(static_cast<size_t>(fftSize), 0.0f));
+    smoothedTargetAutoPowerByChannel.assign(static_cast<size_t>(inputChannelCount),
+                                            std::vector<float>(static_cast<size_t>(fftSize), 0.0f));
+    smoothedCrossPowerByChannel.assign(
+        static_cast<size_t>(inputChannelCount),
+        std::vector<std::complex<float>>(static_cast<size_t>(fftSize), std::complex<float> {}));
 
     clear();
 }
 
 void CrossCorrelator::setParameters(const std::atomic<float>* newReferenceChannelParameter,
                                     const std::atomic<float>* newAnalysisThresholdParameter,
-                                    const std::atomic<float>* newMinimumConfidenceParameter)
+                                    const std::atomic<float>* newMinimumConfidenceParameter,
+                                    const std::atomic<float>* newReverbRobustParameter)
 {
     referenceChannelParameter = newReferenceChannelParameter;
     analysisThresholdParameter = newAnalysisThresholdParameter;
     minimumConfidenceParameter = newMinimumConfidenceParameter;
+    reverbRobustParameter = newReverbRobustParameter;
 }
 
 void CrossCorrelator::clear()
@@ -65,7 +86,11 @@ void CrossCorrelator::clear()
         lastRmsByChannel.set(channel, 0.0f);
         signalDetectedByChannel.set(channel, false);
         acceptedEstimateByChannel.set(channel, false);
+        trackedLagInitializedByChannel.set(channel, false);
     }
+    resetCoherenceState();
+    lastReferenceChannel = -1;
+    lastRobustModeEnabled = isRobustModeEnabled();
 
     if(delayHistory != nullptr) {
         delayHistory->resize(inputChannelCount);
@@ -112,6 +137,11 @@ float CrossCorrelator::getCurrentMinimumConfidence() const
                                                  : defaultMinimumConfidence;
 }
 
+bool CrossCorrelator::isRobustModeEnabled() const
+{
+    return reverbRobustParameter != nullptr && reverbRobustParameter->load(std::memory_order_relaxed) >= 0.5f;
+}
+
 float CrossCorrelator::calculateRms(const float* samples, int numSamples) const
 {
     if(samples == nullptr || numSamples <= 0) {
@@ -143,6 +173,29 @@ float CrossCorrelator::estimateSubSampleOffset(const std::vector<float>& correla
     }
 
     return juce::jlimit(-1.0f, 1.0f, (left - right) / denominator);
+}
+
+void CrossCorrelator::resetCoherenceState()
+{
+    for(auto& powerCurve : smoothedReferenceAutoPowerByChannel) {
+        std::fill(powerCurve.begin(), powerCurve.end(), 0.0f);
+    }
+
+    for(auto& powerCurve : smoothedTargetAutoPowerByChannel) {
+        std::fill(powerCurve.begin(), powerCurve.end(), 0.0f);
+    }
+
+    for(auto& spectrumCurve : smoothedCrossPowerByChannel) {
+        std::fill(spectrumCurve.begin(), spectrumCurve.end(), std::complex<float> {});
+    }
+}
+
+void CrossCorrelator::resetTrackingState()
+{
+    for(int channel = 0; channel < inputChannelCount; ++channel) {
+        trackedLagInitializedByChannel.set(channel, false);
+        committedLagSamples.set(channel, 0.0f);
+    }
 }
 
 CrossCorrelator::LagEstimate CrossCorrelator::estimateLagFromDominantPhase() const
@@ -209,6 +262,8 @@ CrossCorrelator::LagEstimate CrossCorrelator::estimateLagGccPhat(int referenceCh
         return {};
     }
 
+    const auto robustModeEnabled = isRobustModeEnabled();
+
     for(int bin = 0; bin < fftSize; ++bin) {
         referenceTimeData[static_cast<size_t>(bin)] = {};
         targetTimeData[static_cast<size_t>(bin)] = {};
@@ -220,12 +275,12 @@ CrossCorrelator::LagEstimate CrossCorrelator::estimateLagGccPhat(int referenceCh
 
     constexpr auto twoPi = juce::MathConstants<float>::twoPi;
     for(int sample = 0; sample < analysisWindowSize; ++sample) {
-        const auto window =
-            analysisWindowSize > 1
-                ? 0.5f
-                      * (1.0f
-                         - std::cos((twoPi * static_cast<float>(sample)) / static_cast<float>(analysisWindowSize - 1)))
-                : 1.0f;
+        const auto progress =
+            analysisWindowSize > 1 ? static_cast<float>(sample) / static_cast<float>(analysisWindowSize - 1) : 0.0f;
+        const auto baseWindow = robustModeEnabled ? (0.54f - (0.46f * std::cos(twoPi * progress)))
+                                                  : (0.5f * (1.0f - std::cos(twoPi * progress)));
+        const auto earlyArrivalWeight = robustModeEnabled ? (0.25f + (0.75f * std::exp(-3.5f * progress))) : 1.0f;
+        const auto window = baseWindow * earlyArrivalWeight;
         referenceTimeData[static_cast<size_t>(sample)] = {referenceSamples[sample] * window, 0.0f};
         targetTimeData[static_cast<size_t>(sample)] = {targetSamples[sample] * window, 0.0f};
     }
@@ -234,12 +289,37 @@ CrossCorrelator::LagEstimate CrossCorrelator::estimateLagGccPhat(int referenceCh
     fft.perform(targetTimeData.get(), targetSpectrum.get(), false);
 
     for(int bin = 0; bin < fftSize; ++bin) {
-        const auto crossPower =
-            referenceSpectrum[static_cast<size_t>(bin)] * std::conj(targetSpectrum[static_cast<size_t>(bin)]);
+        const auto index = static_cast<size_t>(bin);
+        const auto crossPower = referenceSpectrum[index] * std::conj(targetSpectrum[index]);
         const auto magnitude = std::abs(crossPower);
-        if(magnitude > 1.0e-9f) {
-            crossSpectrum[static_cast<size_t>(bin)] = crossPower / magnitude;
+        if(magnitude <= spectrumEpsilon) {
+            continue;
         }
+
+        auto coherenceWeight = 1.0f;
+        if(robustModeEnabled && targetChannel >= 0 && targetChannel < inputChannelCount) {
+            auto& smoothedReferenceAutoPower = smoothedReferenceAutoPowerByChannel[static_cast<size_t>(targetChannel)];
+            auto& smoothedTargetAutoPower = smoothedTargetAutoPowerByChannel[static_cast<size_t>(targetChannel)];
+            auto& smoothedCrossPower = smoothedCrossPowerByChannel[static_cast<size_t>(targetChannel)];
+
+            const auto referencePower = std::norm(referenceSpectrum[index]);
+            const auto targetPower = std::norm(targetSpectrum[index]);
+
+            smoothedReferenceAutoPower[index] = (coherenceSmoothing * smoothedReferenceAutoPower[index])
+                                                + ((1.0f - coherenceSmoothing) * referencePower);
+            smoothedTargetAutoPower[index] =
+                (coherenceSmoothing * smoothedTargetAutoPower[index]) + ((1.0f - coherenceSmoothing) * targetPower);
+            smoothedCrossPower[index] =
+                (coherenceSmoothing * smoothedCrossPower[index]) + ((1.0f - coherenceSmoothing) * crossPower);
+
+            const auto denominator = smoothedReferenceAutoPower[index] * smoothedTargetAutoPower[index];
+            const auto coherence =
+                denominator > spectrumEpsilon ? std::norm(smoothedCrossPower[index]) / denominator : 0.0f;
+            const auto clampedCoherence = juce::jlimit(0.0f, 1.0f, coherence);
+            coherenceWeight = 0.12f + (0.88f * clampedCoherence * clampedCoherence);
+        }
+
+        crossSpectrum[index] = (crossPower / magnitude) * coherenceWeight;
     }
 
     fft.perform(crossSpectrum.get(), correlationSpectrum.get(), true);
@@ -247,43 +327,134 @@ CrossCorrelator::LagEstimate CrossCorrelator::estimateLagGccPhat(int referenceCh
     std::vector<float> correlationCurve;
     correlationCurve.reserve(static_cast<size_t>((2 * maxDelayInSamples) + 1));
 
-    float bestValue = 0.0f;
-    int bestCurveIndex = 0;
-
     for(int lag = -maxDelayInSamples; lag <= maxDelayInSamples; ++lag) {
         const auto fftIndex = lag >= 0 ? lag : fftSize + lag;
         const auto value = std::abs(correlationSpectrum[static_cast<size_t>(fftIndex)].real());
         correlationCurve.push_back(value);
+    }
 
-        if(value > bestValue) {
-            bestValue = value;
-            bestCurveIndex = static_cast<int>(correlationCurve.size()) - 1;
+    struct CorrelationCandidate {
+        float lagSamples {0.0f};
+        float bestValue {0.0f};
+        float confidence {0.0f};
+        int curveIndex {0};
+        bool valid {false};
+    };
+
+    const auto minimumConfidence = getCurrentMinimumConfidence();
+    const auto evaluateCandidate = [&](int startIndex, int endIndex) {
+        CorrelationCandidate candidate;
+        if(correlationCurve.empty()) {
+            return candidate;
+        }
+
+        const auto curveSize = static_cast<int>(correlationCurve.size());
+        startIndex = juce::jlimit(0, curveSize - 1, startIndex);
+        endIndex = juce::jlimit(0, curveSize - 1, endIndex);
+        if(startIndex > endIndex) {
+            return candidate;
+        }
+
+        for(int index = startIndex; index <= endIndex; ++index) {
+            const auto value = correlationCurve[static_cast<size_t>(index)];
+            if(value > candidate.bestValue) {
+                candidate.bestValue = value;
+                candidate.curveIndex = index;
+            }
+        }
+
+        if(candidate.bestValue <= spectrumEpsilon) {
+            return candidate;
+        }
+
+        auto secondBestValue = 0.0f;
+        for(int index = 0; index < curveSize; ++index) {
+            if(std::abs(index - candidate.curveIndex) <= 1) {
+                continue;
+            }
+
+            secondBestValue = std::max(secondBestValue, correlationCurve[static_cast<size_t>(index)]);
+        }
+
+        candidate.confidence = candidate.bestValue > spectrumEpsilon
+                                   ? (candidate.bestValue - secondBestValue) / candidate.bestValue
+                                   : 0.0f;
+        const auto coarseLag = candidate.curveIndex - maxDelayInSamples;
+        candidate.lagSamples =
+            -(static_cast<float>(coarseLag) + estimateSubSampleOffset(correlationCurve, candidate.curveIndex));
+        candidate.lagSamples = juce::jlimit(
+            static_cast<float>(-maxDelayInSamples), static_cast<float>(maxDelayInSamples), candidate.lagSamples);
+        candidate.valid = candidate.confidence >= minimumConfidence;
+        return candidate;
+    };
+
+    auto selectedCandidate = evaluateCandidate(0, static_cast<int>(correlationCurve.size()) - 1);
+
+    if(robustModeEnabled && targetChannel >= 0 && targetChannel < inputChannelCount
+       && trackedLagInitializedByChannel.getUnchecked(targetChannel)) {
+        const auto previousLag = committedLagSamples.getUnchecked(targetChannel);
+        const auto previousConfidence = lastConfidenceByChannel.getUnchecked(targetChannel);
+        const auto trackingRadius = juce::jlimit(16, 48, std::max(16, maxDelayInSamples / 64));
+        const auto trackedIndex = juce::jlimit(
+            0, static_cast<int>(correlationCurve.size()) - 1, maxDelayInSamples - juce::roundToInt(previousLag));
+        const auto localCandidate = evaluateCandidate(trackedIndex - trackingRadius, trackedIndex + trackingRadius);
+
+        const auto globalNearTracked =
+            selectedCandidate.bestValue > spectrumEpsilon
+            && std::abs(selectedCandidate.lagSamples - previousLag) <= static_cast<float>(trackingRadius);
+        const auto localCompetitive =
+            localCandidate.bestValue > spectrumEpsilon
+            && (selectedCandidate.bestValue <= spectrumEpsilon
+                || localCandidate.bestValue >= (selectedCandidate.bestValue * localPeakCompetitiveRatio));
+        const auto allowJump =
+            selectedCandidate.valid
+            && selectedCandidate.confidence >= std::max(minimumJumpConfidence, minimumConfidence + jumpConfidenceBias)
+            && (localCandidate.bestValue <= spectrumEpsilon
+                || selectedCandidate.bestValue >= (localCandidate.bestValue * jumpPeakStrengthRatio));
+
+        if(globalNearTracked) {
+            // Keep the normal solution when it already agrees with the current track.
+        } else if(localCompetitive) {
+            selectedCandidate = localCandidate;
+            selectedCandidate.valid = true;
+            selectedCandidate.confidence =
+                std::max(localCandidate.confidence,
+                         std::min(0.99f, std::max(minimumConfidence, previousConfidence * holdConfidenceDecay)));
+        } else if(! allowJump) {
+            return {previousLag,
+                    std::min(0.99f, std::max(minimumConfidence, previousConfidence * holdConfidenceDecay)),
+                    true};
+        }
+
+        if(selectedCandidate.valid
+           && std::abs(selectedCandidate.lagSamples - previousLag) <= static_cast<float>(trackingRadius)) {
+            selectedCandidate.lagSamples =
+                previousLag + (trackingBlendAmount * (selectedCandidate.lagSamples - previousLag));
+            selectedCandidate.lagSamples = juce::jlimit(static_cast<float>(-maxDelayInSamples),
+                                                        static_cast<float>(maxDelayInSamples),
+                                                        selectedCandidate.lagSamples);
         }
     }
 
-    float secondBestValue = 0.0f;
-    for(int index = 0; index < static_cast<int>(correlationCurve.size()); ++index) {
-        if(std::abs(index - bestCurveIndex) <= 1) {
-            continue;
-        }
-        secondBestValue = std::max(secondBestValue, correlationCurve[static_cast<size_t>(index)]);
-    }
-
-    const auto confidence = bestValue > 1.0e-9f ? (bestValue - secondBestValue) / bestValue : 0.0f;
-    const auto coarseLag = bestCurveIndex - maxDelayInSamples;
-    const auto refinedLag =
-        -(static_cast<float>(coarseLag) + estimateSubSampleOffset(correlationCurve, bestCurveIndex));
-
-    const auto gccEstimate = LagEstimate {
-        juce::jlimit(static_cast<float>(-maxDelayInSamples), static_cast<float>(maxDelayInSamples), refinedLag),
-        confidence,
-        confidence >= getCurrentMinimumConfidence()};
-
+    const auto gccEstimate =
+        LagEstimate {selectedCandidate.lagSamples, selectedCandidate.confidence, selectedCandidate.valid};
     if(gccEstimate.valid) {
         return gccEstimate;
     }
 
     const auto tonalEstimate = estimateLagFromDominantPhase();
+    if(tonalEstimate.valid) {
+        return tonalEstimate;
+    }
+
+    if(robustModeEnabled && targetChannel >= 0 && targetChannel < inputChannelCount
+       && trackedLagInitializedByChannel.getUnchecked(targetChannel)) {
+        const auto previousLag = committedLagSamples.getUnchecked(targetChannel);
+        const auto previousConfidence = lastConfidenceByChannel.getUnchecked(targetChannel);
+        return {
+            previousLag, std::min(0.99f, std::max(minimumConfidence, previousConfidence * holdConfidenceDecay)), true};
+    }
+
     return tonalEstimate.valid ? tonalEstimate : gccEstimate;
 }
 
@@ -326,6 +497,7 @@ void CrossCorrelator::updateDelayHistory()
     }
 
     const auto threshold = getCurrentAnalysisThreshold();
+    const auto robustModeEnabled = isRobustModeEnabled();
     for(int channel = 0; channel < inputChannelCount; ++channel) {
         const auto linearBuffer = analysisBuffer.copyLinearBuffer(channel);
         const auto rms = calculateRms(linearBuffer.getReadPointer(0), analysisWindowSize);
@@ -334,9 +506,21 @@ void CrossCorrelator::updateDelayHistory()
     }
 
     const auto referenceChannel = clampReferenceChannel();
+    if(referenceChannel != lastReferenceChannel) {
+        resetTrackingState();
+        resetCoherenceState();
+        lastReferenceChannel = referenceChannel;
+    }
+
+    if(robustModeEnabled != lastRobustModeEnabled) {
+        resetCoherenceState();
+        lastRobustModeEnabled = robustModeEnabled;
+    }
+
     committedLagSamples.set(referenceChannel, 0.0f);
     lastConfidenceByChannel.set(referenceChannel, 1.0f);
     acceptedEstimateByChannel.set(referenceChannel, signalDetectedByChannel.getUnchecked(referenceChannel));
+    trackedLagInitializedByChannel.set(referenceChannel, false);
 
     for(int channel = 0; channel < inputChannelCount; ++channel) {
         if(channel == referenceChannel) {
@@ -347,6 +531,7 @@ void CrossCorrelator::updateDelayHistory()
             committedLagSamples.set(channel, 0.0f);
             lastConfidenceByChannel.set(channel, 0.0f);
             acceptedEstimateByChannel.set(channel, false);
+            trackedLagInitializedByChannel.set(channel, false);
             continue;
         }
 
@@ -355,6 +540,7 @@ void CrossCorrelator::updateDelayHistory()
         acceptedEstimateByChannel.set(channel, estimate.valid);
         if(estimate.valid) {
             committedLagSamples.set(channel, estimate.lagSamples);
+            trackedLagInitializedByChannel.set(channel, true);
         }
     }
 
