@@ -42,6 +42,7 @@ private:
 
     juce::Label controlsHeaderLabel;
     juce::ToggleButton compensationToggle;
+    juce::ToggleButton reverbRobustToggle;
     juce::Label referenceChannelLabel;
     juce::ComboBox referenceChannelBox;
     juce::Label analysisThresholdLabel;
@@ -78,6 +79,7 @@ private:
     std::array<std::unique_ptr<juce::ProgressBar>, channelDisplayCount> delayBars;
 
     std::unique_ptr<ButtonAttachment> compensationAttachment;
+    std::unique_ptr<ButtonAttachment> reverbRobustAttachment;
     std::unique_ptr<ComboBoxAttachment> referenceChannelAttachment;
     std::unique_ptr<SliderAttachment> analysisThresholdAttachment;
     std::unique_ptr<SliderAttachment> minimumConfidenceAttachment;
