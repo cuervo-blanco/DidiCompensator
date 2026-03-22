@@ -56,9 +56,12 @@ Download the latest release from:
 Choose the archive that matches your platform:
 
 - `macos-intel`
+- `macos-intel-legacy`
 - `macos-apple-silicon`
 - `windows`
 - `linux`
+
+Use `macos-intel-legacy` for older Intel Macs that cannot load the normal Intel build. This legacy artifact is intended for older macOS versions such as High Sierra `10.13.6`.
 
 After downloading:
 
@@ -74,6 +77,8 @@ The macOS release archive can contain:
 - `DidiCompensate.component`
 - `DidiCompensate.aaxplugin`
 - `DidiCompensate.app`
+
+If you are on an older Intel Mac, download the `macos-intel-legacy` archive instead of the standard `macos-intel` one.
 
 Install locations:
 
