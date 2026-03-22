@@ -9,6 +9,38 @@
 #include <limits>
 
 namespace audio_plugin {
+namespace {
+    constexpr std::array<int, 4> analysisWindowOptions {512, 1024, 2048, 4096};
+    constexpr int defaultAnalysisWindowIndex = 3;
+
+    int getAnalysisWindowFromIndex(int optionIndex)
+    {
+        const auto clampedIndex = juce::jlimit(0, static_cast<int>(analysisWindowOptions.size()) - 1, optionIndex);
+        return analysisWindowOptions[static_cast<size_t>(clampedIndex)];
+    }
+
+    juce::StringArray createAnalysisWindowChoices()
+    {
+        juce::StringArray labels;
+        for(const auto windowSize : analysisWindowOptions) {
+            labels.add(juce::String(windowSize) + " samples");
+        }
+
+        return labels;
+    }
+
+    juce::StringArray createFramesPerSecondChoices()
+    {
+        juce::StringArray labels;
+        labels.add("23.976 fps");
+        labels.add("24 fps");
+        labels.add("25 fps");
+        labels.add("29.97 fps");
+        labels.add("30 fps");
+        return labels;
+    }
+} // namespace
+
 float AudioPluginAudioProcessor::calculateZeroLagCorrelation(const juce::AudioBuffer<float>& buffer,
                                                              int firstChannel,
                                                              int secondChannel,
@@ -64,6 +96,8 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
       referenceChannelParameter(parameterState.getRawParameterValue("referenceChannel")),
       analysisThresholdParameter(parameterState.getRawParameterValue("analysisThreshold")),
       minimumConfidenceParameter(parameterState.getRawParameterValue("minimumConfidence")),
+      analysisWindowParameter(parameterState.getRawParameterValue("analysisWindowSize")),
+      framesPerSecondParameter(parameterState.getRawParameterValue("framesPerSecond")),
       invertMeasuredPolarityParameter(parameterState.getRawParameterValue("invertMeasuredPolarity")),
       reverbRobustParameter(parameterState.getRawParameterValue("reverbRobust"))
 {
@@ -141,46 +175,9 @@ void AudioPluginAudioProcessor::changeProgramName(int index, const juce::String&
 void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     const auto maxInputChannels = getTotalNumInputChannels();
-    inputChannelCount = maxInputChannels;
-
     const double targetMs = 2.0;
     interpolationSamples = juce::jlimit(16, 256, juce::roundToInt(sampleRate * (targetMs / 1000.0)));
-
-    expectedBlockSize = samplesPerBlock > 0 ? samplesPerBlock : getBlockSize();
-    if(expectedBlockSize <= 0) {
-        expectedBlockSize = 512;
-    }
-    const auto requestedAnalysisSpan = std::max(expectedBlockSize * 4, maxDelaySamples * 2);
-    analysisWindowSize = std::max(2048, static_cast<int>(juce::nextPowerOfTwo(requestedAnalysisSpan)));
-
-    delayEstimator.initialize(sampleRate);
-    delayEstimator.setDelayHistory(&delayHistory, maxDelaySamples);
-    delayEstimator.setAnalysisSize(expectedBlockSize, analysisWindowSize, maxInputChannels);
-    delayEstimator.setParameters(
-        referenceChannelParameter, analysisThresholdParameter, minimumConfidenceParameter, reverbRobustParameter);
-    delayEstimator.clear();
-
-    for(int channel = 0; channel < maxInputChannels; ++channel) {
-        delayEstimator.enableAnalysisForChannel(channel);
-    }
-
-    delayHistory.resize(maxInputChannels);
-
-    const auto block = static_cast<uint32_t>(expectedBlockSize);
-    const auto maxDelay = static_cast<uint32_t>(maxDelaySamples);
-    const auto interpTail = static_cast<uint32_t>(interpolationSamples);
-    const auto guard = block;
-
-    const auto need = maxDelay + block + guard + interpTail;
-    uint32_t ringBufferSize = 0;
-    if(core::isPow2(block)) {
-        ringBufferSize = core::chooseRingSize_pow2Blocks(need, block);
-    } else {
-        ringBufferSize = core::nextPowerOfTwo(need);
-    }
-    ringBufferSize = core::nextPowerOfTwo(ringBufferSize);
-
-    delayLine.allocate(inputChannelCount, ringBufferSize);
+    configureAnalysisPipeline(sampleRate, samplesPerBlock, maxInputChannels, true);
     publishUiState(compensationEnabledParameter == nullptr
                    || compensationEnabledParameter->load(std::memory_order_relaxed) >= 0.5f);
 }
@@ -208,6 +205,9 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     juce::ScopedNoDenormals noDenormals;
     auto totalNumInputChannels = getTotalNumInputChannels();
     auto totalNumOutputChannels = getTotalNumOutputChannels();
+
+    configureAnalysisPipeline(
+        getSampleRate() > 0.0 ? getSampleRate() : 44100.0, expectedBlockSize, totalNumInputChannels, false);
 
     // this is here to avoid screaming feedback
     for(auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i) {
@@ -316,12 +316,77 @@ const AudioPluginAudioProcessor::UiState& AudioPluginAudioProcessor::getUiState(
     return uiState;
 }
 
+void AudioPluginAudioProcessor::configureAnalysisPipeline(double sampleRate,
+                                                          int samplesPerBlock,
+                                                          int channelCount,
+                                                          bool forceRebuild)
+{
+    auto newExpectedBlockSize = samplesPerBlock > 0 ? samplesPerBlock : getBlockSize();
+    if(newExpectedBlockSize <= 0) {
+        newExpectedBlockSize = 512;
+    }
+
+    const auto requestedWindowSize = getSelectedAnalysisWindowSamples();
+    const auto blockCount = std::max(1,
+                                     static_cast<int>(core::ceilDiv(static_cast<uint32_t>(requestedWindowSize),
+                                                                    static_cast<uint32_t>(newExpectedBlockSize))));
+    const auto newAnalysisWindowSize = blockCount * newExpectedBlockSize;
+    const auto newMaxDelaySamples = std::max(1, newAnalysisWindowSize / 2);
+    const auto newInputChannelCount = std::max(0, channelCount);
+
+    if(! forceRebuild && expectedBlockSize == newExpectedBlockSize && analysisWindowSize == newAnalysisWindowSize
+       && maxDelaySamples == newMaxDelaySamples && inputChannelCount == newInputChannelCount) {
+        return;
+    }
+
+    expectedBlockSize = newExpectedBlockSize;
+    analysisWindowSize = newAnalysisWindowSize;
+    maxDelaySamples = newMaxDelaySamples;
+    inputChannelCount = newInputChannelCount;
+
+    delayEstimator.initialize(sampleRate);
+    delayEstimator.setDelayHistory(&delayHistory, maxDelaySamples);
+    delayEstimator.setAnalysisSize(expectedBlockSize, analysisWindowSize, inputChannelCount);
+    delayEstimator.setParameters(
+        referenceChannelParameter, analysisThresholdParameter, minimumConfidenceParameter, reverbRobustParameter);
+    delayEstimator.clear();
+
+    for(int channel = 0; channel < inputChannelCount; ++channel) {
+        delayEstimator.enableAnalysisForChannel(channel);
+    }
+
+    delayHistory.resize(inputChannelCount);
+
+    const auto block = static_cast<uint32_t>(expectedBlockSize);
+    const auto maxDelay = static_cast<uint32_t>(maxDelaySamples);
+    const auto interpTail = static_cast<uint32_t>(interpolationSamples);
+    const auto guard = block;
+
+    const auto need = maxDelay + block + guard + interpTail;
+    auto ringBufferSize = core::nextPowerOfTwo(need);
+    if(core::isPow2(block)) {
+        ringBufferSize = core::chooseRingSize_pow2Blocks(need, block);
+    }
+    ringBufferSize = core::nextPowerOfTwo(ringBufferSize);
+
+    delayLine.allocate(inputChannelCount, ringBufferSize);
+}
+
+int AudioPluginAudioProcessor::getSelectedAnalysisWindowSamples() const noexcept
+{
+    const auto optionIndex = analysisWindowParameter != nullptr
+                                 ? static_cast<int>(analysisWindowParameter->load(std::memory_order_relaxed))
+                                 : defaultAnalysisWindowIndex;
+    return getAnalysisWindowFromIndex(optionIndex);
+}
+
 void AudioPluginAudioProcessor::resetUiState() noexcept
 {
     uiState.sampleRateHz.store(44100.0f, std::memory_order_relaxed);
     uiState.analysisThreshold.store(0.02f, std::memory_order_relaxed);
     uiState.minimumConfidence.store(0.10f, std::memory_order_relaxed);
     uiState.alignmentErrorSamples.store(0.0f, std::memory_order_relaxed);
+    uiState.maximumAppliedDelaySamples.store(0.0f, std::memory_order_relaxed);
     uiState.preCorrelation.store(0.0f, std::memory_order_relaxed);
     uiState.postCorrelation.store(0.0f, std::memory_order_relaxed);
     uiState.inputChannelCount.store(0, std::memory_order_relaxed);
@@ -365,6 +430,7 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
         minimumConfidenceParameter != nullptr ? minimumConfidenceParameter->load(std::memory_order_relaxed) : 0.10f,
         std::memory_order_relaxed);
     uiState.alignmentErrorSamples.store(0.0f, std::memory_order_relaxed);
+    uiState.maximumAppliedDelaySamples.store(0.0f, std::memory_order_relaxed);
     uiState.inputChannelCount.store(inputChannelCount, std::memory_order_relaxed);
     uiState.referenceChannel.store(referenceChannel, std::memory_order_relaxed);
     uiState.analysisWindowSamples.store(analysisWindowSize, std::memory_order_relaxed);
@@ -381,6 +447,7 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
 
     float minimumArrival = std::numeric_limits<float>::max();
     float maximumArrival = std::numeric_limits<float>::lowest();
+    float maximumAppliedDelay = 0.0f;
     auto hasArrival = false;
 
     for(int channel = 0; channel < supportedChannelCount; ++channel) {
@@ -410,6 +477,7 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
             const auto arrival = analysisState.trackedLagSamples + appliedDelay;
             minimumArrival = std::min(minimumArrival, arrival);
             maximumArrival = std::max(maximumArrival, arrival);
+            maximumAppliedDelay = std::max(maximumAppliedDelay, appliedDelay);
             hasArrival = true;
         } else {
             channelState.trackedLagSamples.store(0.0f, std::memory_order_relaxed);
@@ -428,6 +496,7 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
     if(hasArrival) {
         uiState.alignmentErrorSamples.store(maximumArrival - minimumArrival, std::memory_order_relaxed);
     }
+    uiState.maximumAppliedDelaySamples.store(maximumAppliedDelay, std::memory_order_relaxed);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::createParameterLayout()
@@ -448,10 +517,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
                                                                  "Confidence Floor",
                                                                  juce::NormalisableRange<float>(0.0f, 0.95f, 0.01f),
                                                                  0.10f));
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {"analysisWindowSize", 5},
+                                                                  "Analysis Window",
+                                                                  createAnalysisWindowChoices(),
+                                                                  defaultAnalysisWindowIndex));
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID {"framesPerSecond", 6}, "Frames Per Second", createFramesPerSecondChoices(), 1));
     params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID {"invertMeasuredPolarity", 5}, "Invert Measured Polarity", false));
+        juce::ParameterID {"invertMeasuredPolarity", 7}, "Invert Measured Polarity", false));
     params.push_back(
-        std::make_unique<juce::AudioParameterBool>(juce::ParameterID {"reverbRobust", 6}, "Reverb Robust", false));
+        std::make_unique<juce::AudioParameterBool>(juce::ParameterID {"reverbRobust", 8}, "Reverb Robust", false));
 
     return {params.begin(), params.end()};
 }

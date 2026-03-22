@@ -32,6 +32,9 @@ private:
     void refreshTelemetry();
 
     [[nodiscard]] juce::String formatSamplesAndMilliseconds(float samples, float sampleRate, int decimals = 1) const;
+    [[nodiscard]] juce::String
+        formatDelayWithFrames(float samples, float sampleRate, double framesPerSecond, int sampleDecimals = 1) const;
+    [[nodiscard]] double getSelectedFramesPerSecond() const;
     [[nodiscard]] juce::String formatRms(float rms) const;
 
     AudioPluginAudioProcessor& processorRef;
@@ -46,6 +49,10 @@ private:
     juce::ToggleButton invertMeasuredPolarityToggle;
     juce::Label referenceChannelLabel;
     juce::ComboBox referenceChannelBox;
+    juce::Label analysisWindowLabel;
+    juce::ComboBox analysisWindowBox;
+    juce::Label framesPerSecondLabel;
+    juce::ComboBox framesPerSecondBox;
     juce::Label analysisThresholdLabel;
     juce::Slider analysisThresholdSlider;
     juce::Label minimumConfidenceLabel;
@@ -54,6 +61,8 @@ private:
     juce::Label maxRangeValueLabel;
 
     juce::Label overviewHeaderLabel;
+    juce::Label addedDelayTitleLabel;
+    juce::Label addedDelayValueLabel;
     juce::Label outputSkewTitleLabel;
     juce::Label outputSkewValueLabel;
     juce::Label analysisStateTitleLabel;
@@ -87,6 +96,8 @@ private:
     std::unique_ptr<ButtonAttachment> reverbRobustAttachment;
     std::unique_ptr<ButtonAttachment> invertMeasuredPolarityAttachment;
     std::unique_ptr<ComboBoxAttachment> referenceChannelAttachment;
+    std::unique_ptr<ComboBoxAttachment> analysisWindowAttachment;
+    std::unique_ptr<ComboBoxAttachment> framesPerSecondAttachment;
     std::unique_ptr<SliderAttachment> analysisThresholdAttachment;
     std::unique_ptr<SliderAttachment> minimumConfidenceAttachment;
 

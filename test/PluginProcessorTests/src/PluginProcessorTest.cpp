@@ -153,6 +153,8 @@ TEST_CASE("constructor sets up cleaned parameter defaults")
     CHECK(plugin.referenceChannelParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.analysisThresholdParameter->load(std::memory_order_relaxed) == doctest::Approx(0.02f).epsilon(EPS));
     CHECK(plugin.minimumConfidenceParameter->load(std::memory_order_relaxed) == doctest::Approx(0.10f).epsilon(EPS));
+    CHECK(plugin.analysisWindowParameter->load(std::memory_order_relaxed) == doctest::Approx(3.0f).epsilon(EPS));
+    CHECK(plugin.framesPerSecondParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(plugin.invertMeasuredPolarityParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.reverbRobustParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
@@ -189,6 +191,31 @@ TEST_CASE("prepareToPlay initializes GCC-PHAT analysis and delay line state")
     CHECK(plugin.delayLine.internalBuffer.getNumChannels() == totalNumInputChannels);
 }
 
+TEST_CASE("prepareToPlay maps the selected analysis window to compensation range")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor plugin;
+    const auto sampleRate = 48000.0;
+    const auto samplesPerBlock = 128;
+
+    plugin.analysisWindowParameter->store(1.0f, std::memory_order_relaxed);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    CHECK(plugin.analysisWindowSize == 1024);
+    CHECK(plugin.maxDelaySamples == 512);
+
+    plugin.analysisWindowParameter->store(0.0f, std::memory_order_relaxed);
+    juce::AudioBuffer<float> buffer(2, samplesPerBlock);
+    fillRamp(buffer);
+    juce::MidiBuffer midi;
+    plugin.processBlock(buffer, midi);
+
+    CHECK(plugin.analysisWindowSize == 512);
+    CHECK(plugin.maxDelaySamples == 256);
+    CHECK(plugin.getUiState().analysisWindowSamples.load(std::memory_order_relaxed) == 512);
+    CHECK(plugin.getUiState().maxDelaySamples.load(std::memory_order_relaxed) == 256);
+}
+
 TEST_CASE("processBlock preserves the dry input when compensation is disabled")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
@@ -212,6 +239,41 @@ TEST_CASE("processBlock preserves the dry input when compensation is disabled")
 
     CHECK(buffer.getSample(0, 20) == doctest::Approx(original.getSample(0, 20)).epsilon(EPS));
     CHECK(buffer.getSample(1, 20) == doctest::Approx(original.getSample(1, 20)).epsilon(EPS));
+}
+
+TEST_CASE("ui state keeps output skew separate from added delay")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor plugin;
+
+    const int channels = 2;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+
+    plugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
+    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
+    juce::MidiBuffer midi;
+
+    for(int pass = 0; pass < 40; ++pass) {
+        writeImpulsePair(buffer, 32, 44);
+        plugin.processBlock(buffer, midi);
+    }
+
+    const auto& uiState = plugin.getUiState();
+    CHECK(uiState.alignmentErrorSamples.load(std::memory_order_relaxed) > 11.5f);
+    CHECK(uiState.maximumAppliedDelaySamples.load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
+
+    plugin.compensationEnabledParameter->store(1.0f, std::memory_order_relaxed);
+    for(int pass = 0; pass < 4; ++pass) {
+        writeImpulsePair(buffer, 32, 44);
+        plugin.processBlock(buffer, midi);
+    }
+
+    CHECK(uiState.maximumAppliedDelaySamples.load(std::memory_order_relaxed) > 11.5f);
+    CHECK(uiState.alignmentErrorSamples.load(std::memory_order_relaxed) < 0.5f);
 }
 
 TEST_CASE("processBlock learns delay and aligns the reference channel when target is late")

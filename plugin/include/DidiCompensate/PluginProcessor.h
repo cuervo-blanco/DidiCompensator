@@ -36,6 +36,7 @@ public:
         std::atomic<float> analysisThreshold {0.02f};
         std::atomic<float> minimumConfidence {0.10f};
         std::atomic<float> alignmentErrorSamples {0.0f};
+        std::atomic<float> maximumAppliedDelaySamples {0.0f};
         std::atomic<float> preCorrelation {0.0f};
         std::atomic<float> postCorrelation {0.0f};
         std::atomic<int> inputChannelCount {0};
@@ -90,6 +91,8 @@ private:
                                                     int firstChannel,
                                                     int secondChannel,
                                                     bool* valid = nullptr) const noexcept;
+    void configureAnalysisPipeline(double sampleRate, int samplesPerBlock, int channelCount, bool forceRebuild);
+    [[nodiscard]] int getSelectedAnalysisWindowSamples() const noexcept;
     void publishUiState(bool compensationEnabled) noexcept;
     void resetUiState() noexcept;
 
@@ -102,7 +105,7 @@ private:
     UiState uiState;
 
     int expectedBlockSize {512};
-    int analysisWindowSize {2048};
+    int analysisWindowSize {4096};
     int maxDelaySamples {2048};
     int interpolationSamples {96};
     int inputChannelCount {0};
@@ -111,6 +114,8 @@ private:
     std::atomic<float>* referenceChannelParameter {nullptr};
     std::atomic<float>* analysisThresholdParameter {nullptr};
     std::atomic<float>* minimumConfidenceParameter {nullptr};
+    std::atomic<float>* analysisWindowParameter {nullptr};
+    std::atomic<float>* framesPerSecondParameter {nullptr};
     std::atomic<float>* invertMeasuredPolarityParameter {nullptr};
     std::atomic<float>* reverbRobustParameter {nullptr};
 

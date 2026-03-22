@@ -46,13 +46,34 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     referenceChannelBox.addItem("Channel 2", 2);
     addAndMakeVisible(referenceChannelBox);
 
+    analysisWindowLabel.setText("Analysis window", juce::dontSendNotification);
+    configureLabel(analysisWindowLabel, 13.0f, true);
+    analysisWindowBox.addItem("512 samples", 1);
+    analysisWindowBox.addItem("1024 samples", 2);
+    analysisWindowBox.addItem("2048 samples", 3);
+    analysisWindowBox.addItem("4096 samples", 4);
+    addAndMakeVisible(analysisWindowBox);
+
+    framesPerSecondLabel.setText("Frame rate", juce::dontSendNotification);
+    configureLabel(framesPerSecondLabel, 13.0f, true);
+    framesPerSecondBox.addItem("23.976 fps", 1);
+    framesPerSecondBox.addItem("24 fps", 2);
+    framesPerSecondBox.addItem("25 fps", 3);
+    framesPerSecondBox.addItem("29.97 fps", 4);
+    framesPerSecondBox.addItem("30 fps", 5);
+    addAndMakeVisible(framesPerSecondBox);
+
     analysisThresholdLabel.setText("Signal threshold", juce::dontSendNotification);
     configureLabel(analysisThresholdLabel, 13.0f, true);
     configureSlider(analysisThresholdSlider, " RMS");
 
     minimumConfidenceLabel.setText("Confidence floor", juce::dontSendNotification);
     configureLabel(minimumConfidenceLabel, 13.0f, true);
-    configureSlider(minimumConfidenceSlider, "");
+    configureSlider(minimumConfidenceSlider, " %");
+    minimumConfidenceSlider.textFromValueFunction = [](double value) { return juce::String(value * 100.0, 0) + " %"; };
+    minimumConfidenceSlider.valueFromTextFunction = [](const juce::String& text) {
+        return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
+    };
 
     maxRangeLabel.setText("Compensation range", juce::dontSendNotification);
     configureLabel(maxRangeLabel, 13.0f, true);
@@ -61,9 +82,14 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     overviewHeaderLabel.setText("Alignment Overview", juce::dontSendNotification);
     configureLabel(overviewHeaderLabel, 18.0f, true);
 
+    addedDelayTitleLabel.setText("Added delay", juce::dontSendNotification);
+    configureLabel(addedDelayTitleLabel, 13.0f, true);
+    configureValueLabel(addedDelayValueLabel, 19.0f);
+    addedDelayValueLabel.setJustificationType(juce::Justification::topLeft);
+
     outputSkewTitleLabel.setText("Output skew", juce::dontSendNotification);
     configureLabel(outputSkewTitleLabel, 13.0f, true);
-    configureValueLabel(outputSkewValueLabel, 22.0f);
+    configureValueLabel(outputSkewValueLabel, 14.0f);
 
     analysisStateTitleLabel.setText("Analyzer", juce::dontSendNotification);
     configureLabel(analysisStateTitleLabel, 13.0f, true);
@@ -96,6 +122,8 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(maxRangeLabel);
     addAndMakeVisible(maxRangeValueLabel);
     addAndMakeVisible(overviewHeaderLabel);
+    addAndMakeVisible(addedDelayTitleLabel);
+    addAndMakeVisible(addedDelayValueLabel);
     addAndMakeVisible(outputSkewTitleLabel);
     addAndMakeVisible(outputSkewValueLabel);
     addAndMakeVisible(analysisStateTitleLabel);
@@ -108,6 +136,10 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(polarityStateValueLabel);
     addAndMakeVisible(correlationTitleLabel);
     addAndMakeVisible(correlationValueLabel);
+    addAndMakeVisible(analysisWindowLabel);
+    addAndMakeVisible(analysisWindowBox);
+    addAndMakeVisible(framesPerSecondLabel);
+    addAndMakeVisible(framesPerSecondBox);
     addAndMakeVisible(analysisThresholdSlider);
     addAndMakeVisible(minimumConfidenceSlider);
 
@@ -163,6 +195,9 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         std::make_unique<ButtonAttachment>(parameters, "invertMeasuredPolarity", invertMeasuredPolarityToggle);
     referenceChannelAttachment =
         std::make_unique<ComboBoxAttachment>(parameters, "referenceChannel", referenceChannelBox);
+    analysisWindowAttachment =
+        std::make_unique<ComboBoxAttachment>(parameters, "analysisWindowSize", analysisWindowBox);
+    framesPerSecondAttachment = std::make_unique<ComboBoxAttachment>(parameters, "framesPerSecond", framesPerSecondBox);
     analysisThresholdAttachment =
         std::make_unique<SliderAttachment>(parameters, "analysisThreshold", analysisThresholdSlider);
     minimumConfidenceAttachment =
@@ -301,7 +336,7 @@ void AudioPluginAudioProcessorEditor::resized()
     controlsCardBounds = contentBounds.removeFromLeft(280);
     contentBounds.removeFromLeft(14);
 
-    overviewCardBounds = contentBounds.removeFromTop(256);
+    overviewCardBounds = contentBounds.removeFromTop(272);
     contentBounds.removeFromTop(14);
     auto channelArea = contentBounds;
     channelCardBounds[0] = channelArea.removeFromLeft(channelArea.getWidth() / 2);
@@ -310,34 +345,56 @@ void AudioPluginAudioProcessorEditor::resized()
 
     auto controlsBounds = controlsCardBounds.reduced(20);
     controlsHeaderLabel.setBounds(controlsBounds.removeFromTop(28));
-    controlsBounds.removeFromTop(12);
+    controlsBounds.removeFromTop(10);
     compensationToggle.setBounds(controlsBounds.removeFromTop(28));
-    controlsBounds.removeFromTop(12);
+    controlsBounds.removeFromTop(8);
     reverbRobustToggle.setBounds(controlsBounds.removeFromTop(28));
-    controlsBounds.removeFromTop(12);
+    controlsBounds.removeFromTop(8);
     invertMeasuredPolarityToggle.setBounds(controlsBounds.removeFromTop(28));
     controlsBounds.removeFromTop(12);
-    referenceChannelLabel.setBounds(controlsBounds.removeFromTop(20));
-    referenceChannelBox.setBounds(controlsBounds.removeFromTop(28));
-    controlsBounds.removeFromTop(16);
+
+    auto routingHeaderRow = controlsBounds.removeFromTop(18);
+    auto routingValueRow = controlsBounds.removeFromTop(28);
+    auto leftRoutingLabel = routingHeaderRow.removeFromLeft((routingHeaderRow.getWidth() - 12) / 2);
+    routingHeaderRow.removeFromLeft(12);
+    referenceChannelLabel.setBounds(leftRoutingLabel);
+    framesPerSecondLabel.setBounds(routingHeaderRow);
+    auto leftRoutingValue = routingValueRow.removeFromLeft((routingValueRow.getWidth() - 12) / 2);
+    routingValueRow.removeFromLeft(12);
+    referenceChannelBox.setBounds(leftRoutingValue);
+    framesPerSecondBox.setBounds(routingValueRow);
+    controlsBounds.removeFromTop(12);
+
     analysisThresholdLabel.setBounds(controlsBounds.removeFromTop(20));
     analysisThresholdSlider.setBounds(controlsBounds.removeFromTop(44));
-    controlsBounds.removeFromTop(12);
+    controlsBounds.removeFromTop(10);
     minimumConfidenceLabel.setBounds(controlsBounds.removeFromTop(20));
     minimumConfidenceSlider.setBounds(controlsBounds.removeFromTop(44));
-    controlsBounds.removeFromTop(18);
-    maxRangeLabel.setBounds(controlsBounds.removeFromTop(20));
-    maxRangeValueLabel.setBounds(controlsBounds.removeFromTop(22));
+    controlsBounds.removeFromTop(12);
+
+    auto analysisHeaderRow = controlsBounds.removeFromTop(18);
+    auto analysisValueRow = controlsBounds.removeFromTop(28);
+    auto leftAnalysisLabel = analysisHeaderRow.removeFromLeft((analysisHeaderRow.getWidth() - 12) / 2);
+    analysisHeaderRow.removeFromLeft(12);
+    analysisWindowLabel.setBounds(leftAnalysisLabel);
+    maxRangeLabel.setBounds(analysisHeaderRow);
+    auto leftAnalysisValue = analysisValueRow.removeFromLeft((analysisValueRow.getWidth() - 12) / 2);
+    analysisValueRow.removeFromLeft(12);
+    analysisWindowBox.setBounds(leftAnalysisValue);
+    maxRangeValueLabel.setBounds(analysisValueRow);
 
     auto overviewBounds = overviewCardBounds.reduced(20);
     overviewHeaderLabel.setBounds(overviewBounds.removeFromTop(28));
     overviewBounds.removeFromTop(8);
 
-    auto summaryBounds = overviewBounds.removeFromTop(100);
+    auto summaryBounds = overviewBounds.removeFromTop(112);
     auto skewBounds =
         summaryBounds.removeFromLeft(juce::roundToInt(static_cast<float>(summaryBounds.getWidth()) * 0.42f));
-    outputSkewTitleLabel.setBounds(skewBounds.removeFromTop(22));
-    outputSkewValueLabel.setBounds(skewBounds.removeFromTop(42));
+    addedDelayTitleLabel.setBounds(skewBounds.removeFromTop(22));
+    addedDelayValueLabel.setBounds(skewBounds.removeFromTop(48));
+    skewBounds.removeFromTop(6);
+    outputSkewTitleLabel.setBounds(skewBounds.removeFromTop(16));
+    outputSkewValueLabel.setBounds(skewBounds.removeFromTop(18));
 
     auto metricsBounds = summaryBounds;
     auto topMetrics = metricsBounds.removeFromTop(46);
@@ -426,6 +483,40 @@ juce::String
     return juce::String(samples, decimals) + " smp | " + juce::String(milliseconds, 2) + " ms";
 }
 
+juce::String AudioPluginAudioProcessorEditor::formatDelayWithFrames(float samples,
+                                                                    float sampleRate,
+                                                                    double framesPerSecond,
+                                                                    int sampleDecimals) const
+{
+    const auto milliseconds = sampleRate > 0.0f ? (1000.0f * samples / sampleRate) : 0.0f;
+    const auto frameCount = sampleRate > 0.0f && framesPerSecond > 0.0
+                                ? (static_cast<double>(samples) / static_cast<double>(sampleRate)) * framesPerSecond
+                                : 0.0;
+    const auto fpsText = std::abs(framesPerSecond - std::round(framesPerSecond)) < 1.0e-6
+                             ? juce::String(framesPerSecond, 0)
+                             : juce::String(framesPerSecond, 3);
+    return juce::String(samples, sampleDecimals) + " smp | " + juce::String(milliseconds, 2) + " ms\n"
+           + juce::String(frameCount, 2) + " fr @ " + fpsText + " fps";
+}
+
+double AudioPluginAudioProcessorEditor::getSelectedFramesPerSecond() const
+{
+    switch(framesPerSecondBox.getSelectedId()) {
+        case 1:
+            return 23.976;
+        case 2:
+            return 24.0;
+        case 3:
+            return 25.0;
+        case 4:
+            return 29.97;
+        case 5:
+            return 30.0;
+        default:
+            return 24.0;
+    }
+}
+
 juce::String AudioPluginAudioProcessorEditor::formatRms(float rms) const
 {
     const auto decibels = juce::Decibels::gainToDecibels(std::max(rms, 1.0e-6f), -100.0f);
@@ -441,6 +532,7 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto compensationEnabled = state.compensationEnabled.load(std::memory_order_relaxed);
     const auto invertMeasuredPolarityEnabled = state.invertMeasuredPolarityEnabled.load(std::memory_order_relaxed);
     const auto alignmentError = state.alignmentErrorSamples.load(std::memory_order_relaxed);
+    const auto maximumAppliedDelay = state.maximumAppliedDelaySamples.load(std::memory_order_relaxed);
     const auto minimumConfidence = state.minimumConfidence.load(std::memory_order_relaxed);
     const auto analysisWindow = state.analysisWindowSamples.load(std::memory_order_relaxed);
     const auto maxDelaySamples = state.maxDelaySamples.load(std::memory_order_relaxed);
@@ -448,6 +540,7 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto postCorrelationAvailable = state.postCorrelationAvailable.load(std::memory_order_relaxed);
     const auto reverbRobustEnabled = state.reverbRobustEnabled.load(std::memory_order_relaxed);
     const auto measuredChannel = referenceChannel == 0 ? 1 : 0;
+    const auto framesPerSecond = getSelectedFramesPerSecond();
 
     juce::String polarityStateText {"Waiting for estimate"};
     auto polarityStateColour = juce::Colour::fromRGB(205, 226, 229);
@@ -587,7 +680,10 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     }
 
     statusLabel.setColour(juce::Label::textColourId, statusColour.brighter(0.8f));
-    outputSkewValueLabel.setText(formatSamplesAndMilliseconds(alignmentError, sampleRate), juce::dontSendNotification);
+    addedDelayValueLabel.setText(formatDelayWithFrames(maximumAppliedDelay, sampleRate, framesPerSecond, 2),
+                                 juce::dontSendNotification);
+    outputSkewValueLabel.setText(formatSamplesAndMilliseconds(alignmentError, sampleRate, 2),
+                                 juce::dontSendNotification);
     analysisStateValueLabel.setText(
         analysisPrimed ? (reverbRobustEnabled ? "Primed | robust mode | floor " : "Primed | standard mode | floor ")
                              + juce::String(minimumConfidence * 100.0f, 0) + "%"
