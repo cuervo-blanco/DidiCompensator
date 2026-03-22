@@ -216,6 +216,103 @@ TEST_CASE("prepareToPlay maps the selected analysis window to compensation range
     CHECK(plugin.getUiState().maxDelaySamples.load(std::memory_order_relaxed) == 256);
 }
 
+TEST_CASE("plugin state round-trips through JSON serialization")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor sourcePlugin;
+    sourcePlugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
+    sourcePlugin.referenceChannelParameter->store(1.0f, std::memory_order_relaxed);
+    sourcePlugin.analysisThresholdParameter->store(0.083f, std::memory_order_relaxed);
+    sourcePlugin.minimumConfidenceParameter->store(0.64f, std::memory_order_relaxed);
+    sourcePlugin.analysisWindowParameter->store(2.0f, std::memory_order_relaxed);
+    sourcePlugin.framesPerSecondParameter->store(3.0f, std::memory_order_relaxed);
+    sourcePlugin.invertMeasuredPolarityParameter->store(1.0f, std::memory_order_relaxed);
+    sourcePlugin.reverbRobustParameter->store(1.0f, std::memory_order_relaxed);
+
+    juce::MemoryBlock stateData;
+    sourcePlugin.getStateInformation(stateData);
+
+    juce::var parsedState;
+    const auto parseResult = juce::JSON::parse(
+        juce::String::fromUTF8(static_cast<const char*>(stateData.getData()), (int) stateData.getSize()), parsedState);
+    CHECK(parseResult.wasOk());
+    CHECK(parsedState.isObject());
+    CHECK(parsedState.getDynamicObject()->hasProperty("pluginName"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("analysisWindowIndex"));
+
+    audio_plugin::AudioPluginAudioProcessor restoredPlugin;
+    restoredPlugin.setStateInformation(stateData.getData(), (int) stateData.getSize());
+
+    CHECK(restoredPlugin.compensationEnabledParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(restoredPlugin.referenceChannelParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.analysisThresholdParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(0.083f).epsilon(EPS));
+    CHECK(restoredPlugin.minimumConfidenceParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(0.64f).epsilon(EPS));
+    CHECK(restoredPlugin.analysisWindowParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(2.0f).epsilon(EPS));
+    CHECK(restoredPlugin.framesPerSecondParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(3.0f).epsilon(EPS));
+    CHECK(restoredPlugin.invertMeasuredPolarityParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.reverbRobustParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
+}
+
+TEST_CASE("plugin state still restores from legacy XML")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor sourcePlugin;
+
+    auto legacyState = sourcePlugin.getValueTreeState().copyState();
+    const auto setLegacyValue = [&](juce::StringRef parameterId, const juce::var& value) {
+        for(auto child : legacyState) {
+            if(child["id"].toString() == parameterId) {
+                child.setProperty("value", value, nullptr);
+                return;
+            }
+        }
+
+        FAIL_CHECK("Missing legacy parameter entry");
+    };
+
+    setLegacyValue("compensationEnabled", 1.0f);
+    setLegacyValue("referenceChannel", 1.0f);
+    setLegacyValue("analysisThreshold", 0.051f);
+    setLegacyValue("minimumConfidence", 0.42f);
+    setLegacyValue("analysisWindowSize", 1.0f);
+    setLegacyValue("framesPerSecond", 4.0f);
+    setLegacyValue("invertMeasuredPolarity", 0.0f);
+    setLegacyValue("reverbRobust", 1.0f);
+
+    juce::MemoryBlock legacyStateData;
+    if(auto xmlState = legacyState.createXml()) {
+        juce::AudioProcessor::copyXmlToBinary(*xmlState, legacyStateData);
+    }
+
+    REQUIRE(legacyStateData.getSize() > 0);
+
+    audio_plugin::AudioPluginAudioProcessor restoredPlugin;
+    restoredPlugin.setStateInformation(legacyStateData.getData(), (int) legacyStateData.getSize());
+
+    CHECK(restoredPlugin.compensationEnabledParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.referenceChannelParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.analysisThresholdParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(0.051f).epsilon(EPS));
+    CHECK(restoredPlugin.minimumConfidenceParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(0.42f).epsilon(EPS));
+    CHECK(restoredPlugin.analysisWindowParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.framesPerSecondParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(4.0f).epsilon(EPS));
+    CHECK(restoredPlugin.invertMeasuredPolarityParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(restoredPlugin.reverbRobustParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
+}
+
 TEST_CASE("processBlock preserves the dry input when compensation is disabled")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;

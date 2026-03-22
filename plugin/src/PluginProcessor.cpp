@@ -1,3 +1,4 @@
+#include "DidiCompensate/JsonSerializer.h"
 #include "DidiCompensate/PluginProcessor.h"
 #include "DidiCompensate/PluginEditor.h"
 #include "DidiCompensate/core/Utils.h"
@@ -292,17 +293,23 @@ juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor()
 
 void AudioPluginAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
-    if(auto stateXml = parameterState.copyState().createXml()) {
-        copyXmlToBinary(*stateXml, destData);
-    }
+    juce::MemoryOutputStream outputStream {destData, true};
+    JsonSerializer::serialize(parameterState, outputStream);
 }
 
 void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
-    if(auto xmlState = getXmlFromBinary(data, sizeInBytes)) {
-        if(xmlState->hasTagName(parameterState.state.getType())) {
-            parameterState.replaceState(juce::ValueTree::fromXml(*xmlState));
+    juce::MemoryInputStream jsonInput {data, static_cast<size_t>(sizeInBytes), false};
+    const auto jsonResult = JsonSerializer::deserialize(jsonInput, parameterState);
+    if(jsonResult.failed()) {
+        if(auto xmlState = getXmlFromBinary(data, sizeInBytes)) {
+            if(xmlState->hasTagName(parameterState.state.getType())) {
+                parameterState.replaceState(juce::ValueTree::fromXml(*xmlState));
+                return;
+            }
         }
+
+        DBG("State restore failed: " + jsonResult.getErrorMessage());
     }
 }
 
