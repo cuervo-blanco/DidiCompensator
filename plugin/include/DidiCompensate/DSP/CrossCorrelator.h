@@ -9,6 +9,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include <atomic>
+#include <complex>
 #include <vector>
 
 namespace audio_plugin::dsp {
@@ -33,7 +34,8 @@ public:
     void setAnalysisSize(int blockSize, int windowSize, int channelCount);
     void setParameters(const std::atomic<float>* referenceChannelParameter,
                        const std::atomic<float>* analysisThresholdParameter,
-                       const std::atomic<float>* minimumConfidenceParameter);
+                       const std::atomic<float>* minimumConfidenceParameter,
+                       const std::atomic<float>* reverbRobustParameter);
     void clear();
 
     void enableAnalysisForChannel(int channel);
@@ -62,13 +64,17 @@ private:
     [[nodiscard]] int clampReferenceChannel() const;
     [[nodiscard]] float getCurrentAnalysisThreshold() const;
     [[nodiscard]] float getCurrentMinimumConfidence() const;
+    [[nodiscard]] bool isRobustModeEnabled() const;
     [[nodiscard]] float calculateRms(const float* samples, int numSamples) const;
     [[nodiscard]] float estimateSubSampleOffset(const std::vector<float>& correlationCurve, int peakIndex) const;
+    void resetCoherenceState();
+    void resetTrackingState();
 
     core::DelayHistory* delayHistory {nullptr};
     const std::atomic<float>* referenceChannelParameter {nullptr};
     const std::atomic<float>* analysisThresholdParameter {nullptr};
     const std::atomic<float>* minimumConfidenceParameter {nullptr};
+    const std::atomic<float>* reverbRobustParameter {nullptr};
     float defaultAnalysisThreshold {0.02f};
     float defaultMinimumConfidence {0.1f};
     int defaultReferenceChannel {0};
@@ -87,9 +93,15 @@ private:
     juce::Array<float> lastRmsByChannel;
     juce::Array<bool> signalDetectedByChannel;
     juce::Array<bool> acceptedEstimateByChannel;
+    juce::Array<bool> trackedLagInitializedByChannel;
     core::AnalysisBuffer analysisBuffer;
     juce::dsp::FFT fft {1};
     juce::HeapBlock<juce::dsp::Complex<float>> referenceTimeData, targetTimeData, referenceSpectrum, targetSpectrum,
         crossSpectrum, correlationSpectrum;
+    std::vector<std::vector<float>> smoothedReferenceAutoPowerByChannel;
+    std::vector<std::vector<float>> smoothedTargetAutoPowerByChannel;
+    std::vector<std::vector<std::complex<float>>> smoothedCrossPowerByChannel;
+    int lastReferenceChannel {-1};
+    bool lastRobustModeEnabled {false};
 };
 } // namespace audio_plugin::dsp
