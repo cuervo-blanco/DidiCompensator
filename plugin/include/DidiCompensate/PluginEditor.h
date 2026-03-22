@@ -54,6 +54,8 @@ private:
     juce::ToggleButton invertMeasuredPolarityToggle;
     juce::Label referenceChannelLabel;
     juce::ComboBox referenceChannelBox;
+    juce::Label phaseAssistLabel;
+    juce::ComboBox phaseAssistBox;
     juce::Label analysisWindowLabel;
     juce::ComboBox analysisWindowBox;
     juce::Label framesPerSecondLabel;
@@ -103,6 +105,7 @@ private:
     std::unique_ptr<ButtonAttachment> reverbRobustAttachment;
     std::unique_ptr<ButtonAttachment> invertMeasuredPolarityAttachment;
     std::unique_ptr<ComboBoxAttachment> referenceChannelAttachment;
+    std::unique_ptr<ComboBoxAttachment> phaseAssistAttachment;
     std::unique_ptr<ComboBoxAttachment> analysisWindowAttachment;
     std::unique_ptr<ComboBoxAttachment> framesPerSecondAttachment;
     std::unique_ptr<SliderAttachment> analysisThresholdAttachment;

@@ -10,6 +10,7 @@ The plugin now includes a `Quick guide` area in the editor. Hover a control or r
 
 - `Enable compensation`: turns delay compensation on or off while the analyzer keeps listening.
 - `Reverb robust mode`: makes the tracker favor the direct sound and resist reflections or wet reverb.
+- `Phase assist`: optional post-delay phase correction. `Broad` uses one gentle all-pass section; `Cascade` uses a two-band all-pass chain for more complex residual mismatch.
 - `Invert measured path polarity`: manually flips the measured path if polarity looks wrong.
 - `Reference channel`: chooses which input path acts as the timing anchor.
 - `Frame rate`: converts added delay into film frames for the display only.

@@ -3,7 +3,6 @@
 #include <juce_core/juce_core.h>
 
 #include <array>
-#include <string>
 
 namespace audio_plugin {
 namespace {
@@ -15,9 +14,10 @@ namespace {
     constexpr auto framesPerSecondId = "framesPerSecond";
     constexpr auto invertMeasuredPolarityId = "invertMeasuredPolarity";
     constexpr auto reverbRobustId = "reverbRobust";
+    constexpr auto phaseAssistModeId = "phaseAssistMode";
 
     struct SerializablePluginState {
-        std::string pluginName {JucePlugin_Name};
+        juce::String pluginName {JucePlugin_Name};
         bool compensationEnabled {true};
         int referenceChannel {0};
         float analysisThreshold {0.02f};
@@ -26,23 +26,7 @@ namespace {
         int framesPerSecondIndex {1};
         bool invertMeasuredPolarity {false};
         bool reverbRobust {false};
-
-        static constexpr int marshallingVersion = 1;
-
-        template <typename Archive, typename T>
-        static void serialise(Archive& archive, T& state)
-        {
-            using namespace juce;
-            archive(named("pluginName", state.pluginName),
-                    named("compensationEnabled", state.compensationEnabled),
-                    named("referenceChannel", state.referenceChannel),
-                    named("analysisThreshold", state.analysisThreshold),
-                    named("minimumConfidence", state.minimumConfidence),
-                    named("analysisWindowIndex", state.analysisWindowIndex),
-                    named("framesPerSecondIndex", state.framesPerSecondIndex),
-                    named("invertMeasuredPolarity", state.invertMeasuredPolarity),
-                    named("reverbRobust", state.reverbRobust));
-        }
+        int phaseAssistModeIndex {0};
     };
 
     float readFloatParameter(const juce::AudioProcessorValueTreeState& parameters,
@@ -67,7 +51,56 @@ namespace {
         state.framesPerSecondIndex = juce::roundToInt(readFloatParameter(parameters, framesPerSecondId, 1.0f));
         state.invertMeasuredPolarity = readFloatParameter(parameters, invertMeasuredPolarityId, 0.0f) >= 0.5f;
         state.reverbRobust = readFloatParameter(parameters, reverbRobustId, 0.0f) >= 0.5f;
+        state.phaseAssistModeIndex = juce::roundToInt(readFloatParameter(parameters, phaseAssistModeId, 0.0f));
         return state;
+    }
+
+    juce::var readPropertyOrDefault(const juce::DynamicObject* object,
+                                    const juce::Identifier& propertyName,
+                                    juce::var fallbackValue)
+    {
+        if(object != nullptr && object->hasProperty(propertyName)) {
+            return object->getProperty(propertyName);
+        }
+
+        return fallbackValue;
+    }
+
+    juce::var createSerializedVar(const SerializablePluginState& state)
+    {
+        auto serializedState = juce::DynamicObject::Ptr(new juce::DynamicObject());
+        serializedState->setProperty("pluginName", state.pluginName);
+        serializedState->setProperty("compensationEnabled", state.compensationEnabled);
+        serializedState->setProperty("referenceChannel", state.referenceChannel);
+        serializedState->setProperty("analysisThreshold", state.analysisThreshold);
+        serializedState->setProperty("minimumConfidence", state.minimumConfidence);
+        serializedState->setProperty("analysisWindowIndex", state.analysisWindowIndex);
+        serializedState->setProperty("framesPerSecondIndex", state.framesPerSecondIndex);
+        serializedState->setProperty("invertMeasuredPolarity", state.invertMeasuredPolarity);
+        serializedState->setProperty("reverbRobust", state.reverbRobust);
+        serializedState->setProperty("phaseAssistModeIndex", state.phaseAssistModeIndex);
+        return juce::var(serializedState.get());
+    }
+
+    juce::Result parseSerializableState(const juce::var& parsedResult, SerializablePluginState& state)
+    {
+        const auto* object = parsedResult.getDynamicObject();
+        if(object == nullptr) {
+            return juce::Result::fail("Failed to parse plugin parameters from JSON");
+        }
+
+        state.pluginName = readPropertyOrDefault(object, "pluginName", JucePlugin_Name).toString();
+        state.compensationEnabled = static_cast<bool>(readPropertyOrDefault(object, "compensationEnabled", true));
+        state.referenceChannel = static_cast<int>(readPropertyOrDefault(object, "referenceChannel", 0));
+        state.analysisThreshold = static_cast<float>(double(readPropertyOrDefault(object, "analysisThreshold", 0.02)));
+        state.minimumConfidence = static_cast<float>(double(readPropertyOrDefault(object, "minimumConfidence", 0.10)));
+        state.analysisWindowIndex = static_cast<int>(readPropertyOrDefault(object, "analysisWindowIndex", 3));
+        state.framesPerSecondIndex = static_cast<int>(readPropertyOrDefault(object, "framesPerSecondIndex", 1));
+        state.invertMeasuredPolarity =
+            static_cast<bool>(readPropertyOrDefault(object, "invertMeasuredPolarity", false));
+        state.reverbRobust = static_cast<bool>(readPropertyOrDefault(object, "reverbRobust", false));
+        state.phaseAssistModeIndex = static_cast<int>(readPropertyOrDefault(object, "phaseAssistModeIndex", 0));
+        return juce::Result::ok();
     }
 
     juce::Result applyParameterValue(juce::AudioProcessorValueTreeState& parameters,
@@ -89,7 +122,7 @@ namespace {
             return juce::Result::fail("State belongs to a different plugin");
         }
 
-        const std::array<juce::Result, 8> results {
+        const std::array<juce::Result, 9> results {
             applyParameterValue(parameters, compensationEnabledId, state.compensationEnabled ? 1.0f : 0.0f),
             applyParameterValue(parameters, referenceChannelId, static_cast<float>(state.referenceChannel)),
             applyParameterValue(parameters, analysisThresholdId, state.analysisThreshold),
@@ -98,6 +131,7 @@ namespace {
             applyParameterValue(parameters, framesPerSecondId, static_cast<float>(state.framesPerSecondIndex)),
             applyParameterValue(parameters, invertMeasuredPolarityId, state.invertMeasuredPolarity ? 1.0f : 0.0f),
             applyParameterValue(parameters, reverbRobustId, state.reverbRobust ? 1.0f : 0.0f),
+            applyParameterValue(parameters, phaseAssistModeId, static_cast<float>(state.phaseAssistModeIndex)),
         };
 
         for(const auto& result : results) {
@@ -113,14 +147,10 @@ namespace {
 void JsonSerializer::serialize(const juce::AudioProcessorValueTreeState& parameters, juce::OutputStream& output)
 {
     const auto stateToSerialize = createSerializableState(parameters);
-    const auto json = juce::ToVar::convert(stateToSerialize);
-    if(! json.has_value()) {
-        return;
-    }
 
     juce::JSON::writeToStream(
         output,
-        *json,
+        createSerializedVar(stateToSerialize),
         juce::JSON::FormatOptions {}.withSpacing(juce::JSON::Spacing::multiLine).withMaxDecimalPlaces(4));
 }
 
@@ -132,12 +162,13 @@ juce::Result JsonSerializer::deserialize(juce::InputStream& input, juce::AudioPr
         return parseResult;
     }
 
-    const auto parsedState = juce::FromVar::convert<SerializablePluginState>(parsedResult);
-    if(! parsedState.has_value()) {
-        return juce::Result::fail("Failed to parse plugin parameters from JSON");
+    SerializablePluginState parsedState;
+    const auto stateResult = parseSerializableState(parsedResult, parsedState);
+    if(stateResult.failed()) {
+        return stateResult;
     }
 
-    return applyState(parameters, *parsedState);
+    return applyState(parameters, parsedState);
 }
 
 } // namespace audio_plugin

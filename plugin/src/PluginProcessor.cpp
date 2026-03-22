@@ -13,6 +13,7 @@ namespace audio_plugin {
 namespace {
     constexpr std::array<int, 4> analysisWindowOptions {512, 1024, 2048, 4096};
     constexpr int defaultAnalysisWindowIndex = 3;
+    constexpr int defaultPhaseAssistModeIndex = 0;
 
     int getAnalysisWindowFromIndex(int optionIndex)
     {
@@ -39,6 +40,11 @@ namespace {
         labels.add("29.97 fps");
         labels.add("30 fps");
         return labels;
+    }
+
+    juce::StringArray createPhaseAssistChoices()
+    {
+        return {"Off", "Broad", "Cascade"};
     }
 } // namespace
 
@@ -100,7 +106,8 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
       analysisWindowParameter(parameterState.getRawParameterValue("analysisWindowSize")),
       framesPerSecondParameter(parameterState.getRawParameterValue("framesPerSecond")),
       invertMeasuredPolarityParameter(parameterState.getRawParameterValue("invertMeasuredPolarity")),
-      reverbRobustParameter(parameterState.getRawParameterValue("reverbRobust"))
+      reverbRobustParameter(parameterState.getRawParameterValue("reverbRobust")),
+      phaseAssistModeParameter(parameterState.getRawParameterValue("phaseAssistMode"))
 {
     resetUiState();
 }
@@ -178,6 +185,7 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     const auto maxInputChannels = getTotalNumInputChannels();
     const double targetMs = 2.0;
     interpolationSamples = juce::jlimit(16, 256, juce::roundToInt(sampleRate * (targetMs / 1000.0)));
+    phaseAssist.prepare(sampleRate, std::max(samplesPerBlock, 256));
     configureAnalysisPipeline(sampleRate, samplesPerBlock, maxInputChannels, true);
     publishUiState(compensationEnabledParameter == nullptr
                    || compensationEnabledParameter->load(std::memory_order_relaxed) >= 0.5f);
@@ -185,6 +193,7 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
 
 void AudioPluginAudioProcessor::releaseResources()
 {
+    phaseAssist.reset();
     resetUiState();
 }
 
@@ -224,6 +233,9 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
                                      || compensationEnabledParameter->load(std::memory_order_relaxed) >= 0.5f;
     const auto invertMeasuredPolarity = invertMeasuredPolarityParameter != nullptr
                                         && invertMeasuredPolarityParameter->load(std::memory_order_relaxed) >= 0.5f;
+    const auto phaseAssistMode = phaseAssistModeParameter != nullptr ? static_cast<dsp::PhaseAssist::Mode>(juce::jlimit(
+                                     0, 2, static_cast<int>(phaseAssistModeParameter->load(std::memory_order_relaxed))))
+                                                                     : dsp::PhaseAssist::Mode::off;
     const auto referenceChannel =
         referenceChannelParameter != nullptr
             ? juce::jlimit(0,
@@ -237,6 +249,8 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         calculateZeroLagCorrelation(buffer, referenceChannel, measuredChannel, &preCorrelationValid);
 
     if(! compensationEnabled) {
+        phaseAssist.reset();
+
         const auto safeChannels = std::min(inputChannelCount, delayHistory.appliedDelaySamples.size());
         for(int channel = 0; channel < safeChannels; ++channel) {
             delayHistory.appliedDelaySamples.set(channel, 0.0f);
@@ -271,6 +285,13 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
 
         delayHistory.appliedDelaySamples.set(channel, targetDelay);
     }
+
+    const auto measuredState = delayEstimator.getChannelAnalysisState(measuredChannel);
+    phaseAssist.processBlock(buffer,
+                             referenceChannel,
+                             measuredChannel,
+                             phaseAssistMode,
+                             measuredState.signalPresent && measuredState.estimateAccepted);
 
     const auto postCorrelation =
         calculateZeroLagCorrelation(buffer, referenceChannel, measuredChannel, &postCorrelationValid);
@@ -403,6 +424,8 @@ void AudioPluginAudioProcessor::resetUiState() noexcept
     uiState.compensationEnabled.store(true, std::memory_order_relaxed);
     uiState.invertMeasuredPolarityEnabled.store(false, std::memory_order_relaxed);
     uiState.reverbRobustEnabled.store(false, std::memory_order_relaxed);
+    uiState.phaseAssistModeIndex.store(defaultPhaseAssistModeIndex, std::memory_order_relaxed);
+    uiState.phaseAssistActive.store(false, std::memory_order_relaxed);
     uiState.analysisPrimed.store(false, std::memory_order_relaxed);
     uiState.preCorrelationAvailable.store(false, std::memory_order_relaxed);
     uiState.postCorrelationAvailable.store(false, std::memory_order_relaxed);
@@ -450,6 +473,12 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
     uiState.reverbRobustEnabled.store(reverbRobustParameter != nullptr
                                           && reverbRobustParameter->load(std::memory_order_relaxed) >= 0.5f,
                                       std::memory_order_relaxed);
+    uiState.phaseAssistModeIndex.store(
+        phaseAssistModeParameter != nullptr
+            ? juce::jlimit(0, 2, static_cast<int>(phaseAssistModeParameter->load(std::memory_order_relaxed)))
+            : defaultPhaseAssistModeIndex,
+        std::memory_order_relaxed);
+    uiState.phaseAssistActive.store(phaseAssist.isActive(), std::memory_order_relaxed);
     uiState.analysisPrimed.store(delayEstimator.isAnalysisPrimed(), std::memory_order_relaxed);
 
     float minimumArrival = std::numeric_limits<float>::max();
@@ -534,6 +563,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
         juce::ParameterID {"invertMeasuredPolarity", 7}, "Invert Measured Polarity", false));
     params.push_back(
         std::make_unique<juce::AudioParameterBool>(juce::ParameterID {"reverbRobust", 8}, "Reverb Robust", false));
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {"phaseAssistMode", 9},
+                                                                  "Phase Assist",
+                                                                  createPhaseAssistChoices(),
+                                                                  defaultPhaseAssistModeIndex));
 
     return {params.begin(), params.end()};
 }

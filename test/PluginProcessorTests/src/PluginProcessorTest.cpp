@@ -3,7 +3,10 @@
 #include <DidiCompensate/PluginProcessor.h>
 
 #include <cmath>
+#include <initializer_list>
 #include <memory>
+#include <utility>
+#include <vector>
 
 namespace {
 const auto EPS = 0.01f;
@@ -145,6 +148,96 @@ float computeRmsDifference(const juce::AudioBuffer<float>& buffer, int firstChan
     return static_cast<float>(std::sqrt(sumSquares / static_cast<double>(buffer.getNumSamples())));
 }
 
+std::vector<float> createDeterministicNoise(int totalSamples)
+{
+    std::vector<float> signal(static_cast<size_t>(totalSamples), 0.0f);
+    uint32_t state = 0x13579bdfu;
+
+    for(auto& sample : signal) {
+        state = (state * 1664525u) + 1013904223u;
+        const auto normalized = (static_cast<float>((state >> 8) & 0x00ffffffu) / 8388607.5f) - 1.0f;
+        sample = 0.32f * normalized;
+    }
+
+    return signal;
+}
+
+float makeAllPassCoefficient(float phaseLagRadians, float centerFrequencyHz, double sampleRate)
+{
+    if(phaseLagRadians < 0.01f || centerFrequencyHz <= 10.0f || sampleRate <= 0.0) {
+        return 1.0f;
+    }
+
+    const auto omega = juce::MathConstants<float>::twoPi * centerFrequencyHz / static_cast<float>(sampleRate);
+    const auto tanHalfOmega = std::tan(omega * 0.5f);
+    if(std::abs(tanHalfOmega) <= 1.0e-6f) {
+        return 1.0f;
+    }
+
+    const auto k = std::tan(phaseLagRadians * 0.5f) / tanHalfOmega;
+    return juce::jlimit(-0.995f, 0.995f, (1.0f - k) / (1.0f + k));
+}
+
+std::vector<float> applyAllPassSections(const std::vector<float>& sourceSignal,
+                                        std::initializer_list<std::pair<float, float>> sections,
+                                        double sampleRate)
+{
+    auto outputSignal = sourceSignal;
+
+    for(const auto& [phaseLagRadians, centerFrequencyHz] : sections) {
+        const auto coefficient = makeAllPassCoefficient(phaseLagRadians, centerFrequencyHz, sampleRate);
+        auto previousInput = 0.0f;
+        auto previousOutput = 0.0f;
+
+        for(auto& sample : outputSignal) {
+            const auto output = (coefficient * sample) + previousInput - (coefficient * previousOutput);
+            previousInput = sample;
+            previousOutput = output;
+            sample = output;
+        }
+    }
+
+    return outputSignal;
+}
+
+std::vector<float> createPhaseSkewedDelayedSignal(const std::vector<float>& referenceSignal,
+                                                  int delaySamples,
+                                                  double sampleRate,
+                                                  std::initializer_list<std::pair<float, float>> sections)
+{
+    std::vector<float> delayedSignal(referenceSignal.size(), 0.0f);
+
+    for(size_t index = 0; index < referenceSignal.size(); ++index) {
+        const auto delayedIndex = static_cast<int>(index) - delaySamples;
+        if(delayedIndex < 0) {
+            continue;
+        }
+
+        delayedSignal[index] = referenceSignal[static_cast<size_t>(delayedIndex)];
+    }
+
+    return applyAllPassSections(delayedSignal, sections, sampleRate);
+}
+
+void writeSignalBlock(juce::AudioBuffer<float>& buffer,
+                      const std::vector<float>& referenceSignal,
+                      const std::vector<float>& measuredSignal,
+                      int blockStartSample)
+{
+    buffer.clear();
+
+    for(int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+        const auto globalSample = blockStartSample + sample;
+        if(globalSample < 0 || globalSample >= static_cast<int>(referenceSignal.size())
+           || globalSample >= static_cast<int>(measuredSignal.size())) {
+            continue;
+        }
+
+        buffer.setSample(0, sample, referenceSignal[static_cast<size_t>(globalSample)]);
+        buffer.setSample(1, sample, measuredSignal[static_cast<size_t>(globalSample)]);
+    }
+}
+
 TEST_CASE("constructor sets up cleaned parameter defaults")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
@@ -158,6 +251,7 @@ TEST_CASE("constructor sets up cleaned parameter defaults")
     CHECK(plugin.invertMeasuredPolarityParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.reverbRobustParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(plugin.phaseAssistModeParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
 }
 
 TEST_CASE("prepareToPlay initializes GCC-PHAT analysis and delay line state")
@@ -228,6 +322,7 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     sourcePlugin.framesPerSecondParameter->store(3.0f, std::memory_order_relaxed);
     sourcePlugin.invertMeasuredPolarityParameter->store(1.0f, std::memory_order_relaxed);
     sourcePlugin.reverbRobustParameter->store(1.0f, std::memory_order_relaxed);
+    sourcePlugin.phaseAssistModeParameter->store(2.0f, std::memory_order_relaxed);
 
     juce::MemoryBlock stateData;
     sourcePlugin.getStateInformation(stateData);
@@ -239,6 +334,7 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     CHECK(parsedState.isObject());
     CHECK(parsedState.getDynamicObject()->hasProperty("pluginName"));
     CHECK(parsedState.getDynamicObject()->hasProperty("analysisWindowIndex"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("phaseAssistModeIndex"));
 
     audio_plugin::AudioPluginAudioProcessor restoredPlugin;
     restoredPlugin.setStateInformation(stateData.getData(), (int) stateData.getSize());
@@ -258,6 +354,8 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     CHECK(restoredPlugin.invertMeasuredPolarityParameter->load(std::memory_order_relaxed)
           == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.reverbRobustParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.phaseAssistModeParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(2.0f).epsilon(EPS));
 }
 
 TEST_CASE("plugin state still restores from legacy XML")
@@ -285,6 +383,7 @@ TEST_CASE("plugin state still restores from legacy XML")
     setLegacyValue("framesPerSecond", 4.0f);
     setLegacyValue("invertMeasuredPolarity", 0.0f);
     setLegacyValue("reverbRobust", 1.0f);
+    setLegacyValue("phaseAssistMode", 1.0f);
 
     juce::MemoryBlock legacyStateData;
     if(auto xmlState = legacyState.createXml()) {
@@ -311,6 +410,8 @@ TEST_CASE("plugin state still restores from legacy XML")
     CHECK(restoredPlugin.invertMeasuredPolarityParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(restoredPlugin.reverbRobustParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.phaseAssistModeParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(1.0f).epsilon(EPS));
 }
 
 TEST_CASE("processBlock preserves the dry input when compensation is disabled")
@@ -588,6 +689,142 @@ TEST_CASE("reverb robust mode holds the direct-path delay when wet reflections g
     CHECK(plugin.delayHistory.targetDelaySamples[0]
           == doctest::Approx(static_cast<float>(directDelaySamples)).epsilon(0.15f));
     CHECK(plugin.delayHistory.targetDelaySamples[1] == doctest::Approx(0.0f).epsilon(0.05f));
+}
+
+TEST_CASE("broad phase assist stays neutral when it cannot prove a better correction")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor pluginWithoutAssist;
+    audio_plugin::AudioPluginAudioProcessor pluginWithAssist;
+
+    const int channels = 2;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+    constexpr int totalBlocks = 220;
+    constexpr int delaySamples = 96;
+    const auto totalSamples = totalBlocks * samplesPerBlock;
+
+    const auto referenceSignal = createDeterministicNoise(totalSamples);
+    const auto measuredSignal =
+        createPhaseSkewedDelayedSignal(referenceSignal, delaySamples, sampleRate, {{0.35f, 1500.0f}});
+
+    pluginWithAssist.phaseAssistModeParameter->store(1.0f, std::memory_order_relaxed);
+
+    for(auto* plugin : {&pluginWithoutAssist, &pluginWithAssist}) {
+        plugin->setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+        plugin->prepareToPlay(sampleRate, samplesPerBlock);
+    }
+
+    juce::AudioBuffer<float> bufferWithoutAssist(channels, samplesPerBlock);
+    juce::AudioBuffer<float> bufferWithAssist(channels, samplesPerBlock);
+    juce::MidiBuffer midi;
+
+    auto accumulatedDifferenceWithoutAssist = 0.0f;
+    auto accumulatedDifferenceWithAssist = 0.0f;
+    auto accumulatedCorrelationWithoutAssist = 0.0f;
+    auto accumulatedCorrelationWithAssist = 0.0f;
+    auto evaluationBlocks = 0;
+
+    for(int block = 0; block < totalBlocks; ++block) {
+        const auto blockStartSample = block * samplesPerBlock;
+
+        writeSignalBlock(bufferWithoutAssist, referenceSignal, measuredSignal, blockStartSample);
+        bufferWithAssist.makeCopyOf(bufferWithoutAssist);
+
+        pluginWithoutAssist.processBlock(bufferWithoutAssist, midi);
+        pluginWithAssist.processBlock(bufferWithAssist, midi);
+
+        if(block >= (totalBlocks - 40)) {
+            accumulatedDifferenceWithoutAssist += computeRmsDifference(bufferWithoutAssist, 0, 1);
+            accumulatedDifferenceWithAssist += computeRmsDifference(bufferWithAssist, 0, 1);
+            accumulatedCorrelationWithoutAssist +=
+                pluginWithoutAssist.getUiState().postCorrelation.load(std::memory_order_relaxed);
+            accumulatedCorrelationWithAssist +=
+                pluginWithAssist.getUiState().postCorrelation.load(std::memory_order_relaxed);
+            ++evaluationBlocks;
+        }
+    }
+
+    REQUIRE(evaluationBlocks > 0);
+    const auto averageDifferenceWithoutAssist =
+        accumulatedDifferenceWithoutAssist / static_cast<float>(evaluationBlocks);
+    const auto averageDifferenceWithAssist = accumulatedDifferenceWithAssist / static_cast<float>(evaluationBlocks);
+    const auto averageCorrelationWithoutAssist =
+        accumulatedCorrelationWithoutAssist / static_cast<float>(evaluationBlocks);
+    const auto averageCorrelationWithAssist = accumulatedCorrelationWithAssist / static_cast<float>(evaluationBlocks);
+
+    CHECK(pluginWithAssist.getUiState().phaseAssistModeIndex.load(std::memory_order_relaxed) == 1);
+    CHECK(pluginWithAssist.delayHistory.targetDelaySamples[0] > 90.0f);
+    CHECK(averageDifferenceWithAssist <= averageDifferenceWithoutAssist + 0.005f);
+    CHECK(averageCorrelationWithAssist >= averageCorrelationWithoutAssist - 0.01f);
+}
+
+TEST_CASE("cascade phase assist stays neutral when it cannot prove a better correction")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor pluginWithoutAssist;
+    audio_plugin::AudioPluginAudioProcessor pluginWithAssist;
+
+    const int channels = 2;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+    constexpr int totalBlocks = 220;
+    constexpr int delaySamples = 80;
+    const auto totalSamples = totalBlocks * samplesPerBlock;
+
+    const auto referenceSignal = createDeterministicNoise(totalSamples);
+    const auto measuredSignal =
+        createPhaseSkewedDelayedSignal(referenceSignal, delaySamples, sampleRate, {{0.28f, 700.0f}, {0.24f, 2600.0f}});
+
+    pluginWithAssist.phaseAssistModeParameter->store(2.0f, std::memory_order_relaxed);
+
+    for(auto* plugin : {&pluginWithoutAssist, &pluginWithAssist}) {
+        plugin->setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+        plugin->prepareToPlay(sampleRate, samplesPerBlock);
+    }
+
+    juce::AudioBuffer<float> bufferWithoutAssist(channels, samplesPerBlock);
+    juce::AudioBuffer<float> bufferWithAssist(channels, samplesPerBlock);
+    juce::MidiBuffer midi;
+
+    auto accumulatedDifferenceWithoutAssist = 0.0f;
+    auto accumulatedDifferenceWithAssist = 0.0f;
+    auto accumulatedCorrelationWithoutAssist = 0.0f;
+    auto accumulatedCorrelationWithAssist = 0.0f;
+    auto evaluationBlocks = 0;
+
+    for(int block = 0; block < totalBlocks; ++block) {
+        const auto blockStartSample = block * samplesPerBlock;
+
+        writeSignalBlock(bufferWithoutAssist, referenceSignal, measuredSignal, blockStartSample);
+        bufferWithAssist.makeCopyOf(bufferWithoutAssist);
+
+        pluginWithoutAssist.processBlock(bufferWithoutAssist, midi);
+        pluginWithAssist.processBlock(bufferWithAssist, midi);
+
+        if(block >= (totalBlocks - 40)) {
+            accumulatedDifferenceWithoutAssist += computeRmsDifference(bufferWithoutAssist, 0, 1);
+            accumulatedDifferenceWithAssist += computeRmsDifference(bufferWithAssist, 0, 1);
+            accumulatedCorrelationWithoutAssist +=
+                pluginWithoutAssist.getUiState().postCorrelation.load(std::memory_order_relaxed);
+            accumulatedCorrelationWithAssist +=
+                pluginWithAssist.getUiState().postCorrelation.load(std::memory_order_relaxed);
+            ++evaluationBlocks;
+        }
+    }
+
+    REQUIRE(evaluationBlocks > 0);
+    const auto averageDifferenceWithoutAssist =
+        accumulatedDifferenceWithoutAssist / static_cast<float>(evaluationBlocks);
+    const auto averageDifferenceWithAssist = accumulatedDifferenceWithAssist / static_cast<float>(evaluationBlocks);
+    const auto averageCorrelationWithoutAssist =
+        accumulatedCorrelationWithoutAssist / static_cast<float>(evaluationBlocks);
+    const auto averageCorrelationWithAssist = accumulatedCorrelationWithAssist / static_cast<float>(evaluationBlocks);
+
+    CHECK(pluginWithAssist.getUiState().phaseAssistModeIndex.load(std::memory_order_relaxed) == 2);
+    CHECK(pluginWithAssist.delayHistory.targetDelaySamples[0] > 75.0f);
+    CHECK(averageDifferenceWithAssist <= averageDifferenceWithoutAssist + 0.005f);
+    CHECK(averageCorrelationWithAssist >= averageCorrelationWithoutAssist - 0.01f);
 }
 
 TEST_CASE("createEditor constructs the dashboard safely")

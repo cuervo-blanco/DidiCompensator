@@ -3,6 +3,7 @@
 #include "core/DelayHistory.h"
 #include "core/RingBuffer.h"
 #include "dsp/CrossCorrelator.h"
+#include "dsp/PhaseAssist.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -46,6 +47,8 @@ public:
         std::atomic<bool> compensationEnabled {true};
         std::atomic<bool> invertMeasuredPolarityEnabled {false};
         std::atomic<bool> reverbRobustEnabled {false};
+        std::atomic<int> phaseAssistModeIndex {0};
+        std::atomic<bool> phaseAssistActive {false};
         std::atomic<bool> analysisPrimed {false};
         std::atomic<bool> preCorrelationAvailable {false};
         std::atomic<bool> postCorrelationAvailable {false};
@@ -102,6 +105,7 @@ private:
     core::DelayHistory delayHistory;
     core::RingBuffer delayLine;
     dsp::CrossCorrelator delayEstimator;
+    dsp::PhaseAssist phaseAssist;
     UiState uiState;
 
     int expectedBlockSize {512};
@@ -118,6 +122,7 @@ private:
     std::atomic<float>* framesPerSecondParameter {nullptr};
     std::atomic<float>* invertMeasuredPolarityParameter {nullptr};
     std::atomic<float>* reverbRobustParameter {nullptr};
+    std::atomic<float>* phaseAssistModeParameter {nullptr};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
 };

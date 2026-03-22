@@ -46,6 +46,13 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     referenceChannelBox.addItem("Channel 2", 2);
     addAndMakeVisible(referenceChannelBox);
 
+    phaseAssistLabel.setText("Phase assist", juce::dontSendNotification);
+    configureLabel(phaseAssistLabel, 13.0f, true);
+    phaseAssistBox.addItem("Off", 1);
+    phaseAssistBox.addItem("Broad", 2);
+    phaseAssistBox.addItem("Cascade", 3);
+    addAndMakeVisible(phaseAssistBox);
+
     analysisWindowLabel.setText("Analysis window", juce::dontSendNotification);
     configureLabel(analysisWindowLabel, 13.0f, true);
     analysisWindowBox.addItem("512 samples", 1);
@@ -122,6 +129,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(statusLabel);
     addAndMakeVisible(controlsHeaderLabel);
     addAndMakeVisible(referenceChannelLabel);
+    addAndMakeVisible(phaseAssistLabel);
     addAndMakeVisible(analysisThresholdLabel);
     addAndMakeVisible(minimumConfidenceLabel);
     addAndMakeVisible(maxRangeLabel);
@@ -242,6 +250,11 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                   reverbRobustToggle,
                   analysisStateTitleLabel,
                   analysisStateValueLabel);
+    addSharedHelp("Phase Assist is the optional post-delay phase correction stage. Broad uses one gentle all-pass "
+                  "section, while Cascade uses a two-band all-pass chain that can follow more complex residual phase "
+                  "mismatch. Off leaves the signal untouched after delay alignment.",
+                  phaseAssistLabel,
+                  phaseAssistBox);
     addSharedHelp("Manually flips the measured path polarity. Use this if the plugin warns about inverse polarity or "
                   "if the paths sum better when one side is inverted.",
                   invertMeasuredPolarityToggle,
@@ -295,6 +308,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         std::make_unique<ButtonAttachment>(parameters, "invertMeasuredPolarity", invertMeasuredPolarityToggle);
     referenceChannelAttachment =
         std::make_unique<ComboBoxAttachment>(parameters, "referenceChannel", referenceChannelBox);
+    phaseAssistAttachment = std::make_unique<ComboBoxAttachment>(parameters, "phaseAssistMode", phaseAssistBox);
     analysisWindowAttachment =
         std::make_unique<ComboBoxAttachment>(parameters, "analysisWindowSize", analysisWindowBox);
     framesPerSecondAttachment = std::make_unique<ComboBoxAttachment>(parameters, "framesPerSecond", framesPerSecondBox);
@@ -459,11 +473,17 @@ void AudioPluginAudioProcessorEditor::resized()
     auto leftRoutingLabel = routingHeaderRow.removeFromLeft((routingHeaderRow.getWidth() - 12) / 2);
     routingHeaderRow.removeFromLeft(12);
     referenceChannelLabel.setBounds(leftRoutingLabel);
-    framesPerSecondLabel.setBounds(routingHeaderRow);
+    phaseAssistLabel.setBounds(routingHeaderRow);
     auto leftRoutingValue = routingValueRow.removeFromLeft((routingValueRow.getWidth() - 12) / 2);
     routingValueRow.removeFromLeft(12);
     referenceChannelBox.setBounds(leftRoutingValue);
-    framesPerSecondBox.setBounds(routingValueRow);
+    phaseAssistBox.setBounds(routingValueRow);
+    controlsBounds.removeFromTop(12);
+
+    auto frameHeaderRow = controlsBounds.removeFromTop(18);
+    auto frameValueRow = controlsBounds.removeFromTop(28);
+    framesPerSecondLabel.setBounds(frameHeaderRow);
+    framesPerSecondBox.setBounds(frameValueRow);
     controlsBounds.removeFromTop(12);
 
     analysisThresholdLabel.setBounds(controlsBounds.removeFromTop(20));
@@ -676,6 +696,8 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto postCorrelation = state.postCorrelation.load(std::memory_order_relaxed);
     const auto postCorrelationAvailable = state.postCorrelationAvailable.load(std::memory_order_relaxed);
     const auto reverbRobustEnabled = state.reverbRobustEnabled.load(std::memory_order_relaxed);
+    const auto phaseAssistModeIndex = state.phaseAssistModeIndex.load(std::memory_order_relaxed);
+    const auto phaseAssistActive = state.phaseAssistActive.load(std::memory_order_relaxed);
     const auto measuredChannel = referenceChannel == 0 ? 1 : 0;
     const auto framesPerSecond = getSelectedFramesPerSecond();
 
@@ -822,9 +844,15 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     outputSkewValueLabel.setText(formatSamplesAndMilliseconds(alignmentError, sampleRate, 2),
                                  juce::dontSendNotification);
     analysisStateValueLabel.setText(
-        analysisPrimed ? (reverbRobustEnabled ? "Primed | robust mode | floor " : "Primed | standard mode | floor ")
-                             + juce::String(minimumConfidence * 100.0f, 0) + "%"
-                       : "Gathering history",
+        analysisPrimed
+            ? juce::String(reverbRobustEnabled ? "Primed | robust mode" : "Primed | standard mode")
+                  + (phaseAssistModeIndex == 1
+                         ? (phaseAssistActive ? " | phase assist broad active" : " | phase assist broad armed")
+                         : (phaseAssistModeIndex == 2 ? (phaseAssistActive ? " | phase assist cascade active"
+                                                                           : " | phase assist cascade armed")
+                                                      : ""))
+                  + " | floor " + juce::String(minimumConfidence * 100.0f, 0) + "%"
+            : "Gathering history",
         juce::dontSendNotification);
     sampleRateValueLabel.setText(juce::String(sampleRate, 0) + " Hz", juce::dontSendNotification);
     analysisWindowValueLabel.setText(juce::String(analysisWindow) + " samples", juce::dontSendNotification);
