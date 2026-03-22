@@ -81,6 +81,11 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     configureLabel(polarityStateTitleLabel, 13.0f, true);
     configureValueLabel(polarityStateValueLabel, 15.0f);
 
+    correlationTitleLabel.setText("Aligned correlation", juce::dontSendNotification);
+    configureLabel(correlationTitleLabel, 13.0f, true);
+    configureValueLabel(correlationValueLabel, 15.0f);
+    correlationValueLabel.setJustificationType(juce::Justification::centredRight);
+
     addAndMakeVisible(titleLabel);
     addAndMakeVisible(subtitleLabel);
     addAndMakeVisible(statusLabel);
@@ -101,6 +106,8 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(analysisWindowValueLabel);
     addAndMakeVisible(polarityStateTitleLabel);
     addAndMakeVisible(polarityStateValueLabel);
+    addAndMakeVisible(correlationTitleLabel);
+    addAndMakeVisible(correlationValueLabel);
     addAndMakeVisible(analysisThresholdSlider);
     addAndMakeVisible(minimumConfidenceSlider);
 
@@ -201,6 +208,75 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
     g.fillRoundedRectangle(statusBounds, statusBounds.getHeight() * 0.5f);
     g.setColour(statusColour.withAlpha(0.9f));
     g.drawRoundedRectangle(statusBounds, statusBounds.getHeight() * 0.5f, 1.0f);
+
+    if(! correlationMeterBounds.isEmpty()) {
+        auto meterBounds = correlationMeterBounds.reduced(6, 0);
+        const auto trackBounds = meterBounds.removeFromTop(24).toFloat();
+        const auto labelBounds = meterBounds;
+        const auto centerX = trackBounds.getCentreX();
+        const auto indicatorX = correlationEstimateAvailable
+                                    ? juce::jmap(juce::jlimit(-1.0f, 1.0f, smoothedCorrelationDisplay),
+                                                 -1.0f,
+                                                 1.0f,
+                                                 trackBounds.getX(),
+                                                 trackBounds.getRight())
+                                    : centerX;
+
+        g.setColour(juce::Colour::fromRGB(38, 58, 62));
+        g.fillRoundedRectangle(trackBounds, trackBounds.getHeight() * 0.5f);
+
+        g.setColour(juce::Colour::fromRGBA(255, 255, 255, 26));
+        g.drawRoundedRectangle(trackBounds.reduced(0.5f), trackBounds.getHeight() * 0.5f, 1.0f);
+
+        g.setColour(juce::Colour::fromRGBA(255, 255, 255, 52));
+        g.drawLine(centerX, trackBounds.getY() - 1.0f, centerX, trackBounds.getBottom() + 1.0f, 1.5f);
+
+        if(correlationEstimateAvailable) {
+            auto fillBounds = trackBounds.reduced(1.0f, 4.0f);
+            if(indicatorX >= centerX) {
+                fillBounds.setLeft(centerX);
+                fillBounds.setRight(indicatorX);
+            } else {
+                fillBounds.setLeft(indicatorX);
+                fillBounds.setRight(centerX);
+            }
+
+            if(fillBounds.getWidth() > 0.75f) {
+                g.setColour(correlationMeterColour.withAlpha(0.32f));
+                g.fillRoundedRectangle(fillBounds, fillBounds.getHeight() * 0.5f);
+            }
+        }
+
+        const auto indicatorRadius = 7.0f;
+        const auto indicatorY = trackBounds.getCentreY();
+        const auto indicatorColour =
+            correlationEstimateAvailable ? correlationMeterColour : juce::Colour::fromRGB(140, 155, 161);
+        g.setColour(indicatorColour);
+        g.fillEllipse(
+            indicatorX - indicatorRadius, indicatorY - indicatorRadius, indicatorRadius * 2.0f, indicatorRadius * 2.0f);
+        g.setColour(juce::Colour::fromRGBA(255, 255, 255, 188));
+        g.drawEllipse(indicatorX - indicatorRadius,
+                      indicatorY - indicatorRadius,
+                      indicatorRadius * 2.0f,
+                      indicatorRadius * 2.0f,
+                      1.2f);
+
+        g.setColour(juce::Colour::fromRGB(176, 197, 201));
+        g.setFont(12.0f);
+        g.drawText("-1.0",
+                   juce::Rectangle<int>(labelBounds.getX(), labelBounds.getY(), 40, labelBounds.getHeight()),
+                   juce::Justification::centredLeft,
+                   false);
+        g.drawText("0",
+                   juce::Rectangle<int>(
+                       correlationMeterBounds.getCentreX() - 12, labelBounds.getY(), 24, labelBounds.getHeight()),
+                   juce::Justification::centred,
+                   false);
+        g.drawText("+1.0",
+                   juce::Rectangle<int>(labelBounds.getRight() - 44, labelBounds.getY(), 44, labelBounds.getHeight()),
+                   juce::Justification::centredRight,
+                   false);
+    }
 }
 
 void AudioPluginAudioProcessorEditor::resized()
@@ -225,7 +301,7 @@ void AudioPluginAudioProcessorEditor::resized()
     controlsCardBounds = contentBounds.removeFromLeft(280);
     contentBounds.removeFromLeft(14);
 
-    overviewCardBounds = contentBounds.removeFromTop(176);
+    overviewCardBounds = contentBounds.removeFromTop(256);
     contentBounds.removeFromTop(14);
     auto channelArea = contentBounds;
     channelCardBounds[0] = channelArea.removeFromLeft(channelArea.getWidth() / 2);
@@ -255,27 +331,37 @@ void AudioPluginAudioProcessorEditor::resized()
 
     auto overviewBounds = overviewCardBounds.reduced(20);
     overviewHeaderLabel.setBounds(overviewBounds.removeFromTop(28));
-    overviewBounds.removeFromTop(10);
+    overviewBounds.removeFromTop(8);
 
-    auto skewBounds = overviewBounds.removeFromLeft(overviewBounds.getWidth() / 2);
+    auto summaryBounds = overviewBounds.removeFromTop(100);
+    auto skewBounds =
+        summaryBounds.removeFromLeft(juce::roundToInt(static_cast<float>(summaryBounds.getWidth()) * 0.42f));
     outputSkewTitleLabel.setBounds(skewBounds.removeFromTop(22));
     outputSkewValueLabel.setBounds(skewBounds.removeFromTop(42));
 
-    auto metricsBounds = overviewBounds;
-    auto topMetrics = metricsBounds.removeFromTop(56);
+    auto metricsBounds = summaryBounds;
+    auto topMetrics = metricsBounds.removeFromTop(46);
     auto leftMetric = topMetrics.removeFromLeft(topMetrics.getWidth() / 2);
-    analysisStateTitleLabel.setBounds(leftMetric.removeFromTop(20));
+    analysisStateTitleLabel.setBounds(leftMetric.removeFromTop(18));
     analysisStateValueLabel.setBounds(leftMetric);
-    sampleRateTitleLabel.setBounds(topMetrics.removeFromTop(20));
+    sampleRateTitleLabel.setBounds(topMetrics.removeFromTop(18));
     sampleRateValueLabel.setBounds(topMetrics);
 
-    metricsBounds.removeFromTop(10);
-    auto bottomMetrics = metricsBounds.removeFromTop(56);
+    metricsBounds.removeFromTop(8);
+    auto bottomMetrics = metricsBounds.removeFromTop(46);
     auto leftBottomMetric = bottomMetrics.removeFromLeft(bottomMetrics.getWidth() / 2);
-    analysisWindowTitleLabel.setBounds(leftBottomMetric.removeFromTop(20));
+    analysisWindowTitleLabel.setBounds(leftBottomMetric.removeFromTop(18));
     analysisWindowValueLabel.setBounds(leftBottomMetric);
-    polarityStateTitleLabel.setBounds(bottomMetrics.removeFromTop(20));
+    polarityStateTitleLabel.setBounds(bottomMetrics.removeFromTop(18));
     polarityStateValueLabel.setBounds(bottomMetrics);
+
+    metricsBounds.removeFromTop(12);
+    auto correlationHeaderBounds = overviewBounds.removeFromTop(24);
+    correlationValueLabel.setBounds(correlationHeaderBounds.removeFromRight(72));
+    correlationHeaderBounds.removeFromRight(10);
+    correlationTitleLabel.setBounds(correlationHeaderBounds);
+    overviewBounds.removeFromTop(6);
+    correlationMeterBounds = overviewBounds.removeFromTop(40);
 
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
         auto cardBounds = channelCardBounds[static_cast<size_t>(channel)].reduced(20);
@@ -358,11 +444,26 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto minimumConfidence = state.minimumConfidence.load(std::memory_order_relaxed);
     const auto analysisWindow = state.analysisWindowSamples.load(std::memory_order_relaxed);
     const auto maxDelaySamples = state.maxDelaySamples.load(std::memory_order_relaxed);
+    const auto postCorrelation = state.postCorrelation.load(std::memory_order_relaxed);
+    const auto postCorrelationAvailable = state.postCorrelationAvailable.load(std::memory_order_relaxed);
     const auto reverbRobustEnabled = state.reverbRobustEnabled.load(std::memory_order_relaxed);
     const auto measuredChannel = referenceChannel == 0 ? 1 : 0;
 
     juce::String polarityStateText {"Waiting for estimate"};
     auto polarityStateColour = juce::Colour::fromRGB(205, 226, 229);
+    auto correlationText = juce::String("--");
+
+    correlationEstimateAvailable = false;
+    correlationMeterColour = juce::Colour::fromRGB(140, 155, 161);
+
+    targetCorrelationDisplay = postCorrelation;
+    if(! correlationSmoothingInitialized) {
+        smoothedCorrelationDisplay = targetCorrelationDisplay;
+        correlationSmoothingInitialized = true;
+    } else {
+        constexpr auto smoothingAmount = 0.24f;
+        smoothedCorrelationDisplay += smoothingAmount * (targetCorrelationDisplay - smoothedCorrelationDisplay);
+    }
 
     auto anySignal = false;
     auto anyAcceptedEstimate = false;
@@ -421,28 +522,47 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
                 : 0.0;
 
         if(channel == measuredChannel) {
+            correlationEstimateAvailable = postCorrelationAvailable;
+
             if(! analysisPrimed) {
                 polarityStateText = "Waiting for history";
                 polarityStateColour = juce::Colour::fromRGB(90, 166, 242);
+                correlationText = "--";
             } else if(! signalPresent) {
                 polarityStateText = "Need measured signal";
                 polarityStateColour = juce::Colour::fromRGB(214, 132, 75);
+                correlationText = "--";
             } else if(! estimateAccepted) {
                 polarityStateText = "Need stable lag";
                 polarityStateColour = juce::Colour::fromRGB(242, 189, 87);
+                correlationText = juce::String(polarityCorrelation, 2);
             } else if(potentialPolarityInversion && invertMeasuredPolarityEnabled) {
-                polarityStateText = "Potential inverse, corrected | corr " + juce::String(polarityCorrelation, 2);
+                polarityStateText = "Potential inverse, corrected";
                 polarityStateColour = juce::Colour::fromRGB(92, 198, 164);
+                correlationText = juce::String(postCorrelation, 2);
             } else if(potentialPolarityInversion) {
-                polarityStateText = "Potential inverse | corr " + juce::String(polarityCorrelation, 2);
+                polarityStateText = "Potential inverse";
                 polarityStateColour = juce::Colour::fromRGB(242, 189, 87);
+                correlationText = juce::String(postCorrelation, 2);
             } else if(invertMeasuredPolarityEnabled) {
-                polarityStateText = "Manual invert active | corr " + juce::String(polarityCorrelation, 2);
+                polarityStateText = "Manual invert active";
                 polarityStateColour = juce::Colour::fromRGB(90, 166, 242);
+                correlationText = juce::String(postCorrelation, 2);
             } else {
-                polarityStateText = "Normal | corr " + juce::String(polarityCorrelation, 2);
+                polarityStateText = "Normal";
                 polarityStateColour = juce::Colour::fromRGB(92, 198, 164);
+                correlationText = juce::String(postCorrelation, 2);
             }
+        }
+    }
+
+    if(correlationEstimateAvailable) {
+        if(postCorrelation >= 0.25f) {
+            correlationMeterColour = juce::Colour::fromRGB(92, 198, 164);
+        } else if(postCorrelation <= -0.25f) {
+            correlationMeterColour = juce::Colour::fromRGB(242, 189, 87);
+        } else {
+            correlationMeterColour = juce::Colour::fromRGB(90, 166, 242);
         }
     }
 
@@ -477,6 +597,11 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     analysisWindowValueLabel.setText(juce::String(analysisWindow) + " samples", juce::dontSendNotification);
     polarityStateValueLabel.setText(polarityStateText, juce::dontSendNotification);
     polarityStateValueLabel.setColour(juce::Label::textColourId, polarityStateColour);
+    correlationTitleLabel.setText("Correlation meter (post)", juce::dontSendNotification);
+    correlationValueLabel.setText(correlationText, juce::dontSendNotification);
+    correlationValueLabel.setColour(juce::Label::textColourId,
+                                    correlationEstimateAvailable ? correlationMeterColour
+                                                                 : juce::Colour::fromRGB(140, 155, 161));
     maxRangeValueLabel.setText(formatSamplesAndMilliseconds(static_cast<float>(maxDelaySamples), sampleRate, 0),
                                juce::dontSendNotification);
 

@@ -9,6 +9,52 @@
 #include <limits>
 
 namespace audio_plugin {
+float AudioPluginAudioProcessor::calculateZeroLagCorrelation(const juce::AudioBuffer<float>& buffer,
+                                                             int firstChannel,
+                                                             int secondChannel,
+                                                             bool* valid) const noexcept
+{
+    if(valid != nullptr) {
+        *valid = false;
+    }
+
+    if(firstChannel < 0 || secondChannel < 0 || firstChannel >= buffer.getNumChannels()
+       || secondChannel >= buffer.getNumChannels()) {
+        return 0.0f;
+    }
+
+    const auto numSamples = buffer.getNumSamples();
+    if(numSamples <= 0) {
+        return 0.0f;
+    }
+
+    const auto* firstSamples = buffer.getReadPointer(firstChannel);
+    const auto* secondSamples = buffer.getReadPointer(secondChannel);
+
+    double crossSum = 0.0;
+    double firstPower = 0.0;
+    double secondPower = 0.0;
+
+    for(int sample = 0; sample < numSamples; ++sample) {
+        const auto firstValue = firstSamples[sample];
+        const auto secondValue = secondSamples[sample];
+        crossSum += static_cast<double>(firstValue) * static_cast<double>(secondValue);
+        firstPower += static_cast<double>(firstValue) * static_cast<double>(firstValue);
+        secondPower += static_cast<double>(secondValue) * static_cast<double>(secondValue);
+    }
+
+    const auto denominator = std::sqrt(firstPower * secondPower);
+    if(denominator <= 1.0e-9) {
+        return 0.0f;
+    }
+
+    if(valid != nullptr) {
+        *valid = true;
+    }
+
+    return juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
+}
+
 AudioPluginAudioProcessor::AudioPluginAudioProcessor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
@@ -183,12 +229,22 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
                            std::max(0, inputChannelCount - 1),
                            static_cast<int>(referenceChannelParameter->load(std::memory_order_relaxed)))
             : 0;
+    const auto measuredChannel = referenceChannel == 0 ? 1 : 0;
+    auto preCorrelationValid = false;
+    auto postCorrelationValid = false;
+    const auto preCorrelation =
+        calculateZeroLagCorrelation(buffer, referenceChannel, measuredChannel, &preCorrelationValid);
+
     if(! compensationEnabled) {
         const auto safeChannels = std::min(inputChannelCount, delayHistory.appliedDelaySamples.size());
         for(int channel = 0; channel < safeChannels; ++channel) {
             delayHistory.appliedDelaySamples.set(channel, 0.0f);
         }
 
+        uiState.preCorrelation.store(preCorrelation, std::memory_order_relaxed);
+        uiState.postCorrelation.store(preCorrelation, std::memory_order_relaxed);
+        uiState.preCorrelationAvailable.store(preCorrelationValid, std::memory_order_relaxed);
+        uiState.postCorrelationAvailable.store(preCorrelationValid, std::memory_order_relaxed);
         publishUiState(false);
         return;
     }
@@ -215,6 +271,12 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         delayHistory.appliedDelaySamples.set(channel, targetDelay);
     }
 
+    const auto postCorrelation =
+        calculateZeroLagCorrelation(buffer, referenceChannel, measuredChannel, &postCorrelationValid);
+    uiState.preCorrelation.store(preCorrelation, std::memory_order_relaxed);
+    uiState.postCorrelation.store(postCorrelation, std::memory_order_relaxed);
+    uiState.preCorrelationAvailable.store(preCorrelationValid, std::memory_order_relaxed);
+    uiState.postCorrelationAvailable.store(postCorrelationValid, std::memory_order_relaxed);
     publishUiState(true);
 }
 
@@ -260,6 +322,8 @@ void AudioPluginAudioProcessor::resetUiState() noexcept
     uiState.analysisThreshold.store(0.02f, std::memory_order_relaxed);
     uiState.minimumConfidence.store(0.10f, std::memory_order_relaxed);
     uiState.alignmentErrorSamples.store(0.0f, std::memory_order_relaxed);
+    uiState.preCorrelation.store(0.0f, std::memory_order_relaxed);
+    uiState.postCorrelation.store(0.0f, std::memory_order_relaxed);
     uiState.inputChannelCount.store(0, std::memory_order_relaxed);
     uiState.referenceChannel.store(0, std::memory_order_relaxed);
     uiState.analysisWindowSamples.store(0, std::memory_order_relaxed);
@@ -268,6 +332,8 @@ void AudioPluginAudioProcessor::resetUiState() noexcept
     uiState.invertMeasuredPolarityEnabled.store(false, std::memory_order_relaxed);
     uiState.reverbRobustEnabled.store(false, std::memory_order_relaxed);
     uiState.analysisPrimed.store(false, std::memory_order_relaxed);
+    uiState.preCorrelationAvailable.store(false, std::memory_order_relaxed);
+    uiState.postCorrelationAvailable.store(false, std::memory_order_relaxed);
 
     for(auto& channelState : uiState.channels) {
         channelState.trackedLagSamples.store(0.0f, std::memory_order_relaxed);

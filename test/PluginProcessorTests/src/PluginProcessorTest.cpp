@@ -339,6 +339,7 @@ TEST_CASE("processBlock phase-aligns a steady delayed sine")
     }
 
     const auto channelDifference = computeRmsDifference(buffer, 0, 1);
+    const auto& uiState = plugin.getUiState();
 
     juce::AudioBuffer<float> monoSum(1, samplesPerBlock);
     for(int sample = 0; sample < samplesPerBlock; ++sample) {
@@ -348,6 +349,10 @@ TEST_CASE("processBlock phase-aligns a steady delayed sine")
     CHECK(channelDifference < 0.05f);
     CHECK(computeRms(monoSum, 0) > 0.7f);
     CHECK(plugin.delayHistory.targetDelaySamples[0] > 0);
+    CHECK(uiState.preCorrelationAvailable.load(std::memory_order_relaxed));
+    CHECK(uiState.postCorrelationAvailable.load(std::memory_order_relaxed));
+    CHECK(uiState.preCorrelation.load(std::memory_order_relaxed) < -0.9f);
+    CHECK(uiState.postCorrelation.load(std::memory_order_relaxed) > 0.9f);
 }
 
 TEST_CASE("processor flags likely inverse polarity and can flip the measured path")

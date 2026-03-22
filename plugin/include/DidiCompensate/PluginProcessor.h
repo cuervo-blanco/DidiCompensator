@@ -36,6 +36,8 @@ public:
         std::atomic<float> analysisThreshold {0.02f};
         std::atomic<float> minimumConfidence {0.10f};
         std::atomic<float> alignmentErrorSamples {0.0f};
+        std::atomic<float> preCorrelation {0.0f};
+        std::atomic<float> postCorrelation {0.0f};
         std::atomic<int> inputChannelCount {0};
         std::atomic<int> referenceChannel {0};
         std::atomic<int> analysisWindowSamples {0};
@@ -44,6 +46,8 @@ public:
         std::atomic<bool> invertMeasuredPolarityEnabled {false};
         std::atomic<bool> reverbRobustEnabled {false};
         std::atomic<bool> analysisPrimed {false};
+        std::atomic<bool> preCorrelationAvailable {false};
+        std::atomic<bool> postCorrelationAvailable {false};
     };
 
     AudioPluginAudioProcessor();
@@ -82,6 +86,10 @@ public:
 #else
 private:
 #endif
+    [[nodiscard]] float calculateZeroLagCorrelation(const juce::AudioBuffer<float>& buffer,
+                                                    int firstChannel,
+                                                    int secondChannel,
+                                                    bool* valid = nullptr) const noexcept;
     void publishUiState(bool compensationEnabled) noexcept;
     void resetUiState() noexcept;
 

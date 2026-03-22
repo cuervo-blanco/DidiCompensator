@@ -64,6 +64,8 @@ private:
     juce::Label analysisWindowValueLabel;
     juce::Label polarityStateTitleLabel;
     juce::Label polarityStateValueLabel;
+    juce::Label correlationTitleLabel;
+    juce::Label correlationValueLabel;
 
     std::array<juce::Label, channelDisplayCount> channelTitleLabels;
     std::array<juce::Label, channelDisplayCount> channelRoleLabels;
@@ -91,9 +93,15 @@ private:
     juce::Rectangle<int> headerBounds;
     juce::Rectangle<int> controlsCardBounds;
     juce::Rectangle<int> overviewCardBounds;
+    juce::Rectangle<int> correlationMeterBounds;
     std::array<juce::Rectangle<int>, channelDisplayCount> channelCardBounds;
 
     juce::Colour statusColour {juce::Colour::fromRGB(70, 179, 143)};
+    juce::Colour correlationMeterColour {juce::Colour::fromRGB(92, 198, 164)};
+    float smoothedCorrelationDisplay {0.0f};
+    float targetCorrelationDisplay {0.0f};
+    bool correlationSmoothingInitialized {false};
+    bool correlationEstimateAvailable {false};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)
 };
