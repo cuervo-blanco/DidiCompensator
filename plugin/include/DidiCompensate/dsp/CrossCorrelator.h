@@ -76,6 +76,8 @@ private:
                                                     int numSamples,
                                                     float lagSamples) const;
     [[nodiscard]] float estimateSubSampleOffset(const std::vector<float>& correlationCurve, int peakIndex) const;
+    [[nodiscard]] LagEstimate stabilizeLagEstimate(int targetChannel, const LagEstimate& rawEstimate);
+    void clearPendingLagState(int channel);
     void resetCoherenceState();
     void resetTrackingState();
 
@@ -102,6 +104,10 @@ private:
     juce::Array<float> lastCoherenceByChannel;
     juce::Array<float> lastRmsByChannel;
     juce::Array<float> lastPolarityCorrelationByChannel;
+    juce::Array<float> pendingLagSamplesByChannel;
+    juce::Array<float> pendingConfidenceByChannel;
+    juce::Array<float> pendingCoherenceByChannel;
+    juce::Array<int> pendingRepeatCountByChannel;
     juce::Array<bool> signalDetectedByChannel;
     juce::Array<bool> acceptedEstimateByChannel;
     juce::Array<bool> potentialPolarityInversionByChannel;

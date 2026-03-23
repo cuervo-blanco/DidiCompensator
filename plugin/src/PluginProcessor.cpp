@@ -15,6 +15,7 @@ namespace {
     constexpr int defaultAnalysisWindowIndex = 3;
     constexpr int defaultPhaseAssistModeIndex = 0;
     constexpr int defaultAdaptiveFirModeIndex = 0;
+    constexpr float maximumDelayStepPerBlockFactor = 0.33f;
 
     int getAnalysisWindowFromIndex(int optionIndex)
     {
@@ -98,6 +99,20 @@ float AudioPluginAudioProcessor::calculateZeroLagCorrelation(const juce::AudioBu
     }
 
     return juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
+}
+
+float AudioPluginAudioProcessor::stepAppliedDelayTowardTarget(float currentDelay,
+                                                              float targetDelay,
+                                                              int blockSize) const noexcept
+{
+    const auto maxStep = std::max(4.0f, static_cast<float>(std::max(1, blockSize)) * maximumDelayStepPerBlockFactor);
+    const auto delta = targetDelay - currentDelay;
+
+    if(std::abs(delta) <= maxStep) {
+        return targetDelay;
+    }
+
+    return currentDelay + std::copysign(maxStep, delta);
 }
 
 AudioPluginAudioProcessor::AudioPluginAudioProcessor()
@@ -284,27 +299,28 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     }
 
     const auto safeChannels = std::min(inputChannelCount, buffer.getNumChannels());
-    const auto transitionSamples = std::min(interpolationSamples, buffer.getNumSamples());
+    const auto transitionSamples = buffer.getNumSamples();
     auto delayTransitionError = 0.0f;
 
     for(int channel = 0; channel < safeChannels; ++channel) {
         const auto targetDelay = delayHistory.targetDelaySamples.getUnchecked(channel);
         const auto appliedDelay = delayHistory.appliedDelaySamples.getUnchecked(channel);
-        delayTransitionError = std::max(delayTransitionError, std::abs(targetDelay - appliedDelay));
+        const auto steppedDelay = stepAppliedDelayTowardTarget(appliedDelay, targetDelay, buffer.getNumSamples());
+        delayTransitionError = std::max(delayTransitionError, std::abs(targetDelay - steppedDelay));
 
         buffer.clear(channel, 0, buffer.getNumSamples());
-        if(std::abs(targetDelay - appliedDelay) > 1.0e-3f && transitionSamples > 1) {
+        if(std::abs(steppedDelay - appliedDelay) > 1.0e-3f && transitionSamples > 1) {
             delayLine.fetchInterpolated(
-                &buffer, channel, channel, buffer.getNumSamples(), appliedDelay, targetDelay, transitionSamples);
+                &buffer, channel, channel, buffer.getNumSamples(), appliedDelay, steppedDelay, transitionSamples);
         } else {
-            delayLine.fetch(&buffer, channel, channel, buffer.getNumSamples(), targetDelay);
+            delayLine.fetch(&buffer, channel, channel, buffer.getNumSamples(), steppedDelay);
         }
 
         if(invertMeasuredPolarity && channel != referenceChannel) {
             buffer.applyGain(channel, 0, buffer.getNumSamples(), -1.0f);
         }
 
-        delayHistory.appliedDelaySamples.set(channel, targetDelay);
+        delayHistory.appliedDelaySamples.set(channel, steppedDelay);
     }
 
     const auto measuredState = delayEstimator.getChannelAnalysisState(measuredChannel);

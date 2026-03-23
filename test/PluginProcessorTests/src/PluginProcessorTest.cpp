@@ -637,6 +637,20 @@ TEST_CASE("processBlock applies fractional delay without rounding to a full samp
     CHECK(buffer.getSample(1, 10) == doctest::Approx(10.0f).epsilon(EPS));
 }
 
+TEST_CASE("processor slews large delay changes across multiple blocks instead of snapping")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor plugin;
+
+    const auto firstStep = plugin.stepAppliedDelayTowardTarget(700.0f, 0.0f, 128);
+    const auto secondStep = plugin.stepAppliedDelayTowardTarget(firstStep, 0.0f, 128);
+
+    CHECK(firstStep == doctest::Approx(657.76f).epsilon(0.001f));
+    CHECK(secondStep == doctest::Approx(615.52f).epsilon(0.001f));
+    CHECK(firstStep > 0.0f);
+    CHECK(secondStep < firstStep);
+}
+
 TEST_CASE("processBlock phase-aligns a steady delayed sine")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;

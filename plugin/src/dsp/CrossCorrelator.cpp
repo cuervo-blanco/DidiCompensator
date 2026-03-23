@@ -14,6 +14,25 @@ namespace {
     constexpr float minimumJumpConfidence = 0.55f;
     constexpr float holdConfidenceDecay = 0.85f;
     constexpr float trackingBlendAmount = 0.35f;
+    constexpr float immediateJumpThresholdSamples = 6.0f;
+    constexpr float pendingLagToleranceSamples = 10.0f;
+
+    int getRequiredJumpConfirmations(float jumpMagnitudeSamples)
+    {
+        if(jumpMagnitudeSamples <= immediateJumpThresholdSamples) {
+            return 1;
+        }
+
+        if(jumpMagnitudeSamples <= 24.0f) {
+            return 2;
+        }
+
+        if(jumpMagnitudeSamples <= 96.0f) {
+            return 4;
+        }
+
+        return 6;
+    }
 } // namespace
 
 void CrossCorrelator::initialize(double newSampleRate)
@@ -43,6 +62,10 @@ void CrossCorrelator::setAnalysisSize(int newBlockSize, int windowSize, int chan
     lastCoherenceByChannel.resize(inputChannelCount);
     lastRmsByChannel.resize(inputChannelCount);
     lastPolarityCorrelationByChannel.resize(inputChannelCount);
+    pendingLagSamplesByChannel.resize(inputChannelCount);
+    pendingConfidenceByChannel.resize(inputChannelCount);
+    pendingCoherenceByChannel.resize(inputChannelCount);
+    pendingRepeatCountByChannel.resize(inputChannelCount);
     signalDetectedByChannel.resize(inputChannelCount);
     acceptedEstimateByChannel.resize(inputChannelCount);
     potentialPolarityInversionByChannel.resize(inputChannelCount);
@@ -90,6 +113,10 @@ void CrossCorrelator::clear()
         lastCoherenceByChannel.set(channel, 0.0f);
         lastRmsByChannel.set(channel, 0.0f);
         lastPolarityCorrelationByChannel.set(channel, 0.0f);
+        pendingLagSamplesByChannel.set(channel, 0.0f);
+        pendingConfidenceByChannel.set(channel, 0.0f);
+        pendingCoherenceByChannel.set(channel, 0.0f);
+        pendingRepeatCountByChannel.set(channel, 0);
         signalDetectedByChannel.set(channel, false);
         acceptedEstimateByChannel.set(channel, false);
         potentialPolarityInversionByChannel.set(channel, false);
@@ -257,7 +284,71 @@ void CrossCorrelator::resetTrackingState()
     for(int channel = 0; channel < inputChannelCount; ++channel) {
         trackedLagInitializedByChannel.set(channel, false);
         committedLagSamples.set(channel, 0.0f);
+        clearPendingLagState(channel);
     }
+}
+
+void CrossCorrelator::clearPendingLagState(int channel)
+{
+    if(channel < 0 || channel >= inputChannelCount) {
+        return;
+    }
+
+    pendingLagSamplesByChannel.set(channel, 0.0f);
+    pendingConfidenceByChannel.set(channel, 0.0f);
+    pendingCoherenceByChannel.set(channel, 0.0f);
+    pendingRepeatCountByChannel.set(channel, 0);
+}
+
+CrossCorrelator::LagEstimate CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate& rawEstimate)
+{
+    if(targetChannel < 0 || targetChannel >= inputChannelCount) {
+        return rawEstimate;
+    }
+
+    const auto hasCommittedTrack = trackedLagInitializedByChannel.getUnchecked(targetChannel);
+    if(! hasCommittedTrack) {
+        clearPendingLagState(targetChannel);
+        return rawEstimate;
+    }
+
+    const auto previousLag = committedLagSamples.getUnchecked(targetChannel);
+    const auto previousConfidence = lastConfidenceByChannel.getUnchecked(targetChannel);
+    const auto previousCoherence = lastCoherenceByChannel.getUnchecked(targetChannel);
+
+    if(! rawEstimate.valid) {
+        return {previousLag,
+                std::min(0.99f, std::max(getCurrentMinimumConfidence(), previousConfidence * holdConfidenceDecay)),
+                std::max(previousCoherence * holdConfidenceDecay, rawEstimate.coherence),
+                true};
+    }
+
+    const auto jumpMagnitude = std::abs(rawEstimate.lagSamples - previousLag);
+    if(jumpMagnitude <= immediateJumpThresholdSamples) {
+        clearPendingLagState(targetChannel);
+        return rawEstimate;
+    }
+
+    const auto pendingLag = pendingLagSamplesByChannel.getUnchecked(targetChannel);
+    const auto pendingRepeats = pendingRepeatCountByChannel.getUnchecked(targetChannel);
+    const auto candidateMatchesPending =
+        pendingRepeats > 0 && std::abs(rawEstimate.lagSamples - pendingLag) <= pendingLagToleranceSamples;
+
+    const auto nextRepeatCount = candidateMatchesPending ? pendingRepeats + 1 : 1;
+    pendingLagSamplesByChannel.set(targetChannel, rawEstimate.lagSamples);
+    pendingConfidenceByChannel.set(targetChannel, rawEstimate.confidence);
+    pendingCoherenceByChannel.set(targetChannel, rawEstimate.coherence);
+    pendingRepeatCountByChannel.set(targetChannel, nextRepeatCount);
+
+    if(nextRepeatCount < getRequiredJumpConfirmations(jumpMagnitude)) {
+        return {previousLag,
+                std::min(0.99f, std::max(getCurrentMinimumConfidence(), previousConfidence * holdConfidenceDecay)),
+                std::max(previousCoherence * holdConfidenceDecay, rawEstimate.coherence),
+                true};
+    }
+
+    clearPendingLagState(targetChannel);
+    return rawEstimate;
 }
 
 CrossCorrelator::LagEstimate CrossCorrelator::estimateLagFromDominantPhase() const
@@ -610,6 +701,7 @@ void CrossCorrelator::updateDelayHistory()
     lastPolarityCorrelationByChannel.set(referenceChannel, 1.0f);
     potentialPolarityInversionByChannel.set(referenceChannel, false);
     trackedLagInitializedByChannel.set(referenceChannel, false);
+    clearPendingLagState(referenceChannel);
 
     const auto referenceBuffer = analysisBuffer.copyLinearBuffer(referenceChannel);
     const auto* referenceSamples = referenceBuffer.getReadPointer(0);
@@ -627,10 +719,11 @@ void CrossCorrelator::updateDelayHistory()
             lastPolarityCorrelationByChannel.set(channel, 0.0f);
             potentialPolarityInversionByChannel.set(channel, false);
             trackedLagInitializedByChannel.set(channel, false);
+            clearPendingLagState(channel);
             continue;
         }
 
-        const auto estimate = estimateLagGccPhat(referenceChannel, channel);
+        const auto estimate = stabilizeLagEstimate(channel, estimateLagGccPhat(referenceChannel, channel));
         lastConfidenceByChannel.set(channel, estimate.confidence);
         lastCoherenceByChannel.set(channel, estimate.coherence);
         acceptedEstimateByChannel.set(channel, estimate.valid);

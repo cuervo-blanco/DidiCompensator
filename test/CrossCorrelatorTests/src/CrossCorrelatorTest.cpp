@@ -177,3 +177,33 @@ TEST_CASE("GCC-PHAT estimates a long impulse delay when the range allows it")
     CHECK(delayHistory.targetDelaySamples[0] == doctest::Approx(static_cast<float>(testDelay)).epsilon(0.05f));
     CHECK(delayHistory.targetDelaySamples[1] == doctest::Approx(0.0f).epsilon(0.05f));
 }
+
+TEST_CASE("CrossCorrelator requires repeated confirmation before committing a large lag jump")
+{
+    core::DelayHistory delayHistory;
+    std::atomic<float> referenceChannel = 0.0f;
+    std::atomic<float> threshold = 0.001f;
+    std::atomic<float> minimumConfidence = 0.1f;
+    std::atomic<float> reverbRobust = 0.0f;
+    CrossCorrelator estimator;
+    initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence, reverbRobust);
+
+    constexpr int trackedChannel = 1;
+    estimator.committedLagSamples.set(trackedChannel, 180.0f);
+    estimator.lastConfidenceByChannel.set(trackedChannel, 0.9f);
+    estimator.lastCoherenceByChannel.set(trackedChannel, 0.8f);
+    estimator.trackedLagInitializedByChannel.set(trackedChannel, true);
+
+    const CrossCorrelator::LagEstimate jumpEstimate {0.0f, 0.92f, 0.85f, true};
+
+    for(int attempt = 0; attempt < 5; ++attempt) {
+        const auto stabilized = estimator.stabilizeLagEstimate(trackedChannel, jumpEstimate);
+        CHECK(stabilized.valid);
+        CHECK(stabilized.lagSamples == doctest::Approx(180.0f).epsilon(0.05f));
+    }
+
+    const auto committedJump = estimator.stabilizeLagEstimate(trackedChannel, jumpEstimate);
+    CHECK(committedJump.valid);
+    CHECK(committedJump.lagSamples == doctest::Approx(0.0f).epsilon(0.05f));
+    CHECK(estimator.pendingRepeatCountByChannel.getUnchecked(trackedChannel) == 0);
+}
