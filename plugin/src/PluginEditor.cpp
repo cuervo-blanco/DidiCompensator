@@ -8,6 +8,51 @@
 #include <cmath>
 
 namespace audio_plugin {
+namespace {
+    float getSafeCornerRadius(juce::Rectangle<float> bounds, float requestedRadius) noexcept
+    {
+        const auto minDimension = std::min(bounds.getWidth(), bounds.getHeight());
+        if(minDimension <= 0.0f) {
+            return 0.0f;
+        }
+
+        return juce::jlimit(0.0f, minDimension * 0.5f, requestedRadius);
+    }
+
+    void fillRoundedRectangleSafe(juce::Graphics& g, juce::Rectangle<float> bounds, float requestedRadius)
+    {
+        if(bounds.getWidth() <= 0.0f || bounds.getHeight() <= 0.0f) {
+            return;
+        }
+
+        const auto radius = getSafeCornerRadius(bounds, requestedRadius);
+        if(radius <= 0.0f) {
+            g.fillRect(bounds);
+            return;
+        }
+
+        g.fillRoundedRectangle(bounds, radius);
+    }
+
+    void drawRoundedRectangleSafe(juce::Graphics& g,
+                                  juce::Rectangle<float> bounds,
+                                  float requestedRadius,
+                                  float lineThickness)
+    {
+        if(bounds.getWidth() <= 0.0f || bounds.getHeight() <= 0.0f || lineThickness <= 0.0f) {
+            return;
+        }
+
+        const auto radius = getSafeCornerRadius(bounds, requestedRadius);
+        if(radius <= 0.0f) {
+            g.drawRect(bounds, lineThickness);
+            return;
+        }
+
+        g.drawRoundedRectangle(bounds, radius, lineThickness);
+    }
+} // namespace
+
 AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor& p)
     : juce::AudioProcessorEditor(&p), processorRef(p)
 {
@@ -374,10 +419,15 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
     g.fillAll();
 
     auto drawCard = [&g](juce::Rectangle<int> bounds) {
+        if(bounds.isEmpty()) {
+            return;
+        }
+
+        const auto floatBounds = bounds.toFloat();
         g.setColour(juce::Colour::fromRGBA(7, 14, 18, 210));
-        g.fillRoundedRectangle(bounds.toFloat(), 18.0f);
+        fillRoundedRectangleSafe(g, floatBounds, 18.0f);
         g.setColour(juce::Colour::fromRGBA(125, 162, 167, 48));
-        g.drawRoundedRectangle(bounds.toFloat().reduced(0.5f), 18.0f, 1.0f);
+        drawRoundedRectangleSafe(g, floatBounds.reduced(0.5f), 18.0f, 1.0f);
     };
 
     drawCard(controlsCardBounds);
@@ -389,10 +439,12 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
     g.fillRect(headerBounds.withTrimmedTop(headerBounds.getHeight() - 1));
 
     const auto statusBounds = statusLabel.getBounds().toFloat();
-    g.setColour(statusColour.withAlpha(0.22f));
-    g.fillRoundedRectangle(statusBounds, statusBounds.getHeight() * 0.5f);
-    g.setColour(statusColour.withAlpha(0.9f));
-    g.drawRoundedRectangle(statusBounds, statusBounds.getHeight() * 0.5f, 1.0f);
+    if(statusBounds.getWidth() > 0.0f && statusBounds.getHeight() > 0.0f) {
+        g.setColour(statusColour.withAlpha(0.22f));
+        fillRoundedRectangleSafe(g, statusBounds, statusBounds.getHeight() * 0.5f);
+        g.setColour(statusColour.withAlpha(0.9f));
+        drawRoundedRectangleSafe(g, statusBounds, statusBounds.getHeight() * 0.5f, 1.0f);
+    }
 
     if(! correlationMeterBounds.isEmpty()) {
         auto meterBounds = correlationMeterBounds.reduced(6, 0);
@@ -407,11 +459,13 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
                                                  trackBounds.getRight())
                                     : centerX;
 
-        g.setColour(juce::Colour::fromRGB(38, 58, 62));
-        g.fillRoundedRectangle(trackBounds, trackBounds.getHeight() * 0.5f);
+        if(trackBounds.getWidth() > 0.0f && trackBounds.getHeight() > 0.0f) {
+            g.setColour(juce::Colour::fromRGB(38, 58, 62));
+            fillRoundedRectangleSafe(g, trackBounds, trackBounds.getHeight() * 0.5f);
 
-        g.setColour(juce::Colour::fromRGBA(255, 255, 255, 26));
-        g.drawRoundedRectangle(trackBounds.reduced(0.5f), trackBounds.getHeight() * 0.5f, 1.0f);
+            g.setColour(juce::Colour::fromRGBA(255, 255, 255, 26));
+            drawRoundedRectangleSafe(g, trackBounds.reduced(0.5f), trackBounds.getHeight() * 0.5f, 1.0f);
+        }
 
         g.setColour(juce::Colour::fromRGBA(255, 255, 255, 52));
         g.drawLine(centerX, trackBounds.getY() - 1.0f, centerX, trackBounds.getBottom() + 1.0f, 1.5f);
@@ -426,9 +480,9 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
                 fillBounds.setRight(centerX);
             }
 
-            if(fillBounds.getWidth() > 0.75f) {
+            if(fillBounds.getWidth() > 0.75f && fillBounds.getHeight() > 0.0f) {
                 g.setColour(correlationMeterColour.withAlpha(0.32f));
-                g.fillRoundedRectangle(fillBounds, fillBounds.getHeight() * 0.5f);
+                fillRoundedRectangleSafe(g, fillBounds, fillBounds.getHeight() * 0.5f);
             }
         }
 
