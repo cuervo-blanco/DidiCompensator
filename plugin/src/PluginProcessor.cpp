@@ -103,9 +103,9 @@ float AudioPluginAudioProcessor::calculateZeroLagCorrelation(const juce::AudioBu
 
 float AudioPluginAudioProcessor::stepAppliedDelayTowardTarget(float currentDelay,
                                                               float targetDelay,
-                                                              int blockSize) const noexcept
+                                                              int blockLength) const noexcept
 {
-    const auto maxStep = std::max(4.0f, static_cast<float>(std::max(1, blockSize)) * maximumDelayStepPerBlockFactor);
+    const auto maxStep = std::max(4.0f, static_cast<float>(std::max(1, blockLength)) * maximumDelayStepPerBlockFactor);
     const auto delta = targetDelay - currentDelay;
 
     if(std::abs(delta) <= maxStep) {

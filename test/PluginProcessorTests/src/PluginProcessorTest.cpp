@@ -642,8 +642,28 @@ TEST_CASE("processor slews large delay changes across multiple blocks instead of
     juce::ScopedJuceInitialiser_GUI juceSystem;
     audio_plugin::AudioPluginAudioProcessor plugin;
 
-    const auto firstStep = plugin.stepAppliedDelayTowardTarget(700.0f, 0.0f, 128);
-    const auto secondStep = plugin.stepAppliedDelayTowardTarget(firstStep, 0.0f, 128);
+    const int channels = 2;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+
+    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
+    fillRamp(buffer);
+    juce::MidiBuffer midi;
+
+    plugin.delayHistory.targetDelaySamples.set(0, 0.0f);
+    plugin.delayHistory.appliedDelaySamples.set(0, 700.0f);
+    plugin.delayHistory.targetDelaySamples.set(1, 0.0f);
+    plugin.delayHistory.appliedDelaySamples.set(1, 0.0f);
+
+    plugin.processBlock(buffer, midi);
+    const auto firstStep = plugin.delayHistory.appliedDelaySamples.getUnchecked(0);
+
+    fillRamp(buffer);
+    plugin.processBlock(buffer, midi);
+    const auto secondStep = plugin.delayHistory.appliedDelaySamples.getUnchecked(0);
 
     CHECK(firstStep == doctest::Approx(657.76f).epsilon(0.001f));
     CHECK(secondStep == doctest::Approx(615.52f).epsilon(0.001f));

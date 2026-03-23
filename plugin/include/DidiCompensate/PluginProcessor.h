@@ -103,7 +103,7 @@ private:
                                                     int secondChannel,
                                                     bool* valid = nullptr) const noexcept;
     [[nodiscard]] float
-        stepAppliedDelayTowardTarget(float currentDelay, float targetDelay, int blockSize) const noexcept;
+        stepAppliedDelayTowardTarget(float currentDelay, float targetDelay, int blockLength) const noexcept;
     void configureAnalysisPipeline(double sampleRate, int samplesPerBlock, int channelCount, bool forceRebuild);
     [[nodiscard]] int getSelectedAnalysisWindowSamples() const noexcept;
     void publishUiState(bool compensationEnabled) noexcept;

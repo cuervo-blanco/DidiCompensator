@@ -189,21 +189,34 @@ TEST_CASE("CrossCorrelator requires repeated confirmation before committing a la
     initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence, reverbRobust);
 
     constexpr int trackedChannel = 1;
-    estimator.committedLagSamples.set(trackedChannel, 180.0f);
+    constexpr float previousLagSamples = 120.0f;
+
+    juce::AudioBuffer<float> block(kChannelCount, kBufferSize);
+    const int impulseSample = 320;
+    for(int globalOffset = 0; globalOffset < kWindowSize; globalOffset += kBufferSize) {
+        writeImpulseWithDelay(block, globalOffset, impulseSample, 0);
+        estimator.pushBuffer(&block);
+    }
+
+    estimator.committedLagSamples.set(trackedChannel, previousLagSamples);
     estimator.lastConfidenceByChannel.set(trackedChannel, 0.9f);
     estimator.lastCoherenceByChannel.set(trackedChannel, 0.8f);
     estimator.trackedLagInitializedByChannel.set(trackedChannel, true);
-
-    const CrossCorrelator::LagEstimate jumpEstimate {0.0f, 0.92f, 0.85f, true};
+    estimator.lastReferenceChannel = 0;
+    estimator.lastRobustModeEnabled = false;
 
     for(int attempt = 0; attempt < 5; ++attempt) {
-        const auto stabilized = estimator.stabilizeLagEstimate(trackedChannel, jumpEstimate);
-        CHECK(stabilized.valid);
-        CHECK(stabilized.lagSamples == doctest::Approx(180.0f).epsilon(0.05f));
+        estimator.updateDelayHistory();
+        CHECK(estimator.committedLagSamples.getUnchecked(trackedChannel)
+              == doctest::Approx(previousLagSamples).epsilon(0.05f));
+        CHECK(delayHistory.targetDelaySamples[0] == doctest::Approx(previousLagSamples).epsilon(0.05f));
+        CHECK(estimator.pendingRepeatCountByChannel.getUnchecked(trackedChannel) == attempt + 1);
     }
 
-    const auto committedJump = estimator.stabilizeLagEstimate(trackedChannel, jumpEstimate);
-    CHECK(committedJump.valid);
-    CHECK(committedJump.lagSamples == doctest::Approx(0.0f).epsilon(0.05f));
+    estimator.updateDelayHistory();
+
+    CHECK(estimator.committedLagSamples.getUnchecked(trackedChannel) == doctest::Approx(0.0f).epsilon(0.05f));
+    CHECK(delayHistory.targetDelaySamples[0] == doctest::Approx(0.0f).epsilon(0.05f));
+    CHECK(delayHistory.targetDelaySamples[1] == doctest::Approx(0.0f).epsilon(0.05f));
     CHECK(estimator.pendingRepeatCountByChannel.getUnchecked(trackedChannel) == 0);
 }
