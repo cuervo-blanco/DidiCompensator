@@ -62,6 +62,7 @@ Choose the archive that matches your platform:
 - `linux`
 
 Use `macos-intel-legacy` for older Intel Macs that cannot load the normal Intel build. This legacy artifact is intended for older macOS versions such as High Sierra `10.13.6`.
+The current legacy CI target is built for `macOS 10.12+` on Intel.
 
 After downloading:
 

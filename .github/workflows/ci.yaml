@@ -37,7 +37,7 @@ jobs:
             xcode_path: ""
           - os: macos-15-intel
             artifact_suffix: macos-intel-legacy
-            cmake_args: -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
+            cmake_args: -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=10.12
             xcode_path: /Applications/Xcode_16.4.app
           - os: macos-14
             artifact_suffix: macos-apple-silicon
@@ -226,7 +226,7 @@ jobs:
 
             Included artifacts:
             - macOS Intel: VST3, AU, AAX, Standalone
-            - macOS Intel Legacy (10.13+): VST3, AU, AAX, Standalone
+            - macOS Intel Legacy (10.12+): VST3, AU, AAX, Standalone
             - macOS Apple Silicon: VST3, AU, AAX, Standalone
             - Windows: VST3, Standalone, plus any additional generated plugin formats
             - Linux: VST3, Standalone
