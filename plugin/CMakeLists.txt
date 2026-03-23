@@ -5,9 +5,14 @@ project(AudioPlugin VERSION ${DidiCompensate_VERSION})
 set(INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include/DidiCompensate")
 
 set(DIDICOMPENSATE_PLUGIN_FORMATS Standalone VST3)
+set(DIDICOMPENSATE_PLATFORM_ARGS)
 
 if(APPLE)
     list(APPEND DIDICOMPENSATE_PLUGIN_FORMATS AAX AU)
+    list(APPEND DIDICOMPENSATE_PLATFORM_ARGS
+        MICROPHONE_PERMISSION_ENABLED TRUE
+        MICROPHONE_PERMISSION_TEXT "DidiCompensate needs audio input access to analyze and compensate microphone delay."
+    )
 elseif(WIN32)
     list(APPEND DIDICOMPENSATE_PLUGIN_FORMATS AAX)
 endif()
@@ -21,6 +26,7 @@ juce_add_plugin(${PROJECT_NAME}
     PLUGIN_CODE DDCP
     FORMATS ${DIDICOMPENSATE_PLUGIN_FORMATS}
     PRODUCT_NAME "DidiCompensate"
+    ${DIDICOMPENSATE_PLATFORM_ARGS}
 )
 
 target_sources(${PROJECT_NAME}
