@@ -25,6 +25,7 @@ endif()
 
 juce_add_plugin(${PROJECT_NAME}
     COMPANY_NAME DidiSounds
+    LV2URI "urn:didisounds:didi-compensate"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
