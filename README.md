@@ -146,6 +146,19 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel
 ```
 
+Optional legacy VST2 build:
+
+If you have a local VST2 SDK, point CMake at it and the project will build `VST` alongside `VST3`:
+
+```bash
+cmake -S . -B build \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DDIDICOMPENSATE_VST2_SDK_PATH=/absolute/path/to/VST2_SDK
+cmake --build build --config Release --parallel
+```
+
+Without that external SDK path, the project keeps building the modern formats only.
+
 Run tests:
 
 ```bash

@@ -4,12 +4,16 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0")
   set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 endif()
 
-project(DidiCompensate VERSION 0.4.0)
+project(DidiCompensate VERSION 0.4.1)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(LIB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs)
+set(DIDICOMPENSATE_VST2_SDK_PATH
+    ""
+    CACHE PATH
+          "Absolute path to the legacy VST2 SDK. When set, the project builds VST alongside VST3 where supported.")
 
 include(cmake/cpm.cmake)
 
@@ -28,6 +32,10 @@ cpmaddpackage(
   GITHUB_REPOSITORY doctest/doctest
   SOURCE_DIR ${LIB_DIR}/doctest
 )
+
+if(DIDICOMPENSATE_VST2_SDK_PATH)
+  juce_set_vst2_sdk_path(${DIDICOMPENSATE_VST2_SDK_PATH})
+endif()
 
 enable_testing()
 

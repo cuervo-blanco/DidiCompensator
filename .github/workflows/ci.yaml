@@ -24,6 +24,8 @@ jobs:
   build:
     name: Build ${{ matrix.artifact_suffix }}
     runs-on: ${{ matrix.os }}
+    env:
+      DIDICOMPENSATE_VST2_SDK_PATH: ${{ vars.DIDICOMPENSATE_VST2_SDK_PATH }}
     strategy:
       fail-fast: false
       matrix:
@@ -96,8 +98,39 @@ jobs:
             libgtk-3-dev \
             libglu1-mesa-dev
 
+      - name: Resolve optional VST2 SDK
+        id: vst2_sdk
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          sdk_path="${DIDICOMPENSATE_VST2_SDK_PATH:-}"
+
+          if [[ -z "$sdk_path" ]]; then
+            for candidate in \
+              "$GITHUB_WORKSPACE/third_party/VST2_SDK" \
+              "$GITHUB_WORKSPACE/third_party/vst2_sdk" \
+              "$GITHUB_WORKSPACE/vendor/VST2_SDK" \
+              "$GITHUB_WORKSPACE/vendor/vst2_sdk"; do
+              if [[ -d "$candidate" ]]; then
+                sdk_path="$candidate"
+                break
+              fi
+            done
+          fi
+
+          if [[ -n "$sdk_path" && -d "$sdk_path" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "cmake_arg=-DDIDICOMPENSATE_VST2_SDK_PATH=$sdk_path" >> "$GITHUB_OUTPUT"
+            echo "Using VST2 SDK at $sdk_path"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "cmake_arg=" >> "$GITHUB_OUTPUT"
+            echo "No VST2 SDK configured; building modern formats only."
+          fi
+
       - name: Configure CMake
-        run: cmake -S . -B build ${{ matrix.cmake_args }}
+        run: cmake -S . -B build ${{ matrix.cmake_args }} ${{ steps.vst2_sdk.outputs.cmake_arg }}
 
       - name: Build
         run: cmake --build build --config Release --parallel
@@ -127,20 +160,30 @@ jobs:
             fi
           }
 
+          copy_glob_if_exists() {
+            local pattern="$1"
+            shopt -s nullglob
+            local matches=($pattern)
+            shopt -u nullglob
+
+            for match in "${matches[@]}"; do
+              cp -R "$match" "$package_dir/"
+            done
+          }
+
           if [[ "${{ runner.os }}" == "macOS" ]]; then
+            copy_if_exists "$artifact_root/VST/DidiCompensate.vst"
             copy_if_exists "$artifact_root/VST3/DidiCompensate.vst3"
             copy_if_exists "$artifact_root/AU/DidiCompensate.component"
             copy_if_exists "$artifact_root/AAX/DidiCompensate.aaxplugin"
             copy_if_exists "$artifact_root/Standalone/DidiCompensate.app"
           elif [[ "${{ runner.os }}" == "Windows" ]]; then
-            shopt -s nullglob
-            for artifact in \
-              "$artifact_root"/VST3/*.vst3 \
-              "$artifact_root"/AAX/*.aaxplugin \
-              "$artifact_root"/Standalone/*.exe; do
-              cp -R "$artifact" "$package_dir/"
-            done
+            copy_glob_if_exists "$artifact_root/VST/*.dll"
+            copy_glob_if_exists "$artifact_root/VST3/*.vst3"
+            copy_glob_if_exists "$artifact_root/AAX/*.aaxplugin"
+            copy_glob_if_exists "$artifact_root/Standalone/*.exe"
           else
+            copy_glob_if_exists "$artifact_root/VST/*.so"
             copy_if_exists "$artifact_root/VST3/DidiCompensate.vst3"
             copy_if_exists "$artifact_root/LV2/DidiCompensate.lv2"
             copy_if_exists "$artifact_root/Standalone/DidiCompensate"
@@ -223,8 +266,8 @@ jobs:
             DidiCompensate ${{ steps.version.outputs.version }}
 
             Included artifacts:
-            - macOS Intel: VST3, AU, AAX, Standalone
-            - macOS Intel Legacy (10.12+): VST3, AU, AAX, Standalone
-            - macOS Apple Silicon: VST3, AU, AAX, Standalone
-            - Windows: VST3, Standalone, plus any additional generated plugin formats
-            - Linux: VST3, LV2, Standalone
+            - macOS Intel: VST3, AU, AAX, Standalone, and VST when a VST2 SDK is configured in CI
+            - macOS Intel Legacy (10.12+): VST3, AU, AAX, Standalone, and VST when a VST2 SDK is configured in CI
+            - macOS Apple Silicon: VST3, AU, AAX, Standalone, and VST when a VST2 SDK is configured in CI
+            - Windows: VST3, Standalone, and any additional generated plugin formats such as VST when configured
+            - Linux: VST3, LV2, Standalone, and VST when a VST2 SDK is configured in CI
