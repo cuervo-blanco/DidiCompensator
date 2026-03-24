@@ -1,5 +1,6 @@
 #define UNIT_TESTING
 #include <doctest/doctest.h>
+#include <DidiCompensate/PluginEditor.h>
 #include <DidiCompensate/PluginProcessor.h>
 
 #include <cmath>
@@ -861,6 +862,83 @@ TEST_CASE("processor flags likely inverse polarity and can flip the measured pat
 
     CHECK(buffer.getSample(0, 44) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(buffer.getSample(1, 44) == doctest::Approx(1.0f).epsilon(EPS));
+}
+
+TEST_CASE("processor can invert the reference channel in stereo")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor plugin;
+
+    const int channels = 2;
+    const int samplesPerBlock = 64;
+    const auto sampleRate = 48000.0;
+
+    plugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
+    plugin.referenceChannelParameter->store(0.0f, std::memory_order_relaxed);
+    plugin.invertChannelPolarityParameters[0]->store(1.0f, std::memory_order_relaxed);
+    plugin.invertChannelPolarityParameters[1]->store(0.0f, std::memory_order_relaxed);
+    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
+    fillRamp(buffer);
+    juce::MidiBuffer midi;
+
+    plugin.processBlock(buffer, midi);
+
+    CHECK(buffer.getSample(0, 10) == doctest::Approx(-10.0f).epsilon(EPS));
+    CHECK(buffer.getSample(1, 10) == doctest::Approx(10.0f).epsilon(EPS));
+    CHECK(plugin.getUiState().channels[0].polarityInvertEnabled.load(std::memory_order_relaxed));
+}
+
+TEST_CASE("processor can invert the measured channel in stereo with the per-channel toggle")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor plugin;
+
+    const int channels = 2;
+    const int samplesPerBlock = 64;
+    const auto sampleRate = 48000.0;
+
+    plugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
+    plugin.referenceChannelParameter->store(0.0f, std::memory_order_relaxed);
+    plugin.invertChannelPolarityParameters[0]->store(0.0f, std::memory_order_relaxed);
+    plugin.invertChannelPolarityParameters[1]->store(1.0f, std::memory_order_relaxed);
+    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
+    fillRamp(buffer);
+    juce::MidiBuffer midi;
+
+    plugin.processBlock(buffer, midi);
+
+    CHECK(buffer.getSample(0, 10) == doctest::Approx(10.0f).epsilon(EPS));
+    CHECK(buffer.getSample(1, 10) == doctest::Approx(-10.0f).epsilon(EPS));
+    CHECK(plugin.getUiState().channels[1].polarityInvertEnabled.load(std::memory_order_relaxed));
+}
+
+TEST_CASE("stereo editor exposes enabled polarity toggles for both active channels")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor plugin;
+
+    const int channels = 2;
+    const int samplesPerBlock = 64;
+    const auto sampleRate = 48000.0;
+
+    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    auto editor = std::unique_ptr<didi_compensate::AudioPluginAudioProcessorEditor>(
+        dynamic_cast<didi_compensate::AudioPluginAudioProcessorEditor*>(plugin.createEditor()));
+    REQUIRE(editor != nullptr);
+    CHECK(editor->isPolarityToggleVisibleForChannel(0));
+    CHECK(editor->isPolarityToggleVisibleForChannel(1));
+    CHECK(editor->isPolarityToggleEnabledForChannel(0));
+    CHECK(editor->isPolarityToggleEnabledForChannel(1));
+    CHECK_FALSE(editor->isPolarityToggleVisibleForChannel(2));
+    CHECK_FALSE(editor->isPolarityToggleVisibleForChannel(3));
 }
 
 TEST_CASE("reverb robust mode holds the direct-path delay when wet reflections get stronger")

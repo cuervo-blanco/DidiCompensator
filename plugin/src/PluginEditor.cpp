@@ -458,6 +458,24 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 
 AudioPluginAudioProcessorEditor::~AudioPluginAudioProcessorEditor() {}
 
+bool AudioPluginAudioProcessorEditor::isPolarityToggleVisibleForChannel(int channel) const noexcept
+{
+    if(channel < 0 || channel >= channelDisplayCount) {
+        return false;
+    }
+
+    return polarityInvertButtons[static_cast<size_t>(channel)].isVisible();
+}
+
+bool AudioPluginAudioProcessorEditor::isPolarityToggleEnabledForChannel(int channel) const noexcept
+{
+    if(channel < 0 || channel >= channelDisplayCount) {
+        return false;
+    }
+
+    return polarityInvertButtons[static_cast<size_t>(channel)].isEnabled();
+}
+
 void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
 {
     juce::ColourGradient background(juce::Colour::fromRGB(10, 23, 29),

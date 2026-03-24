@@ -19,6 +19,8 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    [[nodiscard]] bool isPolarityToggleVisibleForChannel(int channel) const noexcept;
+    [[nodiscard]] bool isPolarityToggleEnabledForChannel(int channel) const noexcept;
 
 private:
     static constexpr int channelDisplayCount = 4;

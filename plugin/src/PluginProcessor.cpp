@@ -351,6 +351,12 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         }
 
         for(int channel = 0; channel < safeChannels; ++channel) {
+            if(isChannelPolarityInverted(channel, focusChannel)) {
+                buffer.applyGain(channel, 0, buffer.getNumSamples(), -1.0f);
+            }
+        }
+
+        for(int channel = 0; channel < safeChannels; ++channel) {
             if(channel == referenceChannel) {
                 channelPostCorrelations[static_cast<size_t>(channel)] = 1.0f;
                 channelPostCorrelationAvailable[static_cast<size_t>(channel)] = true;
