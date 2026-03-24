@@ -8,6 +8,7 @@ namespace audio_plugin {
 namespace {
     constexpr auto compensationEnabledId = "compensationEnabled";
     constexpr auto referenceChannelId = "referenceChannel";
+    constexpr auto focusChannelId = "focusChannel";
     constexpr auto analysisThresholdId = "analysisThreshold";
     constexpr auto minimumConfidenceId = "minimumConfidence";
     constexpr auto analysisWindowSizeId = "analysisWindowSize";
@@ -23,6 +24,7 @@ namespace {
         juce::String pluginName {JucePlugin_Name};
         bool compensationEnabled {true};
         int referenceChannel {0};
+        int focusChannel {1};
         float analysisThreshold {0.02f};
         float minimumConfidence {0.10f};
         int analysisWindowIndex {3};
@@ -51,6 +53,7 @@ namespace {
         SerializablePluginState state;
         state.compensationEnabled = readFloatParameter(parameters, compensationEnabledId, 1.0f) >= 0.5f;
         state.referenceChannel = juce::roundToInt(readFloatParameter(parameters, referenceChannelId, 0.0f));
+        state.focusChannel = juce::roundToInt(readFloatParameter(parameters, focusChannelId, 1.0f));
         state.analysisThreshold = readFloatParameter(parameters, analysisThresholdId, 0.02f);
         state.minimumConfidence = readFloatParameter(parameters, minimumConfidenceId, 0.10f);
         state.analysisWindowIndex = juce::roundToInt(readFloatParameter(parameters, analysisWindowSizeId, 3.0f));
@@ -81,6 +84,7 @@ namespace {
         serializedState->setProperty("pluginName", state.pluginName);
         serializedState->setProperty("compensationEnabled", state.compensationEnabled);
         serializedState->setProperty("referenceChannel", state.referenceChannel);
+        serializedState->setProperty("focusChannel", state.focusChannel);
         serializedState->setProperty("analysisThreshold", state.analysisThreshold);
         serializedState->setProperty("minimumConfidence", state.minimumConfidence);
         serializedState->setProperty("analysisWindowIndex", state.analysisWindowIndex);
@@ -104,6 +108,7 @@ namespace {
         state.pluginName = readPropertyOrDefault(object, "pluginName", JucePlugin_Name).toString();
         state.compensationEnabled = static_cast<bool>(readPropertyOrDefault(object, "compensationEnabled", true));
         state.referenceChannel = static_cast<int>(readPropertyOrDefault(object, "referenceChannel", 0));
+        state.focusChannel = static_cast<int>(readPropertyOrDefault(object, "focusChannel", 1));
         state.analysisThreshold = static_cast<float>(double(readPropertyOrDefault(object, "analysisThreshold", 0.02)));
         state.minimumConfidence = static_cast<float>(double(readPropertyOrDefault(object, "minimumConfidence", 0.10)));
         state.analysisWindowIndex = static_cast<int>(readPropertyOrDefault(object, "analysisWindowIndex", 3));
@@ -137,9 +142,10 @@ namespace {
             return juce::Result::fail("State belongs to a different plugin");
         }
 
-        const std::array<juce::Result, 12> results {
+        const std::array<juce::Result, 13> results {
             applyParameterValue(parameters, compensationEnabledId, state.compensationEnabled ? 1.0f : 0.0f),
             applyParameterValue(parameters, referenceChannelId, static_cast<float>(state.referenceChannel)),
+            applyParameterValue(parameters, focusChannelId, static_cast<float>(state.focusChannel)),
             applyParameterValue(parameters, analysisThresholdId, state.analysisThreshold),
             applyParameterValue(parameters, minimumConfidenceId, state.minimumConfidence),
             applyParameterValue(parameters, analysisWindowSizeId, static_cast<float>(state.analysisWindowIndex)),

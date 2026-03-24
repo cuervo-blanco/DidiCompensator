@@ -30,6 +30,27 @@ void writeImpulsePair(juce::AudioBuffer<float>& buffer,
     buffer.setSample(1, delayedSample, delayedGain);
 }
 
+void writeImpulseQuartet(juce::AudioBuffer<float>& buffer,
+                         int referenceSample,
+                         std::initializer_list<int> delayedSamples)
+{
+    buffer.clear();
+    buffer.setSample(0, referenceSample, 1.0f);
+
+    auto channel = 1;
+    for(const auto delayedSample : delayedSamples) {
+        if(channel >= buffer.getNumChannels()) {
+            break;
+        }
+
+        if(delayedSample >= 0 && delayedSample < buffer.getNumSamples()) {
+            buffer.setSample(channel, delayedSample, 1.0f);
+        }
+
+        ++channel;
+    }
+}
+
 void writeImpulseTrainPair(juce::AudioBuffer<float>& buffer,
                            int globalOffset,
                            int firstImpulseSample,
@@ -281,6 +302,7 @@ TEST_CASE("constructor sets up cleaned parameter defaults")
     audio_plugin::AudioPluginAudioProcessor plugin;
     CHECK(plugin.compensationEnabledParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(plugin.referenceChannelParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(plugin.focusChannelParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(plugin.analysisThresholdParameter->load(std::memory_order_relaxed) == doctest::Approx(0.02f).epsilon(EPS));
     CHECK(plugin.minimumConfidenceParameter->load(std::memory_order_relaxed) == doctest::Approx(0.10f).epsilon(EPS));
     CHECK(plugin.analysisWindowParameter->load(std::memory_order_relaxed) == doctest::Approx(3.0f).epsilon(EPS));
@@ -292,6 +314,28 @@ TEST_CASE("constructor sets up cleaned parameter defaults")
     CHECK(plugin.adaptiveFirEnabledParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.adaptiveFirModeParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.adaptiveFirMixParameter->load(std::memory_order_relaxed) == doctest::Approx(0.35f).epsilon(EPS));
+}
+
+TEST_CASE("processor supports stereo and quad layouts but rejects three-channel layouts")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor plugin;
+
+    juce::AudioProcessor::BusesLayout stereoLayout;
+    stereoLayout.inputBuses.add(juce::AudioChannelSet::stereo());
+    stereoLayout.outputBuses.add(juce::AudioChannelSet::stereo());
+
+    juce::AudioProcessor::BusesLayout quadLayout;
+    quadLayout.inputBuses.add(juce::AudioChannelSet::quadraphonic());
+    quadLayout.outputBuses.add(juce::AudioChannelSet::quadraphonic());
+
+    juce::AudioProcessor::BusesLayout threeChannelLayout;
+    threeChannelLayout.inputBuses.add(juce::AudioChannelSet::discreteChannels(3));
+    threeChannelLayout.outputBuses.add(juce::AudioChannelSet::discreteChannels(3));
+
+    CHECK(plugin.isBusesLayoutSupported(stereoLayout));
+    CHECK(plugin.isBusesLayoutSupported(quadLayout));
+    CHECK_FALSE(plugin.isBusesLayoutSupported(threeChannelLayout));
 }
 
 TEST_CASE("prepareToPlay initializes GCC-PHAT analysis and delay line state")
@@ -325,6 +369,33 @@ TEST_CASE("prepareToPlay initializes GCC-PHAT analysis and delay line state")
     CHECK(plugin.delayLine.internalBuffer.getNumChannels() == totalNumInputChannels);
 }
 
+TEST_CASE("prepareToPlay initializes all four channels for quad layouts")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor plugin;
+    const auto samplesPerBlock = 256;
+    const auto sampleRate = 48000.0;
+
+    juce::AudioProcessor::BusesLayout quadLayout;
+    quadLayout.inputBuses.add(juce::AudioChannelSet::quadraphonic());
+    quadLayout.outputBuses.add(juce::AudioChannelSet::quadraphonic());
+
+    REQUIRE(plugin.setBusesLayout(quadLayout));
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    auto* activeChannels = plugin.delayEstimator.getActiveChannelsForAnalysis();
+    CHECK(plugin.inputChannelCount == 4);
+    CHECK(plugin.delayHistory.targetDelaySamples.size() == 4);
+    CHECK(plugin.delayHistory.appliedDelaySamples.size() == 4);
+    CHECK(plugin.getUiState().inputChannelCount.load(std::memory_order_relaxed) == 4);
+
+    for(int channel = 0; channel < 4; ++channel) {
+        CHECK(activeChannels->getReference(channel));
+        CHECK(plugin.delayHistory.targetDelaySamples[channel] == doctest::Approx(0.0f).epsilon(EPS));
+        CHECK(plugin.delayHistory.appliedDelaySamples[channel] == doctest::Approx(0.0f).epsilon(EPS));
+    }
+}
+
 TEST_CASE("prepareToPlay maps the selected analysis window to compensation range")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
@@ -356,6 +427,7 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     audio_plugin::AudioPluginAudioProcessor sourcePlugin;
     sourcePlugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
     sourcePlugin.referenceChannelParameter->store(1.0f, std::memory_order_relaxed);
+    sourcePlugin.focusChannelParameter->store(2.0f, std::memory_order_relaxed);
     sourcePlugin.analysisThresholdParameter->store(0.083f, std::memory_order_relaxed);
     sourcePlugin.minimumConfidenceParameter->store(0.64f, std::memory_order_relaxed);
     sourcePlugin.analysisWindowParameter->store(2.0f, std::memory_order_relaxed);
@@ -377,6 +449,7 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     CHECK(parsedState.isObject());
     CHECK(parsedState.getDynamicObject()->hasProperty("pluginName"));
     CHECK(parsedState.getDynamicObject()->hasProperty("analysisWindowIndex"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("focusChannel"));
     CHECK(parsedState.getDynamicObject()->hasProperty("phaseAssistModeIndex"));
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirEnabled"));
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirModeIndex"));
@@ -389,6 +462,7 @@ TEST_CASE("plugin state round-trips through JSON serialization")
           == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(restoredPlugin.referenceChannelParameter->load(std::memory_order_relaxed)
           == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.focusChannelParameter->load(std::memory_order_relaxed) == doctest::Approx(2.0f).epsilon(EPS));
     CHECK(restoredPlugin.analysisThresholdParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.083f).epsilon(EPS));
     CHECK(restoredPlugin.minimumConfidenceParameter->load(std::memory_order_relaxed)
@@ -454,6 +528,7 @@ TEST_CASE("plugin state still restores from legacy XML")
           == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.referenceChannelParameter->load(std::memory_order_relaxed)
           == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.focusChannelParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.analysisThresholdParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.051f).epsilon(EPS));
     CHECK(restoredPlugin.minimumConfidenceParameter->load(std::memory_order_relaxed)
@@ -564,6 +639,38 @@ TEST_CASE("processBlock learns delay and aligns the reference channel when targe
 
     CHECK(buffer.getSample(0, 44) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(buffer.getSample(1, 44) == doctest::Approx(1.0f).epsilon(EPS));
+}
+
+TEST_CASE("processBlock tracks delay targets for all non-reference channels in quad")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor plugin;
+
+    const int channels = 4;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+
+    juce::AudioProcessor::BusesLayout quadLayout;
+    quadLayout.inputBuses.add(juce::AudioChannelSet::quadraphonic());
+    quadLayout.outputBuses.add(juce::AudioChannelSet::quadraphonic());
+
+    REQUIRE(plugin.setBusesLayout(quadLayout));
+    plugin.focusChannelParameter->store(3.0f, std::memory_order_relaxed);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
+    juce::MidiBuffer midi;
+
+    for(int pass = 0; pass < 48; ++pass) {
+        writeImpulseQuartet(buffer, 24, {36, 48, 60});
+        plugin.processBlock(buffer, midi);
+    }
+
+    CHECK(plugin.delayHistory.targetDelaySamples[0] == doctest::Approx(36.0f).epsilon(0.1f));
+    CHECK(plugin.delayHistory.targetDelaySamples[1] == doctest::Approx(24.0f).epsilon(0.1f));
+    CHECK(plugin.delayHistory.targetDelaySamples[2] == doctest::Approx(12.0f).epsilon(0.1f));
+    CHECK(plugin.delayHistory.targetDelaySamples[3] == doctest::Approx(0.0f).epsilon(0.1f));
+    CHECK(plugin.getUiState().focusChannel.load(std::memory_order_relaxed) == 3);
 }
 
 TEST_CASE("processBlock compensates a long delayed impulse train")
@@ -1048,6 +1155,25 @@ TEST_CASE("createEditor constructs the dashboard safely")
     std::unique_ptr<juce::AudioProcessorEditor> editor(plugin.createEditor());
     REQUIRE(editor != nullptr);
     CHECK(editor->getWidth() == 980);
-    CHECK(editor->getHeight() == 760);
+    CHECK(editor->getHeight() == 780);
+}
+
+TEST_CASE("createEditor expands for quad layouts")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    audio_plugin::AudioPluginAudioProcessor plugin;
+
+    juce::AudioProcessor::BusesLayout quadLayout;
+    quadLayout.inputBuses.add(juce::AudioChannelSet::quadraphonic());
+    quadLayout.outputBuses.add(juce::AudioChannelSet::quadraphonic());
+
+    REQUIRE(plugin.setBusesLayout(quadLayout));
+    plugin.setPlayConfigDetails(4, 4, 48000.0, 512);
+    plugin.prepareToPlay(48000.0, 512);
+
+    std::unique_ptr<juce::AudioProcessorEditor> editor(plugin.createEditor());
+    REQUIRE(editor != nullptr);
+    CHECK(editor->getWidth() == 1160);
+    CHECK(editor->getHeight() == 900);
 }
 } //namespace

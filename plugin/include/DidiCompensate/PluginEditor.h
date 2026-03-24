@@ -21,7 +21,7 @@ public:
     void resized() override;
 
 private:
-    static constexpr int channelDisplayCount = 2;
+    static constexpr int channelDisplayCount = 4;
 
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
@@ -35,6 +35,8 @@ private:
     void updateHelpText();
     void refreshTelemetry();
     [[nodiscard]] juce::String getHoveredHelpText() const;
+    [[nodiscard]] int getVisibleChannelCount() const;
+    void setChannelCardVisible(int channel, bool shouldBeVisible);
 
     [[nodiscard]] juce::String formatSamplesAndMilliseconds(float samples, float sampleRate, int decimals = 1) const;
     [[nodiscard]] juce::String
@@ -55,6 +57,8 @@ private:
     juce::ToggleButton adaptiveFirToggle;
     juce::Label referenceChannelLabel;
     juce::ComboBox referenceChannelBox;
+    juce::Label focusChannelLabel;
+    juce::ComboBox focusChannelBox;
     juce::Label phaseAssistLabel;
     juce::ComboBox phaseAssistBox;
     juce::Label adaptiveFirModeLabel;
@@ -111,6 +115,7 @@ private:
     std::unique_ptr<ButtonAttachment> invertMeasuredPolarityAttachment;
     std::unique_ptr<ButtonAttachment> adaptiveFirAttachment;
     std::unique_ptr<ComboBoxAttachment> referenceChannelAttachment;
+    std::unique_ptr<ComboBoxAttachment> focusChannelAttachment;
     std::unique_ptr<ComboBoxAttachment> phaseAssistAttachment;
     std::unique_ptr<ComboBoxAttachment> adaptiveFirModeAttachment;
     std::unique_ptr<ComboBoxAttachment> analysisWindowAttachment;
@@ -133,6 +138,7 @@ private:
     float targetCorrelationDisplay {0.0f};
     bool correlationSmoothingInitialized {false};
     bool correlationEstimateAvailable {false};
+    int lastVisibleChannelCount {0};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)
 };

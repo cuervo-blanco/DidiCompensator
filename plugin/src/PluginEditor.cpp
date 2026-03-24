@@ -9,6 +9,16 @@
 
 namespace audio_plugin {
 namespace {
+    struct EditorDimensions {
+        int width;
+        int height;
+    };
+
+    EditorDimensions getEditorDimensionsForChannelCount(int visibleChannelCount) noexcept
+    {
+        return visibleChannelCount <= 2 ? EditorDimensions {980, 780} : EditorDimensions {1160, 900};
+    }
+
     float getSafeCornerRadius(juce::Rectangle<float> bounds, float requestedRadius) noexcept
     {
         const auto minDimension = std::min(bounds.getWidth(), bounds.getHeight());
@@ -63,7 +73,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     titleLabel.setText("DidiCompensate", juce::dontSendNotification);
     configureLabel(titleLabel, 28.0f, true);
 
-    subtitleLabel.setText("GCC-PHAT stereo alignment dashboard", juce::dontSendNotification);
+    subtitleLabel.setText("GCC-PHAT stereo and quad alignment dashboard", juce::dontSendNotification);
     configureLabel(subtitleLabel, 15.0f);
     subtitleLabel.setColour(juce::Label::textColourId, juce::Colour::fromRGB(176, 197, 201));
 
@@ -81,7 +91,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     reverbRobustToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
     addAndMakeVisible(reverbRobustToggle);
 
-    invertMeasuredPolarityToggle.setButtonText("Invert measured path polarity");
+    invertMeasuredPolarityToggle.setButtonText("Invert focus path polarity");
     invertMeasuredPolarityToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
     addAndMakeVisible(invertMeasuredPolarityToggle);
 
@@ -93,7 +103,17 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     configureLabel(referenceChannelLabel, 13.0f, true);
     referenceChannelBox.addItem("Channel 1", 1);
     referenceChannelBox.addItem("Channel 2", 2);
+    referenceChannelBox.addItem("Channel 3", 3);
+    referenceChannelBox.addItem("Channel 4", 4);
     addAndMakeVisible(referenceChannelBox);
+
+    focusChannelLabel.setText("Focus channel", juce::dontSendNotification);
+    configureLabel(focusChannelLabel, 13.0f, true);
+    focusChannelBox.addItem("Channel 1", 1);
+    focusChannelBox.addItem("Channel 2", 2);
+    focusChannelBox.addItem("Channel 3", 3);
+    focusChannelBox.addItem("Channel 4", 4);
+    addAndMakeVisible(focusChannelBox);
 
     phaseAssistLabel.setText("Phase assist", juce::dontSendNotification);
     configureLabel(phaseAssistLabel, 13.0f, true);
@@ -192,6 +212,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(statusLabel);
     addAndMakeVisible(controlsHeaderLabel);
     addAndMakeVisible(referenceChannelLabel);
+    addAndMakeVisible(focusChannelLabel);
     addAndMakeVisible(phaseAssistLabel);
     addAndMakeVisible(adaptiveFirModeLabel);
     addAndMakeVisible(analysisThresholdLabel);
@@ -275,11 +296,13 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         addAndMakeVisible(confidenceValueLabels[static_cast<size_t>(channel)]);
 
         registerHelpText(channelTitleLabels[static_cast<size_t>(channel)],
-                         "This card shows one path in the stereo pair. The reference path is the timing anchor, and "
-                         "the measured path is the one being analyzed against it.");
+                         "This card shows one input path. The reference path is the timing anchor, the focus path is "
+                         "the one used for deeper analysis tools, and the other measured paths still receive delay "
+                         "compensation.");
         registerHelpText(channelRoleLabels[static_cast<size_t>(channel)],
-                         "Reference path means this lane is the timing anchor. Measured path means this lane is "
-                         "being compared against the reference to estimate lag.");
+                         "Reference path means this lane is the timing anchor. Focus path means the polarity, phase "
+                         "assist, adaptive FIR, and post-correlation readouts are centered on it. Measured path "
+                         "means this lane is still delay-compensated against the reference.");
         registerHelpText(lagValueLabels[static_cast<size_t>(channel)],
                          "Measured lag before compensation. If the measured path is late, the plugin delays the "
                          "earlier path to meet it.");
@@ -321,17 +344,22 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                   "mismatch. Off leaves the signal untouched after delay alignment.",
                   phaseAssistLabel,
                   phaseAssistBox);
-    addSharedHelp("Manually flips the measured path polarity. Use this if the plugin warns about inverse polarity or "
-                  "if the paths sum better when one side is inverted.",
+    addSharedHelp("Manually flips the focus path polarity. Use this if the plugin warns about inverse polarity or "
+                  "if the focus path sums better against the reference when inverted.",
                   invertMeasuredPolarityToggle,
                   polarityStateTitleLabel,
                   polarityStateValueLabel);
     addSharedHelp("Enables the optional post-alignment adaptive FIR matcher. It tries to gently reduce the remaining "
-                  "tone mismatch between the measured path and the reference path.",
+                  "tone mismatch between the focus path and the reference path.",
                   adaptiveFirToggle);
-    addSharedHelp("Selects which input path acts as the timing anchor. The other path is measured against this one.",
+    addSharedHelp("Selects which input path acts as the timing anchor. All other paths are delay-compensated against "
+                  "this one.",
                   referenceChannelLabel,
                   referenceChannelBox);
+    addSharedHelp("Chooses which non-reference path drives the polarity warning, post-correlation meter, phase "
+                  "assist, and adaptive FIR tools.",
+                  focusChannelLabel,
+                  focusChannelBox);
     addSharedHelp("Learn updates the FIR only during stable, high-confidence sections. Freeze stops learning and "
                   "holds the current filter shape.",
                   adaptiveFirModeLabel,
@@ -362,7 +390,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                   "reduce this range.",
                   maxRangeLabel,
                   maxRangeValueLabel);
-    addSharedHelp("Extra latency currently being added to align the two paths. This is the number to watch if you "
+    addSharedHelp("Extra latency currently being added to align the active paths. This is the number to watch if you "
                   "care about monitoring delay or frame offset to picture.",
                   addedDelayTitleLabel,
                   addedDelayValueLabel);
@@ -371,12 +399,12 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                   outputSkewTitleLabel,
                   outputSkewValueLabel);
     addSharedHelp("Sample rate of the current audio stream.", sampleRateTitleLabel, sampleRateValueLabel);
-    addSharedHelp("Post-compensation similarity between the two paths at zero lag. Closer to +1 means they are "
-                  "lining up well.",
+    addSharedHelp("Post-compensation similarity between the reference and focus paths at zero lag. Closer to +1 "
+                  "means they are lining up well.",
                   correlationTitleLabel,
                   correlationValueLabel);
     addSharedHelp("This overview summarizes whether the analyzer is ready, whether a stable lag has been found, and "
-                  "how well the two paths line up after processing.",
+                  "how well the active focus path lines up to the reference after processing.",
                   overviewHeaderLabel);
 
     compensationAttachment = std::make_unique<ButtonAttachment>(parameters, "compensationEnabled", compensationToggle);
@@ -386,6 +414,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     adaptiveFirAttachment = std::make_unique<ButtonAttachment>(parameters, "adaptiveFirEnabled", adaptiveFirToggle);
     referenceChannelAttachment =
         std::make_unique<ComboBoxAttachment>(parameters, "referenceChannel", referenceChannelBox);
+    focusChannelAttachment = std::make_unique<ComboBoxAttachment>(parameters, "focusChannel", focusChannelBox);
     phaseAssistAttachment = std::make_unique<ComboBoxAttachment>(parameters, "phaseAssistMode", phaseAssistBox);
     adaptiveFirModeAttachment = std::make_unique<ComboBoxAttachment>(parameters, "adaptiveFirMode", adaptiveFirModeBox);
     analysisWindowAttachment =
@@ -397,7 +426,9 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         std::make_unique<SliderAttachment>(parameters, "minimumConfidence", minimumConfidenceSlider);
     adaptiveFirMixAttachment = std::make_unique<SliderAttachment>(parameters, "adaptiveFirMix", adaptiveFirMixSlider);
 
-    setSize(980, 760);
+    lastVisibleChannelCount = getVisibleChannelCount();
+    const auto editorDimensions = getEditorDimensionsForChannelCount(lastVisibleChannelCount);
+    setSize(editorDimensions.width, editorDimensions.height);
     refreshTelemetry();
     updateHelpText();
     startTimerHz(30);
@@ -432,8 +463,9 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
 
     drawCard(controlsCardBounds);
     drawCard(overviewCardBounds);
-    drawCard(channelCardBounds[0]);
-    drawCard(channelCardBounds[1]);
+    for(const auto& channelBounds : channelCardBounds) {
+        drawCard(channelBounds);
+    }
 
     g.setColour(juce::Colour::fromRGBA(255, 255, 255, 16));
     g.fillRect(headerBounds.withTrimmedTop(headerBounds.getHeight() - 1));
@@ -536,16 +568,40 @@ void AudioPluginAudioProcessorEditor::resized()
     subtitleLabel.setBounds(headerArea.removeFromTop(22));
     statusLabel.setBounds(getWidth() - 190, 24, 148, 30);
 
+    const auto visibleChannelCount = getVisibleChannelCount();
     auto contentBounds = bounds;
-    controlsCardBounds = contentBounds.removeFromLeft(280);
+    controlsCardBounds = contentBounds.removeFromLeft(300);
     contentBounds.removeFromLeft(14);
 
-    overviewCardBounds = contentBounds.removeFromTop(272);
+    overviewCardBounds = contentBounds.removeFromTop(260);
     contentBounds.removeFromTop(14);
-    auto channelArea = contentBounds;
-    channelCardBounds[0] = channelArea.removeFromLeft(channelArea.getWidth() / 2);
-    channelArea.removeFromLeft(14);
-    channelCardBounds[1] = channelArea;
+
+    for(auto& channelBounds : channelCardBounds) {
+        channelBounds = {};
+    }
+
+    constexpr int channelGap = 14;
+    const auto gridColumns = visibleChannelCount <= 2 ? visibleChannelCount : 2;
+    const auto gridRows = std::max(1, (visibleChannelCount + gridColumns - 1) / gridColumns);
+    const auto cellWidth = (contentBounds.getWidth() - (channelGap * (gridColumns - 1))) / gridColumns;
+    const auto cellHeight = (contentBounds.getHeight() - (channelGap * (gridRows - 1))) / gridRows;
+
+    for(int channel = 0; channel < channelDisplayCount; ++channel) {
+        const auto isVisible = channel < visibleChannelCount;
+        setChannelCardVisible(channel, isVisible);
+
+        if(! isVisible) {
+            continue;
+        }
+
+        const auto row = channel / gridColumns;
+        const auto column = channel % gridColumns;
+        channelCardBounds[static_cast<size_t>(channel)] =
+            juce::Rectangle<int>(contentBounds.getX() + (column * (cellWidth + channelGap)),
+                                 contentBounds.getY() + (row * (cellHeight + channelGap)),
+                                 cellWidth,
+                                 cellHeight);
+    }
 
     auto controlsBounds = controlsCardBounds.reduced(20);
     controlsHeaderLabel.setBounds(controlsBounds.removeFromTop(28));
@@ -569,13 +625,13 @@ void AudioPluginAudioProcessorEditor::resized()
     auto referenceHeaderRow = controlsBounds.removeFromTop(18);
     auto referenceValueRow = controlsBounds.removeFromTop(28);
     auto [referenceHeaderLeft, referenceHeaderRight] =
-        splitRow(referenceHeaderRow, juce::roundToInt(referenceHeaderRow.getWidth() * 0.58f));
+        splitRow(referenceHeaderRow, (referenceHeaderRow.getWidth() - 12) / 2);
     auto [referenceValueLeft, referenceValueRight] =
-        splitRow(referenceValueRow, juce::roundToInt(referenceValueRow.getWidth() * 0.58f));
+        splitRow(referenceValueRow, (referenceValueRow.getWidth() - 12) / 2);
     referenceChannelLabel.setBounds(referenceHeaderLeft);
-    framesPerSecondLabel.setBounds(referenceHeaderRight);
+    focusChannelLabel.setBounds(referenceHeaderRight);
     referenceChannelBox.setBounds(referenceValueLeft);
-    framesPerSecondBox.setBounds(referenceValueRight);
+    focusChannelBox.setBounds(referenceValueRight);
     controlsBounds.removeFromTop(12);
 
     auto phaseHeaderRow = controlsBounds.removeFromTop(18);
@@ -588,18 +644,25 @@ void AudioPluginAudioProcessorEditor::resized()
     adaptiveFirModeBox.setBounds(phaseValueRight);
     controlsBounds.removeFromTop(12);
 
-    analysisThresholdLabel.setBounds(controlsBounds.removeFromTop(16));
-    analysisThresholdSlider.setBounds(controlsBounds.removeFromTop(34));
-    controlsBounds.removeFromTop(4);
-    minimumConfidenceLabel.setBounds(controlsBounds.removeFromTop(16));
-    minimumConfidenceSlider.setBounds(controlsBounds.removeFromTop(34));
-    controlsBounds.removeFromTop(4);
-    adaptiveFirMixLabel.setBounds(controlsBounds.removeFromTop(16));
-    adaptiveFirMixSlider.setBounds(controlsBounds.removeFromTop(34));
+    auto analysisHeaderRow = controlsBounds.removeFromTop(18);
+    auto analysisValueRow = controlsBounds.removeFromTop(28);
+    auto [analysisHeaderLeft, analysisHeaderRight] =
+        splitRow(analysisHeaderRow, (analysisHeaderRow.getWidth() - 12) / 2);
+    auto [analysisValueLeft, analysisValueRight] = splitRow(analysisValueRow, (analysisValueRow.getWidth() - 12) / 2);
+    analysisWindowLabel.setBounds(analysisHeaderLeft);
+    framesPerSecondLabel.setBounds(analysisHeaderRight);
+    analysisWindowBox.setBounds(analysisValueLeft);
+    framesPerSecondBox.setBounds(analysisValueRight);
     controlsBounds.removeFromTop(10);
 
-    analysisWindowLabel.setBounds(controlsBounds.removeFromTop(16));
-    analysisWindowBox.setBounds(controlsBounds.removeFromTop(28));
+    analysisThresholdLabel.setBounds(controlsBounds.removeFromTop(15));
+    analysisThresholdSlider.setBounds(controlsBounds.removeFromTop(32));
+    controlsBounds.removeFromTop(3);
+    minimumConfidenceLabel.setBounds(controlsBounds.removeFromTop(15));
+    minimumConfidenceSlider.setBounds(controlsBounds.removeFromTop(32));
+    controlsBounds.removeFromTop(3);
+    adaptiveFirMixLabel.setBounds(controlsBounds.removeFromTop(15));
+    adaptiveFirMixSlider.setBounds(controlsBounds.removeFromTop(32));
     controlsBounds.removeFromTop(10);
     helpHeaderLabel.setBounds(controlsBounds.removeFromTop(18));
     controlsBounds.removeFromTop(6);
@@ -645,34 +708,45 @@ void AudioPluginAudioProcessorEditor::resized()
     correlationMeterBounds = overviewBounds.removeFromTop(40);
 
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
+        if(channel >= visibleChannelCount || channelCardBounds[static_cast<size_t>(channel)].isEmpty()) {
+            continue;
+        }
+
         auto cardBounds = channelCardBounds[static_cast<size_t>(channel)].reduced(20);
 
-        auto headerRow = cardBounds.removeFromTop(28);
+        auto headerRow = cardBounds.removeFromTop(24);
         channelTitleLabels[static_cast<size_t>(channel)].setBounds(headerRow.removeFromLeft(120));
-        channelRoleLabels[static_cast<size_t>(channel)].setBounds(headerRow.removeFromLeft(180));
-        cardBounds.removeFromTop(12);
+        channelRoleLabels[static_cast<size_t>(channel)].setBounds(headerRow);
+        cardBounds.removeFromTop(8);
 
-        lagValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(34));
-        cardBounds.removeFromTop(10);
+        lagValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(24));
+        cardBounds.removeFromTop(8);
 
-        inputLevelValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(20));
-        inputLevelBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(18));
-        cardBounds.removeFromTop(10);
+        inputLevelValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(18));
+        inputLevelBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(14));
+        cardBounds.removeFromTop(6);
 
-        confidenceValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(20));
-        confidenceBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(18));
-        cardBounds.removeFromTop(10);
+        confidenceValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(18));
+        confidenceBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(14));
+        cardBounds.removeFromTop(6);
 
-        appliedDelayValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(20));
-        delayBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(18));
-        cardBounds.removeFromTop(10);
+        appliedDelayValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(18));
+        delayBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(14));
+        cardBounds.removeFromTop(6);
 
-        targetDelayValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(20));
+        targetDelayValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(18));
     }
 }
 
 void AudioPluginAudioProcessorEditor::timerCallback()
 {
+    const auto visibleChannelCount = getVisibleChannelCount();
+    if(visibleChannelCount != lastVisibleChannelCount) {
+        lastVisibleChannelCount = visibleChannelCount;
+        const auto editorDimensions = getEditorDimensionsForChannelCount(lastVisibleChannelCount);
+        setSize(editorDimensions.width, editorDimensions.height);
+    }
+
     refreshTelemetry();
     updateHelpText();
 }
@@ -715,6 +789,38 @@ juce::String AudioPluginAudioProcessorEditor::getHoveredHelpText() const
     }
 
     return {};
+}
+
+int AudioPluginAudioProcessorEditor::getVisibleChannelCount() const
+{
+    const auto activeChannelCount = processorRef.getTotalNumInputChannels();
+    if(activeChannelCount <= 0) {
+        return 2;
+    }
+
+    return juce::jlimit(2, channelDisplayCount, activeChannelCount);
+}
+
+void AudioPluginAudioProcessorEditor::setChannelCardVisible(int channel, bool shouldBeVisible)
+{
+    const auto index = static_cast<size_t>(channel);
+    channelTitleLabels[index].setVisible(shouldBeVisible);
+    channelRoleLabels[index].setVisible(shouldBeVisible);
+    lagValueLabels[index].setVisible(shouldBeVisible);
+    targetDelayValueLabels[index].setVisible(shouldBeVisible);
+    appliedDelayValueLabels[index].setVisible(shouldBeVisible);
+    inputLevelValueLabels[index].setVisible(shouldBeVisible);
+    confidenceValueLabels[index].setVisible(shouldBeVisible);
+
+    if(inputLevelBars[index] != nullptr) {
+        inputLevelBars[index]->setVisible(shouldBeVisible);
+    }
+    if(confidenceBars[index] != nullptr) {
+        confidenceBars[index]->setVisible(shouldBeVisible);
+    }
+    if(delayBars[index] != nullptr) {
+        delayBars[index]->setVisible(shouldBeVisible);
+    }
 }
 
 void AudioPluginAudioProcessorEditor::updateHelpText()
@@ -783,7 +889,9 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
 {
     const auto& state = processorRef.getUiState();
     const auto sampleRate = state.sampleRateHz.load(std::memory_order_relaxed);
+    const auto inputChannelCount = state.inputChannelCount.load(std::memory_order_relaxed);
     const auto referenceChannel = state.referenceChannel.load(std::memory_order_relaxed);
+    const auto focusChannel = state.focusChannel.load(std::memory_order_relaxed);
     const auto analysisPrimed = state.analysisPrimed.load(std::memory_order_relaxed);
     const auto compensationEnabled = state.compensationEnabled.load(std::memory_order_relaxed);
     const auto invertMeasuredPolarityEnabled = state.invertMeasuredPolarityEnabled.load(std::memory_order_relaxed);
@@ -802,17 +910,24 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto adaptiveFirLearning = state.adaptiveFirLearning.load(std::memory_order_relaxed);
     const auto adaptiveFirGateOpen = state.adaptiveFirGateOpen.load(std::memory_order_relaxed);
     const auto adaptiveFirActive = state.adaptiveFirActive.load(std::memory_order_relaxed);
-    const auto measuredChannel = referenceChannel == 0 ? 1 : 0;
     const auto framesPerSecond = getSelectedFramesPerSecond();
+    const auto selectorChannelCount =
+        inputChannelCount > 0 ? juce::jlimit(2, channelDisplayCount, inputChannelCount) : 2;
 
     juce::String polarityStateText {"Waiting for estimate"};
     auto polarityStateColour = juce::Colour::fromRGB(205, 226, 229);
     auto correlationText = juce::String("--");
 
-    correlationEstimateAvailable = false;
+    for(int itemId = 1; itemId <= channelDisplayCount; ++itemId) {
+        const auto enabled = itemId <= selectorChannelCount;
+        referenceChannelBox.setItemEnabled(itemId, enabled);
+        focusChannelBox.setItemEnabled(itemId, enabled);
+    }
+
+    correlationEstimateAvailable = focusChannel >= 0 && postCorrelationAvailable;
     correlationMeterColour = juce::Colour::fromRGB(140, 155, 161);
 
-    targetCorrelationDisplay = postCorrelation;
+    targetCorrelationDisplay = correlationEstimateAvailable ? postCorrelation : 0.0f;
     if(! correlationSmoothingInitialized) {
         smoothedCorrelationDisplay = targetCorrelationDisplay;
         correlationSmoothingInitialized = true;
@@ -825,6 +940,25 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     auto anyAcceptedEstimate = false;
 
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
+        channelTitleLabels[static_cast<size_t>(channel)].setText("Channel " + juce::String(channel + 1),
+                                                                 juce::dontSendNotification);
+
+        if(channel >= inputChannelCount) {
+            channelRoleLabels[static_cast<size_t>(channel)].setText("Unavailable", juce::dontSendNotification);
+            lagValueLabels[static_cast<size_t>(channel)].setText("Not active in current layout",
+                                                                 juce::dontSendNotification);
+            targetDelayValueLabels[static_cast<size_t>(channel)].setText("Target compensation: --",
+                                                                         juce::dontSendNotification);
+            appliedDelayValueLabels[static_cast<size_t>(channel)].setText("Applied compensation: --",
+                                                                          juce::dontSendNotification);
+            inputLevelValueLabels[static_cast<size_t>(channel)].setText("Input level: --", juce::dontSendNotification);
+            confidenceValueLabels[static_cast<size_t>(channel)].setText("Confidence: --", juce::dontSendNotification);
+            inputLevelProgress[static_cast<size_t>(channel)] = 0.0;
+            confidenceProgress[static_cast<size_t>(channel)] = 0.0;
+            delayProgress[static_cast<size_t>(channel)] = 0.0;
+            continue;
+        }
+
         const auto& channelState = state.channels[static_cast<size_t>(channel)];
         const auto lag = channelState.trackedLagSamples.load(std::memory_order_relaxed);
         const auto confidence = channelState.confidence.load(std::memory_order_relaxed);
@@ -839,8 +973,13 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         anySignal = anySignal || (channel != referenceChannel && signalPresent);
         anyAcceptedEstimate = anyAcceptedEstimate || (channel != referenceChannel && estimateAccepted);
 
-        channelRoleLabels[static_cast<size_t>(channel)].setText(
-            channel == referenceChannel ? "Reference path" : "Measured path", juce::dontSendNotification);
+        if(channel == referenceChannel) {
+            channelRoleLabels[static_cast<size_t>(channel)].setText("Reference path", juce::dontSendNotification);
+        } else if(channel == focusChannel) {
+            channelRoleLabels[static_cast<size_t>(channel)].setText("Focus path", juce::dontSendNotification);
+        } else {
+            channelRoleLabels[static_cast<size_t>(channel)].setText("Measured path", juce::dontSendNotification);
+        }
 
         if(channel == referenceChannel) {
             lagValueLabels[static_cast<size_t>(channel)].setText("Reference lane", juce::dontSendNotification);
@@ -877,9 +1016,7 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
                 ? juce::jlimit(0.0, 1.0, static_cast<double>(appliedDelay) / static_cast<double>(maxDelaySamples))
                 : 0.0;
 
-        if(channel == measuredChannel) {
-            correlationEstimateAvailable = postCorrelationAvailable;
-
+        if(channel == focusChannel) {
             if(! analysisPrimed) {
                 polarityStateText = "Waiting for history";
                 polarityStateColour = juce::Colour::fromRGB(90, 166, 242);
@@ -910,6 +1047,13 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
                 correlationText = juce::String(postCorrelation, 2);
             }
         }
+    }
+
+    if(focusChannel < 0 || focusChannel >= inputChannelCount) {
+        polarityStateText = "Need focus path";
+        polarityStateColour = juce::Colour::fromRGB(214, 132, 75);
+        correlationText = "--";
+        correlationEstimateAvailable = false;
     }
 
     if(correlationEstimateAvailable) {
@@ -950,6 +1094,7 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     analysisStateValueLabel.setText(
         analysisPrimed
             ? juce::String(reverbRobustEnabled ? "Primed | robust mode" : "Primed | standard mode")
+                  + (focusChannel >= 0 ? " | focus Ch " + juce::String(focusChannel + 1) : "")
                   + (phaseAssistModeIndex == 1
                          ? (phaseAssistActive ? " | phase assist broad active" : " | phase assist broad armed")
                          : (phaseAssistModeIndex == 2 ? (phaseAssistActive ? " | phase assist cascade active"

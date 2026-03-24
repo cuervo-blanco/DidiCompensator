@@ -17,7 +17,7 @@ namespace audio_plugin {
 class AudioPluginAudioProcessor : public juce::AudioProcessor
 {
 public:
-    static constexpr int supportedChannelCount = 2;
+    static constexpr int maximumSupportedChannelCount = 4;
 
     struct ChannelUiState {
         std::atomic<float> trackedLagSamples {0.0f};
@@ -34,7 +34,7 @@ public:
     };
 
     struct UiState {
-        std::array<ChannelUiState, supportedChannelCount> channels;
+        std::array<ChannelUiState, maximumSupportedChannelCount> channels;
         std::atomic<float> sampleRateHz {44100.0f};
         std::atomic<float> analysisThreshold {0.02f};
         std::atomic<float> minimumConfidence {0.10f};
@@ -44,6 +44,7 @@ public:
         std::atomic<float> postCorrelation {0.0f};
         std::atomic<int> inputChannelCount {0};
         std::atomic<int> referenceChannel {0};
+        std::atomic<int> focusChannel {1};
         std::atomic<int> analysisWindowSamples {0};
         std::atomic<int> maxDelaySamples {0};
         std::atomic<bool> compensationEnabled {true};
@@ -106,6 +107,8 @@ private:
         stepAppliedDelayTowardTarget(float currentDelay, float targetDelay, int blockLength) const noexcept;
     void configureAnalysisPipeline(double sampleRate, int samplesPerBlock, int channelCount, bool forceRebuild);
     [[nodiscard]] int getSelectedAnalysisWindowSamples() const noexcept;
+    [[nodiscard]] int getSelectedReferenceChannel() const noexcept;
+    [[nodiscard]] int getSelectedFocusChannel(int referenceChannel) const noexcept;
     void publishUiState(bool compensationEnabled) noexcept;
     void resetUiState() noexcept;
 
@@ -127,6 +130,7 @@ private:
 
     std::atomic<float>* compensationEnabledParameter {nullptr};
     std::atomic<float>* referenceChannelParameter {nullptr};
+    std::atomic<float>* focusChannelParameter {nullptr};
     std::atomic<float>* analysisThresholdParameter {nullptr};
     std::atomic<float>* minimumConfidenceParameter {nullptr};
     std::atomic<float>* analysisWindowParameter {nullptr};

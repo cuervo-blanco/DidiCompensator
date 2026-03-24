@@ -61,6 +61,8 @@ Choose the archive that matches your platform:
 - `windows`
 - `linux`
 
+Linux archives now include `LV2` in addition to `VST3` and the standalone build.
+
 Use `macos-intel-legacy` for older Intel Macs that cannot load the normal Intel build. This legacy artifact is intended for older macOS versions such as High Sierra `10.13.6`.
 The current legacy CI target is built for `macOS 10.12+` on Intel.
 
@@ -108,11 +110,13 @@ If your DAW does not see the plugin right away, run a plugin rescan.
 The Linux release archive contains:
 
 - `DidiCompensate.vst3`
+- `DidiCompensate.lv2`
 - `DidiCompensate`
 
 Install locations:
 
 - VST3: `~/.vst3` or `/usr/lib/vst3`
+- LV2: `~/.lv2` or `/usr/lib/lv2`
 - Standalone: anywhere you want, for example `~/Applications/DidiCompensate`
 
 If the standalone file is not executable after extraction, run:

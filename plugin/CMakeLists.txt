@@ -15,6 +15,8 @@ if(APPLE)
     )
 elseif(WIN32)
     list(APPEND DIDICOMPENSATE_PLUGIN_FORMATS AAX)
+elseif(UNIX)
+    list(APPEND DIDICOMPENSATE_PLUGIN_FORMATS LV2)
 endif()
 
 juce_add_plugin(${PROJECT_NAME}

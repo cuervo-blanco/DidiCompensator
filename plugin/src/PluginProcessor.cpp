@@ -7,12 +7,14 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace audio_plugin {
 namespace {
     constexpr std::array<int, 4> analysisWindowOptions {512, 1024, 2048, 4096};
     constexpr int defaultAnalysisWindowIndex = 3;
+    constexpr int defaultFocusChannelIndex = 1;
     constexpr int defaultPhaseAssistModeIndex = 0;
     constexpr int defaultAdaptiveFirModeIndex = 0;
     constexpr float maximumDelayStepPerBlockFactor = 0.33f;
@@ -49,9 +51,52 @@ namespace {
         return {"Off", "Broad", "Cascade"};
     }
 
+    juce::StringArray createChannelChoices()
+    {
+        juce::StringArray labels;
+        for(int channel = 0; channel < AudioPluginAudioProcessor::maximumSupportedChannelCount; ++channel) {
+            labels.add("Channel " + juce::String(channel + 1));
+        }
+
+        return labels;
+    }
+
     juce::StringArray createAdaptiveFirModeChoices()
     {
         return {"Learn", "Freeze"};
+    }
+
+    int clampChannelSelection(const std::atomic<float>* parameter, int channelCount, int fallbackChannel) noexcept
+    {
+        if(channelCount <= 0) {
+            return 0;
+        }
+
+        const auto selectedChannel = parameter != nullptr
+                                         ? static_cast<int>(std::lround(parameter->load(std::memory_order_relaxed)))
+                                         : fallbackChannel;
+        return juce::jlimit(0, channelCount - 1, selectedChannel);
+    }
+
+    int resolveFocusChannel(const std::atomic<float>* parameter, int channelCount, int referenceChannel) noexcept
+    {
+        if(channelCount <= 1) {
+            return -1;
+        }
+
+        const auto fallbackChannel = referenceChannel == 0 ? 1 : 0;
+        auto focusChannel = clampChannelSelection(parameter, channelCount, fallbackChannel);
+
+        if(focusChannel == referenceChannel) {
+            for(int channel = 0; channel < channelCount; ++channel) {
+                if(channel != referenceChannel) {
+                    focusChannel = channel;
+                    break;
+                }
+            }
+        }
+
+        return focusChannel;
     }
 } // namespace
 
@@ -122,6 +167,7 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
       parameterState(*this, nullptr, "Parameters", createParameterLayout()),
       compensationEnabledParameter(parameterState.getRawParameterValue("compensationEnabled")),
       referenceChannelParameter(parameterState.getRawParameterValue("referenceChannel")),
+      focusChannelParameter(parameterState.getRawParameterValue("focusChannel")),
       analysisThresholdParameter(parameterState.getRawParameterValue("analysisThreshold")),
       minimumConfidenceParameter(parameterState.getRawParameterValue("minimumConfidence")),
       analysisWindowParameter(parameterState.getRawParameterValue("analysisWindowSize")),
@@ -229,8 +275,15 @@ bool AudioPluginAudioProcessor::isBusesLayoutSupported(const BusesLayout& layout
     juce::ignoreUnused(layouts);
     return true;
 #else
-    return layouts.getMainInputChannelSet() == juce::AudioChannelSet::stereo()
-           && layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+    const auto inputLayout = layouts.getMainInputChannelSet();
+    const auto outputLayout = layouts.getMainOutputChannelSet();
+
+    if(inputLayout.isDisabled() || outputLayout.isDisabled() || inputLayout.size() != outputLayout.size()) {
+        return false;
+    }
+
+    const auto channelCount = inputLayout.size();
+    return channelCount == 2 || channelCount == maximumSupportedChannelCount;
 #endif
 }
 
@@ -270,17 +323,13 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
                                             : dsp::AdaptiveFirFilter::Mode::learn;
     const auto adaptiveFirMix =
         adaptiveFirMixParameter != nullptr ? adaptiveFirMixParameter->load(std::memory_order_relaxed) : 0.35f;
-    const auto referenceChannel =
-        referenceChannelParameter != nullptr
-            ? juce::jlimit(0,
-                           std::max(0, inputChannelCount - 1),
-                           static_cast<int>(referenceChannelParameter->load(std::memory_order_relaxed)))
-            : 0;
-    const auto measuredChannel = referenceChannel == 0 ? 1 : 0;
+    const auto referenceChannel = getSelectedReferenceChannel();
+    const auto focusChannel = getSelectedFocusChannel(referenceChannel);
     auto preCorrelationValid = false;
     auto postCorrelationValid = false;
     const auto preCorrelation =
-        calculateZeroLagCorrelation(buffer, referenceChannel, measuredChannel, &preCorrelationValid);
+        focusChannel >= 0 ? calculateZeroLagCorrelation(buffer, referenceChannel, focusChannel, &preCorrelationValid)
+                          : 0.0f;
 
     if(! compensationEnabled) {
         phaseAssist.reset();
@@ -316,44 +365,57 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
             delayLine.fetch(&buffer, channel, channel, buffer.getNumSamples(), steppedDelay);
         }
 
-        if(invertMeasuredPolarity && channel != referenceChannel) {
+        if(invertMeasuredPolarity && channel == focusChannel) {
             buffer.applyGain(channel, 0, buffer.getNumSamples(), -1.0f);
         }
 
         delayHistory.appliedDelaySamples.set(channel, steppedDelay);
     }
 
-    const auto measuredState = delayEstimator.getChannelAnalysisState(measuredChannel);
-    phaseAssist.processBlock(buffer,
-                             referenceChannel,
-                             measuredChannel,
-                             phaseAssistMode,
-                             measuredState.signalPresent && measuredState.estimateAccepted);
+    const auto focusState = focusChannel >= 0 ? delayEstimator.getChannelAnalysisState(focusChannel)
+                                              : dsp::CrossCorrelator::ChannelAnalysisState {};
+
+    if(focusChannel >= 0) {
+        phaseAssist.processBlock(buffer,
+                                 referenceChannel,
+                                 focusChannel,
+                                 phaseAssistMode,
+                                 focusState.signalPresent && focusState.estimateAccepted);
+    } else {
+        phaseAssist.reset();
+    }
 
     auto adaptiveGateCorrelationValid = false;
     const auto adaptiveGateCorrelation =
-        calculateZeroLagCorrelation(buffer, referenceChannel, measuredChannel, &adaptiveGateCorrelationValid);
+        focusChannel >= 0
+            ? calculateZeroLagCorrelation(buffer, referenceChannel, focusChannel, &adaptiveGateCorrelationValid)
+            : 0.0f;
     const auto analysisThreshold =
         analysisThresholdParameter != nullptr ? analysisThresholdParameter->load(std::memory_order_relaxed) : 0.02f;
     const auto minimumConfidence =
         minimumConfidenceParameter != nullptr ? minimumConfidenceParameter->load(std::memory_order_relaxed) : 0.10f;
     const auto reverbHeavy =
-        measuredState.coherence < 0.42f || (adaptiveGateCorrelationValid && std::abs(adaptiveGateCorrelation) < 0.40f);
+        focusState.coherence < 0.42f || (adaptiveGateCorrelationValid && std::abs(adaptiveGateCorrelation) < 0.40f);
     dsp::AdaptiveFirFilter::GateState adaptiveGate;
     adaptiveGate.analysisPrimed = delayEstimator.isAnalysisPrimed();
-    adaptiveGate.signalPresent = measuredState.signalPresent;
-    adaptiveGate.levelStable = measuredState.rms >= analysisThreshold;
-    adaptiveGate.lagLocked = measuredState.estimateAccepted && delayTransitionError <= 0.5f;
-    adaptiveGate.confidenceStable = measuredState.confidence >= std::max(0.55f, minimumConfidence + 0.15f);
+    adaptiveGate.signalPresent = focusState.signalPresent;
+    adaptiveGate.levelStable = focusState.rms >= analysisThreshold;
+    adaptiveGate.lagLocked = focusState.estimateAccepted && delayTransitionError <= 0.5f;
+    adaptiveGate.confidenceStable = focusState.confidence >= std::max(0.55f, minimumConfidence + 0.15f);
     adaptiveGate.correlationStable = adaptiveGateCorrelationValid && std::abs(adaptiveGateCorrelation) >= 0.65f;
-    adaptiveGate.coherenceStable = measuredState.coherence >= 0.55f;
+    adaptiveGate.coherenceStable = focusState.coherence >= 0.55f;
     adaptiveGate.reverbHeavy = reverbHeavy;
 
-    adaptiveFirFilter.processBlock(
-        buffer, referenceChannel, measuredChannel, adaptiveFirEnabled, adaptiveFirMode, adaptiveFirMix, adaptiveGate);
+    if(focusChannel >= 0) {
+        adaptiveFirFilter.processBlock(
+            buffer, referenceChannel, focusChannel, adaptiveFirEnabled, adaptiveFirMode, adaptiveFirMix, adaptiveGate);
+    } else {
+        adaptiveFirFilter.reset();
+    }
 
     const auto postCorrelation =
-        calculateZeroLagCorrelation(buffer, referenceChannel, measuredChannel, &postCorrelationValid);
+        focusChannel >= 0 ? calculateZeroLagCorrelation(buffer, referenceChannel, focusChannel, &postCorrelationValid)
+                          : 0.0f;
     uiState.preCorrelation.store(preCorrelation, std::memory_order_relaxed);
     uiState.postCorrelation.store(postCorrelation, std::memory_order_relaxed);
     uiState.preCorrelationAvailable.store(preCorrelationValid, std::memory_order_relaxed);
@@ -467,6 +529,16 @@ int AudioPluginAudioProcessor::getSelectedAnalysisWindowSamples() const noexcept
     return getAnalysisWindowFromIndex(optionIndex);
 }
 
+int AudioPluginAudioProcessor::getSelectedReferenceChannel() const noexcept
+{
+    return clampChannelSelection(referenceChannelParameter, inputChannelCount, 0);
+}
+
+int AudioPluginAudioProcessor::getSelectedFocusChannel(int referenceChannel) const noexcept
+{
+    return resolveFocusChannel(focusChannelParameter, inputChannelCount, referenceChannel);
+}
+
 void AudioPluginAudioProcessor::resetUiState() noexcept
 {
     uiState.sampleRateHz.store(44100.0f, std::memory_order_relaxed);
@@ -478,6 +550,7 @@ void AudioPluginAudioProcessor::resetUiState() noexcept
     uiState.postCorrelation.store(0.0f, std::memory_order_relaxed);
     uiState.inputChannelCount.store(0, std::memory_order_relaxed);
     uiState.referenceChannel.store(0, std::memory_order_relaxed);
+    uiState.focusChannel.store(defaultFocusChannelIndex, std::memory_order_relaxed);
     uiState.analysisWindowSamples.store(0, std::memory_order_relaxed);
     uiState.maxDelaySamples.store(maxDelaySamples, std::memory_order_relaxed);
     uiState.compensationEnabled.store(true, std::memory_order_relaxed);
@@ -513,10 +586,8 @@ void AudioPluginAudioProcessor::resetUiState() noexcept
 void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcept
 {
     const auto sampleRate = getSampleRate() > 0.0 ? static_cast<float>(getSampleRate()) : 44100.0f;
-    const auto referenceChannel =
-        referenceChannelParameter != nullptr ? juce::jlimit(
-            0, inputChannelCount - 1, static_cast<int>(referenceChannelParameter->load(std::memory_order_relaxed)))
-                                             : 0;
+    const auto referenceChannel = getSelectedReferenceChannel();
+    const auto focusChannel = getSelectedFocusChannel(referenceChannel);
 
     uiState.sampleRateHz.store(sampleRate, std::memory_order_relaxed);
     uiState.analysisThreshold.store(
@@ -529,6 +600,7 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
     uiState.maximumAppliedDelaySamples.store(0.0f, std::memory_order_relaxed);
     uiState.inputChannelCount.store(inputChannelCount, std::memory_order_relaxed);
     uiState.referenceChannel.store(referenceChannel, std::memory_order_relaxed);
+    uiState.focusChannel.store(focusChannel, std::memory_order_relaxed);
     uiState.analysisWindowSamples.store(analysisWindowSize, std::memory_order_relaxed);
     uiState.maxDelaySamples.store(maxDelaySamples, std::memory_order_relaxed);
     uiState.compensationEnabled.store(compensationEnabled, std::memory_order_relaxed);
@@ -566,7 +638,7 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
     float maximumAppliedDelay = 0.0f;
     auto hasArrival = false;
 
-    for(int channel = 0; channel < supportedChannelCount; ++channel) {
+    for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
         auto& channelState = uiState.channels[static_cast<size_t>(channel)];
 
         if(channel < inputChannelCount) {
@@ -623,10 +695,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
 
     params.push_back(
         std::make_unique<juce::AudioParameterBool>(juce::ParameterID {"compensationEnabled", 1}, "Compensation", true));
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {"referenceChannel", 2},
-                                                                  "Reference Channel",
-                                                                  juce::StringArray {"Channel 1", "Channel 2"},
-                                                                  0));
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID {"referenceChannel", 2}, "Reference Channel", createChannelChoices(), 0));
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID {"focusChannel", 13}, "Focus Channel", createChannelChoices(), defaultFocusChannelIndex));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {"analysisThreshold", 3},
                                                                  "Signal Threshold",
                                                                  juce::NormalisableRange<float>(0.0f, 0.25f, 0.001f),

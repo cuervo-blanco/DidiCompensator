@@ -142,6 +142,7 @@ jobs:
             done
           else
             copy_if_exists "$artifact_root/VST3/DidiCompensate.vst3"
+            copy_if_exists "$artifact_root/LV2/DidiCompensate.lv2"
             copy_if_exists "$artifact_root/Standalone/DidiCompensate"
           fi
 
@@ -226,4 +227,4 @@ jobs:
             - macOS Intel Legacy (10.12+): VST3, AU, AAX, Standalone
             - macOS Apple Silicon: VST3, AU, AAX, Standalone
             - Windows: VST3, Standalone, plus any additional generated plugin formats
-            - Linux: VST3, Standalone
+            - Linux: VST3, LV2, Standalone
