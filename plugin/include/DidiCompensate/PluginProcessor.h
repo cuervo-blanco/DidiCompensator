@@ -12,7 +12,7 @@
 #include <array>
 #include <atomic>
 
-namespace audio_plugin {
+namespace didi_compensate {
 
 class AudioPluginAudioProcessor : public juce::AudioProcessor
 {
@@ -145,4 +145,4 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
 };
 
-} // namespace audio_plugin
+} // namespace didi_compensate

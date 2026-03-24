@@ -2,7 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-namespace audio_plugin {
+namespace didi_compensate {
 
 class JsonSerializer
 {
@@ -11,4 +11,4 @@ public:
     static juce::Result deserialize(juce::InputStream& input, juce::AudioProcessorValueTreeState& parameters);
 };
 
-} // namespace audio_plugin
+} // namespace didi_compensate

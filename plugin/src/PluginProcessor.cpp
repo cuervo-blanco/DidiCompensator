@@ -10,7 +10,7 @@
 #include <cmath>
 #include <limits>
 
-namespace audio_plugin {
+namespace didi_compensate {
 namespace {
     constexpr std::array<int, 4> analysisWindowOptions {512, 1024, 2048, 4096};
     constexpr int defaultAnalysisWindowIndex = 3;
@@ -430,7 +430,7 @@ bool AudioPluginAudioProcessor::hasEditor() const
 
 juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor()
 {
-    return new audio_plugin::AudioPluginAudioProcessorEditor(*this);
+    return new didi_compensate::AudioPluginAudioProcessorEditor(*this);
 }
 
 void AudioPluginAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
@@ -734,9 +734,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
 
     return {params.begin(), params.end()};
 }
-} // namespace audio_plugin
+} // namespace didi_compensate
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new audio_plugin::AudioPluginAudioProcessor();
+    return new didi_compensate::AudioPluginAudioProcessor();
 }

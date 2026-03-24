@@ -12,7 +12,7 @@
 #include <complex>
 #include <vector>
 
-namespace audio_plugin::dsp {
+namespace didi_compensate::dsp {
 
 class CrossCorrelator
 {
@@ -122,4 +122,4 @@ private:
     int lastReferenceChannel {-1};
     bool lastRobustModeEnabled {false};
 };
-} // namespace audio_plugin::dsp
+} // namespace didi_compensate::dsp

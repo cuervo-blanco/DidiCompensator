@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace audio_plugin::dsp {
+namespace didi_compensate::dsp {
 namespace {
     constexpr float spectrumEpsilon = 1.0e-9f;
     constexpr float coherenceSmoothing = 0.85f;
@@ -756,4 +756,4 @@ void CrossCorrelator::updateDelayHistory()
         delayHistory->targetDelaySamples.set(channel, delay);
     }
 }
-} // namespace audio_plugin::dsp
+} // namespace didi_compensate::dsp

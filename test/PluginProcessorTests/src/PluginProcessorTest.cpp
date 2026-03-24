@@ -299,7 +299,7 @@ void writeSignalBlock(juce::AudioBuffer<float>& buffer,
 TEST_CASE("constructor sets up cleaned parameter defaults")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
     CHECK(plugin.compensationEnabledParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(plugin.referenceChannelParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.focusChannelParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
@@ -319,7 +319,7 @@ TEST_CASE("constructor sets up cleaned parameter defaults")
 TEST_CASE("processor supports stereo and quad layouts but rejects three-channel layouts")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
 
     juce::AudioProcessor::BusesLayout stereoLayout;
     stereoLayout.inputBuses.add(juce::AudioChannelSet::stereo());
@@ -341,7 +341,7 @@ TEST_CASE("processor supports stereo and quad layouts but rejects three-channel 
 TEST_CASE("prepareToPlay initializes GCC-PHAT analysis and delay line state")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
     auto samplesPerBlock = 512;
     plugin.prepareToPlay(48000.0, samplesPerBlock);
 
@@ -372,7 +372,7 @@ TEST_CASE("prepareToPlay initializes GCC-PHAT analysis and delay line state")
 TEST_CASE("prepareToPlay initializes all four channels for quad layouts")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
     const auto samplesPerBlock = 256;
     const auto sampleRate = 48000.0;
 
@@ -399,7 +399,7 @@ TEST_CASE("prepareToPlay initializes all four channels for quad layouts")
 TEST_CASE("prepareToPlay maps the selected analysis window to compensation range")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
     const auto sampleRate = 48000.0;
     const auto samplesPerBlock = 128;
 
@@ -424,7 +424,7 @@ TEST_CASE("prepareToPlay maps the selected analysis window to compensation range
 TEST_CASE("plugin state round-trips through JSON serialization")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor sourcePlugin;
+    didi_compensate::AudioPluginAudioProcessor sourcePlugin;
     sourcePlugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
     sourcePlugin.referenceChannelParameter->store(1.0f, std::memory_order_relaxed);
     sourcePlugin.focusChannelParameter->store(2.0f, std::memory_order_relaxed);
@@ -455,7 +455,7 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirModeIndex"));
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirMix"));
 
-    audio_plugin::AudioPluginAudioProcessor restoredPlugin;
+    didi_compensate::AudioPluginAudioProcessor restoredPlugin;
     restoredPlugin.setStateInformation(stateData.getData(), (int) stateData.getSize());
 
     CHECK(restoredPlugin.compensationEnabledParameter->load(std::memory_order_relaxed)
@@ -487,7 +487,7 @@ TEST_CASE("plugin state round-trips through JSON serialization")
 TEST_CASE("plugin state still restores from legacy XML")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor sourcePlugin;
+    didi_compensate::AudioPluginAudioProcessor sourcePlugin;
 
     auto legacyState = sourcePlugin.getValueTreeState().copyState();
     const auto setLegacyValue = [&](juce::StringRef parameterId, const juce::var& value) {
@@ -521,7 +521,7 @@ TEST_CASE("plugin state still restores from legacy XML")
 
     REQUIRE(legacyStateData.getSize() > 0);
 
-    audio_plugin::AudioPluginAudioProcessor restoredPlugin;
+    didi_compensate::AudioPluginAudioProcessor restoredPlugin;
     restoredPlugin.setStateInformation(legacyStateData.getData(), (int) legacyStateData.getSize());
 
     CHECK(restoredPlugin.compensationEnabledParameter->load(std::memory_order_relaxed)
@@ -553,7 +553,7 @@ TEST_CASE("plugin state still restores from legacy XML")
 TEST_CASE("processBlock preserves the dry input when compensation is disabled")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -578,7 +578,7 @@ TEST_CASE("processBlock preserves the dry input when compensation is disabled")
 TEST_CASE("ui state keeps output skew separate from added delay")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -613,7 +613,7 @@ TEST_CASE("ui state keeps output skew separate from added delay")
 TEST_CASE("processBlock learns delay and aligns the reference channel when target is late")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -644,7 +644,7 @@ TEST_CASE("processBlock learns delay and aligns the reference channel when targe
 TEST_CASE("processBlock tracks delay targets for all non-reference channels in quad")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
 
     const int channels = 4;
     const int samplesPerBlock = 128;
@@ -676,7 +676,7 @@ TEST_CASE("processBlock tracks delay targets for all non-reference channels in q
 TEST_CASE("processBlock compensates a long delayed impulse train")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -721,7 +721,7 @@ TEST_CASE("processBlock compensates a long delayed impulse train")
 TEST_CASE("processBlock applies fractional delay without rounding to a full sample")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 32;
@@ -747,7 +747,7 @@ TEST_CASE("processBlock applies fractional delay without rounding to a full samp
 TEST_CASE("processor slews large delay changes across multiple blocks instead of snapping")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -781,7 +781,7 @@ TEST_CASE("processor slews large delay changes across multiple blocks instead of
 TEST_CASE("processBlock phase-aligns a steady delayed sine")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -820,7 +820,7 @@ TEST_CASE("processBlock phase-aligns a steady delayed sine")
 TEST_CASE("processor flags likely inverse polarity and can flip the measured path")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -852,7 +852,7 @@ TEST_CASE("processor flags likely inverse polarity and can flip the measured pat
 TEST_CASE("reverb robust mode holds the direct-path delay when wet reflections get stronger")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -896,8 +896,8 @@ TEST_CASE("reverb robust mode holds the direct-path delay when wet reflections g
 TEST_CASE("broad phase assist stays neutral when it cannot prove a better correction")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor pluginWithoutAssist;
-    audio_plugin::AudioPluginAudioProcessor pluginWithAssist;
+    didi_compensate::AudioPluginAudioProcessor pluginWithoutAssist;
+    didi_compensate::AudioPluginAudioProcessor pluginWithAssist;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -964,8 +964,8 @@ TEST_CASE("broad phase assist stays neutral when it cannot prove a better correc
 TEST_CASE("cascade phase assist stays neutral when it cannot prove a better correction")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor pluginWithoutAssist;
-    audio_plugin::AudioPluginAudioProcessor pluginWithAssist;
+    didi_compensate::AudioPluginAudioProcessor pluginWithoutAssist;
+    didi_compensate::AudioPluginAudioProcessor pluginWithAssist;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -1032,8 +1032,8 @@ TEST_CASE("cascade phase assist stays neutral when it cannot prove a better corr
 TEST_CASE("adaptive FIR learn mode improves a mild reference tone mismatch")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor pluginWithoutAdaptive;
-    audio_plugin::AudioPluginAudioProcessor pluginWithAdaptive;
+    didi_compensate::AudioPluginAudioProcessor pluginWithoutAdaptive;
+    didi_compensate::AudioPluginAudioProcessor pluginWithAdaptive;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -1104,7 +1104,7 @@ TEST_CASE("adaptive FIR learn mode improves a mild reference tone mismatch")
 TEST_CASE("adaptive FIR learn mode freezes immediately on low-level sections")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -1147,7 +1147,7 @@ TEST_CASE("adaptive FIR learn mode freezes immediately on low-level sections")
 TEST_CASE("createEditor constructs the dashboard safely")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
 
     plugin.setPlayConfigDetails(2, 2, 48000.0, 512);
     plugin.prepareToPlay(48000.0, 512);
@@ -1161,7 +1161,7 @@ TEST_CASE("createEditor constructs the dashboard safely")
 TEST_CASE("createEditor expands for quad layouts")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    audio_plugin::AudioPluginAudioProcessor plugin;
+    didi_compensate::AudioPluginAudioProcessor plugin;
 
     juce::AudioProcessor::BusesLayout quadLayout;
     quadLayout.inputBuses.add(juce::AudioChannelSet::quadraphonic());

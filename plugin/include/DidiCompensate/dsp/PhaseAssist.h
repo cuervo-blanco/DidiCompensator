@@ -5,7 +5,7 @@
 #include <array>
 #include <vector>
 
-namespace audio_plugin::dsp {
+namespace didi_compensate::dsp {
 
 class PhaseAssist
 {
@@ -75,4 +75,4 @@ private:
     int activeChannel {-1};
 };
 
-} // namespace audio_plugin::dsp
+} // namespace didi_compensate::dsp

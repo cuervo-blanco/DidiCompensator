@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace audio_plugin::dsp {
+namespace didi_compensate::dsp {
 namespace {
     constexpr int requiredStableBlocks = 10;
     constexpr float mixSmoothingAmount = 0.18f;
@@ -262,4 +262,4 @@ void AdaptiveFirFilter::copyHistoryFromBlock(const std::vector<float>& currentEx
     }
 }
 
-} // namespace audio_plugin::dsp
+} // namespace didi_compensate::dsp

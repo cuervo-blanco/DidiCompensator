@@ -7,7 +7,7 @@
 #include <array>
 #include <cmath>
 
-namespace audio_plugin {
+namespace didi_compensate {
 namespace {
     struct EditorDimensions {
         int width;
@@ -1126,4 +1126,4 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
 
     repaint();
 }
-} // namespace audio_plugin
+} // namespace didi_compensate

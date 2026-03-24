@@ -2,7 +2,7 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
-namespace audio_plugin::core {
+namespace didi_compensate::core {
 
 void AnalysisBuffer::initialize(int numChannels, int newBufferSize, int newNumBlocks)
 {
@@ -70,4 +70,4 @@ juce::AudioBuffer<float> AnalysisBuffer::copyLinearBuffer(int sourceChannel) con
 
     return linearBuffer;
 }
-} // namespace audio_plugin::core
+} // namespace didi_compensate::core

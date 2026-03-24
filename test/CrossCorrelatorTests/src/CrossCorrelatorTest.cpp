@@ -7,8 +7,8 @@
 #include "DidiCompensate/dsp/CrossCorrelator.h"
 #include "Global.h"
 
-using audio_plugin::dsp::CrossCorrelator;
-namespace core = audio_plugin::core;
+using didi_compensate::dsp::CrossCorrelator;
+namespace core = didi_compensate::core;
 
 namespace {
 using namespace cross_correlator_test;

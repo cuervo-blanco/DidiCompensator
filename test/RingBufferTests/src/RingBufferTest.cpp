@@ -5,7 +5,7 @@
 #include "DidiCompensate/core/RingBuffer.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 
-using namespace audio_plugin::core;
+using namespace didi_compensate::core;
 
 namespace {
 constexpr auto EPS = 0.01;

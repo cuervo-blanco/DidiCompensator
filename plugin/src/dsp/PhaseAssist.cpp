@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace audio_plugin::dsp {
+namespace didi_compensate::dsp {
 namespace {
     constexpr float epsilon = 1.0e-9f;
     constexpr float coefficientSmoothing = 0.14f;
@@ -302,4 +302,4 @@ bool PhaseAssist::isActive() const noexcept
     return activeChannel >= 0 && (targetSectionActive[0] || targetSectionActive[1]);
 }
 
-} // namespace audio_plugin::dsp
+} // namespace didi_compensate::dsp

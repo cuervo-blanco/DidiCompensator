@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-namespace audio_plugin {
+namespace didi_compensate {
 class AudioPluginAudioProcessor;
 
 class AudioPluginAudioProcessorEditor : public juce::AudioProcessorEditor, private juce::Timer
@@ -143,4 +143,4 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)
 };
 
-} // namespace audio_plugin
+} // namespace didi_compensate

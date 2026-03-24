@@ -2,7 +2,7 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
-namespace audio_plugin::core {
+namespace didi_compensate::core {
 class AnalysisBuffer
 {
 public:
@@ -35,4 +35,4 @@ private:
     int numBlocks {0};
     int blocksWritten {0};
 };
-} // namespace audio_plugin::core
+} // namespace didi_compensate::core

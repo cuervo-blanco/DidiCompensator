@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace audio_plugin::core {
+namespace didi_compensate::core {
 RingBuffer::~RingBuffer()
 {
     deallocate();
@@ -283,4 +283,4 @@ RingBufferStatus RingBuffer::validateRequest(int destChannel, int sourceChannel,
 
     return RingBufferStatus::ok;
 }
-} // namespace audio_plugin::core
+} // namespace didi_compensate::core

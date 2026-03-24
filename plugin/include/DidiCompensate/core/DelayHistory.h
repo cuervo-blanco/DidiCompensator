@@ -2,7 +2,7 @@
 
 #include <juce_core/juce_core.h>
 
-namespace audio_plugin::core {
+namespace didi_compensate::core {
 struct DelayHistory {
     void resize(int channelCount)
     {
@@ -18,4 +18,4 @@ struct DelayHistory {
     juce::Array<float> targetDelaySamples;
     juce::Array<float> appliedDelaySamples;
 };
-} // namespace audio_plugin::core
+} // namespace didi_compensate::core

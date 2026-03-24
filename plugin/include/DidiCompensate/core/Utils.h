@@ -6,7 +6,7 @@
 /**
 * @brief Computes ⌈log₂(x)⌉ (the exponent of the smallest power of two ≥ x).
 **/
-namespace audio_plugin::core {
+namespace didi_compensate::core {
 inline uint32_t log2Ceil(uint32_t x)
 {
     if(x <= 1) {
@@ -56,4 +56,4 @@ static inline uint32_t roundUpToMultiple(uint32_t x, uint32_t m)
 }
 
 uint32_t chooseRingSize_pow2Blocks(uint32_t need, uint32_t block);
-} // namespace audio_plugin::core
+} // namespace didi_compensate::core

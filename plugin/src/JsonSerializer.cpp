@@ -4,7 +4,7 @@
 
 #include <array>
 
-namespace audio_plugin {
+namespace didi_compensate {
 namespace {
     constexpr auto compensationEnabledId = "compensationEnabled";
     constexpr auto referenceChannelId = "referenceChannel";
@@ -195,4 +195,4 @@ juce::Result JsonSerializer::deserialize(juce::InputStream& input, juce::AudioPr
     return applyState(parameters, parsedState);
 }
 
-} // namespace audio_plugin
+} // namespace didi_compensate

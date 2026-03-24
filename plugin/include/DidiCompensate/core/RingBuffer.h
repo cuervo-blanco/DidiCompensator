@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace audio_plugin::core {
+namespace didi_compensate::core {
 enum class RingBufferStatus : int8_t { ok = 0, bufferUnderrun = 1, invalidArguments = 2, overrun = 3, cpuOverload = 4 };
 
 class RingBuffer
@@ -83,4 +83,4 @@ private:
     [[nodiscard]] float readSampleInterpolated(int sourceChannel, double absoluteSampleIndex) const;
     RingBufferStatus validateRequest(int destChannel, int sourceChannel, int numSamples) const;
 };
-} // namespace audio_plugin::core
+} // namespace didi_compensate::core

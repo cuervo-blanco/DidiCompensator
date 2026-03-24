@@ -4,7 +4,7 @@
 
 #include <vector>
 
-namespace audio_plugin::dsp {
+namespace didi_compensate::dsp {
 
 class AdaptiveFirFilter
 {
@@ -73,4 +73,4 @@ private:
     std::vector<float> appliedCoefficients;
 };
 
-} // namespace audio_plugin::dsp
+} // namespace didi_compensate::dsp
