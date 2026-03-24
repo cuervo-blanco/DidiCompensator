@@ -74,20 +74,15 @@ void PhaseAssist::prepare(double newSampleRate, int maximumBlockSize)
 
 void PhaseAssist::reset()
 {
-    for(auto& history : recentSamples) {
-        history.clear();
-    }
+    recentReferenceSamples.clear();
+    recentMeasuredSamples.clear();
 
     std::fill(smoothedTargetPhaseLagRad.begin(), smoothedTargetPhaseLagRad.end(), 0.0f);
     std::fill(targetSectionActive.begin(), targetSectionActive.end(), false);
 
-    for(auto& channelState : channelStates) {
-        for(auto& section : channelState.sections) {
-            section.reset();
-        }
+    for(auto& section : sections) {
+        section.reset();
     }
-
-    activeChannel = -1;
 }
 
 float PhaseAssist::calculateCorrelation(const float* referenceSamples,
@@ -120,7 +115,6 @@ float PhaseAssist::calculateCorrelation(const float* referenceSamples,
 float PhaseAssist::evaluateCandidate(const float* referenceSamples,
                                      const float* measuredSamples,
                                      int numSamples,
-                                     int targetChannel,
                                      const std::array<float, 2>& phaseLagsRad,
                                      Mode mode) const
 {
@@ -128,65 +122,51 @@ float PhaseAssist::evaluateCandidate(const float* referenceSamples,
         return -1.0f;
     }
 
-    std::vector<float> referenceProcessed(referenceSamples, referenceSamples + numSamples);
     std::vector<float> measuredProcessed(measuredSamples, measuredSamples + numSamples);
 
     auto applySectionChain = [this, mode](std::vector<float>& signal, const std::array<float, 2>& phaseLagRadians) {
-        std::array<AllPassSection, 2> sections;
-        sections[0].setPhaseLag(
+        std::array<AllPassSection, 2> candidateSections;
+        candidateSections[0].setPhaseLag(
             phaseLagRadians[0], mode == Mode::broad ? broadCenterFrequencyHz : lowCenterFrequencyHz, sampleRateHz);
-        sections[1].setPhaseLag(mode == Mode::cascade ? phaseLagRadians[1] : 0.0f, highCenterFrequencyHz, sampleRateHz);
+        candidateSections[1].setPhaseLag(
+            mode == Mode::cascade ? phaseLagRadians[1] : 0.0f, highCenterFrequencyHz, sampleRateHz);
 
         for(auto& sample : signal) {
-            sample = sections[0].processSample(sample);
-            sample = sections[1].processSample(sample);
+            sample = candidateSections[0].processSample(sample);
+            sample = candidateSections[1].processSample(sample);
         }
     };
 
-    if(targetChannel == 0) {
-        applySectionChain(referenceProcessed, phaseLagsRad);
-    } else {
-        applySectionChain(measuredProcessed, phaseLagsRad);
-    }
+    applySectionChain(measuredProcessed, phaseLagsRad);
 
-    return calculateCorrelation(referenceProcessed.data(), measuredProcessed.data(), numSamples);
+    return calculateCorrelation(referenceSamples, measuredProcessed.data(), numSamples);
 }
 
 PhaseAssist::SearchResult PhaseAssist::findBestConfiguration(const float* referenceSamples,
                                                              const float* measuredSamples,
                                                              int numSamples,
-                                                             int referenceChannel,
-                                                             int measuredChannel,
                                                              Mode mode) const
 {
     SearchResult bestResult;
     const auto baseScore = calculateCorrelation(referenceSamples, measuredSamples, numSamples);
 
     if(mode == Mode::broad) {
-        for(const auto targetChannel : {referenceChannel, measuredChannel}) {
-            for(const auto phaseLag : broadPhaseCandidates) {
-                const std::array<float, 2> phaseLags {phaseLag, 0.0f};
-                const auto score =
-                    evaluateCandidate(referenceSamples, measuredSamples, numSamples, targetChannel, phaseLags, mode);
-                if(score > bestResult.score) {
-                    bestResult.targetChannel = targetChannel;
-                    bestResult.phaseLagsRad = phaseLags;
-                    bestResult.score = score;
-                }
+        for(const auto phaseLag : broadPhaseCandidates) {
+            const std::array<float, 2> phaseLags {phaseLag, 0.0f};
+            const auto score = evaluateCandidate(referenceSamples, measuredSamples, numSamples, phaseLags, mode);
+            if(score > bestResult.score) {
+                bestResult.phaseLagsRad = phaseLags;
+                bestResult.score = score;
             }
         }
     } else if(mode == Mode::cascade) {
-        for(const auto targetChannel : {referenceChannel, measuredChannel}) {
-            for(const auto lowPhase : cascadePhaseCandidates) {
-                for(const auto highPhase : cascadePhaseCandidates) {
-                    const std::array<float, 2> phaseLags {lowPhase, highPhase};
-                    const auto score = evaluateCandidate(
-                        referenceSamples, measuredSamples, numSamples, targetChannel, phaseLags, mode);
-                    if(score > bestResult.score) {
-                        bestResult.targetChannel = targetChannel;
-                        bestResult.phaseLagsRad = phaseLags;
-                        bestResult.score = score;
-                    }
+        for(const auto lowPhase : cascadePhaseCandidates) {
+            for(const auto highPhase : cascadePhaseCandidates) {
+                const std::array<float, 2> phaseLags {lowPhase, highPhase};
+                const auto score = evaluateCandidate(referenceSamples, measuredSamples, numSamples, phaseLags, mode);
+                if(score > bestResult.score) {
+                    bestResult.phaseLagsRad = phaseLags;
+                    bestResult.score = score;
                 }
             }
         }
@@ -194,7 +174,6 @@ PhaseAssist::SearchResult PhaseAssist::findBestConfiguration(const float* refere
 
     bestResult.valid = bestResult.score > (baseScore + minimumImprovement);
     if(! bestResult.valid) {
-        bestResult.targetChannel = -1;
         bestResult.phaseLagsRad = {0.0f, 0.0f};
     }
     return bestResult;
@@ -208,23 +187,11 @@ void PhaseAssist::updateTargetsFromSearch(const SearchResult& searchResult, Mode
         }
         std::fill(targetSectionActive.begin(), targetSectionActive.end(), false);
         if(smoothedTargetPhaseLagRad[0] < 0.005f && smoothedTargetPhaseLagRad[1] < 0.005f) {
-            for(auto& channelState : channelStates) {
-                for(auto& section : channelState.sections) {
-                    section.reset();
-                }
+            for(auto& section : sections) {
+                section.reset();
             }
-            activeChannel = -1;
         }
     } else {
-        if(activeChannel != searchResult.targetChannel) {
-            for(auto& channelState : channelStates) {
-                for(auto& section : channelState.sections) {
-                    section.reset();
-                }
-            }
-            activeChannel = searchResult.targetChannel;
-        }
-
         smoothedTargetPhaseLagRad[0] +=
             coefficientSmoothing * (searchResult.phaseLagsRad[0] - smoothedTargetPhaseLagRad[0]);
         smoothedTargetPhaseLagRad[1] +=
@@ -233,21 +200,11 @@ void PhaseAssist::updateTargetsFromSearch(const SearchResult& searchResult, Mode
         targetSectionActive[1] = mode == Mode::cascade && smoothedTargetPhaseLagRad[1] >= 0.01f;
     }
 
-    for(int channel = 0; channel < static_cast<int>(channelStates.size()); ++channel) {
-        auto& channelState = channelStates[static_cast<size_t>(channel)];
-        if(channel != activeChannel) {
-            for(auto& section : channelState.sections) {
-                section.reset();
-            }
-            continue;
-        }
-
-        channelState.sections[0].setPhaseLag(targetSectionActive[0] ? smoothedTargetPhaseLagRad[0] : 0.0f,
-                                             mode == Mode::broad ? broadCenterFrequencyHz : lowCenterFrequencyHz,
-                                             sampleRateHz);
-        channelState.sections[1].setPhaseLag(
-            targetSectionActive[1] ? smoothedTargetPhaseLagRad[1] : 0.0f, highCenterFrequencyHz, sampleRateHz);
-    }
+    sections[0].setPhaseLag(targetSectionActive[0] ? smoothedTargetPhaseLagRad[0] : 0.0f,
+                            mode == Mode::broad ? broadCenterFrequencyHz : lowCenterFrequencyHz,
+                            sampleRateHz);
+    sections[1].setPhaseLag(
+        targetSectionActive[1] ? smoothedTargetPhaseLagRad[1] : 0.0f, highCenterFrequencyHz, sampleRateHz);
 }
 
 void PhaseAssist::processBlock(juce::AudioBuffer<float>& buffer,
@@ -262,44 +219,44 @@ void PhaseAssist::processBlock(juce::AudioBuffer<float>& buffer,
         return;
     }
 
-    for(const auto channel : {referenceChannel, measuredChannel}) {
-        auto& history = recentSamples[static_cast<size_t>(channel)];
-        const auto* samples = buffer.getReadPointer(channel);
-        history.insert(history.end(), samples, samples + buffer.getNumSamples());
-        if(static_cast<int>(history.size()) > historyLimitSamples) {
-            history.erase(history.begin(), history.begin() + (static_cast<int>(history.size()) - historyLimitSamples));
-        }
+    const auto* referenceSamples = buffer.getReadPointer(referenceChannel);
+    const auto* measuredSamples = buffer.getReadPointer(measuredChannel);
+
+    recentReferenceSamples.insert(
+        recentReferenceSamples.end(), referenceSamples, referenceSamples + buffer.getNumSamples());
+    if(static_cast<int>(recentReferenceSamples.size()) > historyLimitSamples) {
+        recentReferenceSamples.erase(recentReferenceSamples.begin(),
+                                     recentReferenceSamples.begin()
+                                         + (static_cast<int>(recentReferenceSamples.size()) - historyLimitSamples));
+    }
+
+    recentMeasuredSamples.insert(
+        recentMeasuredSamples.end(), measuredSamples, measuredSamples + buffer.getNumSamples());
+    if(static_cast<int>(recentMeasuredSamples.size()) > historyLimitSamples) {
+        recentMeasuredSamples.erase(recentMeasuredSamples.begin(),
+                                    recentMeasuredSamples.begin()
+                                        + (static_cast<int>(recentMeasuredSamples.size()) - historyLimitSamples));
     }
 
     const auto searchSampleCount =
-        static_cast<int>(std::min(recentSamples[static_cast<size_t>(referenceChannel)].size(),
-                                  recentSamples[static_cast<size_t>(measuredChannel)].size()));
-    const auto searchResult = findBestConfiguration(recentSamples[static_cast<size_t>(referenceChannel)].data(),
-                                                    recentSamples[static_cast<size_t>(measuredChannel)].data(),
-                                                    searchSampleCount,
-                                                    referenceChannel,
-                                                    measuredChannel,
-                                                    mode);
+        static_cast<int>(std::min(recentReferenceSamples.size(), recentMeasuredSamples.size()));
+    const auto searchResult =
+        findBestConfiguration(recentReferenceSamples.data(), recentMeasuredSamples.data(), searchSampleCount, mode);
     updateTargetsFromSearch(searchResult, mode, allowUpdate);
 
-    if(activeChannel < 0 || activeChannel >= buffer.getNumChannels()) {
-        return;
-    }
-
-    auto* outputSamples = buffer.getWritePointer(activeChannel);
-    auto& channelState = channelStates[static_cast<size_t>(activeChannel)];
+    auto* outputSamples = buffer.getWritePointer(measuredChannel);
 
     for(int sample = 0; sample < buffer.getNumSamples(); ++sample) {
         auto value = outputSamples[sample];
-        value = channelState.sections[0].processSample(value);
-        value = channelState.sections[1].processSample(value);
+        value = sections[0].processSample(value);
+        value = sections[1].processSample(value);
         outputSamples[sample] = value;
     }
 }
 
 bool PhaseAssist::isActive() const noexcept
 {
-    return activeChannel >= 0 && (targetSectionActive[0] || targetSectionActive[1]);
+    return targetSectionActive[0] || targetSectionActive[1];
 }
 
 } // namespace didi_compensate::dsp

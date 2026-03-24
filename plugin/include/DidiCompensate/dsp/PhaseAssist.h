@@ -37,12 +37,7 @@ private:
         bool active {false};
     };
 
-    struct ChannelState {
-        std::array<AllPassSection, 2> sections;
-    };
-
     struct SearchResult {
-        int targetChannel {-1};
         std::array<float, 2> phaseLagsRad {0.0f, 0.0f};
         float score {-1.0f};
         bool valid {false};
@@ -51,13 +46,10 @@ private:
     [[nodiscard]] SearchResult findBestConfiguration(const float* referenceSamples,
                                                      const float* measuredSamples,
                                                      int numSamples,
-                                                     int referenceChannel,
-                                                     int measuredChannel,
                                                      Mode mode) const;
     [[nodiscard]] float evaluateCandidate(const float* referenceSamples,
                                           const float* measuredSamples,
                                           int numSamples,
-                                          int targetChannel,
                                           const std::array<float, 2>& phaseLagsRad,
                                           Mode mode) const;
     [[nodiscard]] float calculateCorrelation(const float* referenceSamples,
@@ -68,11 +60,11 @@ private:
     double sampleRateHz {44100.0};
     int historyLimitSamples {512};
 
-    std::array<ChannelState, 2> channelStates;
-    std::array<std::vector<float>, 2> recentSamples;
+    std::array<AllPassSection, 2> sections;
+    std::vector<float> recentReferenceSamples;
+    std::vector<float> recentMeasuredSamples;
     std::array<float, 2> smoothedTargetPhaseLagRad {0.0f, 0.0f};
     std::array<bool, 2> targetSectionActive {false, false};
-    int activeChannel {-1};
 };
 
 } // namespace didi_compensate::dsp

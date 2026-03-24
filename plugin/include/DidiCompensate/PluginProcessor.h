@@ -25,12 +25,16 @@ public:
         std::atomic<float> inputRms {0.0f};
         std::atomic<float> targetDelaySamples {0.0f};
         std::atomic<float> appliedDelaySamples {0.0f};
+        std::atomic<float> postCorrelation {0.0f};
         std::atomic<float> coherence {0.0f};
         std::atomic<float> polarityCorrelation {0.0f};
         std::atomic<bool> signalPresent {false};
         std::atomic<bool> analysisEnabled {false};
         std::atomic<bool> estimateAccepted {false};
+        std::atomic<bool> postCorrelationAvailable {false};
+        std::atomic<bool> polarityInvertEnabled {false};
         std::atomic<bool> potentialPolarityInversion {false};
+        std::atomic<bool> phaseAssistActive {false};
     };
 
     struct UiState {
@@ -109,6 +113,7 @@ private:
     [[nodiscard]] int getSelectedAnalysisWindowSamples() const noexcept;
     [[nodiscard]] int getSelectedReferenceChannel() const noexcept;
     [[nodiscard]] int getSelectedFocusChannel(int referenceChannel) const noexcept;
+    [[nodiscard]] bool isChannelPolarityInverted(int channel, int focusChannel) const noexcept;
     void publishUiState(bool compensationEnabled) noexcept;
     void resetUiState() noexcept;
 
@@ -118,7 +123,7 @@ private:
     core::DelayHistory delayHistory;
     core::RingBuffer delayLine;
     dsp::CrossCorrelator delayEstimator;
-    dsp::PhaseAssist phaseAssist;
+    std::array<dsp::PhaseAssist, maximumSupportedChannelCount> phaseAssistStages;
     dsp::AdaptiveFirFilter adaptiveFirFilter;
     UiState uiState;
 
@@ -136,6 +141,7 @@ private:
     std::atomic<float>* analysisWindowParameter {nullptr};
     std::atomic<float>* framesPerSecondParameter {nullptr};
     std::atomic<float>* invertMeasuredPolarityParameter {nullptr};
+    std::array<std::atomic<float>*, maximumSupportedChannelCount> invertChannelPolarityParameters {};
     std::atomic<float>* reverbRobustParameter {nullptr};
     std::atomic<float>* phaseAssistModeParameter {nullptr};
     std::atomic<float>* adaptiveFirEnabledParameter {nullptr};

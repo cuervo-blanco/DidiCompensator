@@ -3,9 +3,11 @@
 #include <juce_core/juce_core.h>
 
 #include <array>
+#include <vector>
 
 namespace didi_compensate {
 namespace {
+    constexpr int maximumSerializedChannels = 4;
     constexpr auto compensationEnabledId = "compensationEnabled";
     constexpr auto referenceChannelId = "referenceChannel";
     constexpr auto focusChannelId = "focusChannel";
@@ -20,6 +22,11 @@ namespace {
     constexpr auto adaptiveFirModeId = "adaptiveFirMode";
     constexpr auto adaptiveFirMixId = "adaptiveFirMix";
 
+    juce::String getInvertChannelPolarityId(int channel)
+    {
+        return "invertChannel" + juce::String(channel + 1) + "Polarity";
+    }
+
     struct SerializablePluginState {
         juce::String pluginName {JucePlugin_Name};
         bool compensationEnabled {true};
@@ -30,6 +37,7 @@ namespace {
         int analysisWindowIndex {3};
         int framesPerSecondIndex {1};
         bool invertMeasuredPolarity {false};
+        std::array<bool, maximumSerializedChannels> invertPolarityByChannel {};
         bool reverbRobust {false};
         int phaseAssistModeIndex {0};
         bool adaptiveFirEnabled {false};
@@ -59,6 +67,10 @@ namespace {
         state.analysisWindowIndex = juce::roundToInt(readFloatParameter(parameters, analysisWindowSizeId, 3.0f));
         state.framesPerSecondIndex = juce::roundToInt(readFloatParameter(parameters, framesPerSecondId, 1.0f));
         state.invertMeasuredPolarity = readFloatParameter(parameters, invertMeasuredPolarityId, 0.0f) >= 0.5f;
+        for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
+            state.invertPolarityByChannel[static_cast<size_t>(channel)] =
+                readFloatParameter(parameters, getInvertChannelPolarityId(channel), 0.0f) >= 0.5f;
+        }
         state.reverbRobust = readFloatParameter(parameters, reverbRobustId, 0.0f) >= 0.5f;
         state.phaseAssistModeIndex = juce::roundToInt(readFloatParameter(parameters, phaseAssistModeId, 0.0f));
         state.adaptiveFirEnabled = readFloatParameter(parameters, adaptiveFirEnabledId, 0.0f) >= 0.5f;
@@ -90,6 +102,10 @@ namespace {
         serializedState->setProperty("analysisWindowIndex", state.analysisWindowIndex);
         serializedState->setProperty("framesPerSecondIndex", state.framesPerSecondIndex);
         serializedState->setProperty("invertMeasuredPolarity", state.invertMeasuredPolarity);
+        for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
+            serializedState->setProperty(getInvertChannelPolarityId(channel),
+                                         state.invertPolarityByChannel[static_cast<size_t>(channel)]);
+        }
         serializedState->setProperty("reverbRobust", state.reverbRobust);
         serializedState->setProperty("phaseAssistModeIndex", state.phaseAssistModeIndex);
         serializedState->setProperty("adaptiveFirEnabled", state.adaptiveFirEnabled);
@@ -115,6 +131,21 @@ namespace {
         state.framesPerSecondIndex = static_cast<int>(readPropertyOrDefault(object, "framesPerSecondIndex", 1));
         state.invertMeasuredPolarity =
             static_cast<bool>(readPropertyOrDefault(object, "invertMeasuredPolarity", false));
+        auto foundPerChannelInvertState = false;
+        for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
+            const auto propertyId = juce::Identifier(getInvertChannelPolarityId(channel));
+            if(object->hasProperty(propertyId)) {
+                foundPerChannelInvertState = true;
+            }
+
+            state.invertPolarityByChannel[static_cast<size_t>(channel)] =
+                static_cast<bool>(readPropertyOrDefault(object, propertyId, false));
+        }
+
+        if(! foundPerChannelInvertState && state.invertMeasuredPolarity) {
+            const auto fallbackChannel = juce::jlimit(0, maximumSerializedChannels - 1, state.focusChannel);
+            state.invertPolarityByChannel[static_cast<size_t>(fallbackChannel)] = true;
+        }
         state.reverbRobust = static_cast<bool>(readPropertyOrDefault(object, "reverbRobust", false));
         state.phaseAssistModeIndex = static_cast<int>(readPropertyOrDefault(object, "phaseAssistModeIndex", 0));
         state.adaptiveFirEnabled = static_cast<bool>(readPropertyOrDefault(object, "adaptiveFirEnabled", false));
@@ -142,21 +173,35 @@ namespace {
             return juce::Result::fail("State belongs to a different plugin");
         }
 
-        const std::array<juce::Result, 13> results {
-            applyParameterValue(parameters, compensationEnabledId, state.compensationEnabled ? 1.0f : 0.0f),
-            applyParameterValue(parameters, referenceChannelId, static_cast<float>(state.referenceChannel)),
-            applyParameterValue(parameters, focusChannelId, static_cast<float>(state.focusChannel)),
-            applyParameterValue(parameters, analysisThresholdId, state.analysisThreshold),
-            applyParameterValue(parameters, minimumConfidenceId, state.minimumConfidence),
-            applyParameterValue(parameters, analysisWindowSizeId, static_cast<float>(state.analysisWindowIndex)),
-            applyParameterValue(parameters, framesPerSecondId, static_cast<float>(state.framesPerSecondIndex)),
-            applyParameterValue(parameters, invertMeasuredPolarityId, state.invertMeasuredPolarity ? 1.0f : 0.0f),
-            applyParameterValue(parameters, reverbRobustId, state.reverbRobust ? 1.0f : 0.0f),
-            applyParameterValue(parameters, phaseAssistModeId, static_cast<float>(state.phaseAssistModeIndex)),
-            applyParameterValue(parameters, adaptiveFirEnabledId, state.adaptiveFirEnabled ? 1.0f : 0.0f),
-            applyParameterValue(parameters, adaptiveFirModeId, static_cast<float>(state.adaptiveFirModeIndex)),
-            applyParameterValue(parameters, adaptiveFirMixId, state.adaptiveFirMix),
-        };
+        std::vector<juce::Result> results;
+        results.reserve(13 + maximumSerializedChannels);
+        results.push_back(
+            applyParameterValue(parameters, compensationEnabledId, state.compensationEnabled ? 1.0f : 0.0f));
+        results.push_back(
+            applyParameterValue(parameters, referenceChannelId, static_cast<float>(state.referenceChannel)));
+        results.push_back(applyParameterValue(parameters, focusChannelId, static_cast<float>(state.focusChannel)));
+        results.push_back(applyParameterValue(parameters, analysisThresholdId, state.analysisThreshold));
+        results.push_back(applyParameterValue(parameters, minimumConfidenceId, state.minimumConfidence));
+        results.push_back(
+            applyParameterValue(parameters, analysisWindowSizeId, static_cast<float>(state.analysisWindowIndex)));
+        results.push_back(
+            applyParameterValue(parameters, framesPerSecondId, static_cast<float>(state.framesPerSecondIndex)));
+        results.push_back(
+            applyParameterValue(parameters, invertMeasuredPolarityId, state.invertMeasuredPolarity ? 1.0f : 0.0f));
+        for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
+            results.push_back(
+                applyParameterValue(parameters,
+                                    getInvertChannelPolarityId(channel),
+                                    state.invertPolarityByChannel[static_cast<size_t>(channel)] ? 1.0f : 0.0f));
+        }
+        results.push_back(applyParameterValue(parameters, reverbRobustId, state.reverbRobust ? 1.0f : 0.0f));
+        results.push_back(
+            applyParameterValue(parameters, phaseAssistModeId, static_cast<float>(state.phaseAssistModeIndex)));
+        results.push_back(
+            applyParameterValue(parameters, adaptiveFirEnabledId, state.adaptiveFirEnabled ? 1.0f : 0.0f));
+        results.push_back(
+            applyParameterValue(parameters, adaptiveFirModeId, static_cast<float>(state.adaptiveFirModeIndex)));
+        results.push_back(applyParameterValue(parameters, adaptiveFirMixId, state.adaptiveFirMix));
 
         for(const auto& result : results) {
             if(result.failed()) {

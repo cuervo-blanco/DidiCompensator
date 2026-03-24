@@ -53,12 +53,9 @@ private:
     juce::Label controlsHeaderLabel;
     juce::ToggleButton compensationToggle;
     juce::ToggleButton reverbRobustToggle;
-    juce::ToggleButton invertMeasuredPolarityToggle;
     juce::ToggleButton adaptiveFirToggle;
     juce::Label referenceChannelLabel;
     juce::ComboBox referenceChannelBox;
-    juce::Label focusChannelLabel;
-    juce::ComboBox focusChannelBox;
     juce::Label phaseAssistLabel;
     juce::ComboBox phaseAssistBox;
     juce::Label adaptiveFirModeLabel;
@@ -101,6 +98,9 @@ private:
     std::array<juce::Label, channelDisplayCount> appliedDelayValueLabels;
     std::array<juce::Label, channelDisplayCount> inputLevelValueLabels;
     std::array<juce::Label, channelDisplayCount> confidenceValueLabels;
+    std::array<juce::Label, channelDisplayCount> polarityValueLabels;
+    std::array<juce::Label, channelDisplayCount> channelCorrelationValueLabels;
+    std::array<juce::ToggleButton, channelDisplayCount> polarityInvertButtons;
 
     std::array<double, channelDisplayCount> inputLevelProgress {};
     std::array<double, channelDisplayCount> confidenceProgress {};
@@ -112,10 +112,8 @@ private:
 
     std::unique_ptr<ButtonAttachment> compensationAttachment;
     std::unique_ptr<ButtonAttachment> reverbRobustAttachment;
-    std::unique_ptr<ButtonAttachment> invertMeasuredPolarityAttachment;
     std::unique_ptr<ButtonAttachment> adaptiveFirAttachment;
     std::unique_ptr<ComboBoxAttachment> referenceChannelAttachment;
-    std::unique_ptr<ComboBoxAttachment> focusChannelAttachment;
     std::unique_ptr<ComboBoxAttachment> phaseAssistAttachment;
     std::unique_ptr<ComboBoxAttachment> adaptiveFirModeAttachment;
     std::unique_ptr<ComboBoxAttachment> analysisWindowAttachment;
@@ -123,12 +121,14 @@ private:
     std::unique_ptr<SliderAttachment> analysisThresholdAttachment;
     std::unique_ptr<SliderAttachment> minimumConfidenceAttachment;
     std::unique_ptr<SliderAttachment> adaptiveFirMixAttachment;
+    std::array<std::unique_ptr<ButtonAttachment>, channelDisplayCount> polarityInvertAttachments;
 
     juce::Rectangle<int> headerBounds;
     juce::Rectangle<int> controlsCardBounds;
     juce::Rectangle<int> overviewCardBounds;
     juce::Rectangle<int> correlationMeterBounds;
     std::array<juce::Rectangle<int>, channelDisplayCount> channelCardBounds;
+    std::array<juce::Rectangle<int>, channelDisplayCount> channelCorrelationMeterBounds;
     std::vector<std::pair<juce::Component*, juce::String>> helpEntries;
     juce::String currentHelpText;
 
@@ -138,6 +138,11 @@ private:
     float targetCorrelationDisplay {0.0f};
     bool correlationSmoothingInitialized {false};
     bool correlationEstimateAvailable {false};
+    std::array<juce::Colour, channelDisplayCount> channelCorrelationColours;
+    std::array<float, channelDisplayCount> smoothedChannelCorrelations {};
+    std::array<float, channelDisplayCount> targetChannelCorrelations {};
+    std::array<bool, channelDisplayCount> channelCorrelationSmoothingInitialized {};
+    std::array<bool, channelDisplayCount> channelCorrelationAvailable {};
     int lastVisibleChannelCount {0};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)

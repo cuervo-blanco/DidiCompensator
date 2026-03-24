@@ -19,6 +19,28 @@ namespace {
         return visibleChannelCount <= 2 ? EditorDimensions {980, 780} : EditorDimensions {1160, 900};
     }
 
+    juce::String getInvertChannelPolarityParameterId(int channel)
+    {
+        return "invertChannel" + juce::String(channel + 1) + "Polarity";
+    }
+
+    juce::Colour getCorrelationColour(float correlation, bool available) noexcept
+    {
+        if(! available) {
+            return juce::Colour::fromRGB(140, 155, 161);
+        }
+
+        if(correlation >= 0.25f) {
+            return juce::Colour::fromRGB(92, 198, 164);
+        }
+
+        if(correlation <= -0.25f) {
+            return juce::Colour::fromRGB(242, 189, 87);
+        }
+
+        return juce::Colour::fromRGB(90, 166, 242);
+    }
+
     float getSafeCornerRadius(juce::Rectangle<float> bounds, float requestedRadius) noexcept
     {
         const auto minDimension = std::min(bounds.getWidth(), bounds.getHeight());
@@ -91,10 +113,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     reverbRobustToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
     addAndMakeVisible(reverbRobustToggle);
 
-    invertMeasuredPolarityToggle.setButtonText("Invert focus path polarity");
-    invertMeasuredPolarityToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
-    addAndMakeVisible(invertMeasuredPolarityToggle);
-
     adaptiveFirToggle.setButtonText("Adaptive FIR match");
     adaptiveFirToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
     addAndMakeVisible(adaptiveFirToggle);
@@ -106,14 +124,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     referenceChannelBox.addItem("Channel 3", 3);
     referenceChannelBox.addItem("Channel 4", 4);
     addAndMakeVisible(referenceChannelBox);
-
-    focusChannelLabel.setText("Focus channel", juce::dontSendNotification);
-    configureLabel(focusChannelLabel, 13.0f, true);
-    focusChannelBox.addItem("Channel 1", 1);
-    focusChannelBox.addItem("Channel 2", 2);
-    focusChannelBox.addItem("Channel 3", 3);
-    focusChannelBox.addItem("Channel 4", 4);
-    addAndMakeVisible(focusChannelBox);
 
     phaseAssistLabel.setText("Phase assist", juce::dontSendNotification);
     configureLabel(phaseAssistLabel, 13.0f, true);
@@ -198,11 +208,11 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     configureLabel(analysisWindowTitleLabel, 13.0f, true);
     configureValueLabel(analysisWindowValueLabel, 15.0f);
 
-    polarityStateTitleLabel.setText("Polarity", juce::dontSendNotification);
+    polarityStateTitleLabel.setText("Polarity summary", juce::dontSendNotification);
     configureLabel(polarityStateTitleLabel, 13.0f, true);
     configureValueLabel(polarityStateValueLabel, 15.0f);
 
-    correlationTitleLabel.setText("Aligned correlation", juce::dontSendNotification);
+    correlationTitleLabel.setText("Worst correlation (post)", juce::dontSendNotification);
     configureLabel(correlationTitleLabel, 13.0f, true);
     configureValueLabel(correlationValueLabel, 15.0f);
     correlationValueLabel.setJustificationType(juce::Justification::centredRight);
@@ -212,7 +222,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(statusLabel);
     addAndMakeVisible(controlsHeaderLabel);
     addAndMakeVisible(referenceChannelLabel);
-    addAndMakeVisible(focusChannelLabel);
     addAndMakeVisible(phaseAssistLabel);
     addAndMakeVisible(adaptiveFirModeLabel);
     addAndMakeVisible(analysisThresholdLabel);
@@ -261,6 +270,16 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         configureValueLabel(appliedDelayValueLabels[static_cast<size_t>(channel)], 14.0f);
         configureValueLabel(inputLevelValueLabels[static_cast<size_t>(channel)], 14.0f);
         configureValueLabel(confidenceValueLabels[static_cast<size_t>(channel)], 14.0f);
+        configureValueLabel(polarityValueLabels[static_cast<size_t>(channel)], 13.0f);
+        configureValueLabel(channelCorrelationValueLabels[static_cast<size_t>(channel)], 13.0f);
+        channelCorrelationColours[static_cast<size_t>(channel)] = juce::Colour::fromRGB(140, 155, 161);
+        polarityInvertButtons[static_cast<size_t>(channel)].setButtonText("φ");
+        polarityInvertButtons[static_cast<size_t>(channel)].setColour(juce::ToggleButton::textColourId,
+                                                                      juce::Colour::fromRGB(238, 244, 244));
+        polarityInvertButtons[static_cast<size_t>(channel)].setColour(juce::ToggleButton::tickDisabledColourId,
+                                                                      juce::Colour::fromRGB(90, 166, 242));
+        polarityInvertButtons[static_cast<size_t>(channel)].setColour(juce::ToggleButton::tickColourId,
+                                                                      juce::Colour::fromRGB(92, 198, 164));
 
         inputLevelBars[static_cast<size_t>(channel)] =
             std::make_unique<juce::ProgressBar>(inputLevelProgress[static_cast<size_t>(channel)]);
@@ -294,15 +313,21 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         addAndMakeVisible(appliedDelayValueLabels[static_cast<size_t>(channel)]);
         addAndMakeVisible(inputLevelValueLabels[static_cast<size_t>(channel)]);
         addAndMakeVisible(confidenceValueLabels[static_cast<size_t>(channel)]);
+        addAndMakeVisible(polarityValueLabels[static_cast<size_t>(channel)]);
+        addAndMakeVisible(channelCorrelationValueLabels[static_cast<size_t>(channel)]);
+        addAndMakeVisible(polarityInvertButtons[static_cast<size_t>(channel)]);
+
+        polarityInvertAttachments[static_cast<size_t>(channel)] =
+            std::make_unique<ButtonAttachment>(parameters,
+                                               getInvertChannelPolarityParameterId(channel),
+                                               polarityInvertButtons[static_cast<size_t>(channel)]);
 
         registerHelpText(channelTitleLabels[static_cast<size_t>(channel)],
-                         "This card shows one input path. The reference path is the timing anchor, the focus path is "
-                         "the one used for deeper analysis tools, and the other measured paths still receive delay "
-                         "compensation.");
+                         "This card shows one input path. The reference path is the timing anchor, and every other "
+                         "path is delay-compensated against it.");
         registerHelpText(channelRoleLabels[static_cast<size_t>(channel)],
-                         "Reference path means this lane is the timing anchor. Focus path means the polarity, phase "
-                         "assist, adaptive FIR, and post-correlation readouts are centered on it. Measured path "
-                         "means this lane is still delay-compensated against the reference.");
+                         "Reference path means this lane is the timing anchor. Measured path means this lane is being "
+                         "compensated against the reference.");
         registerHelpText(lagValueLabels[static_cast<size_t>(channel)],
                          "Measured lag before compensation. If the measured path is late, the plugin delays the "
                          "earlier path to meet it.");
@@ -324,6 +349,15 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                          "How sure the analyzer is that the detected lag is reliable. Higher is better.");
         registerHelpText(*delayBars[static_cast<size_t>(channel)],
                          "Applied compensation for this path, shown relative to the current compensation range.");
+        registerHelpText(polarityValueLabels[static_cast<size_t>(channel)],
+                         "Polarity status for this path relative to the reference after the analyzer has aligned the "
+                         "lag. It warns when the path may be inverted.");
+        registerHelpText(channelCorrelationValueLabels[static_cast<size_t>(channel)],
+                         "Post-compensation similarity between this path and the reference at zero lag. Closer to +1 "
+                         "means they are lining up well.");
+        registerHelpText(polarityInvertButtons[static_cast<size_t>(channel)],
+                         "Manually invert this path's polarity. This is applied after delay compensation so you can "
+                         "correct an obviously inverted mic without disturbing the lag estimate.");
     }
 
     const auto addSharedHelp = [this](const juce::String& text, auto&... components) {
@@ -344,22 +378,13 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                   "mismatch. Off leaves the signal untouched after delay alignment.",
                   phaseAssistLabel,
                   phaseAssistBox);
-    addSharedHelp("Manually flips the focus path polarity. Use this if the plugin warns about inverse polarity or "
-                  "if the focus path sums better against the reference when inverted.",
-                  invertMeasuredPolarityToggle,
-                  polarityStateTitleLabel,
-                  polarityStateValueLabel);
     addSharedHelp("Enables the optional post-alignment adaptive FIR matcher. It tries to gently reduce the remaining "
-                  "tone mismatch between the focus path and the reference path.",
+                  "tone mismatch between the auto-selected measured path and the reference path.",
                   adaptiveFirToggle);
     addSharedHelp("Selects which input path acts as the timing anchor. All other paths are delay-compensated against "
                   "this one.",
                   referenceChannelLabel,
                   referenceChannelBox);
-    addSharedHelp("Chooses which non-reference path drives the polarity warning, post-correlation meter, phase "
-                  "assist, and adaptive FIR tools.",
-                  focusChannelLabel,
-                  focusChannelBox);
     addSharedHelp("Learn updates the FIR only during stable, high-confidence sections. Freeze stops learning and "
                   "holds the current filter shape.",
                   adaptiveFirModeLabel,
@@ -399,22 +424,19 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                   outputSkewTitleLabel,
                   outputSkewValueLabel);
     addSharedHelp("Sample rate of the current audio stream.", sampleRateTitleLabel, sampleRateValueLabel);
-    addSharedHelp("Post-compensation similarity between the reference and focus paths at zero lag. Closer to +1 "
-                  "means they are lining up well.",
+    addSharedHelp("Shows the weakest post-compensation correlation across all measured paths. Closer to +1 means the "
+                  "worst remaining path is still lining up well with the reference.",
                   correlationTitleLabel,
                   correlationValueLabel);
-    addSharedHelp("This overview summarizes whether the analyzer is ready, whether a stable lag has been found, and "
-                  "how well the active focus path lines up to the reference after processing.",
+    addSharedHelp("This overview summarizes all measured paths together: analyzer state, total added delay, residual "
+                  "skew, polarity warnings, and the weakest post-compensation correlation.",
                   overviewHeaderLabel);
 
     compensationAttachment = std::make_unique<ButtonAttachment>(parameters, "compensationEnabled", compensationToggle);
     reverbRobustAttachment = std::make_unique<ButtonAttachment>(parameters, "reverbRobust", reverbRobustToggle);
-    invertMeasuredPolarityAttachment =
-        std::make_unique<ButtonAttachment>(parameters, "invertMeasuredPolarity", invertMeasuredPolarityToggle);
     adaptiveFirAttachment = std::make_unique<ButtonAttachment>(parameters, "adaptiveFirEnabled", adaptiveFirToggle);
     referenceChannelAttachment =
         std::make_unique<ComboBoxAttachment>(parameters, "referenceChannel", referenceChannelBox);
-    focusChannelAttachment = std::make_unique<ComboBoxAttachment>(parameters, "focusChannel", focusChannelBox);
     phaseAssistAttachment = std::make_unique<ComboBoxAttachment>(parameters, "phaseAssistMode", phaseAssistBox);
     adaptiveFirModeAttachment = std::make_unique<ComboBoxAttachment>(parameters, "adaptiveFirMode", adaptiveFirModeBox);
     analysisWindowAttachment =
@@ -476,6 +498,63 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
         fillRoundedRectangleSafe(g, statusBounds, statusBounds.getHeight() * 0.5f);
         g.setColour(statusColour.withAlpha(0.9f));
         drawRoundedRectangleSafe(g, statusBounds, statusBounds.getHeight() * 0.5f, 1.0f);
+    }
+
+    const auto drawCorrelationMeter =
+        [&g](juce::Rectangle<int> bounds, float displayValue, bool available, juce::Colour colour) {
+            if(bounds.isEmpty()) {
+                return;
+            }
+
+            const auto trackBounds = bounds.toFloat();
+            const auto centerX = trackBounds.getCentreX();
+            const auto indicatorX =
+                available ? juce::jmap(
+                    juce::jlimit(-1.0f, 1.0f, displayValue), -1.0f, 1.0f, trackBounds.getX(), trackBounds.getRight())
+                          : centerX;
+
+            g.setColour(juce::Colour::fromRGB(38, 58, 62));
+            fillRoundedRectangleSafe(g, trackBounds, trackBounds.getHeight() * 0.5f);
+            g.setColour(juce::Colour::fromRGBA(255, 255, 255, 26));
+            drawRoundedRectangleSafe(g, trackBounds.reduced(0.5f), trackBounds.getHeight() * 0.5f, 1.0f);
+            g.setColour(juce::Colour::fromRGBA(255, 255, 255, 52));
+            g.drawLine(centerX, trackBounds.getY() - 1.0f, centerX, trackBounds.getBottom() + 1.0f, 1.2f);
+
+            if(available) {
+                auto fillBounds = trackBounds.reduced(1.0f, 3.0f);
+                if(indicatorX >= centerX) {
+                    fillBounds.setLeft(centerX);
+                    fillBounds.setRight(indicatorX);
+                } else {
+                    fillBounds.setLeft(indicatorX);
+                    fillBounds.setRight(centerX);
+                }
+
+                if(fillBounds.getWidth() > 0.75f && fillBounds.getHeight() > 0.0f) {
+                    g.setColour(colour.withAlpha(0.32f));
+                    fillRoundedRectangleSafe(g, fillBounds, fillBounds.getHeight() * 0.5f);
+                }
+            }
+
+            constexpr auto indicatorRadius = 5.5f;
+            g.setColour(available ? colour : juce::Colour::fromRGB(140, 155, 161));
+            g.fillEllipse(indicatorX - indicatorRadius,
+                          trackBounds.getCentreY() - indicatorRadius,
+                          indicatorRadius * 2.0f,
+                          indicatorRadius * 2.0f);
+            g.setColour(juce::Colour::fromRGBA(255, 255, 255, 188));
+            g.drawEllipse(indicatorX - indicatorRadius,
+                          trackBounds.getCentreY() - indicatorRadius,
+                          indicatorRadius * 2.0f,
+                          indicatorRadius * 2.0f,
+                          1.0f);
+        };
+
+    for(int channel = 0; channel < channelDisplayCount; ++channel) {
+        drawCorrelationMeter(channelCorrelationMeterBounds[static_cast<size_t>(channel)],
+                             smoothedChannelCorrelations[static_cast<size_t>(channel)],
+                             channelCorrelationAvailable[static_cast<size_t>(channel)],
+                             channelCorrelationColours[static_cast<size_t>(channel)]);
     }
 
     if(! correlationMeterBounds.isEmpty()) {
@@ -610,8 +689,6 @@ void AudioPluginAudioProcessorEditor::resized()
     controlsBounds.removeFromTop(8);
     reverbRobustToggle.setBounds(controlsBounds.removeFromTop(28));
     controlsBounds.removeFromTop(8);
-    invertMeasuredPolarityToggle.setBounds(controlsBounds.removeFromTop(28));
-    controlsBounds.removeFromTop(8);
     adaptiveFirToggle.setBounds(controlsBounds.removeFromTop(28));
     controlsBounds.removeFromTop(12);
 
@@ -629,9 +706,9 @@ void AudioPluginAudioProcessorEditor::resized()
     auto [referenceValueLeft, referenceValueRight] =
         splitRow(referenceValueRow, (referenceValueRow.getWidth() - 12) / 2);
     referenceChannelLabel.setBounds(referenceHeaderLeft);
-    focusChannelLabel.setBounds(referenceHeaderRight);
+    framesPerSecondLabel.setBounds(referenceHeaderRight);
     referenceChannelBox.setBounds(referenceValueLeft);
-    focusChannelBox.setBounds(referenceValueRight);
+    framesPerSecondBox.setBounds(referenceValueRight);
     controlsBounds.removeFromTop(12);
 
     auto phaseHeaderRow = controlsBounds.removeFromTop(18);
@@ -644,15 +721,8 @@ void AudioPluginAudioProcessorEditor::resized()
     adaptiveFirModeBox.setBounds(phaseValueRight);
     controlsBounds.removeFromTop(12);
 
-    auto analysisHeaderRow = controlsBounds.removeFromTop(18);
-    auto analysisValueRow = controlsBounds.removeFromTop(28);
-    auto [analysisHeaderLeft, analysisHeaderRight] =
-        splitRow(analysisHeaderRow, (analysisHeaderRow.getWidth() - 12) / 2);
-    auto [analysisValueLeft, analysisValueRight] = splitRow(analysisValueRow, (analysisValueRow.getWidth() - 12) / 2);
-    analysisWindowLabel.setBounds(analysisHeaderLeft);
-    framesPerSecondLabel.setBounds(analysisHeaderRight);
-    analysisWindowBox.setBounds(analysisValueLeft);
-    framesPerSecondBox.setBounds(analysisValueRight);
+    analysisWindowLabel.setBounds(controlsBounds.removeFromTop(18));
+    analysisWindowBox.setBounds(controlsBounds.removeFromTop(28));
     controlsBounds.removeFromTop(10);
 
     analysisThresholdLabel.setBounds(controlsBounds.removeFromTop(15));
@@ -708,6 +778,8 @@ void AudioPluginAudioProcessorEditor::resized()
     correlationMeterBounds = overviewBounds.removeFromTop(40);
 
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
+        channelCorrelationMeterBounds[static_cast<size_t>(channel)] = {};
+
         if(channel >= visibleChannelCount || channelCardBounds[static_cast<size_t>(channel)].isEmpty()) {
             continue;
         }
@@ -715,26 +787,35 @@ void AudioPluginAudioProcessorEditor::resized()
         auto cardBounds = channelCardBounds[static_cast<size_t>(channel)].reduced(20);
 
         auto headerRow = cardBounds.removeFromTop(24);
-        channelTitleLabels[static_cast<size_t>(channel)].setBounds(headerRow.removeFromLeft(120));
+        auto invertBounds = headerRow.removeFromRight(28);
+        channelTitleLabels[static_cast<size_t>(channel)].setBounds(headerRow.removeFromLeft(112));
         channelRoleLabels[static_cast<size_t>(channel)].setBounds(headerRow);
+        polarityInvertButtons[static_cast<size_t>(channel)].setBounds(invertBounds);
         cardBounds.removeFromTop(8);
 
-        lagValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(24));
-        cardBounds.removeFromTop(8);
-
-        inputLevelValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(18));
-        inputLevelBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(14));
+        lagValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(22));
         cardBounds.removeFromTop(6);
 
-        confidenceValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(18));
-        confidenceBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(14));
-        cardBounds.removeFromTop(6);
+        inputLevelValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(16));
+        inputLevelBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(12));
+        cardBounds.removeFromTop(4);
 
-        appliedDelayValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(18));
-        delayBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(14));
-        cardBounds.removeFromTop(6);
+        confidenceValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(16));
+        confidenceBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(12));
+        cardBounds.removeFromTop(4);
 
-        targetDelayValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(18));
+        polarityValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(16));
+        cardBounds.removeFromTop(4);
+
+        channelCorrelationValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(16));
+        channelCorrelationMeterBounds[static_cast<size_t>(channel)] = cardBounds.removeFromTop(14);
+        cardBounds.removeFromTop(4);
+
+        appliedDelayValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(16));
+        delayBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(12));
+        cardBounds.removeFromTop(4);
+
+        targetDelayValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(16));
     }
 }
 
@@ -811,6 +892,9 @@ void AudioPluginAudioProcessorEditor::setChannelCardVisible(int channel, bool sh
     appliedDelayValueLabels[index].setVisible(shouldBeVisible);
     inputLevelValueLabels[index].setVisible(shouldBeVisible);
     confidenceValueLabels[index].setVisible(shouldBeVisible);
+    polarityValueLabels[index].setVisible(shouldBeVisible);
+    channelCorrelationValueLabels[index].setVisible(shouldBeVisible);
+    polarityInvertButtons[index].setVisible(shouldBeVisible);
 
     if(inputLevelBars[index] != nullptr) {
         inputLevelBars[index]->setVisible(shouldBeVisible);
@@ -891,10 +975,8 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto sampleRate = state.sampleRateHz.load(std::memory_order_relaxed);
     const auto inputChannelCount = state.inputChannelCount.load(std::memory_order_relaxed);
     const auto referenceChannel = state.referenceChannel.load(std::memory_order_relaxed);
-    const auto focusChannel = state.focusChannel.load(std::memory_order_relaxed);
     const auto analysisPrimed = state.analysisPrimed.load(std::memory_order_relaxed);
     const auto compensationEnabled = state.compensationEnabled.load(std::memory_order_relaxed);
-    const auto invertMeasuredPolarityEnabled = state.invertMeasuredPolarityEnabled.load(std::memory_order_relaxed);
     const auto alignmentError = state.alignmentErrorSamples.load(std::memory_order_relaxed);
     const auto maximumAppliedDelay = state.maximumAppliedDelaySamples.load(std::memory_order_relaxed);
     const auto minimumConfidence = state.minimumConfidence.load(std::memory_order_relaxed);
@@ -904,7 +986,6 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto postCorrelationAvailable = state.postCorrelationAvailable.load(std::memory_order_relaxed);
     const auto reverbRobustEnabled = state.reverbRobustEnabled.load(std::memory_order_relaxed);
     const auto phaseAssistModeIndex = state.phaseAssistModeIndex.load(std::memory_order_relaxed);
-    const auto phaseAssistActive = state.phaseAssistActive.load(std::memory_order_relaxed);
     const auto adaptiveFirEnabled = state.adaptiveFirEnabled.load(std::memory_order_relaxed);
     const auto adaptiveFirModeIndex = state.adaptiveFirModeIndex.load(std::memory_order_relaxed);
     const auto adaptiveFirLearning = state.adaptiveFirLearning.load(std::memory_order_relaxed);
@@ -919,14 +1000,11 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     auto correlationText = juce::String("--");
 
     for(int itemId = 1; itemId <= channelDisplayCount; ++itemId) {
-        const auto enabled = itemId <= selectorChannelCount;
-        referenceChannelBox.setItemEnabled(itemId, enabled);
-        focusChannelBox.setItemEnabled(itemId, enabled);
+        referenceChannelBox.setItemEnabled(itemId, itemId <= selectorChannelCount);
     }
 
-    correlationEstimateAvailable = focusChannel >= 0 && postCorrelationAvailable;
-    correlationMeterColour = juce::Colour::fromRGB(140, 155, 161);
-
+    correlationEstimateAvailable = postCorrelationAvailable;
+    correlationMeterColour = getCorrelationColour(postCorrelation, correlationEstimateAvailable);
     targetCorrelationDisplay = correlationEstimateAvailable ? postCorrelation : 0.0f;
     if(! correlationSmoothingInitialized) {
         smoothedCorrelationDisplay = targetCorrelationDisplay;
@@ -938,6 +1016,12 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
 
     auto anySignal = false;
     auto anyAcceptedEstimate = false;
+    auto measuredChannelCount = 0;
+    auto lockedMeasuredChannelCount = 0;
+    auto phaseAssistActiveCount = 0;
+    auto inverseWarningCount = 0;
+    auto inverseCorrectedCount = 0;
+    auto manualInvertCount = 0;
 
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
         channelTitleLabels[static_cast<size_t>(channel)].setText("Channel " + juce::String(channel + 1),
@@ -953,9 +1037,17 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
                                                                           juce::dontSendNotification);
             inputLevelValueLabels[static_cast<size_t>(channel)].setText("Input level: --", juce::dontSendNotification);
             confidenceValueLabels[static_cast<size_t>(channel)].setText("Confidence: --", juce::dontSendNotification);
+            polarityValueLabels[static_cast<size_t>(channel)].setText("Polarity: --", juce::dontSendNotification);
+            channelCorrelationValueLabels[static_cast<size_t>(channel)].setText("Correlation: --",
+                                                                                juce::dontSendNotification);
+            polarityInvertButtons[static_cast<size_t>(channel)].setEnabled(false);
             inputLevelProgress[static_cast<size_t>(channel)] = 0.0;
             confidenceProgress[static_cast<size_t>(channel)] = 0.0;
             delayProgress[static_cast<size_t>(channel)] = 0.0;
+            channelCorrelationAvailable[static_cast<size_t>(channel)] = false;
+            targetChannelCorrelations[static_cast<size_t>(channel)] = 0.0f;
+            smoothedChannelCorrelations[static_cast<size_t>(channel)] = 0.0f;
+            channelCorrelationColours[static_cast<size_t>(channel)] = juce::Colour::fromRGB(140, 155, 161);
             continue;
         }
 
@@ -965,18 +1057,25 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         const auto rms = channelState.inputRms.load(std::memory_order_relaxed);
         const auto targetDelay = channelState.targetDelaySamples.load(std::memory_order_relaxed);
         const auto appliedDelay = channelState.appliedDelaySamples.load(std::memory_order_relaxed);
-        const auto polarityCorrelation = channelState.polarityCorrelation.load(std::memory_order_relaxed);
+        const auto channelPostCorrelation = channelState.postCorrelation.load(std::memory_order_relaxed);
         const auto signalPresent = channelState.signalPresent.load(std::memory_order_relaxed);
         const auto estimateAccepted = channelState.estimateAccepted.load(std::memory_order_relaxed);
+        const auto channelPostCorrelationAvailable =
+            channelState.postCorrelationAvailable.load(std::memory_order_relaxed);
+        const auto polarityInvertEnabled = channelState.polarityInvertEnabled.load(std::memory_order_relaxed);
         const auto potentialPolarityInversion = channelState.potentialPolarityInversion.load(std::memory_order_relaxed);
+        const auto channelPhaseAssistActive = channelState.phaseAssistActive.load(std::memory_order_relaxed);
 
-        anySignal = anySignal || (channel != referenceChannel && signalPresent);
-        anyAcceptedEstimate = anyAcceptedEstimate || (channel != referenceChannel && estimateAccepted);
+        if(channel != referenceChannel) {
+            ++measuredChannelCount;
+            anySignal = anySignal || signalPresent;
+            anyAcceptedEstimate = anyAcceptedEstimate || estimateAccepted;
+            lockedMeasuredChannelCount += estimateAccepted ? 1 : 0;
+            phaseAssistActiveCount += channelPhaseAssistActive ? 1 : 0;
+        }
 
         if(channel == referenceChannel) {
             channelRoleLabels[static_cast<size_t>(channel)].setText("Reference path", juce::dontSendNotification);
-        } else if(channel == focusChannel) {
-            channelRoleLabels[static_cast<size_t>(channel)].setText("Focus path", juce::dontSendNotification);
         } else {
             channelRoleLabels[static_cast<size_t>(channel)].setText("Measured path", juce::dontSendNotification);
         }
@@ -1009,62 +1108,115 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         confidenceValueLabels[static_cast<size_t>(channel)].setText(
             "Confidence: " + juce::String(confidence * 100.0f, 1) + "%", juce::dontSendNotification);
 
+        juce::String polarityText;
+        juce::Colour polarityColour {juce::Colour::fromRGB(205, 226, 229)};
+        if(channel == referenceChannel) {
+            if(polarityInvertEnabled) {
+                polarityText = "Polarity: reference inverted";
+                polarityColour = juce::Colour::fromRGB(90, 166, 242);
+                ++manualInvertCount;
+            } else {
+                polarityText = "Polarity: reference path";
+                polarityColour = juce::Colour::fromRGB(140, 155, 161);
+            }
+        } else if(! analysisPrimed) {
+            polarityText = "Polarity: waiting for history";
+            polarityColour = juce::Colour::fromRGB(90, 166, 242);
+        } else if(! signalPresent) {
+            polarityText = "Polarity: need signal";
+            polarityColour = juce::Colour::fromRGB(214, 132, 75);
+        } else if(! estimateAccepted) {
+            polarityText = "Polarity: need stable lag";
+            polarityColour = juce::Colour::fromRGB(242, 189, 87);
+        } else if(potentialPolarityInversion && polarityInvertEnabled) {
+            polarityText = "Polarity: inverse corrected";
+            polarityColour = juce::Colour::fromRGB(92, 198, 164);
+            ++inverseCorrectedCount;
+        } else if(potentialPolarityInversion) {
+            polarityText = "Polarity: potential inverse";
+            polarityColour = juce::Colour::fromRGB(242, 189, 87);
+            ++inverseWarningCount;
+        } else if(polarityInvertEnabled) {
+            polarityText = "Polarity: manual invert";
+            polarityColour = juce::Colour::fromRGB(90, 166, 242);
+            ++manualInvertCount;
+        } else {
+            polarityText = "Polarity: normal";
+            polarityColour = juce::Colour::fromRGB(92, 198, 164);
+        }
+
+        polarityValueLabels[static_cast<size_t>(channel)].setText(polarityText, juce::dontSendNotification);
+        polarityValueLabels[static_cast<size_t>(channel)].setColour(juce::Label::textColourId, polarityColour);
+
+        channelCorrelationAvailable[static_cast<size_t>(channel)] =
+            channel != referenceChannel && channelPostCorrelationAvailable;
+        targetChannelCorrelations[static_cast<size_t>(channel)] =
+            channel != referenceChannel ? channelPostCorrelation : 0.0f;
+        if(! channelCorrelationSmoothingInitialized[static_cast<size_t>(channel)]) {
+            smoothedChannelCorrelations[static_cast<size_t>(channel)] =
+                targetChannelCorrelations[static_cast<size_t>(channel)];
+            channelCorrelationSmoothingInitialized[static_cast<size_t>(channel)] = true;
+        } else {
+            constexpr auto smoothingAmount = 0.24f;
+            smoothedChannelCorrelations[static_cast<size_t>(channel)] +=
+                smoothingAmount
+                * (targetChannelCorrelations[static_cast<size_t>(channel)]
+                   - smoothedChannelCorrelations[static_cast<size_t>(channel)]);
+        }
+        channelCorrelationColours[static_cast<size_t>(channel)] =
+            getCorrelationColour(targetChannelCorrelations[static_cast<size_t>(channel)],
+                                 channelCorrelationAvailable[static_cast<size_t>(channel)]);
+        channelCorrelationValueLabels[static_cast<size_t>(channel)].setText(
+            channel == referenceChannel ? "Correlation: anchor path"
+                                        : (channelCorrelationAvailable[static_cast<size_t>(channel)]
+                                               ? "Correlation: " + juce::String(channelPostCorrelation, 2)
+                                               : "Correlation: --"),
+            juce::dontSendNotification);
+        channelCorrelationValueLabels[static_cast<size_t>(channel)].setColour(
+            juce::Label::textColourId,
+            channel == referenceChannel ? juce::Colour::fromRGB(140, 155, 161)
+                                        : channelCorrelationColours[static_cast<size_t>(channel)]);
+        polarityInvertButtons[static_cast<size_t>(channel)].setEnabled(true);
+
         inputLevelProgress[static_cast<size_t>(channel)] = juce::jlimit(0.0, 1.0, static_cast<double>(rms) / 0.25);
         confidenceProgress[static_cast<size_t>(channel)] = juce::jlimit(0.0, 1.0, static_cast<double>(confidence));
         delayProgress[static_cast<size_t>(channel)] =
             maxDelaySamples > 0
                 ? juce::jlimit(0.0, 1.0, static_cast<double>(appliedDelay) / static_cast<double>(maxDelaySamples))
                 : 0.0;
-
-        if(channel == focusChannel) {
-            if(! analysisPrimed) {
-                polarityStateText = "Waiting for history";
-                polarityStateColour = juce::Colour::fromRGB(90, 166, 242);
-                correlationText = "--";
-            } else if(! signalPresent) {
-                polarityStateText = "Need measured signal";
-                polarityStateColour = juce::Colour::fromRGB(214, 132, 75);
-                correlationText = "--";
-            } else if(! estimateAccepted) {
-                polarityStateText = "Need stable lag";
-                polarityStateColour = juce::Colour::fromRGB(242, 189, 87);
-                correlationText = juce::String(polarityCorrelation, 2);
-            } else if(potentialPolarityInversion && invertMeasuredPolarityEnabled) {
-                polarityStateText = "Potential inverse, corrected";
-                polarityStateColour = juce::Colour::fromRGB(92, 198, 164);
-                correlationText = juce::String(postCorrelation, 2);
-            } else if(potentialPolarityInversion) {
-                polarityStateText = "Potential inverse";
-                polarityStateColour = juce::Colour::fromRGB(242, 189, 87);
-                correlationText = juce::String(postCorrelation, 2);
-            } else if(invertMeasuredPolarityEnabled) {
-                polarityStateText = "Manual invert active";
-                polarityStateColour = juce::Colour::fromRGB(90, 166, 242);
-                correlationText = juce::String(postCorrelation, 2);
-            } else {
-                polarityStateText = "Normal";
-                polarityStateColour = juce::Colour::fromRGB(92, 198, 164);
-                correlationText = juce::String(postCorrelation, 2);
-            }
-        }
     }
 
-    if(focusChannel < 0 || focusChannel >= inputChannelCount) {
-        polarityStateText = "Need focus path";
+    if(measuredChannelCount <= 0) {
+        polarityStateText = "Need measured path";
         polarityStateColour = juce::Colour::fromRGB(214, 132, 75);
-        correlationText = "--";
         correlationEstimateAvailable = false;
+    } else if(! analysisPrimed) {
+        polarityStateText = "Waiting for history";
+        polarityStateColour = juce::Colour::fromRGB(90, 166, 242);
+    } else if(inverseWarningCount > 0) {
+        polarityStateText = "Potential inverse on " + juce::String(inverseWarningCount)
+                            + (inverseWarningCount == 1 ? " path" : " paths");
+        polarityStateColour = juce::Colour::fromRGB(242, 189, 87);
+    } else if(inverseCorrectedCount > 0) {
+        polarityStateText = "Inverse corrected on " + juce::String(inverseCorrectedCount)
+                            + (inverseCorrectedCount == 1 ? " path" : " paths");
+        polarityStateColour = juce::Colour::fromRGB(92, 198, 164);
+    } else if(manualInvertCount > 0) {
+        polarityStateText =
+            "Manual invert on " + juce::String(manualInvertCount) + (manualInvertCount == 1 ? " path" : " paths");
+        polarityStateColour = juce::Colour::fromRGB(90, 166, 242);
+    } else if(! anySignal) {
+        polarityStateText = "No measured signal";
+        polarityStateColour = juce::Colour::fromRGB(214, 132, 75);
+    } else if(! anyAcceptedEstimate) {
+        polarityStateText = "Waiting for stable lag";
+        polarityStateColour = juce::Colour::fromRGB(242, 189, 87);
+    } else {
+        polarityStateText = "No inverse warnings";
+        polarityStateColour = juce::Colour::fromRGB(92, 198, 164);
     }
 
-    if(correlationEstimateAvailable) {
-        if(postCorrelation >= 0.25f) {
-            correlationMeterColour = juce::Colour::fromRGB(92, 198, 164);
-        } else if(postCorrelation <= -0.25f) {
-            correlationMeterColour = juce::Colour::fromRGB(242, 189, 87);
-        } else {
-            correlationMeterColour = juce::Colour::fromRGB(90, 166, 242);
-        }
-    }
+    correlationText = correlationEstimateAvailable ? juce::String(postCorrelation, 2) : "--";
 
     if(! compensationEnabled) {
         statusLabel.setText("Bypassed", juce::dontSendNotification);
@@ -1094,12 +1246,18 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     analysisStateValueLabel.setText(
         analysisPrimed
             ? juce::String(reverbRobustEnabled ? "Primed | robust mode" : "Primed | standard mode")
-                  + (focusChannel >= 0 ? " | focus Ch " + juce::String(focusChannel + 1) : "")
+                  + (measuredChannelCount > 0 ? " | locked " + juce::String(lockedMeasuredChannelCount) + "/"
+                                                    + juce::String(measuredChannelCount)
+                                              : " | no measured path")
                   + (phaseAssistModeIndex == 1
-                         ? (phaseAssistActive ? " | phase assist broad active" : " | phase assist broad armed")
-                         : (phaseAssistModeIndex == 2 ? (phaseAssistActive ? " | phase assist cascade active"
-                                                                           : " | phase assist cascade armed")
-                                                      : ""))
+                         ? (phaseAssistActiveCount > 0
+                                ? " | phase assist broad on " + juce::String(phaseAssistActiveCount)
+                                : " | phase assist broad armed")
+                         : (phaseAssistModeIndex == 2
+                                ? (phaseAssistActiveCount > 0
+                                       ? " | phase assist cascade on " + juce::String(phaseAssistActiveCount)
+                                       : " | phase assist cascade armed")
+                                : ""))
                   + (adaptiveFirEnabled
                          ? (adaptiveFirModeIndex == 0
                                 ? (adaptiveFirLearning
@@ -1116,7 +1274,7 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     analysisWindowValueLabel.setText(juce::String(analysisWindow) + " samples", juce::dontSendNotification);
     polarityStateValueLabel.setText(polarityStateText, juce::dontSendNotification);
     polarityStateValueLabel.setColour(juce::Label::textColourId, polarityStateColour);
-    correlationTitleLabel.setText("Correlation meter (post)", juce::dontSendNotification);
+    correlationTitleLabel.setText("Worst correlation (post)", juce::dontSendNotification);
     correlationValueLabel.setText(correlationText, juce::dontSendNotification);
     correlationValueLabel.setColour(juce::Label::textColourId,
                                     correlationEstimateAvailable ? correlationMeterColour

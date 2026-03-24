@@ -309,6 +309,12 @@ TEST_CASE("constructor sets up cleaned parameter defaults")
     CHECK(plugin.framesPerSecondParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(plugin.invertMeasuredPolarityParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.0f).epsilon(EPS));
+    for(int channel = 0; channel < didi_compensate::AudioPluginAudioProcessor::maximumSupportedChannelCount;
+        ++channel) {
+        REQUIRE(plugin.invertChannelPolarityParameters[static_cast<size_t>(channel)] != nullptr);
+        CHECK(plugin.invertChannelPolarityParameters[static_cast<size_t>(channel)]->load(std::memory_order_relaxed)
+              == doctest::Approx(0.0f).epsilon(EPS));
+    }
     CHECK(plugin.reverbRobustParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.phaseAssistModeParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.adaptiveFirEnabledParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
@@ -433,6 +439,8 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     sourcePlugin.analysisWindowParameter->store(2.0f, std::memory_order_relaxed);
     sourcePlugin.framesPerSecondParameter->store(3.0f, std::memory_order_relaxed);
     sourcePlugin.invertMeasuredPolarityParameter->store(1.0f, std::memory_order_relaxed);
+    sourcePlugin.invertChannelPolarityParameters[1]->store(1.0f, std::memory_order_relaxed);
+    sourcePlugin.invertChannelPolarityParameters[3]->store(1.0f, std::memory_order_relaxed);
     sourcePlugin.reverbRobustParameter->store(1.0f, std::memory_order_relaxed);
     sourcePlugin.phaseAssistModeParameter->store(2.0f, std::memory_order_relaxed);
     sourcePlugin.adaptiveFirEnabledParameter->store(1.0f, std::memory_order_relaxed);
@@ -450,6 +458,8 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     CHECK(parsedState.getDynamicObject()->hasProperty("pluginName"));
     CHECK(parsedState.getDynamicObject()->hasProperty("analysisWindowIndex"));
     CHECK(parsedState.getDynamicObject()->hasProperty("focusChannel"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("invertChannel2Polarity"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("invertChannel4Polarity"));
     CHECK(parsedState.getDynamicObject()->hasProperty("phaseAssistModeIndex"));
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirEnabled"));
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirModeIndex"));
@@ -472,6 +482,10 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     CHECK(restoredPlugin.framesPerSecondParameter->load(std::memory_order_relaxed)
           == doctest::Approx(3.0f).epsilon(EPS));
     CHECK(restoredPlugin.invertMeasuredPolarityParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.invertChannelPolarityParameters[1]->load(std::memory_order_relaxed)
+          == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(restoredPlugin.invertChannelPolarityParameters[3]->load(std::memory_order_relaxed)
           == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.reverbRobustParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.phaseAssistModeParameter->load(std::memory_order_relaxed)
