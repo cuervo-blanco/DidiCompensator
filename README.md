@@ -56,32 +56,43 @@ Download the latest release from:
 Choose the archive that matches your platform:
 
 - `macos-intel`
-- `macos-intel-legacy`
 - `macos-apple-silicon`
 - `windows`
 - `linux`
 
 Linux archives now include `LV2` in addition to `VST3` and the standalone build.
 
-Use `macos-intel-legacy` for older Intel Macs that cannot load the normal Intel build. This legacy artifact is intended for older macOS versions such as High Sierra `10.13.6`.
-The current legacy CI target is built for `macOS 10.12+` on Intel.
+The `macos-intel` artifact is the Intel compatibility build and is intended for Intel Macs on `macOS 10.12+`.
 
 After downloading:
 
 1. Extract the zip.
-2. Copy the plugin files to your system plugin folder, or run the standalone app/binary.
-3. Rescan plugins in your DAW if needed.
+2. On macOS, run the included `DidiCompensate.pkg`.
+3. Copy the plugin files to your system plugin folder, or run the standalone app/binary.
+4. Rescan plugins in your DAW if needed.
+
+## Why macOS may block the download
+
+If you upload the app or release zip to Google Drive and then download it on another Mac, macOS may refuse to open it because it treats the download as internet software and applies Gatekeeper quarantine checks.
+
+The new macOS release archives include a `.pkg` installer to make installation easier, but an installer alone does not fully solve Gatekeeper trust prompts. For the smoothest experience, the app and installer still need proper Developer ID signing and notarization.
 
 ## Install On macOS
 
 The macOS release archive can contain:
 
+- `DidiCompensate.pkg`
 - `DidiCompensate.vst3`
 - `DidiCompensate.component`
 - `DidiCompensate.aaxplugin`
-- `DidiCompensate.app`
 
-If you are on an older Intel Mac, download the `macos-intel-legacy` archive instead of the standard `macos-intel` one.
+If you are on any Intel Mac, use the `macos-intel` archive. It is the compatibility-focused Intel build targeting `macOS 10.12+`.
+
+Recommended install order:
+
+1. Run `DidiCompensate.pkg`.
+2. If you prefer a manual install, copy the plugin bundles to the folders below.
+3. Launch the standalone app from `/Applications` if you want to use the app version.
 
 Install locations:
 
@@ -89,7 +100,7 @@ Install locations:
 - AU: `~/Library/Audio/Plug-Ins/Components` or `/Library/Audio/Plug-Ins/Components`
 - AAX: `/Library/Application Support/Avid/Audio/Plug-Ins`
 
-The standalone app can be launched directly from the extracted folder or moved into `/Applications`.
+The installer places the standalone app in `/Applications`.
 
 ## Install On Windows
 

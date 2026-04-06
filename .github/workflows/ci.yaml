@@ -32,10 +32,6 @@ jobs:
         include:
           - os: macos-15-intel
             artifact_suffix: macos-intel
-            cmake_args: -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64
-            xcode_path: ""
-          - os: macos-15-intel
-            artifact_suffix: macos-intel-legacy
             cmake_args: -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=10.12
             xcode_path: /Applications/Xcode_16.4.app
           - os: macos-14
@@ -176,7 +172,10 @@ jobs:
             copy_if_exists "$artifact_root/VST3/DidiCompensate.vst3"
             copy_if_exists "$artifact_root/AU/DidiCompensate.component"
             copy_if_exists "$artifact_root/AAX/DidiCompensate.aaxplugin"
-            copy_if_exists "$artifact_root/Standalone/DidiCompensate.app"
+            ./scripts/create_macos_installer.sh \
+              "$artifact_root" \
+              "$version" \
+              "$package_dir/DidiCompensate.pkg"
           elif [[ "${{ runner.os }}" == "Windows" ]]; then
             copy_glob_if_exists "$artifact_root/VST/*.dll"
             copy_glob_if_exists "$artifact_root/VST3/*.vst3"
@@ -266,8 +265,7 @@ jobs:
             DidiCompensate ${{ steps.version.outputs.version }}
 
             Included artifacts:
-            - macOS Intel: VST3, AU, AAX, Standalone, and VST when a VST2 SDK is configured in CI
-            - macOS Intel Legacy (10.12+): VST3, AU, AAX, Standalone, and VST when a VST2 SDK is configured in CI
-            - macOS Apple Silicon: VST3, AU, AAX, Standalone, and VST when a VST2 SDK is configured in CI
+            - macOS Intel: pkg installer, VST3, AU, AAX, Standalone, and VST when a VST2 SDK is configured in CI
+            - macOS Apple Silicon: pkg installer, VST3, AU, AAX, Standalone, and VST when a VST2 SDK is configured in CI
             - Windows: VST3, Standalone, and any additional generated plugin formats such as VST when configured
             - Linux: VST3, LV2, Standalone, and VST when a VST2 SDK is configured in CI
