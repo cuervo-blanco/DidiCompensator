@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 project(AudioPlugin VERSION ${DidiCompensate_VERSION})
 
 set(INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include/DidiCompensate")
+set(DIDICOMPENSATE_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo/DidiCompensate_Logo_001.png")
 
 set(DIDICOMPENSATE_PLUGIN_FORMATS Standalone VST3)
 set(DIDICOMPENSATE_PLATFORM_ARGS)
@@ -26,6 +27,8 @@ endif()
 juce_add_plugin(${PROJECT_NAME}
     COMPANY_NAME DidiSounds
     LV2URI "urn:didisounds:didi-compensate"
+    ICON_BIG "${DIDICOMPENSATE_APP_ICON}"
+    ICON_SMALL "${DIDICOMPENSATE_APP_ICON}"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
