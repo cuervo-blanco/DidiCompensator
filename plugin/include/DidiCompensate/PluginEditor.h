@@ -54,7 +54,6 @@ private:
 
     juce::Label controlsHeaderLabel;
     juce::ToggleButton compensationToggle;
-    juce::ToggleButton reverbRobustToggle;
     juce::ToggleButton adaptiveFirToggle;
     juce::Label referenceChannelLabel;
     juce::ComboBox referenceChannelBox;
@@ -86,8 +85,6 @@ private:
     juce::Label analysisStateValueLabel;
     juce::Label sampleRateTitleLabel;
     juce::Label sampleRateValueLabel;
-    juce::Label analysisWindowTitleLabel;
-    juce::Label analysisWindowValueLabel;
     juce::Label polarityStateTitleLabel;
     juce::Label polarityStateValueLabel;
     juce::Label correlationTitleLabel;
@@ -113,7 +110,6 @@ private:
     std::array<std::unique_ptr<juce::ProgressBar>, channelDisplayCount> delayBars;
 
     std::unique_ptr<ButtonAttachment> compensationAttachment;
-    std::unique_ptr<ButtonAttachment> reverbRobustAttachment;
     std::unique_ptr<ButtonAttachment> adaptiveFirAttachment;
     std::unique_ptr<ComboBoxAttachment> referenceChannelAttachment;
     std::unique_ptr<ComboBoxAttachment> phaseAssistAttachment;

@@ -44,16 +44,12 @@ public:
         std::atomic<float> minimumConfidence {0.10f};
         std::atomic<float> alignmentErrorSamples {0.0f};
         std::atomic<float> maximumAppliedDelaySamples {0.0f};
-        std::atomic<float> preCorrelation {0.0f};
         std::atomic<float> postCorrelation {0.0f};
         std::atomic<int> inputChannelCount {0};
         std::atomic<int> referenceChannel {0};
-        std::atomic<int> focusChannel {1};
         std::atomic<int> analysisWindowSamples {0};
         std::atomic<int> maxDelaySamples {0};
         std::atomic<bool> compensationEnabled {true};
-        std::atomic<bool> invertMeasuredPolarityEnabled {false};
-        std::atomic<bool> reverbRobustEnabled {false};
         std::atomic<int> phaseAssistModeIndex {0};
         std::atomic<bool> phaseAssistActive {false};
         std::atomic<bool> adaptiveFirEnabled {false};
@@ -63,7 +59,6 @@ public:
         std::atomic<bool> adaptiveFirGateOpen {false};
         std::atomic<bool> adaptiveFirActive {false};
         std::atomic<bool> analysisPrimed {false};
-        std::atomic<bool> preCorrelationAvailable {false};
         std::atomic<bool> postCorrelationAvailable {false};
     };
 
@@ -114,7 +109,7 @@ private:
     [[nodiscard]] int getSelectedAnalysisWindowSamples() const noexcept;
     [[nodiscard]] int getSelectedReferenceChannel() const noexcept;
     [[nodiscard]] int getSelectedFocusChannel(int referenceChannel) const noexcept;
-    [[nodiscard]] bool isChannelPolarityInverted(int channel, int focusChannel) const noexcept;
+    [[nodiscard]] bool isChannelPolarityInverted(int channel) const noexcept;
     void publishUiState(bool compensationEnabled) noexcept;
     void resetUiState() noexcept;
 
@@ -136,14 +131,11 @@ private:
 
     std::atomic<float>* compensationEnabledParameter {nullptr};
     std::atomic<float>* referenceChannelParameter {nullptr};
-    std::atomic<float>* focusChannelParameter {nullptr};
     std::atomic<float>* analysisThresholdParameter {nullptr};
     std::atomic<float>* minimumConfidenceParameter {nullptr};
     std::atomic<float>* analysisWindowParameter {nullptr};
     std::atomic<float>* framesPerSecondParameter {nullptr};
-    std::atomic<float>* invertMeasuredPolarityParameter {nullptr};
     std::array<std::atomic<float>*, maximumSupportedChannelCount> invertChannelPolarityParameters {};
-    std::atomic<float>* reverbRobustParameter {nullptr};
     std::atomic<float>* phaseAssistModeParameter {nullptr};
     std::atomic<float>* adaptiveFirEnabledParameter {nullptr};
     std::atomic<float>* adaptiveFirModeParameter {nullptr};

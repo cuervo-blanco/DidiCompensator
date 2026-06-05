@@ -109,10 +109,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     compensationToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
     addAndMakeVisible(compensationToggle);
 
-    reverbRobustToggle.setButtonText("Reverb robust mode");
-    reverbRobustToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
-    addAndMakeVisible(reverbRobustToggle);
-
     adaptiveFirToggle.setButtonText("Adaptive FIR match");
     adaptiveFirToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
     addAndMakeVisible(adaptiveFirToggle);
@@ -204,10 +200,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     configureLabel(sampleRateTitleLabel, 13.0f, true);
     configureValueLabel(sampleRateValueLabel, 15.0f);
 
-    analysisWindowTitleLabel.setText("Analysis window", juce::dontSendNotification);
-    configureLabel(analysisWindowTitleLabel, 13.0f, true);
-    configureValueLabel(analysisWindowValueLabel, 15.0f);
-
     polarityStateTitleLabel.setText("Polarity summary", juce::dontSendNotification);
     configureLabel(polarityStateTitleLabel, 13.0f, true);
     configureValueLabel(polarityStateValueLabel, 15.0f);
@@ -240,8 +232,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(analysisStateValueLabel);
     addAndMakeVisible(sampleRateTitleLabel);
     addAndMakeVisible(sampleRateValueLabel);
-    addAndMakeVisible(analysisWindowTitleLabel);
-    addAndMakeVisible(analysisWindowValueLabel);
     addAndMakeVisible(polarityStateTitleLabel);
     addAndMakeVisible(polarityStateValueLabel);
     addAndMakeVisible(correlationTitleLabel);
@@ -368,9 +358,8 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                   "alignment delay.",
                   compensationToggle,
                   statusLabel);
-    addSharedHelp("Makes the lag tracker favor the direct sound and resist reverb or strong reflections. It is "
-                  "usually steadier on wet material, but can react a little more slowly.",
-                  reverbRobustToggle,
+    addSharedHelp("The analyzer always runs in the reverb-robust tracking mode now. It favors the direct sound and "
+                  "tries not to jump toward strong reflections or wet tails.",
                   analysisStateTitleLabel,
                   analysisStateValueLabel);
     addSharedHelp("Phase Assist is the optional post-delay phase correction stage. Broad uses one gentle all-pass "
@@ -392,9 +381,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addSharedHelp("How much audio the analyzer uses at once. Larger windows are more robust and allow larger delay "
                   "corrections, while smaller windows react faster but reduce the range.",
                   analysisWindowLabel,
-                  analysisWindowBox,
-                  analysisWindowTitleLabel,
-                  analysisWindowValueLabel);
+                  analysisWindowBox);
     addSharedHelp("Used to convert added delay into film frames. It does not affect the DSP, only the displayed frame "
                   "readout.",
                   framesPerSecondLabel,
@@ -433,7 +420,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                   overviewHeaderLabel);
 
     compensationAttachment = std::make_unique<ButtonAttachment>(parameters, "compensationEnabled", compensationToggle);
-    reverbRobustAttachment = std::make_unique<ButtonAttachment>(parameters, "reverbRobust", reverbRobustToggle);
     adaptiveFirAttachment = std::make_unique<ButtonAttachment>(parameters, "adaptiveFirEnabled", adaptiveFirToggle);
     referenceChannelAttachment =
         std::make_unique<ComboBoxAttachment>(parameters, "referenceChannel", referenceChannelBox);
@@ -705,8 +691,6 @@ void AudioPluginAudioProcessorEditor::resized()
     controlsBounds.removeFromTop(10);
     compensationToggle.setBounds(controlsBounds.removeFromTop(28));
     controlsBounds.removeFromTop(8);
-    reverbRobustToggle.setBounds(controlsBounds.removeFromTop(28));
-    controlsBounds.removeFromTop(8);
     adaptiveFirToggle.setBounds(controlsBounds.removeFromTop(28));
     controlsBounds.removeFromTop(12);
 
@@ -784,8 +768,6 @@ void AudioPluginAudioProcessorEditor::resized()
     maxRangeValueLabel.setBounds(leftBottomMetric);
     polarityStateTitleLabel.setBounds(bottomMetrics.removeFromTop(18));
     polarityStateValueLabel.setBounds(bottomMetrics);
-    analysisWindowTitleLabel.setBounds({});
-    analysisWindowValueLabel.setBounds({});
 
     metricsBounds.removeFromTop(12);
     auto correlationHeaderBounds = overviewBounds.removeFromTop(24);
@@ -998,11 +980,9 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto alignmentError = state.alignmentErrorSamples.load(std::memory_order_relaxed);
     const auto maximumAppliedDelay = state.maximumAppliedDelaySamples.load(std::memory_order_relaxed);
     const auto minimumConfidence = state.minimumConfidence.load(std::memory_order_relaxed);
-    const auto analysisWindow = state.analysisWindowSamples.load(std::memory_order_relaxed);
     const auto maxDelaySamples = state.maxDelaySamples.load(std::memory_order_relaxed);
     const auto postCorrelation = state.postCorrelation.load(std::memory_order_relaxed);
     const auto postCorrelationAvailable = state.postCorrelationAvailable.load(std::memory_order_relaxed);
-    const auto reverbRobustEnabled = state.reverbRobustEnabled.load(std::memory_order_relaxed);
     const auto phaseAssistModeIndex = state.phaseAssistModeIndex.load(std::memory_order_relaxed);
     const auto adaptiveFirEnabled = state.adaptiveFirEnabled.load(std::memory_order_relaxed);
     const auto adaptiveFirModeIndex = state.adaptiveFirModeIndex.load(std::memory_order_relaxed);
@@ -1263,7 +1243,7 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
                                  juce::dontSendNotification);
     analysisStateValueLabel.setText(
         analysisPrimed
-            ? juce::String(reverbRobustEnabled ? "Primed | robust mode" : "Primed | standard mode")
+            ? juce::String("Primed | robust tracking")
                   + (measuredChannelCount > 0 ? " | locked " + juce::String(lockedMeasuredChannelCount) + "/"
                                                     + juce::String(measuredChannelCount)
                                               : " | no measured path")
@@ -1289,7 +1269,6 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
             : "Gathering history",
         juce::dontSendNotification);
     sampleRateValueLabel.setText(juce::String(sampleRate, 0) + " Hz", juce::dontSendNotification);
-    analysisWindowValueLabel.setText(juce::String(analysisWindow) + " samples", juce::dontSendNotification);
     polarityStateValueLabel.setText(polarityStateText, juce::dontSendNotification);
     polarityStateValueLabel.setColour(juce::Label::textColourId, polarityStateColour);
     correlationTitleLabel.setText("Worst correlation (post)", juce::dontSendNotification);

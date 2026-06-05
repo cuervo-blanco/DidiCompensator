@@ -37,8 +37,7 @@ public:
     void setAnalysisSize(int blockSize, int windowSize, int channelCount);
     void setParameters(const std::atomic<float>* referenceChannelParameter,
                        const std::atomic<float>* analysisThresholdParameter,
-                       const std::atomic<float>* minimumConfidenceParameter,
-                       const std::atomic<float>* reverbRobustParameter);
+                       const std::atomic<float>* minimumConfidenceParameter);
     void clear();
 
     void enableAnalysisForChannel(int channel);
@@ -68,7 +67,6 @@ private:
     [[nodiscard]] int clampReferenceChannel() const;
     [[nodiscard]] float getCurrentAnalysisThreshold() const;
     [[nodiscard]] float getCurrentMinimumConfidence() const;
-    [[nodiscard]] bool isRobustModeEnabled() const;
     [[nodiscard]] float calculateRms(const float* samples, int numSamples) const;
     [[nodiscard]] float sampleFromLinearBuffer(const float* samples, int numSamples, double sampleIndex) const;
     [[nodiscard]] float calculateAlignedCorrelation(const float* referenceSamples,
@@ -85,7 +83,6 @@ private:
     const std::atomic<float>* referenceChannelParameter {nullptr};
     const std::atomic<float>* analysisThresholdParameter {nullptr};
     const std::atomic<float>* minimumConfidenceParameter {nullptr};
-    const std::atomic<float>* reverbRobustParameter {nullptr};
     float defaultAnalysisThreshold {0.02f};
     float defaultMinimumConfidence {0.1f};
     int defaultReferenceChannel {0};
@@ -120,6 +117,5 @@ private:
     std::vector<std::vector<float>> smoothedTargetAutoPowerByChannel;
     std::vector<std::vector<std::complex<float>>> smoothedCrossPowerByChannel;
     int lastReferenceChannel {-1};
-    bool lastRobustModeEnabled {false};
 };
 } // namespace didi_compensate::dsp

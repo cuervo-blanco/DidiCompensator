@@ -94,13 +94,11 @@ void CrossCorrelator::setAnalysisSize(int newBlockSize, int windowSize, int chan
 
 void CrossCorrelator::setParameters(const std::atomic<float>* newReferenceChannelParameter,
                                     const std::atomic<float>* newAnalysisThresholdParameter,
-                                    const std::atomic<float>* newMinimumConfidenceParameter,
-                                    const std::atomic<float>* newReverbRobustParameter)
+                                    const std::atomic<float>* newMinimumConfidenceParameter)
 {
     referenceChannelParameter = newReferenceChannelParameter;
     analysisThresholdParameter = newAnalysisThresholdParameter;
     minimumConfidenceParameter = newMinimumConfidenceParameter;
-    reverbRobustParameter = newReverbRobustParameter;
 }
 
 void CrossCorrelator::clear()
@@ -124,7 +122,6 @@ void CrossCorrelator::clear()
     }
     resetCoherenceState();
     lastReferenceChannel = -1;
-    lastRobustModeEnabled = isRobustModeEnabled();
 
     if(delayHistory != nullptr) {
         delayHistory->resize(inputChannelCount);
@@ -169,11 +166,6 @@ float CrossCorrelator::getCurrentMinimumConfidence() const
 {
     return minimumConfidenceParameter != nullptr ? minimumConfidenceParameter->load(std::memory_order_relaxed)
                                                  : defaultMinimumConfidence;
-}
-
-bool CrossCorrelator::isRobustModeEnabled() const
-{
-    return reverbRobustParameter != nullptr && reverbRobustParameter->load(std::memory_order_relaxed) >= 0.5f;
 }
 
 float CrossCorrelator::calculateRms(const float* samples, int numSamples) const
@@ -416,7 +408,7 @@ CrossCorrelator::LagEstimate CrossCorrelator::estimateLagGccPhat(int referenceCh
         return {};
     }
 
-    const auto robustModeEnabled = isRobustModeEnabled();
+    constexpr auto robustModeEnabled = true;
 
     for(int bin = 0; bin < fftSize; ++bin) {
         referenceTimeData[static_cast<size_t>(bin)] = {};
@@ -603,15 +595,35 @@ CrossCorrelator::LagEstimate CrossCorrelator::estimateLagGccPhat(int referenceCh
         }
     }
 
-    const auto gccEstimate = LagEstimate {
-        selectedCandidate.lagSamples, selectedCandidate.confidence, averageCoherence, selectedCandidate.valid};
-    if(gccEstimate.valid) {
-        return gccEstimate;
-    }
-
     const auto tonalEstimateBase = estimateLagFromDominantPhase();
     const auto tonalEstimate = LagEstimate {
         tonalEstimateBase.lagSamples, tonalEstimateBase.confidence, averageCoherence, tonalEstimateBase.valid};
+
+    const auto gccEstimate = LagEstimate {
+        selectedCandidate.lagSamples, selectedCandidate.confidence, averageCoherence, selectedCandidate.valid};
+    if(gccEstimate.valid) {
+        const auto gccAlignedCorrelation =
+            calculateAlignedCorrelation(referenceSamples, targetSamples, analysisWindowSize, gccEstimate.lagSamples);
+
+        if(tonalEstimate.valid) {
+            const auto tonalAlignedCorrelation = calculateAlignedCorrelation(
+                referenceSamples, targetSamples, analysisWindowSize, tonalEstimate.lagSamples);
+            const auto gccLooksPhaseInverted = gccAlignedCorrelation <= polarityInversionThreshold;
+            const auto gccLooksWeak = std::abs(gccAlignedCorrelation) < 0.5f;
+            const auto tonalLooksStrong = tonalAlignedCorrelation > 0.75f;
+            const auto tonalLooksBetter = tonalAlignedCorrelation > (gccAlignedCorrelation + 0.25f);
+
+            if((gccLooksPhaseInverted || gccLooksWeak) && tonalLooksStrong && tonalLooksBetter) {
+                return {tonalEstimate.lagSamples,
+                        std::max(tonalEstimate.confidence, gccEstimate.confidence * 0.85f),
+                        averageCoherence,
+                        true};
+            }
+        }
+
+        return gccEstimate;
+    }
+
     if(tonalEstimate.valid) {
         return tonalEstimate;
     }
@@ -671,7 +683,6 @@ void CrossCorrelator::updateDelayHistory()
     }
 
     const auto threshold = getCurrentAnalysisThreshold();
-    const auto robustModeEnabled = isRobustModeEnabled();
     for(int channel = 0; channel < inputChannelCount; ++channel) {
         const auto linearBuffer = analysisBuffer.copyLinearBuffer(channel);
         const auto rms = calculateRms(linearBuffer.getReadPointer(0), analysisWindowSize);
@@ -687,11 +698,6 @@ void CrossCorrelator::updateDelayHistory()
         resetTrackingState();
         resetCoherenceState();
         lastReferenceChannel = referenceChannel;
-    }
-
-    if(robustModeEnabled != lastRobustModeEnabled) {
-        resetCoherenceState();
-        lastRobustModeEnabled = robustModeEnabled;
     }
 
     committedLagSamples.set(referenceChannel, 0.0f);

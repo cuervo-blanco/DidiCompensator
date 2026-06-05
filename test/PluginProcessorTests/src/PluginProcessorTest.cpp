@@ -303,20 +303,16 @@ TEST_CASE("constructor sets up cleaned parameter defaults")
     didi_compensate::AudioPluginAudioProcessor plugin;
     CHECK(plugin.compensationEnabledParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(plugin.referenceChannelParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
-    CHECK(plugin.focusChannelParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(plugin.analysisThresholdParameter->load(std::memory_order_relaxed) == doctest::Approx(0.02f).epsilon(EPS));
     CHECK(plugin.minimumConfidenceParameter->load(std::memory_order_relaxed) == doctest::Approx(0.10f).epsilon(EPS));
     CHECK(plugin.analysisWindowParameter->load(std::memory_order_relaxed) == doctest::Approx(3.0f).epsilon(EPS));
     CHECK(plugin.framesPerSecondParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
-    CHECK(plugin.invertMeasuredPolarityParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(0.0f).epsilon(EPS));
     for(int channel = 0; channel < didi_compensate::AudioPluginAudioProcessor::maximumSupportedChannelCount;
         ++channel) {
         REQUIRE(plugin.invertChannelPolarityParameters[static_cast<size_t>(channel)] != nullptr);
         CHECK(plugin.invertChannelPolarityParameters[static_cast<size_t>(channel)]->load(std::memory_order_relaxed)
               == doctest::Approx(0.0f).epsilon(EPS));
     }
-    CHECK(plugin.reverbRobustParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.phaseAssistModeParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.adaptiveFirEnabledParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.adaptiveFirModeParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
@@ -434,15 +430,12 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     didi_compensate::AudioPluginAudioProcessor sourcePlugin;
     sourcePlugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
     sourcePlugin.referenceChannelParameter->store(1.0f, std::memory_order_relaxed);
-    sourcePlugin.focusChannelParameter->store(2.0f, std::memory_order_relaxed);
     sourcePlugin.analysisThresholdParameter->store(0.083f, std::memory_order_relaxed);
     sourcePlugin.minimumConfidenceParameter->store(0.64f, std::memory_order_relaxed);
     sourcePlugin.analysisWindowParameter->store(2.0f, std::memory_order_relaxed);
     sourcePlugin.framesPerSecondParameter->store(3.0f, std::memory_order_relaxed);
-    sourcePlugin.invertMeasuredPolarityParameter->store(1.0f, std::memory_order_relaxed);
     sourcePlugin.invertChannelPolarityParameters[1]->store(1.0f, std::memory_order_relaxed);
     sourcePlugin.invertChannelPolarityParameters[3]->store(1.0f, std::memory_order_relaxed);
-    sourcePlugin.reverbRobustParameter->store(1.0f, std::memory_order_relaxed);
     sourcePlugin.phaseAssistModeParameter->store(2.0f, std::memory_order_relaxed);
     sourcePlugin.adaptiveFirEnabledParameter->store(1.0f, std::memory_order_relaxed);
     sourcePlugin.adaptiveFirModeParameter->store(1.0f, std::memory_order_relaxed);
@@ -458,9 +451,11 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     CHECK(parsedState.isObject());
     CHECK(parsedState.getDynamicObject()->hasProperty("pluginName"));
     CHECK(parsedState.getDynamicObject()->hasProperty("analysisWindowIndex"));
-    CHECK(parsedState.getDynamicObject()->hasProperty("focusChannel"));
+    CHECK_FALSE(parsedState.getDynamicObject()->hasProperty("focusChannel"));
     CHECK(parsedState.getDynamicObject()->hasProperty("invertChannel2Polarity"));
     CHECK(parsedState.getDynamicObject()->hasProperty("invertChannel4Polarity"));
+    CHECK_FALSE(parsedState.getDynamicObject()->hasProperty("invertMeasuredPolarity"));
+    CHECK_FALSE(parsedState.getDynamicObject()->hasProperty("reverbRobust"));
     CHECK(parsedState.getDynamicObject()->hasProperty("phaseAssistModeIndex"));
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirEnabled"));
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirModeIndex"));
@@ -473,7 +468,6 @@ TEST_CASE("plugin state round-trips through JSON serialization")
           == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(restoredPlugin.referenceChannelParameter->load(std::memory_order_relaxed)
           == doctest::Approx(1.0f).epsilon(EPS));
-    CHECK(restoredPlugin.focusChannelParameter->load(std::memory_order_relaxed) == doctest::Approx(2.0f).epsilon(EPS));
     CHECK(restoredPlugin.analysisThresholdParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.083f).epsilon(EPS));
     CHECK(restoredPlugin.minimumConfidenceParameter->load(std::memory_order_relaxed)
@@ -482,13 +476,10 @@ TEST_CASE("plugin state round-trips through JSON serialization")
           == doctest::Approx(2.0f).epsilon(EPS));
     CHECK(restoredPlugin.framesPerSecondParameter->load(std::memory_order_relaxed)
           == doctest::Approx(3.0f).epsilon(EPS));
-    CHECK(restoredPlugin.invertMeasuredPolarityParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.invertChannelPolarityParameters[1]->load(std::memory_order_relaxed)
           == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.invertChannelPolarityParameters[3]->load(std::memory_order_relaxed)
           == doctest::Approx(1.0f).epsilon(EPS));
-    CHECK(restoredPlugin.reverbRobustParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.phaseAssistModeParameter->load(std::memory_order_relaxed)
           == doctest::Approx(2.0f).epsilon(EPS));
     CHECK(restoredPlugin.adaptiveFirEnabledParameter->load(std::memory_order_relaxed)
@@ -497,6 +488,40 @@ TEST_CASE("plugin state round-trips through JSON serialization")
           == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.adaptiveFirMixParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.62f).epsilon(EPS));
+}
+
+TEST_CASE("legacy JSON maps measured polarity fallback onto the remembered focus channel")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+
+    auto legacyState = juce::DynamicObject::Ptr(new juce::DynamicObject());
+    legacyState->setProperty("pluginName", juce::String(JucePlugin_Name));
+    legacyState->setProperty("compensationEnabled", true);
+    legacyState->setProperty("referenceChannel", 0);
+    legacyState->setProperty("focusChannel", 3);
+    legacyState->setProperty("invertMeasuredPolarity", true);
+    legacyState->setProperty("analysisThreshold", 0.04f);
+    legacyState->setProperty("minimumConfidence", 0.25f);
+
+    juce::MemoryBlock stateData;
+    juce::MemoryOutputStream output(stateData, true);
+    juce::JSON::writeToStream(output, juce::var(legacyState.get()));
+
+    didi_compensate::AudioPluginAudioProcessor restoredPlugin;
+    restoredPlugin.setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
+
+    CHECK(restoredPlugin.analysisThresholdParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(0.04f).epsilon(EPS));
+    CHECK(restoredPlugin.minimumConfidenceParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(0.25f).epsilon(EPS));
+    CHECK(restoredPlugin.invertChannelPolarityParameters[0]->load(std::memory_order_relaxed)
+          == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(restoredPlugin.invertChannelPolarityParameters[1]->load(std::memory_order_relaxed)
+          == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(restoredPlugin.invertChannelPolarityParameters[2]->load(std::memory_order_relaxed)
+          == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(restoredPlugin.invertChannelPolarityParameters[3]->load(std::memory_order_relaxed)
+          == doctest::Approx(1.0f).epsilon(EPS));
 }
 
 TEST_CASE("plugin state still restores from legacy XML")
@@ -522,8 +547,6 @@ TEST_CASE("plugin state still restores from legacy XML")
     setLegacyValue("minimumConfidence", 0.42f);
     setLegacyValue("analysisWindowSize", 1.0f);
     setLegacyValue("framesPerSecond", 4.0f);
-    setLegacyValue("invertMeasuredPolarity", 0.0f);
-    setLegacyValue("reverbRobust", 1.0f);
     setLegacyValue("phaseAssistMode", 1.0f);
     setLegacyValue("adaptiveFirEnabled", 1.0f);
     setLegacyValue("adaptiveFirMode", 1.0f);
@@ -543,7 +566,6 @@ TEST_CASE("plugin state still restores from legacy XML")
           == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.referenceChannelParameter->load(std::memory_order_relaxed)
           == doctest::Approx(1.0f).epsilon(EPS));
-    CHECK(restoredPlugin.focusChannelParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.analysisThresholdParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.051f).epsilon(EPS));
     CHECK(restoredPlugin.minimumConfidenceParameter->load(std::memory_order_relaxed)
@@ -552,9 +574,6 @@ TEST_CASE("plugin state still restores from legacy XML")
           == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.framesPerSecondParameter->load(std::memory_order_relaxed)
           == doctest::Approx(4.0f).epsilon(EPS));
-    CHECK(restoredPlugin.invertMeasuredPolarityParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(0.0f).epsilon(EPS));
-    CHECK(restoredPlugin.reverbRobustParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.phaseAssistModeParameter->load(std::memory_order_relaxed)
           == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.adaptiveFirEnabledParameter->load(std::memory_order_relaxed)
@@ -670,7 +689,6 @@ TEST_CASE("processBlock tracks delay targets for all non-reference channels in q
     quadLayout.outputBuses.add(juce::AudioChannelSet::quadraphonic());
 
     REQUIRE(plugin.setBusesLayout(quadLayout));
-    plugin.focusChannelParameter->store(3.0f, std::memory_order_relaxed);
     plugin.prepareToPlay(sampleRate, samplesPerBlock);
 
     juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
@@ -685,7 +703,6 @@ TEST_CASE("processBlock tracks delay targets for all non-reference channels in q
     CHECK(plugin.delayHistory.targetDelaySamples[1] == doctest::Approx(24.0f).epsilon(0.1f));
     CHECK(plugin.delayHistory.targetDelaySamples[2] == doctest::Approx(12.0f).epsilon(0.1f));
     CHECK(plugin.delayHistory.targetDelaySamples[3] == doctest::Approx(0.0f).epsilon(0.1f));
-    CHECK(plugin.getUiState().focusChannel.load(std::memory_order_relaxed) == 3);
 }
 
 TEST_CASE("processBlock compensates a long delayed impulse train")
@@ -826,9 +843,7 @@ TEST_CASE("processBlock phase-aligns a steady delayed sine")
     CHECK(channelDifference < 0.05f);
     CHECK(computeRms(monoSum, 0) > 0.7f);
     CHECK(plugin.delayHistory.targetDelaySamples[0] > 0);
-    CHECK(uiState.preCorrelationAvailable.load(std::memory_order_relaxed));
     CHECK(uiState.postCorrelationAvailable.load(std::memory_order_relaxed));
-    CHECK(uiState.preCorrelation.load(std::memory_order_relaxed) < -0.9f);
     CHECK(uiState.postCorrelation.load(std::memory_order_relaxed) > 0.9f);
 }
 
@@ -856,7 +871,7 @@ TEST_CASE("processor flags likely inverse polarity and can flip the measured pat
     CHECK(uiState.channels[1].potentialPolarityInversion.load(std::memory_order_relaxed));
     CHECK(uiState.channels[1].polarityCorrelation.load(std::memory_order_relaxed) < -0.8f);
 
-    plugin.invertMeasuredPolarityParameter->store(1.0f, std::memory_order_relaxed);
+    plugin.invertChannelPolarityParameters[1]->store(1.0f, std::memory_order_relaxed);
     writeImpulsePair(buffer, 32, 44, -1.0f);
     plugin.processBlock(buffer, midi);
 
@@ -941,7 +956,7 @@ TEST_CASE("stereo editor exposes enabled polarity toggles for both active channe
     CHECK_FALSE(editor->isPolarityToggleVisibleForChannel(3));
 }
 
-TEST_CASE("reverb robust mode holds the direct-path delay when wet reflections get stronger")
+TEST_CASE("robust delay tracking holds the direct-path delay when wet reflections get stronger")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
     didi_compensate::AudioPluginAudioProcessor plugin;
@@ -953,7 +968,6 @@ TEST_CASE("reverb robust mode holds the direct-path delay when wet reflections g
     constexpr int impulsePeriod = 768;
     constexpr int firstImpulseSample = 256;
 
-    plugin.reverbRobustParameter->store(1.0f, std::memory_order_relaxed);
     plugin.minimumConfidenceParameter->store(0.12f, std::memory_order_relaxed);
     plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
     plugin.prepareToPlay(sampleRate, samplesPerBlock);

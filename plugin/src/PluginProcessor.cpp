@@ -14,7 +14,6 @@ namespace didi_compensate {
 namespace {
     constexpr std::array<int, 4> analysisWindowOptions {512, 1024, 2048, 4096};
     constexpr int defaultAnalysisWindowIndex = 3;
-    constexpr int defaultFocusChannelIndex = 1;
     constexpr int defaultPhaseAssistModeIndex = 0;
     constexpr int defaultAdaptiveFirModeIndex = 0;
     constexpr float maximumDelayStepPerBlockFactor = 0.33f;
@@ -166,13 +165,10 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
       parameterState(*this, nullptr, "Parameters", createParameterLayout()),
       compensationEnabledParameter(parameterState.getRawParameterValue("compensationEnabled")),
       referenceChannelParameter(parameterState.getRawParameterValue("referenceChannel")),
-      focusChannelParameter(parameterState.getRawParameterValue("focusChannel")),
       analysisThresholdParameter(parameterState.getRawParameterValue("analysisThreshold")),
       minimumConfidenceParameter(parameterState.getRawParameterValue("minimumConfidence")),
       analysisWindowParameter(parameterState.getRawParameterValue("analysisWindowSize")),
       framesPerSecondParameter(parameterState.getRawParameterValue("framesPerSecond")),
-      invertMeasuredPolarityParameter(parameterState.getRawParameterValue("invertMeasuredPolarity")),
-      reverbRobustParameter(parameterState.getRawParameterValue("reverbRobust")),
       phaseAssistModeParameter(parameterState.getRawParameterValue("phaseAssistMode")),
       adaptiveFirEnabledParameter(parameterState.getRawParameterValue("adaptiveFirEnabled")),
       adaptiveFirModeParameter(parameterState.getRawParameterValue("adaptiveFirMode")),
@@ -331,13 +327,9 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         adaptiveFirMixParameter != nullptr ? adaptiveFirMixParameter->load(std::memory_order_relaxed) : 0.35f;
     const auto referenceChannel = getSelectedReferenceChannel();
     const auto focusChannel = getSelectedFocusChannel(referenceChannel);
-    auto preCorrelationValid = false;
     auto postCorrelationValid = false;
     std::array<float, maximumSupportedChannelCount> channelPostCorrelations {};
     std::array<bool, maximumSupportedChannelCount> channelPostCorrelationAvailable {};
-    const auto preCorrelation =
-        focusChannel >= 0 ? calculateZeroLagCorrelation(buffer, referenceChannel, focusChannel, &preCorrelationValid)
-                          : 0.0f;
 
     if(! compensationEnabled) {
         for(auto& phaseAssistStage : phaseAssistStages) {
@@ -351,7 +343,7 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         }
 
         for(int channel = 0; channel < safeChannels; ++channel) {
-            if(isChannelPolarityInverted(channel, focusChannel)) {
+            if(isChannelPolarityInverted(channel)) {
                 buffer.applyGain(channel, 0, buffer.getNumSamples(), -1.0f);
             }
         }
@@ -390,9 +382,7 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
             }
         }
 
-        uiState.preCorrelation.store(preCorrelation, std::memory_order_relaxed);
         uiState.postCorrelation.store(worstMeasuredCorrelation, std::memory_order_relaxed);
-        uiState.preCorrelationAvailable.store(preCorrelationValid, std::memory_order_relaxed);
         uiState.postCorrelationAvailable.store(worstMeasuredCorrelationAvailable, std::memory_order_relaxed);
         publishUiState(false);
         return;
@@ -466,7 +456,7 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     }
 
     for(int channel = 0; channel < safeChannels; ++channel) {
-        if(isChannelPolarityInverted(channel, focusChannel)) {
+        if(isChannelPolarityInverted(channel)) {
             buffer.applyGain(channel, 0, buffer.getNumSamples(), -1.0f);
         }
     }
@@ -506,9 +496,7 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
             channelPostCorrelationAvailable[static_cast<size_t>(channel)], std::memory_order_relaxed);
     }
 
-    uiState.preCorrelation.store(preCorrelation, std::memory_order_relaxed);
     uiState.postCorrelation.store(worstMeasuredCorrelation, std::memory_order_relaxed);
-    uiState.preCorrelationAvailable.store(preCorrelationValid, std::memory_order_relaxed);
     uiState.postCorrelationAvailable.store(postCorrelationValid, std::memory_order_relaxed);
     publishUiState(true);
 }
@@ -586,8 +574,7 @@ void AudioPluginAudioProcessor::configureAnalysisPipeline(double sampleRate,
     delayEstimator.initialize(sampleRate);
     delayEstimator.setDelayHistory(&delayHistory, maxDelaySamples);
     delayEstimator.setAnalysisSize(expectedBlockSize, analysisWindowSize, inputChannelCount);
-    delayEstimator.setParameters(
-        referenceChannelParameter, analysisThresholdParameter, minimumConfidenceParameter, reverbRobustParameter);
+    delayEstimator.setParameters(referenceChannelParameter, analysisThresholdParameter, minimumConfidenceParameter);
     delayEstimator.clear();
 
     for(int channel = 0; channel < inputChannelCount; ++channel) {
@@ -662,19 +649,14 @@ int AudioPluginAudioProcessor::getSelectedFocusChannel(int referenceChannel) con
     return bestChannel;
 }
 
-bool AudioPluginAudioProcessor::isChannelPolarityInverted(int channel, int focusChannel) const noexcept
+bool AudioPluginAudioProcessor::isChannelPolarityInverted(int channel) const noexcept
 {
     if(channel < 0 || channel >= maximumSupportedChannelCount) {
         return false;
     }
 
-    const auto perChannelInvert =
-        invertChannelPolarityParameters[static_cast<size_t>(channel)] != nullptr
-        && invertChannelPolarityParameters[static_cast<size_t>(channel)]->load(std::memory_order_relaxed) >= 0.5f;
-    const auto legacyFocusInvert = invertMeasuredPolarityParameter != nullptr
-                                   && invertMeasuredPolarityParameter->load(std::memory_order_relaxed) >= 0.5f
-                                   && channel == focusChannel;
-    return perChannelInvert || legacyFocusInvert;
+    return invertChannelPolarityParameters[static_cast<size_t>(channel)] != nullptr
+           && invertChannelPolarityParameters[static_cast<size_t>(channel)]->load(std::memory_order_relaxed) >= 0.5f;
 }
 
 void AudioPluginAudioProcessor::resetUiState() noexcept
@@ -684,16 +666,12 @@ void AudioPluginAudioProcessor::resetUiState() noexcept
     uiState.minimumConfidence.store(0.10f, std::memory_order_relaxed);
     uiState.alignmentErrorSamples.store(0.0f, std::memory_order_relaxed);
     uiState.maximumAppliedDelaySamples.store(0.0f, std::memory_order_relaxed);
-    uiState.preCorrelation.store(0.0f, std::memory_order_relaxed);
     uiState.postCorrelation.store(0.0f, std::memory_order_relaxed);
     uiState.inputChannelCount.store(0, std::memory_order_relaxed);
     uiState.referenceChannel.store(0, std::memory_order_relaxed);
-    uiState.focusChannel.store(defaultFocusChannelIndex, std::memory_order_relaxed);
     uiState.analysisWindowSamples.store(0, std::memory_order_relaxed);
     uiState.maxDelaySamples.store(maxDelaySamples, std::memory_order_relaxed);
     uiState.compensationEnabled.store(true, std::memory_order_relaxed);
-    uiState.invertMeasuredPolarityEnabled.store(false, std::memory_order_relaxed);
-    uiState.reverbRobustEnabled.store(false, std::memory_order_relaxed);
     uiState.phaseAssistModeIndex.store(defaultPhaseAssistModeIndex, std::memory_order_relaxed);
     uiState.phaseAssistActive.store(false, std::memory_order_relaxed);
     uiState.adaptiveFirEnabled.store(false, std::memory_order_relaxed);
@@ -703,7 +681,6 @@ void AudioPluginAudioProcessor::resetUiState() noexcept
     uiState.adaptiveFirGateOpen.store(false, std::memory_order_relaxed);
     uiState.adaptiveFirActive.store(false, std::memory_order_relaxed);
     uiState.analysisPrimed.store(false, std::memory_order_relaxed);
-    uiState.preCorrelationAvailable.store(false, std::memory_order_relaxed);
     uiState.postCorrelationAvailable.store(false, std::memory_order_relaxed);
 
     for(auto& channelState : uiState.channels) {
@@ -729,12 +706,6 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
 {
     const auto sampleRate = getSampleRate() > 0.0 ? static_cast<float>(getSampleRate()) : 44100.0f;
     const auto referenceChannel = getSelectedReferenceChannel();
-    const auto focusChannel = getSelectedFocusChannel(referenceChannel);
-    auto anyPolarityInvertEnabled = false;
-
-    for(int channel = 0; channel < inputChannelCount; ++channel) {
-        anyPolarityInvertEnabled = anyPolarityInvertEnabled || isChannelPolarityInverted(channel, focusChannel);
-    }
 
     uiState.sampleRateHz.store(sampleRate, std::memory_order_relaxed);
     uiState.analysisThreshold.store(
@@ -747,14 +718,9 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
     uiState.maximumAppliedDelaySamples.store(0.0f, std::memory_order_relaxed);
     uiState.inputChannelCount.store(inputChannelCount, std::memory_order_relaxed);
     uiState.referenceChannel.store(referenceChannel, std::memory_order_relaxed);
-    uiState.focusChannel.store(focusChannel, std::memory_order_relaxed);
     uiState.analysisWindowSamples.store(analysisWindowSize, std::memory_order_relaxed);
     uiState.maxDelaySamples.store(maxDelaySamples, std::memory_order_relaxed);
     uiState.compensationEnabled.store(compensationEnabled, std::memory_order_relaxed);
-    uiState.invertMeasuredPolarityEnabled.store(anyPolarityInvertEnabled, std::memory_order_relaxed);
-    uiState.reverbRobustEnabled.store(reverbRobustParameter != nullptr
-                                          && reverbRobustParameter->load(std::memory_order_relaxed) >= 0.5f,
-                                      std::memory_order_relaxed);
     uiState.phaseAssistModeIndex.store(
         phaseAssistModeParameter != nullptr
             ? juce::jlimit(0, 2, static_cast<int>(phaseAssistModeParameter->load(std::memory_order_relaxed)))
@@ -804,8 +770,7 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
             channelState.signalPresent.store(analysisState.signalPresent, std::memory_order_relaxed);
             channelState.analysisEnabled.store(analysisState.analysisEnabled, std::memory_order_relaxed);
             channelState.estimateAccepted.store(analysisState.estimateAccepted, std::memory_order_relaxed);
-            channelState.polarityInvertEnabled.store(isChannelPolarityInverted(channel, focusChannel),
-                                                     std::memory_order_relaxed);
+            channelState.polarityInvertEnabled.store(isChannelPolarityInverted(channel), std::memory_order_relaxed);
             channelState.potentialPolarityInversion.store(analysisState.potentialPolarityInversion,
                                                           std::memory_order_relaxed);
             channelState.phaseAssistActive.store(compensationEnabled && channel != referenceChannel
@@ -853,8 +818,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
         std::make_unique<juce::AudioParameterBool>(juce::ParameterID {"compensationEnabled", 1}, "Compensation", true));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID {"referenceChannel", 2}, "Reference Channel", createChannelChoices(), 0));
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID {"focusChannel", 13}, "Focus Channel", createChannelChoices(), defaultFocusChannelIndex));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {"analysisThreshold", 3},
                                                                  "Signal Threshold",
                                                                  juce::NormalisableRange<float>(0.0f, 0.25f, 0.001f),
@@ -869,16 +832,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
                                                                   defaultAnalysisWindowIndex));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID {"framesPerSecond", 6}, "Frames Per Second", createFramesPerSecondChoices(), 1));
-    params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID {"invertMeasuredPolarity", 7}, "Invert Measured Polarity", false));
     for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
         params.push_back(std::make_unique<juce::AudioParameterBool>(
             juce::ParameterID {getInvertChannelPolarityParameterId(channel), 14 + channel},
             "Invert Channel " + juce::String(channel + 1) + " Polarity",
             false));
     }
-    params.push_back(
-        std::make_unique<juce::AudioParameterBool>(juce::ParameterID {"reverbRobust", 8}, "Reverb Robust", false));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {"phaseAssistMode", 9},
                                                                   "Phase Assist",
                                                                   createPhaseAssistChoices(),

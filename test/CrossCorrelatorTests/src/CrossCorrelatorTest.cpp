@@ -34,14 +34,13 @@ void initializeEstimator(CrossCorrelator& estimator,
                          std::atomic<float>& referenceChannel,
                          std::atomic<float>& threshold,
                          std::atomic<float>& minimumConfidence,
-                         std::atomic<float>& reverbRobust,
                          int maximumDelaySamples = kMaxDelay,
                          int analysisWindowSamples = kWindowSize)
 {
     estimator.initialize(kSampleRate);
     estimator.setDelayHistory(&delayHistory, maximumDelaySamples);
     estimator.setAnalysisSize(kBufferSize, analysisWindowSamples, kChannelCount);
-    estimator.setParameters(&referenceChannel, &threshold, &minimumConfidence, &reverbRobust);
+    estimator.setParameters(&referenceChannel, &threshold, &minimumConfidence);
     estimator.clear();
     estimator.enableAnalysisForChannel(1);
 }
@@ -53,10 +52,9 @@ TEST_CASE("CrossCorrelator configures GCC-PHAT analysis buffers")
     std::atomic<float> referenceChannel = 0.0f;
     std::atomic<float> threshold = 0.001f;
     std::atomic<float> minimumConfidence = 0.1f;
-    std::atomic<float> reverbRobust = 0.0f;
     CrossCorrelator estimator;
 
-    initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence, reverbRobust);
+    initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
 
     CHECK(estimator.analysisWindowSize == kWindowSize);
     CHECK(estimator.fftSize >= (2 * kWindowSize));
@@ -71,10 +69,9 @@ TEST_CASE("enableAnalysisForChannel / disableAnalysisForChannel toggles channel 
     std::atomic<float> referenceChannel = 0.0f;
     std::atomic<float> threshold = 0.001f;
     std::atomic<float> minimumConfidence = 0.1f;
-    std::atomic<float> reverbRobust = 0.0f;
     CrossCorrelator estimator;
 
-    initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence, reverbRobust);
+    initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
     estimator.disableAnalysisForChannel(1);
     CHECK_FALSE(estimator.getActiveChannelsForAnalysis()->getUnchecked(1));
 
@@ -90,9 +87,8 @@ TEST_CASE("GCC-PHAT estimates a late target channel and delays the reference")
     std::atomic<float> referenceChannel = 0.0f;
     std::atomic<float> threshold = 0.001f;
     std::atomic<float> minimumConfidence = 0.1f;
-    std::atomic<float> reverbRobust = 0.0f;
     CrossCorrelator estimator;
-    initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence, reverbRobust);
+    initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
 
     juce::AudioBuffer<float> block(kChannelCount, kBufferSize);
     const int impulseSample = 320;
@@ -119,9 +115,8 @@ TEST_CASE("GCC-PHAT estimates an early target channel and delays that target")
     std::atomic<float> referenceChannel = 0.0f;
     std::atomic<float> threshold = 0.001f;
     std::atomic<float> minimumConfidence = 0.1f;
-    std::atomic<float> reverbRobust = 0.0f;
     CrossCorrelator estimator;
-    initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence, reverbRobust);
+    initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
 
     juce::AudioBuffer<float> block(kChannelCount, kBufferSize);
     const int impulseSample = 320;
@@ -150,16 +145,9 @@ TEST_CASE("GCC-PHAT estimates a long impulse delay when the range allows it")
     std::atomic<float> referenceChannel = 0.0f;
     std::atomic<float> threshold = 0.001f;
     std::atomic<float> minimumConfidence = 0.1f;
-    std::atomic<float> reverbRobust = 0.0f;
     CrossCorrelator estimator;
-    initializeEstimator(estimator,
-                        delayHistory,
-                        referenceChannel,
-                        threshold,
-                        minimumConfidence,
-                        reverbRobust,
-                        longMaxDelay,
-                        longWindowSize);
+    initializeEstimator(
+        estimator, delayHistory, referenceChannel, threshold, minimumConfidence, longMaxDelay, longWindowSize);
 
     juce::AudioBuffer<float> block(kChannelCount, kBufferSize);
     const int impulseSample = 1024;
@@ -184,9 +172,8 @@ TEST_CASE("CrossCorrelator requires repeated confirmation before committing a la
     std::atomic<float> referenceChannel = 0.0f;
     std::atomic<float> threshold = 0.001f;
     std::atomic<float> minimumConfidence = 0.1f;
-    std::atomic<float> reverbRobust = 0.0f;
     CrossCorrelator estimator;
-    initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence, reverbRobust);
+    initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
 
     constexpr int trackedChannel = 1;
     constexpr float previousLagSamples = 120.0f;
@@ -203,7 +190,6 @@ TEST_CASE("CrossCorrelator requires repeated confirmation before committing a la
     estimator.lastCoherenceByChannel.set(trackedChannel, 0.8f);
     estimator.trackedLagInitializedByChannel.set(trackedChannel, true);
     estimator.lastReferenceChannel = 0;
-    estimator.lastRobustModeEnabled = false;
 
     for(int attempt = 0; attempt < 5; ++attempt) {
         estimator.updateDelayHistory();
