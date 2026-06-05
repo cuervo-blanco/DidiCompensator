@@ -6,14 +6,22 @@ endif()
 
 project(DidiCompensate VERSION 0.4.4)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(LIB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs)
+set(DIDICOMPENSATE_CXX23_COMPAT_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/cmake/juce_cxx23_compat.h")
 set(DIDICOMPENSATE_VST2_SDK_PATH
     ""
     CACHE PATH
           "Absolute path to the legacy VST2 SDK. When set, the project builds VST alongside VST3 where supported.")
+
+add_compile_options(
+  "$<$<COMPILE_LANGUAGE:CXX>:-include${DIDICOMPENSATE_CXX23_COMPAT_HEADER}>"
+  "$<$<COMPILE_LANGUAGE:OBJCXX>:-include${DIDICOMPENSATE_CXX23_COMPAT_HEADER}>"
+)
 
 include(cmake/cpm.cmake)
 
