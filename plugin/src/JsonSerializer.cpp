@@ -2,12 +2,16 @@
 
 #include <juce_core/juce_core.h>
 
+#include <algorithm>
 #include <array>
 #include <vector>
 
 namespace didi_compensate {
 namespace {
+    constexpr int currentStateVersion = 2;
     constexpr int maximumSerializedChannels = 4;
+    constexpr float minimumAnalysisThresholdDb = -96.0f;
+    constexpr float defaultAnalysisThresholdDb = -34.0f;
     constexpr auto compensationEnabledId = "compensationEnabled";
     constexpr auto referenceChannelId = "referenceChannel";
     constexpr auto focusChannelId = "focusChannel";
@@ -20,6 +24,19 @@ namespace {
     constexpr auto adaptiveFirEnabledId = "adaptiveFirEnabled";
     constexpr auto adaptiveFirModeId = "adaptiveFirMode";
     constexpr auto adaptiveFirMixId = "adaptiveFirMix";
+    constexpr auto stateVersionId = "stateVersion";
+
+    float clampAnalysisThresholdDb(float value) noexcept
+    {
+        return juce::jlimit(minimumAnalysisThresholdDb, 0.0f, value);
+    }
+
+    float legacyAnalysisThresholdGainToDb(float legacyGain) noexcept
+    {
+        const auto minimumGain = juce::Decibels::decibelsToGain(minimumAnalysisThresholdDb);
+        const auto clampedGain = std::max(minimumGain, legacyGain);
+        return clampAnalysisThresholdDb(juce::Decibels::gainToDecibels(clampedGain, minimumAnalysisThresholdDb));
+    }
 
     juce::String getInvertChannelPolarityId(int channel)
     {
@@ -31,7 +48,7 @@ namespace {
         bool compensationEnabled {true};
         int referenceChannel {0};
         int focusChannel {1};
-        float analysisThreshold {0.02f};
+        float analysisThreshold {defaultAnalysisThresholdDb};
         float minimumConfidence {0.10f};
         int analysisWindowIndex {3};
         int framesPerSecondIndex {1};
@@ -59,7 +76,7 @@ namespace {
         SerializablePluginState state;
         state.compensationEnabled = readFloatParameter(parameters, compensationEnabledId, 1.0f) >= 0.5f;
         state.referenceChannel = juce::roundToInt(readFloatParameter(parameters, referenceChannelId, 0.0f));
-        state.analysisThreshold = readFloatParameter(parameters, analysisThresholdId, 0.02f);
+        state.analysisThreshold = readFloatParameter(parameters, analysisThresholdId, defaultAnalysisThresholdDb);
         state.minimumConfidence = readFloatParameter(parameters, minimumConfidenceId, 0.10f);
         state.analysisWindowIndex = juce::roundToInt(readFloatParameter(parameters, analysisWindowSizeId, 3.0f));
         state.framesPerSecondIndex = juce::roundToInt(readFloatParameter(parameters, framesPerSecondId, 1.0f));
@@ -88,6 +105,7 @@ namespace {
     juce::var createSerializedVar(const SerializablePluginState& state)
     {
         auto serializedState = juce::DynamicObject::Ptr(new juce::DynamicObject());
+        serializedState->setProperty(stateVersionId, currentStateVersion);
         serializedState->setProperty("pluginName", state.pluginName);
         serializedState->setProperty("compensationEnabled", state.compensationEnabled);
         serializedState->setProperty("referenceChannel", state.referenceChannel);
@@ -117,7 +135,12 @@ namespace {
         state.compensationEnabled = static_cast<bool>(readPropertyOrDefault(object, "compensationEnabled", true));
         state.referenceChannel = static_cast<int>(readPropertyOrDefault(object, "referenceChannel", 0));
         state.focusChannel = static_cast<int>(readPropertyOrDefault(object, focusChannelId, 1));
-        state.analysisThreshold = static_cast<float>(double(readPropertyOrDefault(object, analysisThresholdId, 0.02)));
+        const auto stateVersion = static_cast<int>(readPropertyOrDefault(object, stateVersionId, 1));
+        const auto storedThreshold =
+            static_cast<float>(double(readPropertyOrDefault(object, analysisThresholdId, defaultAnalysisThresholdDb)));
+        state.analysisThreshold = stateVersion >= currentStateVersion
+                                      ? clampAnalysisThresholdDb(storedThreshold)
+                                      : legacyAnalysisThresholdGainToDb(storedThreshold);
         state.minimumConfidence = static_cast<float>(double(readPropertyOrDefault(object, minimumConfidenceId, 0.10)));
         state.analysisWindowIndex = static_cast<int>(readPropertyOrDefault(object, "analysisWindowIndex", 3));
         state.framesPerSecondIndex = static_cast<int>(readPropertyOrDefault(object, "framesPerSecondIndex", 1));
