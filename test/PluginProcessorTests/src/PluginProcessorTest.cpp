@@ -3,6 +3,7 @@
 #include <DidiCompensate/PluginEditor.h>
 #include <DidiCompensate/PluginProcessor.h>
 
+#include <algorithm>
 #include <cmath>
 #include <initializer_list>
 #include <memory>
@@ -11,6 +12,18 @@
 
 namespace {
 const auto EPS = 0.01f;
+
+float legacyThresholdGainToDb(float gain)
+{
+    constexpr auto minimumAnalysisThresholdDb = -96.0f;
+    const auto minimumGain = juce::Decibels::decibelsToGain(minimumAnalysisThresholdDb);
+    return juce::Decibels::gainToDecibels(std::max(gain, minimumGain), minimumAnalysisThresholdDb);
+}
+
+void writeSignalBlock(juce::AudioBuffer<float>& buffer,
+                      const std::vector<float>& referenceSignal,
+                      const std::vector<float>& measuredSignal,
+                      int blockStartSample);
 
 void fillRamp(juce::AudioBuffer<float>& buffer)
 {
@@ -259,6 +272,265 @@ std::vector<float> applyAllPassSections(const std::vector<float>& sourceSignal,
     return outputSignal;
 }
 
+float sampleSignalAt(const std::vector<float>& signal, double sampleIndex)
+{
+    if(signal.empty() || sampleIndex < 0.0 || sampleIndex > static_cast<double>(signal.size() - 1)) {
+        return 0.0f;
+    }
+
+    const auto baseIndex = static_cast<int>(std::floor(sampleIndex));
+    const auto nextIndex = std::min(baseIndex + 1, static_cast<int>(signal.size() - 1));
+    const auto fraction = static_cast<float>(sampleIndex - static_cast<double>(baseIndex));
+    return juce::jmap(fraction, signal[static_cast<size_t>(baseIndex)], signal[static_cast<size_t>(nextIndex)]);
+}
+
+std::vector<float> normalizePeak(const std::vector<float>& signal, float targetPeak = 0.72f)
+{
+    auto peak = 0.0f;
+    for(const auto sample : signal) {
+        peak = std::max(peak, std::abs(sample));
+    }
+
+    if(peak <= 1.0e-6f) {
+        return signal;
+    }
+
+    const auto gain = targetPeak / peak;
+    auto normalizedSignal = signal;
+    for(auto& sample : normalizedSignal) {
+        sample *= gain;
+    }
+
+    return normalizedSignal;
+}
+
+std::vector<float> createSpeechLikeSignal(int totalSamples, double sampleRate)
+{
+    auto noise = createDeterministicNoise(totalSamples);
+    std::vector<float> signal(static_cast<size_t>(totalSamples), 0.0f);
+
+    constexpr auto twoPi = juce::MathConstants<double>::twoPi;
+    for(int sample = 0; sample < totalSamples; ++sample) {
+        const auto timeSeconds = static_cast<double>(sample) / sampleRate;
+        const auto phraseEnvelope = 0.52 + (0.48 * std::sin(twoPi * 0.43 * timeSeconds - 0.25));
+        const auto syllableCarrier = 0.5 + (0.5 * std::sin(twoPi * 3.1 * timeSeconds));
+        const auto syllableEnvelope = 0.18 + (0.82 * syllableCarrier * syllableCarrier);
+        const auto articulation = 0.65 + (0.35 * std::sin(twoPi * 6.2 * timeSeconds + 0.4));
+        const auto envelope = static_cast<float>(0.16 + (0.68 * phraseEnvelope * syllableEnvelope * articulation));
+
+        const auto voicedFundamental = std::sin(twoPi * 118.0 * timeSeconds);
+        const auto voicedSecond = std::sin(twoPi * 236.0 * timeSeconds + 0.17 * std::sin(twoPi * 0.7 * timeSeconds));
+        const auto voicedThird = std::sin(twoPi * 472.0 * timeSeconds + 0.09 * std::sin(twoPi * 1.1 * timeSeconds));
+        const auto fricative = noise[static_cast<size_t>(sample)] * (0.32 + (0.68 * syllableCarrier));
+
+        signal[static_cast<size_t>(sample)] = envelope
+                                              * static_cast<float>((0.42 * voicedFundamental) + (0.18 * voicedSecond)
+                                                                   + (0.08 * voicedThird) + (0.16 * fricative));
+    }
+
+    return normalizePeak(applyFir(signal, {0.74f, 0.20f, 0.06f}));
+}
+
+std::vector<float> createDelayCurve(int totalSamples,
+                                    double sampleRate,
+                                    float startDelaySamples,
+                                    float endDelaySamples,
+                                    float modulationDepthSamples,
+                                    double modulationFrequencyHz,
+                                    float stepSamples = 0.0f)
+{
+    std::vector<float> delayCurve(static_cast<size_t>(totalSamples), startDelaySamples);
+    constexpr auto twoPi = juce::MathConstants<double>::twoPi;
+
+    for(int sample = 0; sample < totalSamples; ++sample) {
+        const auto progress =
+            totalSamples > 1 ? static_cast<float>(sample) / static_cast<float>(totalSamples - 1) : 0.0f;
+        const auto timeSeconds = static_cast<double>(sample) / sampleRate;
+        const auto drift = juce::jmap(progress, startDelaySamples, endDelaySamples);
+        const auto sway =
+            modulationDepthSamples * static_cast<float>(std::sin(twoPi * modulationFrequencyHz * timeSeconds));
+        const auto step = progress >= 0.6f ? stepSamples : 0.0f;
+        delayCurve[static_cast<size_t>(sample)] = std::max(0.0f, drift + sway + step);
+    }
+
+    return delayCurve;
+}
+
+std::vector<float> applyVariableDelay(const std::vector<float>& sourceSignal, const std::vector<float>& delayCurve)
+{
+    std::vector<float> delayedSignal(sourceSignal.size(), 0.0f);
+
+    for(size_t sample = 0; sample < sourceSignal.size() && sample < delayCurve.size(); ++sample) {
+        delayedSignal[sample] =
+            sampleSignalAt(sourceSignal, static_cast<double>(sample) - static_cast<double>(delayCurve[sample]));
+    }
+
+    return delayedSignal;
+}
+
+std::vector<float> applyGainEnvelope(const std::vector<float>& sourceSignal,
+                                     double sampleRate,
+                                     float baseGain,
+                                     float modulationDepth,
+                                     double modulationFrequencyHz)
+{
+    std::vector<float> gainShapedSignal(sourceSignal.size(), 0.0f);
+    constexpr auto twoPi = juce::MathConstants<double>::twoPi;
+
+    for(size_t sample = 0; sample < sourceSignal.size(); ++sample) {
+        const auto timeSeconds = static_cast<double>(sample) / sampleRate;
+        const auto modulation = 0.5 + (0.5 * std::sin(twoPi * modulationFrequencyHz * timeSeconds + 0.3));
+        gainShapedSignal[sample] =
+            sourceSignal[sample] * (baseGain + (modulationDepth * static_cast<float>(modulation)));
+    }
+
+    return gainShapedSignal;
+}
+
+std::vector<float> addReflections(const std::vector<float>& sourceSignal, std::initializer_list<ReflectionTap> taps)
+{
+    auto reflectedSignal = sourceSignal;
+
+    for(size_t sample = 0; sample < sourceSignal.size(); ++sample) {
+        auto value = reflectedSignal[sample];
+        for(const auto& tap : taps) {
+            const auto delayedIndex = static_cast<int>(sample) - tap.delaySamples;
+            if(delayedIndex < 0) {
+                continue;
+            }
+
+            value += tap.gain * sourceSignal[static_cast<size_t>(delayedIndex)];
+        }
+
+        reflectedSignal[sample] = value;
+    }
+
+    return reflectedSignal;
+}
+
+std::vector<float> mixDeterministicNoise(const std::vector<float>& sourceSignal, float noiseGain)
+{
+    auto noise = createDeterministicNoise(static_cast<int>(sourceSignal.size()));
+    auto mixedSignal = sourceSignal;
+
+    for(size_t sample = 0; sample < sourceSignal.size(); ++sample) {
+        mixedSignal[sample] += noiseGain * noise[sample];
+    }
+
+    return mixedSignal;
+}
+
+float computeGainMatchedDifference(const juce::AudioBuffer<float>& buffer, int firstChannel, int secondChannel)
+{
+    double dotProduct = 0.0;
+    double referencePower = 0.0;
+    for(int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+        const auto first = buffer.getSample(firstChannel, sample);
+        const auto second = buffer.getSample(secondChannel, sample);
+        dotProduct += static_cast<double>(first) * static_cast<double>(second);
+        referencePower += static_cast<double>(second) * static_cast<double>(second);
+    }
+
+    const auto gainMatch = referencePower > 1.0e-9 ? dotProduct / referencePower : 1.0;
+    double sumSquares = 0.0;
+    for(int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+        const auto first = buffer.getSample(firstChannel, sample);
+        const auto second = buffer.getSample(secondChannel, sample);
+        const auto diff = static_cast<double>(first) - (gainMatch * static_cast<double>(second));
+        sumSquares += diff * diff;
+    }
+
+    return static_cast<float>(std::sqrt(sumSquares / static_cast<double>(buffer.getNumSamples())));
+}
+
+struct ProductionScenarioMetrics {
+    float averagePostCorrelation {0.0f};
+    float averageResidualSkewSamples {0.0f};
+    float averageGainMatchedDifference {0.0f};
+    float averageAddedDelaySamples {0.0f};
+    float averageDelayTrackingErrorSamples {0.0f};
+    float maxAppliedDelayStepSamples {0.0f};
+    float lockedBlockRatio {0.0f};
+    int evaluatedBlocks {0};
+};
+
+ProductionScenarioMetrics runStereoProductionScenario(didi_compensate::AudioPluginAudioProcessor& plugin,
+                                                      const std::vector<float>& referenceSignal,
+                                                      const std::vector<float>& measuredSignal,
+                                                      double sampleRate,
+                                                      int samplesPerBlock,
+                                                      int evaluationStartBlock,
+                                                      const std::vector<float>* expectedDelayCurve = nullptr)
+{
+    constexpr int channelCount = 2;
+    plugin.setPlayConfigDetails(channelCount, channelCount, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(channelCount, samplesPerBlock);
+    juce::MidiBuffer midi;
+    ProductionScenarioMetrics metrics;
+    auto previousAppliedDelaySamples = 0.0f;
+    auto previousDelayValid = false;
+    auto availableCorrelationBlocks = 0;
+    auto lockedBlocks = 0;
+
+    const auto totalBlocks =
+        static_cast<int>(std::min(referenceSignal.size(), measuredSignal.size())) / samplesPerBlock;
+    for(int block = 0; block < totalBlocks; ++block) {
+        writeSignalBlock(buffer, referenceSignal, measuredSignal, block * samplesPerBlock);
+        plugin.processBlock(buffer, midi);
+
+        if(block < evaluationStartBlock) {
+            continue;
+        }
+
+        const auto& uiState = plugin.getUiState();
+        ++metrics.evaluatedBlocks;
+        if(uiState.postCorrelationAvailable.load(std::memory_order_relaxed)) {
+            metrics.averagePostCorrelation += uiState.postCorrelation.load(std::memory_order_relaxed);
+            ++availableCorrelationBlocks;
+        }
+
+        metrics.averageResidualSkewSamples += uiState.alignmentErrorSamples.load(std::memory_order_relaxed);
+        metrics.averageAddedDelaySamples += uiState.maximumAppliedDelaySamples.load(std::memory_order_relaxed);
+        metrics.averageGainMatchedDifference += computeGainMatchedDifference(buffer, 0, 1);
+
+        const auto appliedDelay = uiState.channels[0].appliedDelaySamples.load(std::memory_order_relaxed);
+        if(previousDelayValid) {
+            metrics.maxAppliedDelayStepSamples =
+                std::max(metrics.maxAppliedDelayStepSamples, std::abs(appliedDelay - previousAppliedDelaySamples));
+        }
+        previousAppliedDelaySamples = appliedDelay;
+        previousDelayValid = true;
+
+        if(uiState.channels[1].estimateAccepted.load(std::memory_order_relaxed)) {
+            ++lockedBlocks;
+        }
+
+        if(expectedDelayCurve != nullptr && ! expectedDelayCurve->empty()) {
+            const auto centerSample = std::min((block * samplesPerBlock) + (samplesPerBlock / 2),
+                                               static_cast<int>(expectedDelayCurve->size() - 1));
+            const auto expectedDelay = (*expectedDelayCurve)[static_cast<size_t>(centerSample)];
+            metrics.averageDelayTrackingErrorSamples += std::abs(appliedDelay - expectedDelay);
+        }
+    }
+
+    if(availableCorrelationBlocks > 0) {
+        metrics.averagePostCorrelation /= static_cast<float>(availableCorrelationBlocks);
+    }
+
+    if(metrics.evaluatedBlocks > 0) {
+        const auto normalizer = static_cast<float>(metrics.evaluatedBlocks);
+        metrics.averageResidualSkewSamples /= normalizer;
+        metrics.averageAddedDelaySamples /= normalizer;
+        metrics.averageGainMatchedDifference /= normalizer;
+        metrics.averageDelayTrackingErrorSamples /= normalizer;
+        metrics.lockedBlockRatio = static_cast<float>(lockedBlocks) / normalizer;
+    }
+
+    return metrics;
+}
+
 std::vector<float> createPhaseSkewedDelayedSignal(const std::vector<float>& referenceSignal,
                                                   int delaySamples,
                                                   double sampleRate,
@@ -303,7 +575,7 @@ TEST_CASE("constructor sets up cleaned parameter defaults")
     didi_compensate::AudioPluginAudioProcessor plugin;
     CHECK(plugin.compensationEnabledParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(plugin.referenceChannelParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
-    CHECK(plugin.analysisThresholdParameter->load(std::memory_order_relaxed) == doctest::Approx(0.02f).epsilon(EPS));
+    CHECK(plugin.analysisThresholdParameter->load(std::memory_order_relaxed) == doctest::Approx(-34.0f).epsilon(EPS));
     CHECK(plugin.minimumConfidenceParameter->load(std::memory_order_relaxed) == doctest::Approx(0.10f).epsilon(EPS));
     CHECK(plugin.analysisWindowParameter->load(std::memory_order_relaxed) == doctest::Approx(3.0f).epsilon(EPS));
     CHECK(plugin.framesPerSecondParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
@@ -430,7 +702,7 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     didi_compensate::AudioPluginAudioProcessor sourcePlugin;
     sourcePlugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
     sourcePlugin.referenceChannelParameter->store(1.0f, std::memory_order_relaxed);
-    sourcePlugin.analysisThresholdParameter->store(0.083f, std::memory_order_relaxed);
+    sourcePlugin.analysisThresholdParameter->store(-18.0f, std::memory_order_relaxed);
     sourcePlugin.minimumConfidenceParameter->store(0.64f, std::memory_order_relaxed);
     sourcePlugin.analysisWindowParameter->store(2.0f, std::memory_order_relaxed);
     sourcePlugin.framesPerSecondParameter->store(3.0f, std::memory_order_relaxed);
@@ -450,6 +722,7 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     CHECK(parseResult.wasOk());
     CHECK(parsedState.isObject());
     CHECK(parsedState.getDynamicObject()->hasProperty("pluginName"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("stateVersion"));
     CHECK(parsedState.getDynamicObject()->hasProperty("analysisWindowIndex"));
     CHECK_FALSE(parsedState.getDynamicObject()->hasProperty("focusChannel"));
     CHECK(parsedState.getDynamicObject()->hasProperty("invertChannel2Polarity"));
@@ -469,7 +742,7 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     CHECK(restoredPlugin.referenceChannelParameter->load(std::memory_order_relaxed)
           == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.analysisThresholdParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(0.083f).epsilon(EPS));
+          == doctest::Approx(-18.0f).epsilon(EPS));
     CHECK(restoredPlugin.minimumConfidenceParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.64f).epsilon(EPS));
     CHECK(restoredPlugin.analysisWindowParameter->load(std::memory_order_relaxed)
@@ -511,7 +784,7 @@ TEST_CASE("legacy JSON maps measured polarity fallback onto the remembered focus
     restoredPlugin.setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
 
     CHECK(restoredPlugin.analysisThresholdParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(0.04f).epsilon(EPS));
+          == doctest::Approx(legacyThresholdGainToDb(0.04f)).epsilon(EPS));
     CHECK(restoredPlugin.minimumConfidenceParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.25f).epsilon(EPS));
     CHECK(restoredPlugin.invertChannelPolarityParameters[0]->load(std::memory_order_relaxed)
@@ -567,7 +840,7 @@ TEST_CASE("plugin state still restores from legacy XML")
     CHECK(restoredPlugin.referenceChannelParameter->load(std::memory_order_relaxed)
           == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.analysisThresholdParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(0.051f).epsilon(EPS));
+          == doctest::Approx(legacyThresholdGainToDb(0.051f)).epsilon(EPS));
     CHECK(restoredPlugin.minimumConfidenceParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.42f).epsilon(EPS));
     CHECK(restoredPlugin.analysisWindowParameter->load(std::memory_order_relaxed)
@@ -607,6 +880,10 @@ TEST_CASE("processBlock preserves the dry input when compensation is disabled")
 
     CHECK(buffer.getSample(0, 20) == doctest::Approx(original.getSample(0, 20)).epsilon(EPS));
     CHECK(buffer.getSample(1, 20) == doctest::Approx(original.getSample(1, 20)).epsilon(EPS));
+    CHECK(plugin.getUiState().channels[0].inputRms.load(std::memory_order_relaxed)
+          == doctest::Approx(plugin.getUiState().channels[0].outputRms.load(std::memory_order_relaxed)).epsilon(EPS));
+    CHECK(plugin.getUiState().channels[1].inputRms.load(std::memory_order_relaxed)
+          == doctest::Approx(plugin.getUiState().channels[1].outputRms.load(std::memory_order_relaxed)).epsilon(EPS));
 }
 
 TEST_CASE("ui state keeps output skew separate from added delay")
@@ -1203,6 +1480,8 @@ TEST_CASE("adaptive FIR learn mode improves a mild reference tone mismatch")
     CHECK(pluginWithAdaptive.getUiState().adaptiveFirEnabled.load(std::memory_order_relaxed));
     CHECK(pluginWithAdaptive.getUiState().adaptiveFirActive.load(std::memory_order_relaxed));
     CHECK(pluginWithAdaptive.getUiState().adaptiveFirLearning.load(std::memory_order_relaxed));
+    CHECK(pluginWithAdaptive.getUiState().adaptiveFirStrength.load(std::memory_order_relaxed) > 0.01f);
+    CHECK(pluginWithAdaptive.getUiState().adaptiveFirMovement.load(std::memory_order_relaxed) >= 0.0f);
     CHECK(averageDifferenceWithAdaptive < averageDifferenceWithoutAdaptive - 0.01f);
     CHECK(averageCorrelationWithAdaptive > averageCorrelationWithoutAdaptive + 0.01f);
 }
@@ -1248,6 +1527,127 @@ TEST_CASE("adaptive FIR learn mode freezes immediately on low-level sections")
     CHECK(! plugin.getUiState().adaptiveFirLearning.load(std::memory_order_relaxed));
     CHECK(! plugin.getUiState().adaptiveFirGateOpen.load(std::memory_order_relaxed));
     CHECK(plugin.getUiState().adaptiveFirActive.load(std::memory_order_relaxed));
+}
+
+TEST_CASE("production-style lav and boom mismatch improves once compensation is enabled")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor bypassPlugin;
+    didi_compensate::AudioPluginAudioProcessor compensatedPlugin;
+
+    const auto sampleRate = 48000.0;
+    const auto samplesPerBlock = 128;
+    constexpr int totalBlocks = 320;
+    const auto totalSamples = totalBlocks * samplesPerBlock;
+
+    const auto drySpeech = createSpeechLikeSignal(totalSamples, sampleRate);
+    const auto referenceSignal =
+        normalizePeak(applyGainEnvelope(applyFir(drySpeech, {0.88f, 0.14f, -0.04f}), sampleRate, 0.92f, 0.04f, 0.27));
+
+    const auto directDelayCurve = createDelayCurve(totalSamples, sampleRate, 58.0f, 58.0f, 1.2f, 0.18);
+    auto measuredSignal = applyVariableDelay(drySpeech, directDelayCurve);
+    measuredSignal = applyFir(measuredSignal, {0.54f, 0.26f, 0.13f, 0.05f});
+    measuredSignal = addReflections(measuredSignal, {{18, 0.15f}, {43, 0.08f}});
+    measuredSignal = applyGainEnvelope(measuredSignal, sampleRate, 0.66f, 0.06f, 0.22);
+    measuredSignal = mixDeterministicNoise(measuredSignal, 0.006f);
+    measuredSignal = normalizePeak(measuredSignal, 0.66f);
+
+    bypassPlugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
+    bypassPlugin.analysisThresholdParameter->store(-65.0f, std::memory_order_relaxed);
+    compensatedPlugin.compensationEnabledParameter->store(1.0f, std::memory_order_relaxed);
+    compensatedPlugin.analysisThresholdParameter->store(-65.0f, std::memory_order_relaxed);
+
+    const auto bypassMetrics = runStereoProductionScenario(
+        bypassPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 180, &directDelayCurve);
+    const auto compensatedMetrics = runStereoProductionScenario(
+        compensatedPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 180, &directDelayCurve);
+
+    CHECK(compensatedMetrics.averagePostCorrelation > bypassMetrics.averagePostCorrelation + 0.22f);
+    CHECK(compensatedMetrics.averageResidualSkewSamples < bypassMetrics.averageResidualSkewSamples * 0.40f);
+    CHECK(compensatedMetrics.averageGainMatchedDifference < bypassMetrics.averageGainMatchedDifference * 0.82f);
+    CHECK(compensatedMetrics.lockedBlockRatio > 0.80f);
+}
+
+TEST_CASE("production-style moving boom tracks changing arrival time without abrupt delay jumps")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor bypassPlugin;
+    didi_compensate::AudioPluginAudioProcessor compensatedPlugin;
+
+    const auto sampleRate = 48000.0;
+    const auto samplesPerBlock = 128;
+    constexpr int totalBlocks = 360;
+    const auto totalSamples = totalBlocks * samplesPerBlock;
+
+    const auto drySpeech = createSpeechLikeSignal(totalSamples, sampleRate);
+    const auto referenceSignal =
+        normalizePeak(applyGainEnvelope(applyFir(drySpeech, {0.86f, 0.15f, -0.03f}), sampleRate, 0.94f, 0.03f, 0.19));
+
+    const auto directDelayCurve = createDelayCurve(totalSamples, sampleRate, 34.0f, 78.0f, 5.0f, 0.41, 6.0f);
+    auto measuredSignal = applyVariableDelay(drySpeech, directDelayCurve);
+    measuredSignal = applyFir(measuredSignal, {0.50f, 0.25f, 0.15f, 0.07f});
+    measuredSignal = addReflections(measuredSignal, {{24, 0.10f}, {51, 0.05f}});
+    measuredSignal = applyGainEnvelope(measuredSignal, sampleRate, 0.71f, 0.07f, 0.36);
+    measuredSignal = mixDeterministicNoise(measuredSignal, 0.005f);
+    measuredSignal = normalizePeak(measuredSignal, 0.68f);
+
+    bypassPlugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
+    bypassPlugin.analysisThresholdParameter->store(-62.0f, std::memory_order_relaxed);
+    compensatedPlugin.compensationEnabledParameter->store(1.0f, std::memory_order_relaxed);
+    compensatedPlugin.analysisThresholdParameter->store(-62.0f, std::memory_order_relaxed);
+
+    const auto bypassMetrics = runStereoProductionScenario(
+        bypassPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 200, &directDelayCurve);
+    const auto compensatedMetrics = runStereoProductionScenario(
+        compensatedPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 200, &directDelayCurve);
+
+    CHECK(compensatedMetrics.averagePostCorrelation > bypassMetrics.averagePostCorrelation + 0.18f);
+    CHECK(compensatedMetrics.averageResidualSkewSamples < bypassMetrics.averageResidualSkewSamples * 0.45f);
+    CHECK(compensatedMetrics.averageDelayTrackingErrorSamples < 14.0f);
+    CHECK(compensatedMetrics.maxAppliedDelayStepSamples <= 43.0f);
+    CHECK(compensatedMetrics.lockedBlockRatio > 0.75f);
+}
+
+TEST_CASE("phase assist and adaptive FIR improve a production-style phase and tone mismatch")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor alignedOnlyPlugin;
+    didi_compensate::AudioPluginAudioProcessor assistedPlugin;
+
+    const auto sampleRate = 48000.0;
+    const auto samplesPerBlock = 128;
+    constexpr int totalBlocks = 360;
+    const auto totalSamples = totalBlocks * samplesPerBlock;
+
+    const auto drySpeech = createSpeechLikeSignal(totalSamples, sampleRate);
+    const auto referenceSignal =
+        normalizePeak(applyGainEnvelope(applyFir(drySpeech, {0.84f, 0.16f, -0.04f}), sampleRate, 0.93f, 0.03f, 0.24));
+
+    const auto directDelayCurve = createDelayCurve(totalSamples, sampleRate, 54.0f, 54.0f, 1.5f, 0.25);
+    auto measuredSignal = applyVariableDelay(drySpeech, directDelayCurve);
+    measuredSignal = applyFir(measuredSignal, {0.46f, 0.28f, 0.18f, 0.08f});
+    measuredSignal = applyAllPassSections(measuredSignal, {{0.30f, 850.0f}, {0.22f, 2400.0f}}, sampleRate);
+    measuredSignal = applyGainEnvelope(measuredSignal, sampleRate, 0.69f, 0.05f, 0.28);
+    measuredSignal = mixDeterministicNoise(measuredSignal, 0.004f);
+    measuredSignal = normalizePeak(measuredSignal, 0.67f);
+
+    alignedOnlyPlugin.analysisThresholdParameter->store(-62.0f, std::memory_order_relaxed);
+    assistedPlugin.analysisThresholdParameter->store(-62.0f, std::memory_order_relaxed);
+    assistedPlugin.phaseAssistModeParameter->store(2.0f, std::memory_order_relaxed);
+    assistedPlugin.adaptiveFirEnabledParameter->store(1.0f, std::memory_order_relaxed);
+    assistedPlugin.adaptiveFirModeParameter->store(0.0f, std::memory_order_relaxed);
+    assistedPlugin.adaptiveFirMixParameter->store(0.55f, std::memory_order_relaxed);
+
+    const auto alignedOnlyMetrics = runStereoProductionScenario(
+        alignedOnlyPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 220, &directDelayCurve);
+    const auto assistedMetrics = runStereoProductionScenario(
+        assistedPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 220, &directDelayCurve);
+
+    CHECK(assistedMetrics.averagePostCorrelation > alignedOnlyMetrics.averagePostCorrelation + 0.02f);
+    CHECK(assistedMetrics.averageGainMatchedDifference < alignedOnlyMetrics.averageGainMatchedDifference * 0.96f);
+    CHECK(assistedPlugin.getUiState().adaptiveFirStrength.load(std::memory_order_relaxed) > 0.02f);
+    CHECK(assistedPlugin.getUiState().adaptiveFirLearningProgress.load(std::memory_order_relaxed) > 0.95f);
+    CHECK(assistedPlugin.getUiState().phaseAssistAverageStrength.load(std::memory_order_relaxed) > 0.01f);
 }
 
 TEST_CASE("createEditor constructs the dashboard safely")
