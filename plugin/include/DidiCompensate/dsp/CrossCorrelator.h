@@ -83,7 +83,7 @@ private:
     const std::atomic<float>* referenceChannelParameter {nullptr};
     const std::atomic<float>* analysisThresholdParameter {nullptr};
     const std::atomic<float>* minimumConfidenceParameter {nullptr};
-    float defaultAnalysisThreshold {0.02f};
+    float defaultAnalysisThresholdDb {-34.0f};
     float defaultMinimumConfidence {0.1f};
     int defaultReferenceChannel {0};
 
