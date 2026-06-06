@@ -38,6 +38,9 @@ public:
     [[nodiscard]] bool isActive() const noexcept;
     [[nodiscard]] bool isLearning() const noexcept;
     [[nodiscard]] bool isGateOpen() const noexcept;
+    [[nodiscard]] float getLearningProgress() const noexcept;
+    [[nodiscard]] float getStrength() const noexcept;
+    [[nodiscard]] float getMovement() const noexcept;
 
 #ifdef UNIT_TESTING
 public:
@@ -54,6 +57,7 @@ private:
     void smoothAppliedCoefficients();
     void constrainCoefficientDeviation(std::vector<float>& coefficients) const;
     [[nodiscard]] float calculateDeviationNorm(const std::vector<float>& coefficients) const noexcept;
+    [[nodiscard]] float calculateCoefficientGapNorm() const noexcept;
     void copyHistoryFromBlock(const std::vector<float>& extendedInput, int numSamples);
 
     double sampleRate {44100.0};
