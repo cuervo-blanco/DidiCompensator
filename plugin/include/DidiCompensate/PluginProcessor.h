@@ -23,6 +23,7 @@ public:
         std::atomic<float> trackedLagSamples {0.0f};
         std::atomic<float> confidence {0.0f};
         std::atomic<float> inputRms {0.0f};
+        std::atomic<float> outputRms {0.0f};
         std::atomic<float> targetDelaySamples {0.0f};
         std::atomic<float> appliedDelaySamples {0.0f};
         std::atomic<float> postCorrelation {0.0f};
@@ -40,7 +41,7 @@ public:
     struct UiState {
         std::array<ChannelUiState, maximumSupportedChannelCount> channels;
         std::atomic<float> sampleRateHz {44100.0f};
-        std::atomic<float> analysisThreshold {0.02f};
+        std::atomic<float> analysisThreshold {-34.0f};
         std::atomic<float> minimumConfidence {0.10f};
         std::atomic<float> alignmentErrorSamples {0.0f};
         std::atomic<float> maximumAppliedDelaySamples {0.0f};
@@ -52,12 +53,18 @@ public:
         std::atomic<bool> compensationEnabled {true};
         std::atomic<int> phaseAssistModeIndex {0};
         std::atomic<bool> phaseAssistActive {false};
+        std::atomic<int> phaseAssistActiveCount {0};
+        std::atomic<float> phaseAssistAverageStrength {0.0f};
+        std::atomic<float> phaseAssistAverageImprovement {0.0f};
         std::atomic<bool> adaptiveFirEnabled {false};
         std::atomic<int> adaptiveFirModeIndex {0};
         std::atomic<float> adaptiveFirMix {0.35f};
         std::atomic<bool> adaptiveFirLearning {false};
         std::atomic<bool> adaptiveFirGateOpen {false};
         std::atomic<bool> adaptiveFirActive {false};
+        std::atomic<float> adaptiveFirLearningProgress {0.0f};
+        std::atomic<float> adaptiveFirStrength {0.0f};
+        std::atomic<float> adaptiveFirMovement {0.0f};
         std::atomic<bool> analysisPrimed {false};
         std::atomic<bool> postCorrelationAvailable {false};
     };
