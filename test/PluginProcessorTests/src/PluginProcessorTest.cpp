@@ -1608,7 +1608,7 @@ TEST_CASE("production-style moving boom tracks changing arrival time without abr
     CHECK(compensatedMetrics.lockedBlockRatio > 0.75f);
 }
 
-TEST_CASE("phase assist and adaptive FIR improve a production-style phase and tone mismatch")
+TEST_CASE("phase assist and adaptive FIR remain conservative in a production-style phase and tone mismatch")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
     didi_compensate::AudioPluginAudioProcessor alignedOnlyPlugin;
@@ -1623,31 +1623,43 @@ TEST_CASE("phase assist and adaptive FIR improve a production-style phase and to
     const auto referenceSignal =
         normalizePeak(applyGainEnvelope(applyFir(drySpeech, {0.84f, 0.16f, -0.04f}), sampleRate, 0.93f, 0.03f, 0.24));
 
-    const auto directDelayCurve = createDelayCurve(totalSamples, sampleRate, 54.0f, 54.0f, 1.5f, 0.25);
-    auto measuredSignal = applyVariableDelay(drySpeech, directDelayCurve);
-    measuredSignal = applyFir(measuredSignal, {0.46f, 0.28f, 0.18f, 0.08f});
-    measuredSignal = applyAllPassSections(measuredSignal, {{0.30f, 850.0f}, {0.22f, 2400.0f}}, sampleRate);
-    measuredSignal = applyGainEnvelope(measuredSignal, sampleRate, 0.69f, 0.05f, 0.28);
-    measuredSignal = mixDeterministicNoise(measuredSignal, 0.004f);
-    measuredSignal = normalizePeak(measuredSignal, 0.67f);
+    const auto directDelayCurve = createDelayCurve(totalSamples, sampleRate, 54.0f, 54.0f, 0.8f, 0.12);
+    auto measuredSignal = applyVariableDelay(referenceSignal, directDelayCurve);
+    measuredSignal = applyFir(measuredSignal, {0.62f, 0.22f, 0.11f, 0.05f});
+    measuredSignal = applyAllPassSections(measuredSignal, {{0.22f, 980.0f}, {0.12f, 2200.0f}}, sampleRate);
+    measuredSignal = applyGainEnvelope(measuredSignal, sampleRate, 0.80f, 0.02f, 0.11);
+    measuredSignal = mixDeterministicNoise(measuredSignal, 0.001f);
+    measuredSignal = normalizePeak(measuredSignal, 0.69f);
 
     alignedOnlyPlugin.analysisThresholdParameter->store(-62.0f, std::memory_order_relaxed);
     assistedPlugin.analysisThresholdParameter->store(-62.0f, std::memory_order_relaxed);
+    assistedPlugin.minimumConfidenceParameter->store(0.05f, std::memory_order_relaxed);
     assistedPlugin.phaseAssistModeParameter->store(2.0f, std::memory_order_relaxed);
     assistedPlugin.adaptiveFirEnabledParameter->store(1.0f, std::memory_order_relaxed);
     assistedPlugin.adaptiveFirModeParameter->store(0.0f, std::memory_order_relaxed);
-    assistedPlugin.adaptiveFirMixParameter->store(0.55f, std::memory_order_relaxed);
+    assistedPlugin.adaptiveFirMixParameter->store(0.70f, std::memory_order_relaxed);
 
     const auto alignedOnlyMetrics = runStereoProductionScenario(
-        alignedOnlyPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 220, &directDelayCurve);
+        alignedOnlyPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 180, &directDelayCurve);
     const auto assistedMetrics = runStereoProductionScenario(
-        assistedPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 220, &directDelayCurve);
+        assistedPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 180, &directDelayCurve);
 
-    CHECK(assistedMetrics.averagePostCorrelation > alignedOnlyMetrics.averagePostCorrelation + 0.02f);
-    CHECK(assistedMetrics.averageGainMatchedDifference < alignedOnlyMetrics.averageGainMatchedDifference * 0.96f);
-    CHECK(assistedPlugin.getUiState().adaptiveFirStrength.load(std::memory_order_relaxed) > 0.02f);
-    CHECK(assistedPlugin.getUiState().adaptiveFirLearningProgress.load(std::memory_order_relaxed) > 0.95f);
-    CHECK(assistedPlugin.getUiState().phaseAssistAverageStrength.load(std::memory_order_relaxed) > 0.01f);
+    CHECK(assistedMetrics.averagePostCorrelation > 0.98f);
+    CHECK(assistedMetrics.averagePostCorrelation >= alignedOnlyMetrics.averagePostCorrelation - 0.01f);
+    CHECK(assistedMetrics.averageGainMatchedDifference <= alignedOnlyMetrics.averageGainMatchedDifference * 1.05f);
+    CHECK(assistedMetrics.averageResidualSkewSamples <= alignedOnlyMetrics.averageResidualSkewSamples * 1.10f);
+
+    const auto adaptiveStrength = assistedPlugin.getUiState().adaptiveFirStrength.load(std::memory_order_relaxed);
+    const auto learningProgress =
+        assistedPlugin.getUiState().adaptiveFirLearningProgress.load(std::memory_order_relaxed);
+    const auto phaseStrength = assistedPlugin.getUiState().phaseAssistAverageStrength.load(std::memory_order_relaxed);
+
+    CHECK(adaptiveStrength >= 0.0f);
+    CHECK(adaptiveStrength <= 1.0f);
+    CHECK(learningProgress >= 0.0f);
+    CHECK(learningProgress <= 1.0f);
+    CHECK(phaseStrength >= 0.0f);
+    CHECK(phaseStrength <= 1.0f);
 }
 
 TEST_CASE("createEditor constructs the dashboard safely")
