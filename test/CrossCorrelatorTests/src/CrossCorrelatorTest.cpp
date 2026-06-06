@@ -12,6 +12,7 @@ namespace core = didi_compensate::core;
 
 namespace {
 using namespace cross_correlator_test;
+constexpr float kAnalysisThresholdDb = -80.0f;
 
 void writeImpulseWithDelay(juce::AudioBuffer<float>& buffer, int globalOffset, int referenceSample, int delaySamples)
 {
@@ -50,7 +51,7 @@ TEST_CASE("CrossCorrelator configures GCC-PHAT analysis buffers")
 {
     core::DelayHistory delayHistory;
     std::atomic<float> referenceChannel = 0.0f;
-    std::atomic<float> threshold = 0.001f;
+    std::atomic<float> threshold = kAnalysisThresholdDb;
     std::atomic<float> minimumConfidence = 0.1f;
     CrossCorrelator estimator;
 
@@ -67,7 +68,7 @@ TEST_CASE("enableAnalysisForChannel / disableAnalysisForChannel toggles channel 
 {
     core::DelayHistory delayHistory;
     std::atomic<float> referenceChannel = 0.0f;
-    std::atomic<float> threshold = 0.001f;
+    std::atomic<float> threshold = kAnalysisThresholdDb;
     std::atomic<float> minimumConfidence = 0.1f;
     CrossCorrelator estimator;
 
@@ -85,7 +86,7 @@ TEST_CASE("GCC-PHAT estimates a late target channel and delays the reference")
 
     core::DelayHistory delayHistory;
     std::atomic<float> referenceChannel = 0.0f;
-    std::atomic<float> threshold = 0.001f;
+    std::atomic<float> threshold = kAnalysisThresholdDb;
     std::atomic<float> minimumConfidence = 0.1f;
     CrossCorrelator estimator;
     initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
@@ -113,7 +114,7 @@ TEST_CASE("GCC-PHAT estimates an early target channel and delays that target")
 
     core::DelayHistory delayHistory;
     std::atomic<float> referenceChannel = 0.0f;
-    std::atomic<float> threshold = 0.001f;
+    std::atomic<float> threshold = kAnalysisThresholdDb;
     std::atomic<float> minimumConfidence = 0.1f;
     CrossCorrelator estimator;
     initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
@@ -143,7 +144,7 @@ TEST_CASE("GCC-PHAT estimates a long impulse delay when the range allows it")
 
     core::DelayHistory delayHistory;
     std::atomic<float> referenceChannel = 0.0f;
-    std::atomic<float> threshold = 0.001f;
+    std::atomic<float> threshold = kAnalysisThresholdDb;
     std::atomic<float> minimumConfidence = 0.1f;
     CrossCorrelator estimator;
     initializeEstimator(
@@ -170,7 +171,7 @@ TEST_CASE("CrossCorrelator requires repeated confirmation before committing a la
 {
     core::DelayHistory delayHistory;
     std::atomic<float> referenceChannel = 0.0f;
-    std::atomic<float> threshold = 0.001f;
+    std::atomic<float> threshold = kAnalysisThresholdDb;
     std::atomic<float> minimumConfidence = 0.1f;
     CrossCorrelator estimator;
     initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
