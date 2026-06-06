@@ -24,6 +24,8 @@ public:
                       Mode mode,
                       bool allowUpdate);
     [[nodiscard]] bool isActive() const noexcept;
+    [[nodiscard]] float getStrength() const noexcept;
+    [[nodiscard]] float getImprovement() const noexcept;
 
 private:
     struct AllPassSection {
@@ -40,6 +42,7 @@ private:
     struct SearchResult {
         std::array<float, 2> phaseLagsRad {0.0f, 0.0f};
         float score {-1.0f};
+        float improvement {0.0f};
         bool valid {false};
     };
 
@@ -65,6 +68,7 @@ private:
     std::vector<float> recentMeasuredSamples;
     std::array<float, 2> smoothedTargetPhaseLagRad {0.0f, 0.0f};
     std::array<bool, 2> targetSectionActive {false, false};
+    float smoothedImprovement {0.0f};
 };
 
 } // namespace didi_compensate::dsp
