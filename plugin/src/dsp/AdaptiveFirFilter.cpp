@@ -132,6 +132,21 @@ bool AdaptiveFirFilter::isGateOpen() const noexcept
     return gateOpen;
 }
 
+float AdaptiveFirFilter::getLearningProgress() const noexcept
+{
+    return juce::jlimit(0.0f, 1.0f, static_cast<float>(stableBlockCount) / static_cast<float>(requiredStableBlocks));
+}
+
+float AdaptiveFirFilter::getStrength() const noexcept
+{
+    return juce::jlimit(0.0f, 1.0f, calculateDeviationNorm(appliedCoefficients) / maxDeviationNorm);
+}
+
+float AdaptiveFirFilter::getMovement() const noexcept
+{
+    return juce::jlimit(0.0f, 1.0f, calculateCoefficientGapNorm() / maxDeviationNorm);
+}
+
 void AdaptiveFirFilter::ensureCapacity(int newMaximumBlockSize)
 {
     maximumBlockSize = std::max(maximumBlockSize, std::max(1, newMaximumBlockSize));
@@ -247,6 +262,17 @@ float AdaptiveFirFilter::calculateDeviationNorm(const std::vector<float>& coeffi
     }
 
     return std::sqrt(deviationNormSquared);
+}
+
+float AdaptiveFirFilter::calculateCoefficientGapNorm() const noexcept
+{
+    auto gapNormSquared = 0.0f;
+    for(int tap = 0; tap < tapCount; ++tap) {
+        const auto gap = learnedCoefficients[static_cast<size_t>(tap)] - appliedCoefficients[static_cast<size_t>(tap)];
+        gapNormSquared += gap * gap;
+    }
+
+    return std::sqrt(gapNormSquared);
 }
 
 void AdaptiveFirFilter::copyHistoryFromBlock(const std::vector<float>& currentExtendedInput, int numSamples)
