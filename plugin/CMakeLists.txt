@@ -54,6 +54,7 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/JsonSerializer.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/StandaloneApp.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/Utils.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/RingBuffer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/AnalysisBuffer.cpp
@@ -85,6 +86,7 @@ target_compile_definitions(${PROJECT_NAME}
     PUBLIC
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
+        JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1
         JUCE_VST3_CAN_REPLACE_VST2=0
 )
 
