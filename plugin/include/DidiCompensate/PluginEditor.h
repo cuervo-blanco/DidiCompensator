@@ -32,7 +32,7 @@ private:
     void timerCallback() override;
     void configureLabel(juce::Label& label, float fontHeight, bool bold = false);
     void configureValueLabel(juce::Label& label, float fontHeight);
-    void configureSlider(juce::Slider& slider, const juce::String& suffix);
+    void configureSlider(juce::Slider& slider, const juce::String& suffix, int textBoxWidth = 72);
     void registerHelpText(juce::Component& component, juce::String text);
     void updateHelpText();
     void refreshTelemetry();
@@ -69,6 +69,7 @@ private:
     juce::Slider analysisThresholdSlider;
     juce::Label minimumConfidenceLabel;
     juce::Slider minimumConfidenceSlider;
+    juce::Label minimumConfidenceGuideLabel;
     juce::Label adaptiveFirMixLabel;
     juce::Slider adaptiveFirMixSlider;
     juce::Label maxRangeLabel;
@@ -96,16 +97,19 @@ private:
     std::array<juce::Label, channelDisplayCount> targetDelayValueLabels;
     std::array<juce::Label, channelDisplayCount> appliedDelayValueLabels;
     std::array<juce::Label, channelDisplayCount> inputLevelValueLabels;
+    std::array<juce::Label, channelDisplayCount> outputLevelValueLabels;
     std::array<juce::Label, channelDisplayCount> confidenceValueLabels;
     std::array<juce::Label, channelDisplayCount> polarityValueLabels;
     std::array<juce::Label, channelDisplayCount> channelCorrelationValueLabels;
     std::array<juce::ToggleButton, channelDisplayCount> polarityInvertButtons;
 
     std::array<double, channelDisplayCount> inputLevelProgress {};
+    std::array<double, channelDisplayCount> outputLevelProgress {};
     std::array<double, channelDisplayCount> confidenceProgress {};
     std::array<double, channelDisplayCount> delayProgress {};
 
     std::array<std::unique_ptr<juce::ProgressBar>, channelDisplayCount> inputLevelBars;
+    std::array<std::unique_ptr<juce::ProgressBar>, channelDisplayCount> outputLevelBars;
     std::array<std::unique_ptr<juce::ProgressBar>, channelDisplayCount> confidenceBars;
     std::array<std::unique_ptr<juce::ProgressBar>, channelDisplayCount> delayBars;
 
