@@ -79,6 +79,7 @@ void PhaseAssist::reset()
 
     std::fill(smoothedTargetPhaseLagRad.begin(), smoothedTargetPhaseLagRad.end(), 0.0f);
     std::fill(targetSectionActive.begin(), targetSectionActive.end(), false);
+    smoothedImprovement = 0.0f;
 
     for(auto& section : sections) {
         section.reset();
@@ -172,9 +173,11 @@ PhaseAssist::SearchResult PhaseAssist::findBestConfiguration(const float* refere
         }
     }
 
+    bestResult.improvement = std::max(0.0f, bestResult.score - baseScore);
     bestResult.valid = bestResult.score > (baseScore + minimumImprovement);
     if(! bestResult.valid) {
         bestResult.phaseLagsRad = {0.0f, 0.0f};
+        bestResult.improvement = 0.0f;
     }
     return bestResult;
 }
@@ -185,6 +188,7 @@ void PhaseAssist::updateTargetsFromSearch(const SearchResult& searchResult, Mode
         for(auto& targetPhase : smoothedTargetPhaseLagRad) {
             targetPhase *= idleDecay;
         }
+        smoothedImprovement *= idleDecay;
         std::fill(targetSectionActive.begin(), targetSectionActive.end(), false);
         if(smoothedTargetPhaseLagRad[0] < 0.005f && smoothedTargetPhaseLagRad[1] < 0.005f) {
             for(auto& section : sections) {
@@ -196,6 +200,7 @@ void PhaseAssist::updateTargetsFromSearch(const SearchResult& searchResult, Mode
             coefficientSmoothing * (searchResult.phaseLagsRad[0] - smoothedTargetPhaseLagRad[0]);
         smoothedTargetPhaseLagRad[1] +=
             coefficientSmoothing * (searchResult.phaseLagsRad[1] - smoothedTargetPhaseLagRad[1]);
+        smoothedImprovement += coefficientSmoothing * (searchResult.improvement - smoothedImprovement);
         targetSectionActive[0] = smoothedTargetPhaseLagRad[0] >= 0.01f;
         targetSectionActive[1] = mode == Mode::cascade && smoothedTargetPhaseLagRad[1] >= 0.01f;
     }
@@ -257,6 +262,26 @@ void PhaseAssist::processBlock(juce::AudioBuffer<float>& buffer,
 bool PhaseAssist::isActive() const noexcept
 {
     return targetSectionActive[0] || targetSectionActive[1];
+}
+
+float PhaseAssist::getStrength() const noexcept
+{
+    constexpr auto broadMaximumPhaseLag = 0.20f;
+    constexpr auto cascadeMaximumPhaseLag = 0.12f;
+
+    const auto lowBandStrength = juce::jlimit(0.0f, 1.0f, smoothedTargetPhaseLagRad[0] / broadMaximumPhaseLag);
+    const auto highBandStrength = juce::jlimit(0.0f, 1.0f, smoothedTargetPhaseLagRad[1] / cascadeMaximumPhaseLag);
+
+    if(targetSectionActive[1]) {
+        return 0.5f * (lowBandStrength + highBandStrength);
+    }
+
+    return targetSectionActive[0] ? lowBandStrength : 0.0f;
+}
+
+float PhaseAssist::getImprovement() const noexcept
+{
+    return std::max(0.0f, smoothedImprovement);
 }
 
 } // namespace didi_compensate::dsp
