@@ -41,6 +41,25 @@ namespace {
         return juce::Colour::fromRGB(90, 166, 242);
     }
 
+    juce::Colour getConfidenceFloorColour(double value) noexcept
+    {
+        if(value < 0.25) {
+            return juce::Colour::fromRGB(92, 198, 164);
+        }
+
+        if(value < 0.60) {
+            return juce::Colour::fromRGB(90, 166, 242);
+        }
+
+        return juce::Colour::fromRGB(242, 189, 87);
+    }
+
+    double levelToMeterProgress(float rms) noexcept
+    {
+        const auto decibels = juce::Decibels::gainToDecibels(std::max(rms, 1.0e-6f), -60.0f);
+        return juce::jmap(static_cast<double>(decibels), -60.0, 0.0, 0.0, 1.0);
+    }
+
     float getSafeCornerRadius(juce::Rectangle<float> bounds, float requestedRadius) noexcept
     {
         const auto minDimension = std::min(bounds.getWidth(), bounds.getHeight());
@@ -153,15 +172,23 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 
     analysisThresholdLabel.setText("Signal threshold", juce::dontSendNotification);
     configureLabel(analysisThresholdLabel, 13.0f, true);
-    configureSlider(analysisThresholdSlider, " RMS");
+    configureSlider(analysisThresholdSlider, {}, 88);
+    analysisThresholdSlider.textFromValueFunction = [](double value) { return juce::String(value, 1) + " dBFS"; };
+    analysisThresholdSlider.valueFromTextFunction = [](const juce::String& text) {
+        return text.upToFirstOccurrenceOf("dBFS", false, false).trim().getDoubleValue();
+    };
 
     minimumConfidenceLabel.setText("Confidence floor", juce::dontSendNotification);
     configureLabel(minimumConfidenceLabel, 13.0f, true);
-    configureSlider(minimumConfidenceSlider, " %");
-    minimumConfidenceSlider.textFromValueFunction = [](double value) { return juce::String(value * 100.0, 0) + " %"; };
+    configureSlider(minimumConfidenceSlider, " %", 116);
+    minimumConfidenceSlider.textFromValueFunction = [](double value) { return juce::String(value * 100.0, 0) + "%"; };
     minimumConfidenceSlider.valueFromTextFunction = [](const juce::String& text) {
         return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
     };
+    minimumConfidenceGuideLabel.setText("Updates faster  <->  Holds steadier", juce::dontSendNotification);
+    configureValueLabel(minimumConfidenceGuideLabel, 11.5f);
+    minimumConfidenceGuideLabel.setJustificationType(juce::Justification::centred);
+    minimumConfidenceGuideLabel.setColour(juce::Label::textColourId, juce::Colour::fromRGB(176, 197, 201));
 
     adaptiveFirMixLabel.setText("Adaptive mix", juce::dontSendNotification);
     configureLabel(adaptiveFirMixLabel, 13.0f, true);
@@ -196,7 +223,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     configureLabel(analysisStateTitleLabel, 13.0f, true);
     configureValueLabel(analysisStateValueLabel, 15.0f);
 
-    sampleRateTitleLabel.setText("Sample rate", juce::dontSendNotification);
+    sampleRateTitleLabel.setText("Adaptive FIR", juce::dontSendNotification);
     configureLabel(sampleRateTitleLabel, 13.0f, true);
     configureValueLabel(sampleRateValueLabel, 15.0f);
 
@@ -242,6 +269,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(framesPerSecondBox);
     addAndMakeVisible(analysisThresholdSlider);
     addAndMakeVisible(minimumConfidenceSlider);
+    addAndMakeVisible(minimumConfidenceGuideLabel);
     addAndMakeVisible(adaptiveFirMixSlider);
 
     currentHelpText =
@@ -259,6 +287,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         configureValueLabel(targetDelayValueLabels[static_cast<size_t>(channel)], 14.0f);
         configureValueLabel(appliedDelayValueLabels[static_cast<size_t>(channel)], 14.0f);
         configureValueLabel(inputLevelValueLabels[static_cast<size_t>(channel)], 14.0f);
+        configureValueLabel(outputLevelValueLabels[static_cast<size_t>(channel)], 14.0f);
         configureValueLabel(confidenceValueLabels[static_cast<size_t>(channel)], 14.0f);
         configureValueLabel(polarityValueLabels[static_cast<size_t>(channel)], 13.0f);
         configureValueLabel(channelCorrelationValueLabels[static_cast<size_t>(channel)], 13.0f);
@@ -273,23 +302,29 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 
         inputLevelBars[static_cast<size_t>(channel)] =
             std::make_unique<juce::ProgressBar>(inputLevelProgress[static_cast<size_t>(channel)]);
+        outputLevelBars[static_cast<size_t>(channel)] =
+            std::make_unique<juce::ProgressBar>(outputLevelProgress[static_cast<size_t>(channel)]);
         confidenceBars[static_cast<size_t>(channel)] =
             std::make_unique<juce::ProgressBar>(confidenceProgress[static_cast<size_t>(channel)]);
         delayBars[static_cast<size_t>(channel)] =
             std::make_unique<juce::ProgressBar>(delayProgress[static_cast<size_t>(channel)]);
 
         inputLevelBars[static_cast<size_t>(channel)]->setPercentageDisplay(false);
+        outputLevelBars[static_cast<size_t>(channel)]->setPercentageDisplay(false);
         confidenceBars[static_cast<size_t>(channel)]->setPercentageDisplay(false);
         delayBars[static_cast<size_t>(channel)]->setPercentageDisplay(false);
 
         inputLevelBars[static_cast<size_t>(channel)]->setColour(juce::ProgressBar::foregroundColourId,
                                                                 juce::Colour::fromRGB(92, 198, 164));
+        outputLevelBars[static_cast<size_t>(channel)]->setColour(juce::ProgressBar::foregroundColourId,
+                                                                 juce::Colour::fromRGB(242, 189, 87));
         confidenceBars[static_cast<size_t>(channel)]->setColour(juce::ProgressBar::foregroundColourId,
                                                                 juce::Colour::fromRGB(242, 189, 87));
         delayBars[static_cast<size_t>(channel)]->setColour(juce::ProgressBar::foregroundColourId,
                                                            juce::Colour::fromRGB(90, 166, 242));
 
         for(auto* bar : {inputLevelBars[static_cast<size_t>(channel)].get(),
+                         outputLevelBars[static_cast<size_t>(channel)].get(),
                          confidenceBars[static_cast<size_t>(channel)].get(),
                          delayBars[static_cast<size_t>(channel)].get()}) {
             bar->setColour(juce::ProgressBar::backgroundColourId, juce::Colour::fromRGB(38, 58, 62));
@@ -302,6 +337,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         addAndMakeVisible(targetDelayValueLabels[static_cast<size_t>(channel)]);
         addAndMakeVisible(appliedDelayValueLabels[static_cast<size_t>(channel)]);
         addAndMakeVisible(inputLevelValueLabels[static_cast<size_t>(channel)]);
+        addAndMakeVisible(outputLevelValueLabels[static_cast<size_t>(channel)]);
         addAndMakeVisible(confidenceValueLabels[static_cast<size_t>(channel)]);
         addAndMakeVisible(polarityValueLabels[static_cast<size_t>(channel)]);
         addAndMakeVisible(channelCorrelationValueLabels[static_cast<size_t>(channel)]);
@@ -328,13 +364,18 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                          "The delay that is actually being applied right now. This can briefly trail the target while "
                          "the plugin smooths the transition.");
         registerHelpText(inputLevelValueLabels[static_cast<size_t>(channel)],
-                         "Input level for this path over the current analysis window. If the signal stays below the "
+                         "Input level for this path over the current input block. If the signal stays below the "
                          "threshold, the analyzer will not trust it.");
+        registerHelpText(outputLevelValueLabels[static_cast<size_t>(channel)],
+                         "Output level for this path after compensation, phase assist, adaptive FIR, and any manual "
+                         "polarity inversion.");
         registerHelpText(confidenceValueLabels[static_cast<size_t>(channel)],
                          "How sure the analyzer is that the detected lag is reliable. Higher is better.");
         registerHelpText(*inputLevelBars[static_cast<size_t>(channel)],
-                         "Input level for this path over the current analysis window. If the signal stays below the "
+                         "Input level for this path over the current input block. If the signal stays below the "
                          "threshold, the analyzer will not trust it.");
+        registerHelpText(*outputLevelBars[static_cast<size_t>(channel)],
+                         "Output level for this path after all active processing.");
         registerHelpText(*confidenceBars[static_cast<size_t>(channel)],
                          "How sure the analyzer is that the detected lag is reliable. Higher is better.");
         registerHelpText(*delayBars[static_cast<size_t>(channel)],
@@ -367,15 +408,17 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                   "mismatch. Off leaves the signal untouched after delay alignment.",
                   phaseAssistLabel,
                   phaseAssistBox);
-    addSharedHelp("Enables the optional post-alignment adaptive FIR matcher. It tries to gently reduce the remaining "
-                  "tone mismatch between the auto-selected measured path and the reference path.",
+    addSharedHelp("Enables the optional post-alignment adaptive FIR matcher. Watch its progress and strength in the "
+                  "Adaptive FIR tile: progress shows how close it is to learning-ready, while strength shows how far "
+                  "the current filter has moved away from passthrough.",
                   adaptiveFirToggle);
     addSharedHelp("Selects which input path acts as the timing anchor. All other paths are delay-compensated against "
                   "this one.",
                   referenceChannelLabel,
                   referenceChannelBox);
     addSharedHelp("Learn updates the FIR only during stable, high-confidence sections. Freeze stops learning and "
-                  "holds the current filter shape.",
+                  "holds the current filter shape. The Adaptive FIR tile reports warmup progress, current shape, and "
+                  "how much the filter is still moving before it settles.",
                   adaptiveFirModeLabel,
                   adaptiveFirModeBox);
     addSharedHelp("How much audio the analyzer uses at once. Larger windows are more robust and allow larger delay "
@@ -386,14 +429,15 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                   "readout.",
                   framesPerSecondLabel,
                   framesPerSecondBox);
-    addSharedHelp("Minimum input level needed before the analyzer trusts the material. Raise it to ignore weak noise; "
-                  "lower it if the plugin is refusing soft dialogue.",
+    addSharedHelp("Minimum input level in dBFS needed before the analyzer trusts the material. Raise it to ignore weak "
+                  "noise; lower it if the plugin is refusing soft dialogue.",
                   analysisThresholdLabel,
                   analysisThresholdSlider);
-    addSharedHelp("Minimum certainty required before a lag estimate is accepted. Higher values are safer but may hold "
-                  "or reject more often.",
+    addSharedHelp("Minimum certainty required before a lag estimate is accepted. Move left to let the delay update "
+                  "faster. Move right to hold steadier and reject shaky guesses more often.",
                   minimumConfidenceLabel,
-                  minimumConfidenceSlider);
+                  minimumConfidenceSlider,
+                  minimumConfidenceGuideLabel);
     addSharedHelp("Wet/dry balance for the adaptive FIR stage. Lower values keep the correction subtle, while higher "
                   "values make the learned match more audible.",
                   adaptiveFirMixLabel,
@@ -410,7 +454,11 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                   "settle near zero.",
                   outputSkewTitleLabel,
                   outputSkewValueLabel);
-    addSharedHelp("Sample rate of the current audio stream.", sampleRateTitleLabel, sampleRateValueLabel);
+    addSharedHelp("Adaptive FIR status. Warmup shows how close the learner is to engaging, shape shows how far the "
+                  "current filter has moved away from dry passthrough, and move shows how much the learned filter is "
+                  "still changing before it settles enough to freeze.",
+                  sampleRateTitleLabel,
+                  sampleRateValueLabel);
     addSharedHelp("Shows the weakest post-compensation correlation across all measured paths. Closer to +1 means the "
                   "worst remaining path is still lining up well with the reference.",
                   correlationTitleLabel,
@@ -727,13 +775,14 @@ void AudioPluginAudioProcessorEditor::resized()
     analysisWindowBox.setBounds(controlsBounds.removeFromTop(28));
     controlsBounds.removeFromTop(10);
 
-    analysisThresholdLabel.setBounds(controlsBounds.removeFromTop(15));
+    analysisThresholdLabel.setBounds(controlsBounds.removeFromTop(14));
     analysisThresholdSlider.setBounds(controlsBounds.removeFromTop(32));
-    controlsBounds.removeFromTop(3);
-    minimumConfidenceLabel.setBounds(controlsBounds.removeFromTop(15));
+    controlsBounds.removeFromTop(2);
+    minimumConfidenceLabel.setBounds(controlsBounds.removeFromTop(14));
     minimumConfidenceSlider.setBounds(controlsBounds.removeFromTop(32));
-    controlsBounds.removeFromTop(3);
-    adaptiveFirMixLabel.setBounds(controlsBounds.removeFromTop(15));
+    minimumConfidenceGuideLabel.setBounds(controlsBounds.removeFromTop(14));
+    controlsBounds.removeFromTop(2);
+    adaptiveFirMixLabel.setBounds(controlsBounds.removeFromTop(14));
     adaptiveFirMixSlider.setBounds(controlsBounds.removeFromTop(32));
     controlsBounds.removeFromTop(10);
     helpHeaderLabel.setBounds(controlsBounds.removeFromTop(18));
@@ -796,13 +845,17 @@ void AudioPluginAudioProcessorEditor::resized()
         lagValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(22));
         cardBounds.removeFromTop(6);
 
-        inputLevelValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(16));
-        inputLevelBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(12));
-        cardBounds.removeFromTop(4);
+        inputLevelValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(15));
+        inputLevelBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(10));
+        cardBounds.removeFromTop(2);
 
-        confidenceValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(16));
-        confidenceBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(12));
-        cardBounds.removeFromTop(4);
+        outputLevelValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(15));
+        outputLevelBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(10));
+        cardBounds.removeFromTop(2);
+
+        confidenceValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(15));
+        confidenceBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(10));
+        cardBounds.removeFromTop(2);
 
         polarityValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(16));
         cardBounds.removeFromTop(4);
@@ -846,10 +899,12 @@ void AudioPluginAudioProcessorEditor::configureValueLabel(juce::Label& label, fl
     label.setColour(juce::Label::textColourId, juce::Colour::fromRGB(205, 226, 229));
 }
 
-void AudioPluginAudioProcessorEditor::configureSlider(juce::Slider& slider, const juce::String& suffix)
+void AudioPluginAudioProcessorEditor::configureSlider(juce::Slider& slider,
+                                                      const juce::String& suffix,
+                                                      int textBoxWidth)
 {
     slider.setSliderStyle(juce::Slider::LinearHorizontal);
-    slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 72, 24);
+    slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, textBoxWidth, 24);
     slider.setTextValueSuffix(suffix);
     slider.setColour(juce::Slider::thumbColourId, juce::Colour::fromRGB(238, 244, 244));
     slider.setColour(juce::Slider::trackColourId, juce::Colour::fromRGB(70, 179, 143));
@@ -891,6 +946,7 @@ void AudioPluginAudioProcessorEditor::setChannelCardVisible(int channel, bool sh
     targetDelayValueLabels[index].setVisible(shouldBeVisible);
     appliedDelayValueLabels[index].setVisible(shouldBeVisible);
     inputLevelValueLabels[index].setVisible(shouldBeVisible);
+    outputLevelValueLabels[index].setVisible(shouldBeVisible);
     confidenceValueLabels[index].setVisible(shouldBeVisible);
     polarityValueLabels[index].setVisible(shouldBeVisible);
     channelCorrelationValueLabels[index].setVisible(shouldBeVisible);
@@ -898,6 +954,9 @@ void AudioPluginAudioProcessorEditor::setChannelCardVisible(int channel, bool sh
 
     if(inputLevelBars[index] != nullptr) {
         inputLevelBars[index]->setVisible(shouldBeVisible);
+    }
+    if(outputLevelBars[index] != nullptr) {
+        outputLevelBars[index]->setVisible(shouldBeVisible);
     }
     if(confidenceBars[index] != nullptr) {
         confidenceBars[index]->setVisible(shouldBeVisible);
@@ -989,13 +1048,23 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto adaptiveFirLearning = state.adaptiveFirLearning.load(std::memory_order_relaxed);
     const auto adaptiveFirGateOpen = state.adaptiveFirGateOpen.load(std::memory_order_relaxed);
     const auto adaptiveFirActive = state.adaptiveFirActive.load(std::memory_order_relaxed);
+    const auto phaseAssistAverageStrength = state.phaseAssistAverageStrength.load(std::memory_order_relaxed);
+    const auto phaseAssistAverageImprovement = state.phaseAssistAverageImprovement.load(std::memory_order_relaxed);
+    const auto adaptiveFirLearningProgress = state.adaptiveFirLearningProgress.load(std::memory_order_relaxed);
+    const auto adaptiveFirStrength = state.adaptiveFirStrength.load(std::memory_order_relaxed);
+    const auto adaptiveFirMovement = state.adaptiveFirMovement.load(std::memory_order_relaxed);
     const auto framesPerSecond = getSelectedFramesPerSecond();
     const auto selectorChannelCount =
         inputChannelCount > 0 ? juce::jlimit(2, channelDisplayCount, inputChannelCount) : 2;
 
+    const auto confidenceFloorColour = getConfidenceFloorColour(minimumConfidence);
+    minimumConfidenceSlider.setColour(juce::Slider::trackColourId, confidenceFloorColour);
+    minimumConfidenceSlider.setColour(juce::Slider::thumbColourId, confidenceFloorColour.brighter(0.35f));
+
     juce::String polarityStateText {"Waiting for estimate"};
     auto polarityStateColour = juce::Colour::fromRGB(205, 226, 229);
     auto correlationText = juce::String("--");
+    juce::String adaptiveFirText {"Off"};
 
     for(int itemId = 1; itemId <= channelDisplayCount; ++itemId) {
         referenceChannelBox.setItemEnabled(itemId, itemId <= selectorChannelCount);
@@ -1033,13 +1102,15 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
                                                                          juce::dontSendNotification);
             appliedDelayValueLabels[static_cast<size_t>(channel)].setText("Applied compensation: --",
                                                                           juce::dontSendNotification);
-            inputLevelValueLabels[static_cast<size_t>(channel)].setText("Input level: --", juce::dontSendNotification);
+            inputLevelValueLabels[static_cast<size_t>(channel)].setText("Input: --", juce::dontSendNotification);
+            outputLevelValueLabels[static_cast<size_t>(channel)].setText("Output: --", juce::dontSendNotification);
             confidenceValueLabels[static_cast<size_t>(channel)].setText("Confidence: --", juce::dontSendNotification);
             polarityValueLabels[static_cast<size_t>(channel)].setText("Polarity: --", juce::dontSendNotification);
             channelCorrelationValueLabels[static_cast<size_t>(channel)].setText("Correlation: --",
                                                                                 juce::dontSendNotification);
             polarityInvertButtons[static_cast<size_t>(channel)].setEnabled(false);
             inputLevelProgress[static_cast<size_t>(channel)] = 0.0;
+            outputLevelProgress[static_cast<size_t>(channel)] = 0.0;
             confidenceProgress[static_cast<size_t>(channel)] = 0.0;
             delayProgress[static_cast<size_t>(channel)] = 0.0;
             channelCorrelationAvailable[static_cast<size_t>(channel)] = false;
@@ -1053,6 +1124,7 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         const auto lag = channelState.trackedLagSamples.load(std::memory_order_relaxed);
         const auto confidence = channelState.confidence.load(std::memory_order_relaxed);
         const auto rms = channelState.inputRms.load(std::memory_order_relaxed);
+        const auto outputRms = channelState.outputRms.load(std::memory_order_relaxed);
         const auto targetDelay = channelState.targetDelaySamples.load(std::memory_order_relaxed);
         const auto appliedDelay = channelState.appliedDelaySamples.load(std::memory_order_relaxed);
         const auto channelPostCorrelation = channelState.postCorrelation.load(std::memory_order_relaxed);
@@ -1101,8 +1173,10 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         appliedDelayValueLabels[static_cast<size_t>(channel)].setText(
             "Applied compensation: " + formatSamplesAndMilliseconds(appliedDelay, sampleRate, 2),
             juce::dontSendNotification);
-        inputLevelValueLabels[static_cast<size_t>(channel)].setText("Input level: " + formatRms(rms),
+        inputLevelValueLabels[static_cast<size_t>(channel)].setText("Input: " + formatRms(rms),
                                                                     juce::dontSendNotification);
+        outputLevelValueLabels[static_cast<size_t>(channel)].setText("Output: " + formatRms(outputRms),
+                                                                     juce::dontSendNotification);
         confidenceValueLabels[static_cast<size_t>(channel)].setText(
             "Confidence: " + juce::String(confidence * 100.0f, 1) + "%", juce::dontSendNotification);
 
@@ -1176,7 +1250,8 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
                                         : channelCorrelationColours[static_cast<size_t>(channel)]);
         polarityInvertButtons[static_cast<size_t>(channel)].setEnabled(true);
 
-        inputLevelProgress[static_cast<size_t>(channel)] = juce::jlimit(0.0, 1.0, static_cast<double>(rms) / 0.25);
+        inputLevelProgress[static_cast<size_t>(channel)] = levelToMeterProgress(rms);
+        outputLevelProgress[static_cast<size_t>(channel)] = levelToMeterProgress(outputRms);
         confidenceProgress[static_cast<size_t>(channel)] = juce::jlimit(0.0, 1.0, static_cast<double>(confidence));
         delayProgress[static_cast<size_t>(channel)] =
             maxDelaySamples > 0
@@ -1236,39 +1311,51 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         statusColour = juce::Colour::fromRGB(90, 166, 242);
     }
 
+    if(! adaptiveFirEnabled) {
+        adaptiveFirText = "Off";
+    } else if(adaptiveFirModeIndex == 0) {
+        if(adaptiveFirLearning) {
+            adaptiveFirText = "Learning | shape " + juce::String(adaptiveFirStrength * 100.0f, 0) + "% | move "
+                              + juce::String(adaptiveFirMovement * 100.0f, 0) + "%";
+        } else if(adaptiveFirGateOpen) {
+            adaptiveFirText = "Warmup " + juce::String(adaptiveFirLearningProgress * 100.0f, 0) + "% | shape "
+                              + juce::String(adaptiveFirStrength * 100.0f, 0) + "%";
+        } else {
+            adaptiveFirText = "Hold | shape " + juce::String(adaptiveFirStrength * 100.0f, 0) + "% | move "
+                              + juce::String(adaptiveFirMovement * 100.0f, 0) + "%";
+        }
+    } else {
+        adaptiveFirText = adaptiveFirActive ? "Frozen | shape " + juce::String(adaptiveFirStrength * 100.0f, 0)
+                                                  + "% | move " + juce::String(adaptiveFirMovement * 100.0f, 0) + "%"
+                                            : "Frozen idle";
+    }
+
     statusLabel.setColour(juce::Label::textColourId, statusColour.brighter(0.8f));
     addedDelayValueLabel.setText(formatDelayWithFrames(maximumAppliedDelay, sampleRate, framesPerSecond, 2),
                                  juce::dontSendNotification);
     outputSkewValueLabel.setText(formatSamplesAndMilliseconds(alignmentError, sampleRate, 2),
                                  juce::dontSendNotification);
-    analysisStateValueLabel.setText(
-        analysisPrimed
-            ? juce::String("Primed | robust tracking")
-                  + (measuredChannelCount > 0 ? " | locked " + juce::String(lockedMeasuredChannelCount) + "/"
-                                                    + juce::String(measuredChannelCount)
-                                              : " | no measured path")
-                  + (phaseAssistModeIndex == 1
-                         ? (phaseAssistActiveCount > 0
-                                ? " | phase assist broad on " + juce::String(phaseAssistActiveCount)
-                                : " | phase assist broad armed")
-                         : (phaseAssistModeIndex == 2
-                                ? (phaseAssistActiveCount > 0
-                                       ? " | phase assist cascade on " + juce::String(phaseAssistActiveCount)
-                                       : " | phase assist cascade armed")
-                                : ""))
-                  + (adaptiveFirEnabled
-                         ? (adaptiveFirModeIndex == 0
-                                ? (adaptiveFirLearning
-                                       ? (adaptiveFirActive ? " | adaptive learn active" : " | adaptive learn")
-                                       : (adaptiveFirGateOpen
-                                              ? " | adaptive warmup"
-                                              : (adaptiveFirActive ? " | adaptive held active" : " | adaptive held")))
-                                : (adaptiveFirActive ? " | adaptive freeze active" : " | adaptive freeze"))
-                         : "")
-                  + " | floor " + juce::String(minimumConfidence * 100.0f, 0) + "%"
-            : "Gathering history",
-        juce::dontSendNotification);
-    sampleRateValueLabel.setText(juce::String(sampleRate, 0) + " Hz", juce::dontSendNotification);
+    juce::String analyzerSummary;
+    if(! analysisPrimed) {
+        analyzerSummary = "Gathering history";
+    } else {
+        analyzerSummary = measuredChannelCount > 0 ? "Locked " + juce::String(lockedMeasuredChannelCount) + "/"
+                                                         + juce::String(measuredChannelCount)
+                                                   : "No measured path";
+        analyzerSummary += " | floor " + juce::String(minimumConfidence * 100.0f, 0) + "%";
+
+        if(phaseAssistModeIndex == 0) {
+            analyzerSummary += " | phase off";
+        } else if(phaseAssistActiveCount > 0) {
+            analyzerSummary += " | phase " + juce::String(phaseAssistActiveCount) + " @"
+                               + juce::String(phaseAssistAverageStrength * 100.0f, 0) + "% +"
+                               + juce::String(phaseAssistAverageImprovement, 2);
+        } else {
+            analyzerSummary += phaseAssistModeIndex == 1 ? " | phase broad armed" : " | phase cascade armed";
+        }
+    }
+    analysisStateValueLabel.setText(analyzerSummary, juce::dontSendNotification);
+    sampleRateValueLabel.setText(adaptiveFirText, juce::dontSendNotification);
     polarityStateValueLabel.setText(polarityStateText, juce::dontSendNotification);
     polarityStateValueLabel.setColour(juce::Label::textColourId, polarityStateColour);
     correlationTitleLabel.setText("Worst correlation (post)", juce::dontSendNotification);
