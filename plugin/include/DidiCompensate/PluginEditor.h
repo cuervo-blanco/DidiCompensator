@@ -19,6 +19,7 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    void refreshTranslatedStrings();
     [[nodiscard]] bool isPolarityToggleVisibleForChannel(int channel) const noexcept;
     [[nodiscard]] bool isPolarityToggleEnabledForChannel(int channel) const noexcept;
 
@@ -36,6 +37,7 @@ private:
     void registerHelpText(juce::Component& component, juce::String text);
     void updateHelpText();
     void refreshTelemetry();
+    void applyTranslations();
     [[nodiscard]] juce::String getHoveredHelpText() const;
     [[nodiscard]] int getVisibleChannelCount() const;
     void setChannelCardVisible(int channel, bool shouldBeVisible);
@@ -44,7 +46,7 @@ private:
     [[nodiscard]] juce::String
         formatDelayWithFrames(float samples, float sampleRate, double framesPerSecond, int sampleDecimals = 1) const;
     [[nodiscard]] double getSelectedFramesPerSecond() const;
-    [[nodiscard]] juce::String formatRms(float rms) const;
+    [[nodiscard]] juce::String formatMeterLevel(double meterProgress) const;
 
     AudioPluginAudioProcessor& processorRef;
 
