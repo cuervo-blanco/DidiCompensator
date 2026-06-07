@@ -246,6 +246,8 @@ TEST_CASE("PhaseAssist broad mode improves a simple residual phase skew")
     }
 
     CHECK(assist.isActive());
+    CHECK(assist.getAfterCorrelation() > assist.getBeforeCorrelation() + 0.01f);
+    CHECK(assist.getImprovement() > 0.0f);
     CHECK((correlationAfter / static_cast<float>(evaluationBlocks))
           > (correlationBefore / static_cast<float>(evaluationBlocks)) + 0.01f);
 }
@@ -339,6 +341,7 @@ TEST_CASE("AdaptiveFirFilter learn mode reduces a gentle spectral mismatch")
     CHECK(filter.isGateOpen());
     CHECK(filter.isLearning());
     CHECK(filter.isActive());
+    CHECK(filter.getAfterCorrelation() > filter.getBeforeCorrelation() + 0.01f);
     CHECK((differenceAfter / static_cast<float>(evaluationBlocks))
           < (differenceBefore / static_cast<float>(evaluationBlocks)) - 0.01f);
 }

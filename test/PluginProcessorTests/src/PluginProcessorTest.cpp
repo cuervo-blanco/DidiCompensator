@@ -1692,6 +1692,13 @@ TEST_CASE("phase assist and adaptive FIR remain conservative in a production-sty
     const auto learningProgress =
         assistedPlugin.getUiState().adaptiveFirLearningProgress.load(std::memory_order_relaxed);
     const auto phaseStrength = assistedPlugin.getUiState().phaseAssistAverageStrength.load(std::memory_order_relaxed);
+    const auto phaseBefore =
+        assistedPlugin.getUiState().phaseAssistAverageBeforeCorrelation.load(std::memory_order_relaxed);
+    const auto phaseAfter =
+        assistedPlugin.getUiState().phaseAssistAverageAfterCorrelation.load(std::memory_order_relaxed);
+    const auto adaptiveBefore =
+        assistedPlugin.getUiState().adaptiveFirBeforeCorrelation.load(std::memory_order_relaxed);
+    const auto adaptiveAfter = assistedPlugin.getUiState().adaptiveFirAfterCorrelation.load(std::memory_order_relaxed);
 
     CHECK(adaptiveStrength >= 0.0f);
     CHECK(adaptiveStrength <= 1.0f);
@@ -1699,6 +1706,8 @@ TEST_CASE("phase assist and adaptive FIR remain conservative in a production-sty
     CHECK(learningProgress <= 1.0f);
     CHECK(phaseStrength >= 0.0f);
     CHECK(phaseStrength <= 1.0f);
+    CHECK(phaseAfter >= phaseBefore - 0.01f);
+    CHECK(adaptiveAfter >= adaptiveBefore - 0.01f);
 }
 
 TEST_CASE("createEditor constructs the dashboard safely")

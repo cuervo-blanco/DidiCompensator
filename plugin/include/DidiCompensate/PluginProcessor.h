@@ -56,6 +56,8 @@ public:
         std::atomic<int> phaseAssistActiveCount {0};
         std::atomic<float> phaseAssistAverageStrength {0.0f};
         std::atomic<float> phaseAssistAverageImprovement {0.0f};
+        std::atomic<float> phaseAssistAverageBeforeCorrelation {0.0f};
+        std::atomic<float> phaseAssistAverageAfterCorrelation {0.0f};
         std::atomic<bool> adaptiveFirEnabled {false};
         std::atomic<int> adaptiveFirModeIndex {0};
         std::atomic<float> adaptiveFirMix {0.35f};
@@ -65,6 +67,8 @@ public:
         std::atomic<float> adaptiveFirLearningProgress {0.0f};
         std::atomic<float> adaptiveFirStrength {0.0f};
         std::atomic<float> adaptiveFirMovement {0.0f};
+        std::atomic<float> adaptiveFirBeforeCorrelation {0.0f};
+        std::atomic<float> adaptiveFirAfterCorrelation {0.0f};
         std::atomic<bool> analysisPrimed {false};
         std::atomic<bool> postCorrelationAvailable {false};
     };

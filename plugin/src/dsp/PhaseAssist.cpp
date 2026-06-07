@@ -80,6 +80,8 @@ void PhaseAssist::reset()
     std::fill(smoothedTargetPhaseLagRad.begin(), smoothedTargetPhaseLagRad.end(), 0.0f);
     std::fill(targetSectionActive.begin(), targetSectionActive.end(), false);
     smoothedImprovement = 0.0f;
+    smoothedBeforeCorrelation = 0.0f;
+    smoothedAfterCorrelation = 0.0f;
 
     for(auto& section : sections) {
         section.reset();
@@ -221,11 +223,14 @@ void PhaseAssist::processBlock(juce::AudioBuffer<float>& buffer,
     if(mode == Mode::off || referenceChannel < 0 || measuredChannel < 0 || referenceChannel >= buffer.getNumChannels()
        || measuredChannel >= buffer.getNumChannels()) {
         updateTargetsFromSearch({}, Mode::off, false);
+        smoothedBeforeCorrelation *= idleDecay;
+        smoothedAfterCorrelation *= idleDecay;
         return;
     }
 
     const auto* referenceSamples = buffer.getReadPointer(referenceChannel);
     const auto* measuredSamples = buffer.getReadPointer(measuredChannel);
+    const auto beforeCorrelation = calculateCorrelation(referenceSamples, measuredSamples, buffer.getNumSamples());
 
     recentReferenceSamples.insert(
         recentReferenceSamples.end(), referenceSamples, referenceSamples + buffer.getNumSamples());
@@ -257,6 +262,10 @@ void PhaseAssist::processBlock(juce::AudioBuffer<float>& buffer,
         value = sections[1].processSample(value);
         outputSamples[sample] = value;
     }
+
+    const auto afterCorrelation = calculateCorrelation(referenceSamples, outputSamples, buffer.getNumSamples());
+    smoothedBeforeCorrelation += coefficientSmoothing * (beforeCorrelation - smoothedBeforeCorrelation);
+    smoothedAfterCorrelation += coefficientSmoothing * (afterCorrelation - smoothedAfterCorrelation);
 }
 
 bool PhaseAssist::isActive() const noexcept
@@ -282,6 +291,16 @@ float PhaseAssist::getStrength() const noexcept
 float PhaseAssist::getImprovement() const noexcept
 {
     return std::max(0.0f, smoothedImprovement);
+}
+
+float PhaseAssist::getBeforeCorrelation() const noexcept
+{
+    return smoothedBeforeCorrelation;
+}
+
+float PhaseAssist::getAfterCorrelation() const noexcept
+{
+    return smoothedAfterCorrelation;
 }
 
 } // namespace didi_compensate::dsp

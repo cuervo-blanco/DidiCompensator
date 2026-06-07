@@ -66,6 +66,8 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
         learning = false;
         stableBlockCount = 0;
         smoothedWetDry = 0.0f;
+        smoothedBeforeCorrelation *= 0.85f;
+        smoothedAfterCorrelation *= 0.85f;
         return;
     }
 
@@ -82,6 +84,8 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
         dryInput[static_cast<size_t>(sample)] = drySample;
         extendedInput[static_cast<size_t>(tapCount - 1 + sample)] = drySample;
     }
+
+    const auto beforeCorrelation = calculateCorrelation(referenceSamples, dryInput.data(), numSamples);
 
     for(int sample = 0; sample < numSamples; ++sample) {
         const auto baseIndex = tapCount - 1 + sample;
@@ -115,6 +119,10 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
 
     smoothAppliedCoefficients();
     copyHistoryFromBlock(extendedInput, numSamples);
+
+    const auto afterCorrelation = calculateCorrelation(referenceSamples, targetSamples, numSamples);
+    smoothedBeforeCorrelation += coefficientSmoothingAmount * (beforeCorrelation - smoothedBeforeCorrelation);
+    smoothedAfterCorrelation += coefficientSmoothingAmount * (afterCorrelation - smoothedAfterCorrelation);
 }
 
 bool AdaptiveFirFilter::isActive() const noexcept
@@ -147,6 +155,16 @@ float AdaptiveFirFilter::getMovement() const noexcept
     return juce::jlimit(0.0f, 1.0f, calculateCoefficientGapNorm() / maxDeviationNorm);
 }
 
+float AdaptiveFirFilter::getBeforeCorrelation() const noexcept
+{
+    return smoothedBeforeCorrelation;
+}
+
+float AdaptiveFirFilter::getAfterCorrelation() const noexcept
+{
+    return smoothedAfterCorrelation;
+}
+
 void AdaptiveFirFilter::ensureCapacity(int newMaximumBlockSize)
 {
     maximumBlockSize = std::max(maximumBlockSize, std::max(1, newMaximumBlockSize));
@@ -173,6 +191,8 @@ void AdaptiveFirFilter::resetRuntimeState()
     smoothedWetDry = 0.0f;
     gateOpen = false;
     learning = false;
+    smoothedBeforeCorrelation = 0.0f;
+    smoothedAfterCorrelation = 0.0f;
     lastReferenceChannel = -1;
     lastTargetChannel = -1;
 }
@@ -273,6 +293,34 @@ float AdaptiveFirFilter::calculateCoefficientGapNorm() const noexcept
     }
 
     return std::sqrt(gapNormSquared);
+}
+
+float AdaptiveFirFilter::calculateCorrelation(const float* referenceSamples,
+                                              const float* measuredSamples,
+                                              int numSamples) const noexcept
+{
+    if(referenceSamples == nullptr || measuredSamples == nullptr || numSamples <= 0) {
+        return 0.0f;
+    }
+
+    double crossSum = 0.0;
+    double referencePower = 0.0;
+    double measuredPower = 0.0;
+
+    for(int sample = 0; sample < numSamples; ++sample) {
+        const auto referenceValue = referenceSamples[sample];
+        const auto measuredValue = measuredSamples[sample];
+        crossSum += static_cast<double>(referenceValue) * static_cast<double>(measuredValue);
+        referencePower += static_cast<double>(referenceValue) * static_cast<double>(referenceValue);
+        measuredPower += static_cast<double>(measuredValue) * static_cast<double>(measuredValue);
+    }
+
+    const auto denominator = std::sqrt(referencePower * measuredPower);
+    if(denominator <= energyEpsilon) {
+        return 0.0f;
+    }
+
+    return juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
 }
 
 void AdaptiveFirFilter::copyHistoryFromBlock(const std::vector<float>& currentExtendedInput, int numSamples)

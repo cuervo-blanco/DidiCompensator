@@ -259,6 +259,94 @@ namespace {
 
         g.drawRoundedRectangle(bounds, radius, lineThickness);
     }
+
+    void drawComparisonLane(juce::Graphics& g,
+                            juce::Rectangle<int> bounds,
+                            float beforeValue,
+                            float afterValue,
+                            bool available,
+                            juce::Colour accentColour)
+    {
+        if(bounds.isEmpty()) {
+            return;
+        }
+
+        const auto trackBounds = bounds.toFloat();
+        const auto centerX = trackBounds.getCentreX();
+        const auto beforeX =
+            available ? juce::jmap(
+                juce::jlimit(-1.0f, 1.0f, beforeValue), -1.0f, 1.0f, trackBounds.getX(), trackBounds.getRight())
+                      : centerX;
+        const auto afterX =
+            available ? juce::jmap(
+                juce::jlimit(-1.0f, 1.0f, afterValue), -1.0f, 1.0f, trackBounds.getX(), trackBounds.getRight())
+                      : centerX;
+
+        g.setColour(juce::Colour::fromRGB(38, 58, 62));
+        fillRoundedRectangleSafe(g, trackBounds, trackBounds.getHeight() * 0.5f);
+        g.setColour(juce::Colour::fromRGBA(255, 255, 255, 24));
+        drawRoundedRectangleSafe(g, trackBounds.reduced(0.5f), trackBounds.getHeight() * 0.5f, 1.0f);
+        g.setColour(juce::Colour::fromRGBA(255, 255, 255, 40));
+        g.drawLine(centerX, trackBounds.getY(), centerX, trackBounds.getBottom(), 1.0f);
+
+        if(available) {
+            auto fillBounds = trackBounds.reduced(1.0f, 3.0f);
+            fillBounds.setLeft(std::min(beforeX, afterX));
+            fillBounds.setRight(std::max(beforeX, afterX));
+
+            if(fillBounds.getWidth() > 0.75f && fillBounds.getHeight() > 0.0f) {
+                g.setColour(accentColour.withAlpha(0.24f));
+                fillRoundedRectangleSafe(g, fillBounds, fillBounds.getHeight() * 0.5f);
+            }
+        }
+
+        constexpr auto beforeRadius = 4.2f;
+        constexpr auto afterRadius = 5.3f;
+        g.setColour(available ? juce::Colour::fromRGB(168, 181, 186) : juce::Colour::fromRGB(115, 128, 133));
+        g.fillEllipse(
+            beforeX - beforeRadius, trackBounds.getCentreY() - beforeRadius, beforeRadius * 2.0f, beforeRadius * 2.0f);
+        g.setColour(available ? accentColour : juce::Colour::fromRGB(140, 155, 161));
+        g.fillEllipse(
+            afterX - afterRadius, trackBounds.getCentreY() - afterRadius, afterRadius * 2.0f, afterRadius * 2.0f);
+    }
+
+    void drawMetricChip(juce::Graphics& g,
+                        juce::Rectangle<int> bounds,
+                        const juce::String& label,
+                        const juce::String& valueText,
+                        double progress,
+                        juce::Colour accentColour)
+    {
+        if(bounds.isEmpty()) {
+            return;
+        }
+
+        const auto floatBounds = bounds.toFloat();
+        if(floatBounds.isEmpty()) {
+            return;
+        }
+
+        g.setColour(juce::Colour::fromRGB(38, 58, 62));
+        fillRoundedRectangleSafe(g, floatBounds, floatBounds.getHeight() * 0.5f);
+        g.setColour(juce::Colour::fromRGBA(255, 255, 255, 24));
+        drawRoundedRectangleSafe(g, floatBounds.reduced(0.5f), floatBounds.getHeight() * 0.5f, 1.0f);
+
+        auto fillBounds = floatBounds.reduced(1.0f, 1.0f);
+        fillBounds.setWidth(fillBounds.getWidth() * static_cast<float>(juce::jlimit(0.0, 1.0, progress)));
+        if(fillBounds.getWidth() > 0.75f && fillBounds.getHeight() > 0.0f) {
+            g.setColour(accentColour.withAlpha(0.28f));
+            fillRoundedRectangleSafe(g, fillBounds, fillBounds.getHeight() * 0.5f);
+        }
+
+        auto textBounds = bounds.reduced(8, 0);
+        auto valueBounds = textBounds.removeFromRight(44);
+        g.setColour(juce::Colour::fromRGB(176, 197, 201));
+        g.setFont(10.0f);
+        g.drawText(label, textBounds, juce::Justification::centredLeft, false);
+        g.setColour(juce::Colour::fromRGB(238, 244, 244));
+        g.setFont(10.5f);
+        g.drawText(valueText, valueBounds, juce::Justification::centredRight, false);
+    }
 } // namespace
 
 AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor& p)
@@ -693,6 +781,49 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
         drawRoundedRectangleSafe(g, statusBounds, statusBounds.getHeight() * 0.5f, 1.0f);
     }
 
+    drawComparisonLane(g,
+                       phaseAssistComparisonBounds,
+                       smoothedPhaseAssistBeforeCorrelation,
+                       smoothedPhaseAssistAfterCorrelation,
+                       phaseAssistComparisonAvailable,
+                       juce::Colour::fromRGB(92, 198, 164));
+    drawComparisonLane(g,
+                       adaptiveFirComparisonBounds,
+                       smoothedAdaptiveFirBeforeCorrelation,
+                       smoothedAdaptiveFirAfterCorrelation,
+                       adaptiveFirComparisonAvailable,
+                       juce::Colour::fromRGB(90, 166, 242));
+
+    if(! adaptiveFirTelemetryBounds.isEmpty()) {
+        auto telemetryBounds = adaptiveFirTelemetryBounds;
+        constexpr auto gap = 6;
+        const auto sectionWidth = std::max(1, (telemetryBounds.getWidth() - (2 * gap)) / 3);
+        auto learningBounds = telemetryBounds.removeFromLeft(sectionWidth);
+        telemetryBounds.removeFromLeft(gap);
+        auto shapeBounds = telemetryBounds.removeFromLeft(sectionWidth);
+        telemetryBounds.removeFromLeft(gap);
+        auto moveBounds = telemetryBounds;
+
+        drawMetricChip(g,
+                       learningBounds,
+                       juce::translate("Warmup"),
+                       juce::String(smoothedAdaptiveFirLearningProgress * 100.0, 0) + "%",
+                       smoothedAdaptiveFirLearningProgress,
+                       juce::Colour::fromRGB(90, 166, 242));
+        drawMetricChip(g,
+                       shapeBounds,
+                       juce::translate("Effect"),
+                       juce::String(smoothedAdaptiveFirStrength * 100.0, 0) + "%",
+                       smoothedAdaptiveFirStrength,
+                       juce::Colour::fromRGB(92, 198, 164));
+        drawMetricChip(g,
+                       moveBounds,
+                       juce::translate("Changing"),
+                       juce::String(smoothedAdaptiveFirMovement * 100.0, 0) + "%",
+                       smoothedAdaptiveFirMovement,
+                       juce::Colour::fromRGB(242, 189, 87));
+    }
+
     const auto drawCorrelationMeter =
         [&g](juce::Rectangle<int> bounds, float displayValue, bool available, juce::Colour colour) {
             if(bounds.isEmpty()) {
@@ -833,6 +964,9 @@ void AudioPluginAudioProcessorEditor::resized()
     }
 
     auto bounds = getLocalBounds().reduced(16);
+    phaseAssistComparisonBounds = {};
+    adaptiveFirComparisonBounds = {};
+    adaptiveFirTelemetryBounds = {};
 
     auto headerArea = bounds.removeFromTop(62);
     headerBounds = headerArea;
@@ -845,7 +979,7 @@ void AudioPluginAudioProcessorEditor::resized()
     controlsCardBounds = contentBounds.removeFromLeft(286);
     contentBounds.removeFromLeft(12);
 
-    overviewCardBounds = contentBounds.removeFromTop(208);
+    overviewCardBounds = contentBounds.removeFromTop(264);
     contentBounds.removeFromTop(12);
 
     for(auto& channelBounds : channelCardBounds) {
@@ -932,7 +1066,7 @@ void AudioPluginAudioProcessorEditor::resized()
     overviewHeaderLabel.setBounds(overviewBounds.removeFromTop(28));
     overviewBounds.removeFromTop(4);
 
-    auto summaryBounds = overviewBounds.removeFromTop(88);
+    auto summaryBounds = overviewBounds.removeFromTop(102);
     auto skewBounds =
         summaryBounds.removeFromLeft(juce::roundToInt(static_cast<float>(summaryBounds.getWidth()) * 0.42f));
     addedDelayTitleLabel.setBounds(skewBounds.removeFromTop(22));
@@ -942,22 +1076,29 @@ void AudioPluginAudioProcessorEditor::resized()
     outputSkewValueLabel.setBounds(skewBounds.removeFromTop(18));
 
     auto metricsBounds = summaryBounds;
-    auto topMetrics = metricsBounds.removeFromTop(46);
-    auto leftMetric = topMetrics.removeFromLeft(topMetrics.getWidth() / 2);
-    analysisStateTitleLabel.setBounds(leftMetric.removeFromTop(18));
-    analysisStateValueLabel.setBounds(leftMetric);
-    sampleRateTitleLabel.setBounds(topMetrics.removeFromTop(18));
-    sampleRateValueLabel.setBounds(topMetrics);
+    auto analyzerTile = metricsBounds.removeFromTop(46);
+    analysisStateTitleLabel.setBounds(analyzerTile.removeFromTop(18));
+    analysisStateValueLabel.setBounds(analyzerTile.removeFromTop(14));
+    analyzerTile.removeFromTop(2);
+    phaseAssistComparisonBounds = analyzerTile.removeFromTop(10);
 
-    metricsBounds.removeFromTop(4);
-    auto bottomMetrics = metricsBounds.removeFromTop(38);
+    metricsBounds.removeFromTop(6);
+    auto adaptiveTile = metricsBounds.removeFromTop(50);
+    sampleRateTitleLabel.setBounds(adaptiveTile.removeFromTop(18));
+    sampleRateValueLabel.setBounds(adaptiveTile.removeFromTop(14));
+    adaptiveTile.removeFromTop(2);
+    adaptiveFirComparisonBounds = adaptiveTile.removeFromTop(10);
+    adaptiveTile.removeFromTop(2);
+    adaptiveFirTelemetryBounds = adaptiveTile;
+
+    overviewBounds.removeFromTop(4);
+    auto bottomMetrics = overviewBounds.removeFromTop(38);
     auto leftBottomMetric = bottomMetrics.removeFromLeft(bottomMetrics.getWidth() / 2);
     maxRangeLabel.setBounds(leftBottomMetric.removeFromTop(18));
     maxRangeValueLabel.setBounds(leftBottomMetric);
     polarityStateTitleLabel.setBounds(bottomMetrics.removeFromTop(18));
     polarityStateValueLabel.setBounds(bottomMetrics);
 
-    metricsBounds.removeFromTop(6);
     auto correlationHeaderBounds = overviewBounds.removeFromTop(20);
     correlationValueLabel.setBounds(correlationHeaderBounds.removeFromRight(72));
     correlationHeaderBounds.removeFromRight(10);
@@ -1173,6 +1314,10 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
 {
     const auto& state = processorRef.getUiState();
     const auto tr = [](const char* text) { return juce::translate(text); };
+    const auto formatSignedDelta = [](float value) {
+        const auto normalizedValue = std::abs(value) < 0.005f ? 0.0f : value;
+        return (normalizedValue >= 0.0f ? "+" : "") + juce::String(normalizedValue, 2);
+    };
     const auto sampleRate = state.sampleRateHz.load(std::memory_order_relaxed);
     const auto inputChannelCount = state.inputChannelCount.load(std::memory_order_relaxed);
     const auto referenceChannel = state.referenceChannel.load(std::memory_order_relaxed);
@@ -1190,11 +1335,15 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto adaptiveFirLearning = state.adaptiveFirLearning.load(std::memory_order_relaxed);
     const auto adaptiveFirGateOpen = state.adaptiveFirGateOpen.load(std::memory_order_relaxed);
     const auto adaptiveFirActive = state.adaptiveFirActive.load(std::memory_order_relaxed);
-    const auto phaseAssistAverageStrength = state.phaseAssistAverageStrength.load(std::memory_order_relaxed);
-    const auto phaseAssistAverageImprovement = state.phaseAssistAverageImprovement.load(std::memory_order_relaxed);
+    const auto phaseAssistAverageBeforeCorrelation =
+        state.phaseAssistAverageBeforeCorrelation.load(std::memory_order_relaxed);
+    const auto phaseAssistAverageAfterCorrelation =
+        state.phaseAssistAverageAfterCorrelation.load(std::memory_order_relaxed);
     const auto adaptiveFirLearningProgress = state.adaptiveFirLearningProgress.load(std::memory_order_relaxed);
     const auto adaptiveFirStrength = state.adaptiveFirStrength.load(std::memory_order_relaxed);
     const auto adaptiveFirMovement = state.adaptiveFirMovement.load(std::memory_order_relaxed);
+    const auto adaptiveFirBeforeCorrelation = state.adaptiveFirBeforeCorrelation.load(std::memory_order_relaxed);
+    const auto adaptiveFirAfterCorrelation = state.adaptiveFirAfterCorrelation.load(std::memory_order_relaxed);
     const auto framesPerSecond = getSelectedFramesPerSecond();
     const auto selectorChannelCount =
         inputChannelCount > 0 ? juce::jlimit(2, channelDisplayCount, inputChannelCount) : 2;
@@ -1471,24 +1620,74 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         statusColour = juce::Colour::fromRGB(90, 166, 242);
     }
 
+    const auto phaseAssistReadoutAvailable =
+        phaseAssistModeIndex != 0
+        && (phaseAssistActiveCount > 0 || anyAcceptedEstimate || std::abs(phaseAssistAverageBeforeCorrelation) > 0.001f
+            || std::abs(phaseAssistAverageAfterCorrelation) > 0.001f);
+    const auto adaptiveFirReadoutAvailable =
+        adaptiveFirEnabled
+        && (adaptiveFirGateOpen || adaptiveFirActive || adaptiveFirLearningProgress > 0.0f
+            || std::abs(adaptiveFirBeforeCorrelation) > 0.001f || std::abs(adaptiveFirAfterCorrelation) > 0.001f);
+    const auto phaseAssistDelta =
+        phaseAssistReadoutAvailable ? phaseAssistAverageAfterCorrelation - phaseAssistAverageBeforeCorrelation : 0.0f;
+    const auto adaptiveFirDelta =
+        adaptiveFirReadoutAvailable ? adaptiveFirAfterCorrelation - adaptiveFirBeforeCorrelation : 0.0f;
+
+    if(! analysisVisualsInitialized) {
+        smoothedPhaseAssistBeforeCorrelation = phaseAssistReadoutAvailable ? phaseAssistAverageBeforeCorrelation : 0.0f;
+        smoothedPhaseAssistAfterCorrelation = phaseAssistReadoutAvailable ? phaseAssistAverageAfterCorrelation : 0.0f;
+        smoothedAdaptiveFirBeforeCorrelation = adaptiveFirReadoutAvailable ? adaptiveFirBeforeCorrelation : 0.0f;
+        smoothedAdaptiveFirAfterCorrelation = adaptiveFirReadoutAvailable ? adaptiveFirAfterCorrelation : 0.0f;
+        smoothedAdaptiveFirLearningProgress = adaptiveFirEnabled ? adaptiveFirLearningProgress : 0.0;
+        smoothedAdaptiveFirStrength = adaptiveFirEnabled ? adaptiveFirStrength : 0.0;
+        smoothedAdaptiveFirMovement = adaptiveFirEnabled ? adaptiveFirMovement : 0.0;
+        analysisVisualsInitialized = true;
+    } else {
+        constexpr auto comparisonSmoothing = 0.18f;
+        constexpr auto telemetrySmoothing = 0.16;
+        smoothedPhaseAssistBeforeCorrelation +=
+            comparisonSmoothing
+            * ((phaseAssistReadoutAvailable ? phaseAssistAverageBeforeCorrelation : 0.0f)
+               - smoothedPhaseAssistBeforeCorrelation);
+        smoothedPhaseAssistAfterCorrelation +=
+            comparisonSmoothing
+            * ((phaseAssistReadoutAvailable ? phaseAssistAverageAfterCorrelation : 0.0f)
+               - smoothedPhaseAssistAfterCorrelation);
+        smoothedAdaptiveFirBeforeCorrelation += comparisonSmoothing
+                                                * ((adaptiveFirReadoutAvailable ? adaptiveFirBeforeCorrelation : 0.0f)
+                                                   - smoothedAdaptiveFirBeforeCorrelation);
+        smoothedAdaptiveFirAfterCorrelation += comparisonSmoothing
+                                               * ((adaptiveFirReadoutAvailable ? adaptiveFirAfterCorrelation : 0.0f)
+                                                  - smoothedAdaptiveFirAfterCorrelation);
+        smoothedAdaptiveFirLearningProgress +=
+            telemetrySmoothing
+            * ((adaptiveFirEnabled ? adaptiveFirLearningProgress : 0.0f) - smoothedAdaptiveFirLearningProgress);
+        smoothedAdaptiveFirStrength +=
+            telemetrySmoothing * ((adaptiveFirEnabled ? adaptiveFirStrength : 0.0f) - smoothedAdaptiveFirStrength);
+        smoothedAdaptiveFirMovement +=
+            telemetrySmoothing * ((adaptiveFirEnabled ? adaptiveFirMovement : 0.0f) - smoothedAdaptiveFirMovement);
+    }
+    phaseAssistComparisonAvailable = phaseAssistReadoutAvailable;
+    adaptiveFirComparisonAvailable = adaptiveFirReadoutAvailable;
+
     if(! adaptiveFirEnabled) {
         adaptiveFirText = tr("Off");
     } else if(adaptiveFirModeIndex == 0) {
         if(adaptiveFirLearning) {
-            adaptiveFirText = tr("Learning") + " | " + tr("shape") + " " + juce::String(adaptiveFirStrength * 100.0f, 0)
-                              + "% | " + tr("move") + " " + juce::String(adaptiveFirMovement * 100.0f, 0) + "%";
+            adaptiveFirText = tr("Learning") + " " + juce::String(adaptiveFirLearningProgress * 100.0f, 0) + "% | "
+                              + formatSignedDelta(adaptiveFirDelta);
         } else if(adaptiveFirGateOpen) {
             adaptiveFirText = tr("Warmup") + " " + juce::String(adaptiveFirLearningProgress * 100.0f, 0) + "% | "
-                              + tr("shape") + " " + juce::String(adaptiveFirStrength * 100.0f, 0) + "%";
+                              + formatSignedDelta(adaptiveFirDelta);
         } else {
-            adaptiveFirText = tr("Hold") + " | " + tr("shape") + " " + juce::String(adaptiveFirStrength * 100.0f, 0)
-                              + "% | " + tr("move") + " " + juce::String(adaptiveFirMovement * 100.0f, 0) + "%";
+            adaptiveFirText = tr("Hold") + " | " + formatSignedDelta(adaptiveFirDelta);
         }
     } else {
-        adaptiveFirText = adaptiveFirActive
-                              ? tr("Frozen") + " | " + tr("shape") + " " + juce::String(adaptiveFirStrength * 100.0f, 0)
-                                    + "% | " + tr("move") + " " + juce::String(adaptiveFirMovement * 100.0f, 0) + "%"
-                              : tr("Frozen idle");
+        adaptiveFirText =
+            adaptiveFirActive
+                ? tr("Frozen") + " | " + formatSignedDelta(adaptiveFirDelta)
+                : tr("Frozen idle")
+                      + (adaptiveFirReadoutAvailable ? " | " + formatSignedDelta(adaptiveFirDelta) : juce::String());
     }
 
     statusLabel.setColour(juce::Label::textColourId, statusColour.brighter(0.8f));
@@ -1507,13 +1706,16 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
 
         if(phaseAssistModeIndex == 0) {
             analyzerSummary += " | " + tr("phase off");
-        } else if(phaseAssistActiveCount > 0) {
-            analyzerSummary += " | " + tr("phase") + " " + juce::String(phaseAssistActiveCount) + " @"
-                               + juce::String(phaseAssistAverageStrength * 100.0f, 0) + "% +"
-                               + juce::String(phaseAssistAverageImprovement, 2);
+        } else if(phaseAssistModeIndex == 1) {
+            analyzerSummary += " | " + tr("Broad");
+        } else if(phaseAssistModeIndex == 2) {
+            analyzerSummary += " | " + tr("Cascade");
         } else {
-            analyzerSummary +=
-                phaseAssistModeIndex == 1 ? " | " + tr("phase broad armed") : " | " + tr("phase cascade armed");
+            analyzerSummary += " | " + tr("phase");
+        }
+
+        if(phaseAssistReadoutAvailable) {
+            analyzerSummary += " | " + formatSignedDelta(phaseAssistDelta);
         }
     }
     analysisStateValueLabel.setText(analyzerSummary, juce::dontSendNotification);

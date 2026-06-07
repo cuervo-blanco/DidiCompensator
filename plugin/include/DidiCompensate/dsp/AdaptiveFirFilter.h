@@ -41,6 +41,8 @@ public:
     [[nodiscard]] float getLearningProgress() const noexcept;
     [[nodiscard]] float getStrength() const noexcept;
     [[nodiscard]] float getMovement() const noexcept;
+    [[nodiscard]] float getBeforeCorrelation() const noexcept;
+    [[nodiscard]] float getAfterCorrelation() const noexcept;
 
 #ifdef UNIT_TESTING
 public:
@@ -58,6 +60,9 @@ private:
     void constrainCoefficientDeviation(std::vector<float>& coefficients) const;
     [[nodiscard]] float calculateDeviationNorm(const std::vector<float>& coefficients) const noexcept;
     [[nodiscard]] float calculateCoefficientGapNorm() const noexcept;
+    [[nodiscard]] float calculateCorrelation(const float* referenceSamples,
+                                             const float* measuredSamples,
+                                             int numSamples) const noexcept;
     void copyHistoryFromBlock(const std::vector<float>& extendedInput, int numSamples);
 
     double sampleRate {44100.0};
@@ -68,6 +73,8 @@ private:
     float smoothedWetDry {0.0f};
     bool gateOpen {false};
     bool learning {false};
+    float smoothedBeforeCorrelation {0.0f};
+    float smoothedAfterCorrelation {0.0f};
 
     std::vector<float> inputHistory;
     std::vector<float> dryInput;

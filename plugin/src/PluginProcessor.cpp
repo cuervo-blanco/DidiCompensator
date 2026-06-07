@@ -747,6 +747,8 @@ void AudioPluginAudioProcessor::resetUiState() noexcept
     uiState.phaseAssistActiveCount.store(0, std::memory_order_relaxed);
     uiState.phaseAssistAverageStrength.store(0.0f, std::memory_order_relaxed);
     uiState.phaseAssistAverageImprovement.store(0.0f, std::memory_order_relaxed);
+    uiState.phaseAssistAverageBeforeCorrelation.store(0.0f, std::memory_order_relaxed);
+    uiState.phaseAssistAverageAfterCorrelation.store(0.0f, std::memory_order_relaxed);
     uiState.adaptiveFirEnabled.store(false, std::memory_order_relaxed);
     uiState.adaptiveFirModeIndex.store(defaultAdaptiveFirModeIndex, std::memory_order_relaxed);
     uiState.adaptiveFirMix.store(0.35f, std::memory_order_relaxed);
@@ -756,6 +758,8 @@ void AudioPluginAudioProcessor::resetUiState() noexcept
     uiState.adaptiveFirLearningProgress.store(0.0f, std::memory_order_relaxed);
     uiState.adaptiveFirStrength.store(0.0f, std::memory_order_relaxed);
     uiState.adaptiveFirMovement.store(0.0f, std::memory_order_relaxed);
+    uiState.adaptiveFirBeforeCorrelation.store(0.0f, std::memory_order_relaxed);
+    uiState.adaptiveFirAfterCorrelation.store(0.0f, std::memory_order_relaxed);
     uiState.analysisPrimed.store(false, std::memory_order_relaxed);
     uiState.postCorrelationAvailable.store(false, std::memory_order_relaxed);
 
@@ -824,6 +828,10 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
                                       std::memory_order_relaxed);
     uiState.adaptiveFirMovement.store(compensationEnabled ? adaptiveFirFilter.getMovement() : 0.0f,
                                       std::memory_order_relaxed);
+    uiState.adaptiveFirBeforeCorrelation.store(compensationEnabled ? adaptiveFirFilter.getBeforeCorrelation() : 0.0f,
+                                               std::memory_order_relaxed);
+    uiState.adaptiveFirAfterCorrelation.store(compensationEnabled ? adaptiveFirFilter.getAfterCorrelation() : 0.0f,
+                                              std::memory_order_relaxed);
     uiState.analysisPrimed.store(delayEstimator.isAnalysisPrimed(), std::memory_order_relaxed);
 
     float minimumArrival = std::numeric_limits<float>::max();
@@ -834,6 +842,8 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
     auto phaseAssistActiveCount = 0;
     auto phaseAssistStrengthSum = 0.0f;
     auto phaseAssistImprovementSum = 0.0f;
+    auto phaseAssistBeforeCorrelationSum = 0.0f;
+    auto phaseAssistAfterCorrelationSum = 0.0f;
 
     for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
         auto& channelState = uiState.channels[static_cast<size_t>(channel)];
@@ -874,6 +884,9 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
                 phaseAssistActiveCount += phaseAssistActive ? 1 : 0;
                 phaseAssistStrengthSum += phaseAssistStages[static_cast<size_t>(channel)].getStrength();
                 phaseAssistImprovementSum += phaseAssistStages[static_cast<size_t>(channel)].getImprovement();
+                phaseAssistBeforeCorrelationSum +=
+                    phaseAssistStages[static_cast<size_t>(channel)].getBeforeCorrelation();
+                phaseAssistAfterCorrelationSum += phaseAssistStages[static_cast<size_t>(channel)].getAfterCorrelation();
             }
         } else {
             channelState.trackedLagSamples.store(0.0f, std::memory_order_relaxed);
@@ -907,6 +920,12 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
         std::memory_order_relaxed);
     uiState.phaseAssistAverageImprovement.store(
         measuredChannelCount > 0 ? phaseAssistImprovementSum / static_cast<float>(measuredChannelCount) : 0.0f,
+        std::memory_order_relaxed);
+    uiState.phaseAssistAverageBeforeCorrelation.store(
+        measuredChannelCount > 0 ? phaseAssistBeforeCorrelationSum / static_cast<float>(measuredChannelCount) : 0.0f,
+        std::memory_order_relaxed);
+    uiState.phaseAssistAverageAfterCorrelation.store(
+        measuredChannelCount > 0 ? phaseAssistAfterCorrelationSum / static_cast<float>(measuredChannelCount) : 0.0f,
         std::memory_order_relaxed);
 }
 

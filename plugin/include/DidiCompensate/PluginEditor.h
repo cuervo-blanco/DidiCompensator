@@ -131,6 +131,9 @@ private:
     juce::Rectangle<int> controlsCardBounds;
     juce::Rectangle<int> overviewCardBounds;
     juce::Rectangle<int> correlationMeterBounds;
+    juce::Rectangle<int> phaseAssistComparisonBounds;
+    juce::Rectangle<int> adaptiveFirComparisonBounds;
+    juce::Rectangle<int> adaptiveFirTelemetryBounds;
     std::array<juce::Rectangle<int>, channelDisplayCount> channelCardBounds;
     std::array<juce::Rectangle<int>, channelDisplayCount> channelCorrelationMeterBounds;
     std::vector<std::pair<juce::Component*, juce::String>> helpEntries;
@@ -147,6 +150,16 @@ private:
     std::array<float, channelDisplayCount> targetChannelCorrelations {};
     std::array<bool, channelDisplayCount> channelCorrelationSmoothingInitialized {};
     std::array<bool, channelDisplayCount> channelCorrelationAvailable {};
+    float smoothedPhaseAssistBeforeCorrelation {0.0f};
+    float smoothedPhaseAssistAfterCorrelation {0.0f};
+    float smoothedAdaptiveFirBeforeCorrelation {0.0f};
+    float smoothedAdaptiveFirAfterCorrelation {0.0f};
+    double smoothedAdaptiveFirLearningProgress {0.0};
+    double smoothedAdaptiveFirStrength {0.0};
+    double smoothedAdaptiveFirMovement {0.0};
+    bool analysisVisualsInitialized {false};
+    bool phaseAssistComparisonAvailable {false};
+    bool adaptiveFirComparisonAvailable {false};
     int lastVisibleChannelCount {0};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)

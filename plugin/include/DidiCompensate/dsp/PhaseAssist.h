@@ -26,6 +26,8 @@ public:
     [[nodiscard]] bool isActive() const noexcept;
     [[nodiscard]] float getStrength() const noexcept;
     [[nodiscard]] float getImprovement() const noexcept;
+    [[nodiscard]] float getBeforeCorrelation() const noexcept;
+    [[nodiscard]] float getAfterCorrelation() const noexcept;
 
 private:
     struct AllPassSection {
@@ -69,6 +71,8 @@ private:
     std::array<float, 2> smoothedTargetPhaseLagRad {0.0f, 0.0f};
     std::array<bool, 2> targetSectionActive {false, false};
     float smoothedImprovement {0.0f};
+    float smoothedBeforeCorrelation {0.0f};
+    float smoothedAfterCorrelation {0.0f};
 };
 
 } // namespace didi_compensate::dsp
