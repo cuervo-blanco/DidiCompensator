@@ -684,7 +684,9 @@ TEST_CASE("prepareToPlay maps the selected analysis window to compensation range
     CHECK(plugin.analysisWindowSize == 1024);
     CHECK(plugin.maxDelaySamples == 512);
 
-    plugin.analysisWindowParameter->store(0.0f, std::memory_order_relaxed);
+    auto* windowParameter = plugin.getValueTreeState().getParameter("analysisWindowSize");
+    REQUIRE(windowParameter != nullptr);
+    windowParameter->setValueNotifyingHost(0.0f);
     juce::AudioBuffer<float> buffer(2, samplesPerBlock);
     fillRamp(buffer);
     juce::MidiBuffer midi;
@@ -694,6 +696,43 @@ TEST_CASE("prepareToPlay maps the selected analysis window to compensation range
     CHECK(plugin.maxDelaySamples == 256);
     CHECK(plugin.getUiState().analysisWindowSamples.load(std::memory_order_relaxed) == 512);
     CHECK(plugin.getUiState().maxDelaySamples.load(std::memory_order_relaxed) == 256);
+}
+
+TEST_CASE("signal threshold eventually releases a held delay when the signal stays below threshold")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor plugin;
+
+    const int channels = 2;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+
+    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
+    juce::MidiBuffer midi;
+
+    for(int pass = 0; pass < 48; ++pass) {
+        writeImpulsePair(buffer, 28, 44);
+        plugin.processBlock(buffer, midi);
+    }
+
+    CHECK(plugin.delayHistory.targetDelaySamples[0] > 10.0f);
+    CHECK(plugin.getUiState().channels[1].estimateAccepted.load(std::memory_order_relaxed));
+
+    auto* thresholdParameter = plugin.getValueTreeState().getParameter("analysisThreshold");
+    REQUIRE(thresholdParameter != nullptr);
+    thresholdParameter->setValueNotifyingHost(1.0f);
+    for(int pass = 0; pass < 24; ++pass) {
+        writeImpulsePair(buffer, 28, 44);
+        plugin.processBlock(buffer, midi);
+    }
+
+    CHECK_FALSE(plugin.getUiState().channels[1].signalPresent.load(std::memory_order_relaxed));
+    CHECK_FALSE(plugin.getUiState().channels[1].estimateAccepted.load(std::memory_order_relaxed));
+    CHECK(plugin.delayHistory.targetDelaySamples[0] == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(plugin.delayHistory.targetDelaySamples[1] == doctest::Approx(0.0f).epsilon(EPS));
 }
 
 TEST_CASE("plugin state round-trips through JSON serialization")
@@ -1672,8 +1711,8 @@ TEST_CASE("createEditor constructs the dashboard safely")
 
     std::unique_ptr<juce::AudioProcessorEditor> editor(plugin.createEditor());
     REQUIRE(editor != nullptr);
-    CHECK(editor->getWidth() == 980);
-    CHECK(editor->getHeight() == 780);
+    CHECK(editor->getWidth() == 960);
+    CHECK(editor->getHeight() == 700);
 }
 
 TEST_CASE("createEditor expands for quad layouts")
@@ -1691,7 +1730,7 @@ TEST_CASE("createEditor expands for quad layouts")
 
     std::unique_ptr<juce::AudioProcessorEditor> editor(plugin.createEditor());
     REQUIRE(editor != nullptr);
-    CHECK(editor->getWidth() == 1160);
-    CHECK(editor->getHeight() == 900);
+    CHECK(editor->getWidth() == 1280);
+    CHECK(editor->getHeight() == 720);
 }
 } //namespace
