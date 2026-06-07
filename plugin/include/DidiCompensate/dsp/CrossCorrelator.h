@@ -44,6 +44,7 @@ public:
     void disableAnalysisForChannel(int channel);
     void pushBuffer(juce::AudioBuffer<float>* buffer);
     void updateDelayHistory();
+    void invalidateTracking();
     juce::Array<bool>* getActiveChannelsForAnalysis();
     [[nodiscard]] float estimateLagForChannel(int referenceChannel, int targetChannel, float* confidence = nullptr);
     [[nodiscard]] ChannelAnalysisState getChannelAnalysisState(int channel) const;
@@ -105,6 +106,7 @@ private:
     juce::Array<float> pendingConfidenceByChannel;
     juce::Array<float> pendingCoherenceByChannel;
     juce::Array<int> pendingRepeatCountByChannel;
+    juce::Array<int> belowThresholdHoldBlocksByChannel;
     juce::Array<bool> signalDetectedByChannel;
     juce::Array<bool> acceptedEstimateByChannel;
     juce::Array<bool> potentialPolarityInversionByChannel;
