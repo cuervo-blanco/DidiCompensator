@@ -17,6 +17,7 @@ namespace {
     constexpr float trackingBlendAmount = 0.35f;
     constexpr float immediateJumpThresholdSamples = 6.0f;
     constexpr float pendingLagToleranceSamples = 10.0f;
+    constexpr int releaseAfterLowSignalBlocks = 16;
 
     int getRequiredJumpConfirmations(float jumpMagnitudeSamples)
     {
@@ -67,6 +68,7 @@ void CrossCorrelator::setAnalysisSize(int newBlockSize, int windowSize, int chan
     pendingConfidenceByChannel.resize(inputChannelCount);
     pendingCoherenceByChannel.resize(inputChannelCount);
     pendingRepeatCountByChannel.resize(inputChannelCount);
+    belowThresholdHoldBlocksByChannel.resize(inputChannelCount);
     signalDetectedByChannel.resize(inputChannelCount);
     acceptedEstimateByChannel.resize(inputChannelCount);
     potentialPolarityInversionByChannel.resize(inputChannelCount);
@@ -116,6 +118,7 @@ void CrossCorrelator::clear()
         pendingConfidenceByChannel.set(channel, 0.0f);
         pendingCoherenceByChannel.set(channel, 0.0f);
         pendingRepeatCountByChannel.set(channel, 0);
+        belowThresholdHoldBlocksByChannel.set(channel, 0);
         signalDetectedByChannel.set(channel, false);
         acceptedEstimateByChannel.set(channel, false);
         potentialPolarityInversionByChannel.set(channel, false);
@@ -142,6 +145,11 @@ void CrossCorrelator::disableAnalysisForChannel(int channel)
 void CrossCorrelator::pushBuffer(juce::AudioBuffer<float>* buffer)
 {
     analysisBuffer.pushBuffer(buffer);
+}
+
+void CrossCorrelator::invalidateTracking()
+{
+    resetTrackingState();
 }
 
 juce::Array<bool>* CrossCorrelator::getActiveChannelsForAnalysis()
@@ -279,6 +287,7 @@ void CrossCorrelator::resetTrackingState()
     for(int channel = 0; channel < inputChannelCount; ++channel) {
         trackedLagInitializedByChannel.set(channel, false);
         committedLagSamples.set(channel, 0.0f);
+        belowThresholdHoldBlocksByChannel.set(channel, 0);
         clearPendingLagState(channel);
     }
 }
@@ -710,10 +719,24 @@ void CrossCorrelator::updateDelayHistory()
     lastPolarityCorrelationByChannel.set(referenceChannel, 1.0f);
     potentialPolarityInversionByChannel.set(referenceChannel, false);
     trackedLagInitializedByChannel.set(referenceChannel, false);
+    belowThresholdHoldBlocksByChannel.set(referenceChannel, 0);
     clearPendingLagState(referenceChannel);
 
     const auto referenceBuffer = analysisBuffer.copyLinearBuffer(referenceChannel);
     const auto* referenceSamples = referenceBuffer.getReadPointer(0);
+    const auto referenceSignalPresent = signalDetectedByChannel.getUnchecked(referenceChannel);
+
+    const auto clearMeasuredChannel = [this](int channel) {
+        committedLagSamples.set(channel, 0.0f);
+        lastConfidenceByChannel.set(channel, 0.0f);
+        lastCoherenceByChannel.set(channel, 0.0f);
+        acceptedEstimateByChannel.set(channel, false);
+        lastPolarityCorrelationByChannel.set(channel, 0.0f);
+        potentialPolarityInversionByChannel.set(channel, false);
+        trackedLagInitializedByChannel.set(channel, false);
+        belowThresholdHoldBlocksByChannel.set(channel, 0);
+        clearPendingLagState(channel);
+    };
 
     for(int channel = 0; channel < inputChannelCount; ++channel) {
         if(channel == referenceChannel) {
@@ -721,16 +744,28 @@ void CrossCorrelator::updateDelayHistory()
         }
 
         if(! activeChannelsForAnalysis.getUnchecked(channel)) {
-            committedLagSamples.set(channel, 0.0f);
-            lastConfidenceByChannel.set(channel, 0.0f);
-            lastCoherenceByChannel.set(channel, 0.0f);
-            acceptedEstimateByChannel.set(channel, false);
-            lastPolarityCorrelationByChannel.set(channel, 0.0f);
-            potentialPolarityInversionByChannel.set(channel, false);
-            trackedLagInitializedByChannel.set(channel, false);
-            clearPendingLagState(channel);
+            clearMeasuredChannel(channel);
             continue;
         }
+
+        if(! referenceSignalPresent || ! signalDetectedByChannel.getUnchecked(channel)) {
+            const auto heldBlocks = belowThresholdHoldBlocksByChannel.getUnchecked(channel) + 1;
+            belowThresholdHoldBlocksByChannel.set(channel, heldBlocks);
+
+            if(heldBlocks >= releaseAfterLowSignalBlocks) {
+                clearMeasuredChannel(channel);
+            } else {
+                acceptedEstimateByChannel.set(channel, false);
+                lastConfidenceByChannel.set(channel, 0.0f);
+                lastCoherenceByChannel.set(channel, 0.0f);
+                lastPolarityCorrelationByChannel.set(channel, 0.0f);
+                potentialPolarityInversionByChannel.set(channel, false);
+                clearPendingLagState(channel);
+            }
+            continue;
+        }
+
+        belowThresholdHoldBlocksByChannel.set(channel, 0);
 
         const auto estimate = stabilizeLagEstimate(channel, estimateLagGccPhat(referenceChannel, channel));
         lastConfidenceByChannel.set(channel, estimate.confidence);
