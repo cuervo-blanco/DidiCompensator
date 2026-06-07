@@ -211,11 +211,17 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
             parameterState.getRawParameterValue(getInvertChannelPolarityParameterId(channel));
     }
 
+    parameterState.addParameterListener("analysisWindowSize", this);
+    parameterState.addParameterListener("analysisThreshold", this);
+    parameterState.addParameterListener("minimumConfidence", this);
     resetUiState();
 }
 
 AudioPluginAudioProcessor::~AudioPluginAudioProcessor()
 {
+    parameterState.removeParameterListener("analysisWindowSize", this);
+    parameterState.removeParameterListener("analysisThreshold", this);
+    parameterState.removeParameterListener("minimumConfidence", this);
     delayLine.deallocate();
 }
 
@@ -291,7 +297,9 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
         phaseAssistStage.prepare(sampleRate, std::max(samplesPerBlock, 256));
     }
     adaptiveFirFilter.prepare(sampleRate, std::max(samplesPerBlock, 256));
+    analysisPipelineDirty.store(true, std::memory_order_relaxed);
     configureAnalysisPipeline(sampleRate, samplesPerBlock, maxInputChannels, true);
+    analysisPipelineDirty.store(false, std::memory_order_relaxed);
     publishUiState(compensationEnabledParameter == nullptr
                    || compensationEnabledParameter->load(std::memory_order_relaxed) >= 0.5f);
 }
@@ -331,8 +339,11 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     auto totalNumInputChannels = getTotalNumInputChannels();
     auto totalNumOutputChannels = getTotalNumOutputChannels();
 
-    configureAnalysisPipeline(
-        getSampleRate() > 0.0 ? getSampleRate() : 44100.0, expectedBlockSize, totalNumInputChannels, false);
+    const auto forcePipelineRefresh = analysisPipelineDirty.exchange(false, std::memory_order_relaxed);
+    configureAnalysisPipeline(getSampleRate() > 0.0 ? getSampleRate() : 44100.0,
+                              expectedBlockSize,
+                              totalNumInputChannels,
+                              forcePipelineRefresh);
 
     // this is here to avoid screaming feedback
     for(auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i) {
@@ -347,6 +358,10 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
 
     delayEstimator.pushBuffer(&buffer);
     delayLine.store(&buffer, 0);
+
+    if(trackingRefreshRequested.exchange(false, std::memory_order_relaxed)) {
+        delayEstimator.invalidateTracking();
+    }
 
     delayEstimator.updateDelayHistory();
 
@@ -575,12 +590,17 @@ void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeIn
                 auto restoredState = juce::ValueTree::fromXml(*xmlState);
                 migrateLegacyXmlAnalysisThreshold(restoredState);
                 parameterState.replaceState(restoredState);
+                analysisPipelineDirty.store(true, std::memory_order_relaxed);
                 return;
             }
         }
 
         DBG("State restore failed: " + jsonResult.getErrorMessage());
+        return;
     }
+
+    analysisPipelineDirty.store(true, std::memory_order_relaxed);
+    trackingRefreshRequested.store(true, std::memory_order_relaxed);
 }
 
 juce::AudioProcessorValueTreeState& AudioPluginAudioProcessor::getValueTreeState() noexcept
@@ -888,6 +908,20 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
     uiState.phaseAssistAverageImprovement.store(
         measuredChannelCount > 0 ? phaseAssistImprovementSum / static_cast<float>(measuredChannelCount) : 0.0f,
         std::memory_order_relaxed);
+}
+
+void AudioPluginAudioProcessor::parameterChanged(const juce::String& parameterID, float newValue)
+{
+    juce::ignoreUnused(newValue);
+
+    if(parameterID == "analysisWindowSize") {
+        analysisPipelineDirty.store(true, std::memory_order_relaxed);
+        return;
+    }
+
+    if(parameterID == "analysisThreshold" || parameterID == "minimumConfidence") {
+        trackingRefreshRequested.store(true, std::memory_order_relaxed);
+    }
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::createParameterLayout()
