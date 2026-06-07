@@ -14,7 +14,7 @@
 
 namespace didi_compensate {
 
-class AudioPluginAudioProcessor : public juce::AudioProcessor
+class AudioPluginAudioProcessor : public juce::AudioProcessor, private juce::AudioProcessorValueTreeState::Listener
 {
 public:
     static constexpr int maximumSupportedChannelCount = 4;
@@ -119,6 +119,7 @@ private:
     [[nodiscard]] bool isChannelPolarityInverted(int channel) const noexcept;
     void publishUiState(bool compensationEnabled) noexcept;
     void resetUiState() noexcept;
+    void parameterChanged(const juce::String& parameterID, float newValue) override;
 
     juce::AudioProcessorValueTreeState parameterState;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
@@ -135,6 +136,8 @@ private:
     int maxDelaySamples {2048};
     int interpolationSamples {96};
     int inputChannelCount {0};
+    std::atomic<bool> analysisPipelineDirty {true};
+    std::atomic<bool> trackingRefreshRequested {false};
 
     std::atomic<float>* compensationEnabledParameter {nullptr};
     std::atomic<float>* referenceChannelParameter {nullptr};
