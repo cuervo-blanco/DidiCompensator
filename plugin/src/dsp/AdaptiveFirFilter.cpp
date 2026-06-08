@@ -5,15 +5,39 @@
 
 namespace didi_compensate::dsp {
 namespace {
-    constexpr int requiredStableBlocks = 10;
     constexpr float mixSmoothingAmount = 0.18f;
-    constexpr float coefficientSmoothingAmount = 0.12f;
-    constexpr float normalizedStepSize = 0.0040f;
-    constexpr float leakageAmount = 0.0002f;
-    constexpr float maxDeviationNorm = 1.10f;
     constexpr float deviationActivityThreshold = 0.01f;
-    constexpr float errorClamp = 0.45f;
     constexpr float energyEpsilon = 1.0e-5f;
+
+    int getRequiredStableBlocks(float aggression) noexcept
+    {
+        return juce::roundToInt(juce::jmap(juce::jlimit(0.0f, 1.0f, aggression), 0.0f, 1.0f, 16.0f, 6.0f));
+    }
+
+    float getCoefficientSmoothingAmount(float aggression) noexcept
+    {
+        return juce::jmap(juce::jlimit(0.0f, 1.0f, aggression), 0.0f, 1.0f, 0.08f, 0.18f);
+    }
+
+    float getNormalizedStepSize(float aggression) noexcept
+    {
+        return juce::jmap(juce::jlimit(0.0f, 1.0f, aggression), 0.0f, 1.0f, 0.0015f, 0.0085f);
+    }
+
+    float getLeakageAmount(float aggression) noexcept
+    {
+        return juce::jmap(juce::jlimit(0.0f, 1.0f, aggression), 0.0f, 1.0f, 0.00045f, 0.00008f);
+    }
+
+    float getMaxDeviationNorm(float aggression) noexcept
+    {
+        return juce::jmap(juce::jlimit(0.0f, 1.0f, aggression), 0.0f, 1.0f, 0.45f, 1.35f);
+    }
+
+    float getErrorClamp(float aggression) noexcept
+    {
+        return juce::jmap(juce::jlimit(0.0f, 1.0f, aggression), 0.0f, 1.0f, 0.20f, 0.60f);
+    }
 } // namespace
 
 void AdaptiveFirFilter::prepare(double newSampleRate, int newMaximumBlockSize)
@@ -38,6 +62,7 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
                                      bool enabled,
                                      Mode mode,
                                      float wetDry,
+                                     float aggression,
                                      const GateState& gateState)
 {
     const auto numSamples = buffer.getNumSamples();
@@ -72,6 +97,9 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
     }
 
     const auto requestedWetDry = juce::jlimit(0.0f, 1.0f, wetDry);
+    currentAggression = juce::jlimit(0.0f, 1.0f, aggression);
+    currentRequiredStableBlocks = getRequiredStableBlocks(currentAggression);
+    currentMaxDeviationNorm = getMaxDeviationNorm(currentAggression);
     smoothedWetDry += mixSmoothingAmount * (requestedWetDry - smoothedWetDry);
 
     auto* targetSamples = buffer.getWritePointer(targetChannel);
@@ -103,16 +131,18 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
     }
 
     gateOpen = gateState.analysisPrimed && gateState.signalPresent && gateState.levelStable && gateState.lagLocked
-               && gateState.confidenceStable && gateState.correlationStable && gateState.coherenceStable
                && (! gateState.reverbHeavy);
 
-    if(mode == Mode::learn && gateOpen) {
-        stableBlockCount = std::min(stableBlockCount + 1, requiredStableBlocks * 4);
+    const auto updateSafe =
+        gateOpen && gateState.confidenceStable && gateState.correlationStable && gateState.coherenceStable;
+
+    if(gateOpen) {
+        stableBlockCount = std::min(stableBlockCount + 1, currentRequiredStableBlocks * 4);
     } else {
-        stableBlockCount = 0;
+        stableBlockCount = std::max(0, stableBlockCount - 1);
     }
 
-    learning = mode == Mode::learn && gateOpen && stableBlockCount >= requiredStableBlocks;
+    learning = mode == Mode::learn && updateSafe && stableBlockCount >= currentRequiredStableBlocks;
     if(learning) {
         updateLearnedCoefficients(referenceSamples, extendedInput, numSamples);
     }
@@ -121,8 +151,9 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
     copyHistoryFromBlock(extendedInput, numSamples);
 
     const auto afterCorrelation = calculateCorrelation(referenceSamples, targetSamples, numSamples);
-    smoothedBeforeCorrelation += coefficientSmoothingAmount * (beforeCorrelation - smoothedBeforeCorrelation);
-    smoothedAfterCorrelation += coefficientSmoothingAmount * (afterCorrelation - smoothedAfterCorrelation);
+    const auto telemetrySmoothing = getCoefficientSmoothingAmount(currentAggression);
+    smoothedBeforeCorrelation += telemetrySmoothing * (beforeCorrelation - smoothedBeforeCorrelation);
+    smoothedAfterCorrelation += telemetrySmoothing * (afterCorrelation - smoothedAfterCorrelation);
 }
 
 bool AdaptiveFirFilter::isActive() const noexcept
@@ -142,17 +173,26 @@ bool AdaptiveFirFilter::isGateOpen() const noexcept
 
 float AdaptiveFirFilter::getLearningProgress() const noexcept
 {
-    return juce::jlimit(0.0f, 1.0f, static_cast<float>(stableBlockCount) / static_cast<float>(requiredStableBlocks));
+    return juce::jlimit(0.0f,
+                        1.0f,
+                        static_cast<float>(stableBlockCount)
+                            / static_cast<float>(std::max(1, currentRequiredStableBlocks)));
+}
+
+float AdaptiveFirFilter::getSettledProgress() const noexcept
+{
+    const auto normalizedGap = juce::jlimit(0.0f, 1.0f, calculateCoefficientGapNorm() / currentMaxDeviationNorm);
+    return 1.0f - normalizedGap;
 }
 
 float AdaptiveFirFilter::getStrength() const noexcept
 {
-    return juce::jlimit(0.0f, 1.0f, calculateDeviationNorm(appliedCoefficients) / maxDeviationNorm);
+    return juce::jlimit(0.0f, 1.0f, calculateDeviationNorm(appliedCoefficients) / currentMaxDeviationNorm);
 }
 
 float AdaptiveFirFilter::getMovement() const noexcept
 {
-    return juce::jlimit(0.0f, 1.0f, calculateCoefficientGapNorm() / maxDeviationNorm);
+    return juce::jlimit(0.0f, 1.0f, calculateCoefficientGapNorm() / currentMaxDeviationNorm);
 }
 
 float AdaptiveFirFilter::getBeforeCorrelation() const noexcept
@@ -188,6 +228,9 @@ void AdaptiveFirFilter::resetRuntimeState()
     std::fill(filteredOutput.begin(), filteredOutput.end(), 0.0f);
     std::fill(extendedInput.begin(), extendedInput.end(), 0.0f);
     stableBlockCount = 0;
+    currentRequiredStableBlocks = 10;
+    currentAggression = 0.35f;
+    currentMaxDeviationNorm = getMaxDeviationNorm(currentAggression);
     smoothedWetDry = 0.0f;
     gateOpen = false;
     learning = false;
@@ -217,15 +260,18 @@ void AdaptiveFirFilter::updateLearnedCoefficients(const float* referenceSamples,
             energy += static_cast<double>(inputSample) * static_cast<double>(inputSample);
         }
 
-        const auto clippedError =
-            juce::jlimit(-errorClamp, errorClamp, referenceSamples[sample] - static_cast<float>(estimate));
-        const auto adaptationScale = normalizedStepSize * clippedError / static_cast<float>(energy);
+        const auto clippedError = juce::jlimit(-getErrorClamp(currentAggression),
+                                               getErrorClamp(currentAggression),
+                                               referenceSamples[sample] - static_cast<float>(estimate));
+        const auto adaptationScale =
+            getNormalizedStepSize(currentAggression) * clippedError / static_cast<float>(energy);
 
         for(int tap = 0; tap < tapCount; ++tap) {
             const auto inputSample = currentExtendedInput[static_cast<size_t>(baseIndex - tap)];
             learnedCoefficients[static_cast<size_t>(tap)] += adaptationScale * inputSample;
         }
 
+        const auto leakageAmount = getLeakageAmount(currentAggression);
         learnedCoefficients.front() += leakageAmount * (1.0f - learnedCoefficients.front());
         for(int tap = 1; tap < tapCount; ++tap) {
             learnedCoefficients[static_cast<size_t>(tap)] *= (1.0f - leakageAmount);
@@ -240,7 +286,7 @@ void AdaptiveFirFilter::smoothAppliedCoefficients()
     for(int tap = 0; tap < tapCount; ++tap) {
         auto& applied = appliedCoefficients[static_cast<size_t>(tap)];
         const auto learned = learnedCoefficients[static_cast<size_t>(tap)];
-        applied += coefficientSmoothingAmount * (learned - applied);
+        applied += getCoefficientSmoothingAmount(currentAggression) * (learned - applied);
     }
 
     constrainCoefficientDeviation(appliedCoefficients);
@@ -260,11 +306,11 @@ void AdaptiveFirFilter::constrainCoefficientDeviation(std::vector<float>& coeffi
     }
 
     const auto deviationNorm = std::sqrt(deviationNormSquared);
-    if(deviationNorm <= maxDeviationNorm || deviationNorm <= 1.0e-6f) {
+    if(deviationNorm <= currentMaxDeviationNorm || deviationNorm <= 1.0e-6f) {
         return;
     }
 
-    const auto scale = maxDeviationNorm / deviationNorm;
+    const auto scale = currentMaxDeviationNorm / deviationNorm;
     for(int tap = 0; tap < tapCount; ++tap) {
         const auto passthroughValue = tap == 0 ? 1.0f : 0.0f;
         auto& coefficient = coefficients[static_cast<size_t>(tap)];

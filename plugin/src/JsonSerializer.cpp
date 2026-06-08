@@ -8,7 +8,7 @@
 
 namespace didi_compensate {
 namespace {
-    constexpr int currentStateVersion = 2;
+    constexpr int currentStateVersion = 3;
     constexpr int maximumSerializedChannels = 4;
     constexpr float minimumAnalysisThresholdDb = -96.0f;
     constexpr float defaultAnalysisThresholdDb = -34.0f;
@@ -24,6 +24,7 @@ namespace {
     constexpr auto adaptiveFirEnabledId = "adaptiveFirEnabled";
     constexpr auto adaptiveFirModeId = "adaptiveFirMode";
     constexpr auto adaptiveFirMixId = "adaptiveFirMix";
+    constexpr auto adaptiveFirIntensityId = "adaptiveFirIntensity";
     constexpr auto stateVersionId = "stateVersion";
 
     float clampAnalysisThresholdDb(float value) noexcept
@@ -58,6 +59,7 @@ namespace {
         bool adaptiveFirEnabled {false};
         int adaptiveFirModeIndex {0};
         float adaptiveFirMix {0.35f};
+        float adaptiveFirIntensity {0.35f};
     };
 
     float readFloatParameter(const juce::AudioProcessorValueTreeState& parameters,
@@ -88,6 +90,7 @@ namespace {
         state.adaptiveFirEnabled = readFloatParameter(parameters, adaptiveFirEnabledId, 0.0f) >= 0.5f;
         state.adaptiveFirModeIndex = juce::roundToInt(readFloatParameter(parameters, adaptiveFirModeId, 0.0f));
         state.adaptiveFirMix = readFloatParameter(parameters, adaptiveFirMixId, 0.35f);
+        state.adaptiveFirIntensity = readFloatParameter(parameters, adaptiveFirIntensityId, 0.35f);
         return state;
     }
 
@@ -121,6 +124,7 @@ namespace {
         serializedState->setProperty("adaptiveFirEnabled", state.adaptiveFirEnabled);
         serializedState->setProperty("adaptiveFirModeIndex", state.adaptiveFirModeIndex);
         serializedState->setProperty("adaptiveFirMix", state.adaptiveFirMix);
+        serializedState->setProperty("adaptiveFirIntensity", state.adaptiveFirIntensity);
         return juce::var(serializedState.get());
     }
 
@@ -165,6 +169,8 @@ namespace {
         state.adaptiveFirEnabled = static_cast<bool>(readPropertyOrDefault(object, "adaptiveFirEnabled", false));
         state.adaptiveFirModeIndex = static_cast<int>(readPropertyOrDefault(object, "adaptiveFirModeIndex", 0));
         state.adaptiveFirMix = static_cast<float>(double(readPropertyOrDefault(object, "adaptiveFirMix", 0.35)));
+        state.adaptiveFirIntensity =
+            static_cast<float>(double(readPropertyOrDefault(object, "adaptiveFirIntensity", 0.35)));
         return juce::Result::ok();
     }
 
@@ -212,6 +218,7 @@ namespace {
         results.push_back(applyParameterValueIfPresent(
             parameters, adaptiveFirModeId, static_cast<float>(state.adaptiveFirModeIndex)));
         results.push_back(applyParameterValueIfPresent(parameters, adaptiveFirMixId, state.adaptiveFirMix));
+        results.push_back(applyParameterValueIfPresent(parameters, adaptiveFirIntensityId, state.adaptiveFirIntensity));
 
         for(const auto& result : results) {
             if(result.failed()) {

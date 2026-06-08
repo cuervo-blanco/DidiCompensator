@@ -589,6 +589,7 @@ TEST_CASE("constructor sets up cleaned parameter defaults")
     CHECK(plugin.adaptiveFirEnabledParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.adaptiveFirModeParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.adaptiveFirMixParameter->load(std::memory_order_relaxed) == doctest::Approx(0.35f).epsilon(EPS));
+    CHECK(plugin.adaptiveFirIntensityParameter->load(std::memory_order_relaxed) == doctest::Approx(0.35f).epsilon(EPS));
 }
 
 TEST_CASE("processor supports stereo and quad layouts but rejects three-channel layouts")
@@ -751,6 +752,7 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     sourcePlugin.adaptiveFirEnabledParameter->store(1.0f, std::memory_order_relaxed);
     sourcePlugin.adaptiveFirModeParameter->store(1.0f, std::memory_order_relaxed);
     sourcePlugin.adaptiveFirMixParameter->store(0.62f, std::memory_order_relaxed);
+    sourcePlugin.adaptiveFirIntensityParameter->store(0.81f, std::memory_order_relaxed);
 
     juce::MemoryBlock stateData;
     sourcePlugin.getStateInformation(stateData);
@@ -772,6 +774,7 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirEnabled"));
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirModeIndex"));
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirMix"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirIntensity"));
 
     didi_compensate::AudioPluginAudioProcessor restoredPlugin;
     restoredPlugin.setStateInformation(stateData.getData(), (int) stateData.getSize());
@@ -800,6 +803,8 @@ TEST_CASE("plugin state round-trips through JSON serialization")
           == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.adaptiveFirMixParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.62f).epsilon(EPS));
+    CHECK(restoredPlugin.adaptiveFirIntensityParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(0.81f).epsilon(EPS));
 }
 
 TEST_CASE("legacy JSON maps measured polarity fallback onto the remembered focus channel")
@@ -863,6 +868,7 @@ TEST_CASE("plugin state still restores from legacy XML")
     setLegacyValue("adaptiveFirEnabled", 1.0f);
     setLegacyValue("adaptiveFirMode", 1.0f);
     setLegacyValue("adaptiveFirMix", 0.57f);
+    setLegacyValue("adaptiveFirIntensity", 0.73f);
 
     juce::MemoryBlock legacyStateData;
     if(auto xmlState = legacyState.createXml()) {
@@ -894,6 +900,8 @@ TEST_CASE("plugin state still restores from legacy XML")
           == doctest::Approx(1.0f).epsilon(EPS));
     CHECK(restoredPlugin.adaptiveFirMixParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.57f).epsilon(EPS));
+    CHECK(restoredPlugin.adaptiveFirIntensityParameter->load(std::memory_order_relaxed)
+          == doctest::Approx(0.73f).epsilon(EPS));
 }
 
 TEST_CASE("processBlock preserves the dry input when compensation is disabled")
@@ -1519,8 +1527,7 @@ TEST_CASE("adaptive FIR learn mode improves a mild reference tone mismatch")
     CHECK(pluginWithAdaptive.getUiState().adaptiveFirEnabled.load(std::memory_order_relaxed));
     CHECK(pluginWithAdaptive.getUiState().adaptiveFirActive.load(std::memory_order_relaxed));
     CHECK(pluginWithAdaptive.getUiState().adaptiveFirLearning.load(std::memory_order_relaxed));
-    CHECK(pluginWithAdaptive.getUiState().adaptiveFirStrength.load(std::memory_order_relaxed) > 0.01f);
-    CHECK(pluginWithAdaptive.getUiState().adaptiveFirMovement.load(std::memory_order_relaxed) >= 0.0f);
+    CHECK(pluginWithAdaptive.getUiState().adaptiveFirSettledProgress.load(std::memory_order_relaxed) >= 0.0f);
     CHECK(averageDifferenceWithAdaptive < averageDifferenceWithoutAdaptive - 0.01f);
     CHECK(averageCorrelationWithAdaptive > averageCorrelationWithoutAdaptive + 0.01f);
 }
@@ -1688,7 +1695,7 @@ TEST_CASE("phase assist and adaptive FIR remain conservative in a production-sty
     CHECK(assistedMetrics.averageGainMatchedDifference <= alignedOnlyMetrics.averageGainMatchedDifference * 1.05f);
     CHECK(assistedMetrics.averageResidualSkewSamples <= alignedOnlyMetrics.averageResidualSkewSamples * 1.10f);
 
-    const auto adaptiveStrength = assistedPlugin.getUiState().adaptiveFirStrength.load(std::memory_order_relaxed);
+    const auto adaptiveSettled = assistedPlugin.getUiState().adaptiveFirSettledProgress.load(std::memory_order_relaxed);
     const auto learningProgress =
         assistedPlugin.getUiState().adaptiveFirLearningProgress.load(std::memory_order_relaxed);
     const auto phaseStrength = assistedPlugin.getUiState().phaseAssistAverageStrength.load(std::memory_order_relaxed);
@@ -1700,8 +1707,8 @@ TEST_CASE("phase assist and adaptive FIR remain conservative in a production-sty
         assistedPlugin.getUiState().adaptiveFirBeforeCorrelation.load(std::memory_order_relaxed);
     const auto adaptiveAfter = assistedPlugin.getUiState().adaptiveFirAfterCorrelation.load(std::memory_order_relaxed);
 
-    CHECK(adaptiveStrength >= 0.0f);
-    CHECK(adaptiveStrength <= 1.0f);
+    CHECK(adaptiveSettled >= 0.0f);
+    CHECK(adaptiveSettled <= 1.0f);
     CHECK(learningProgress >= 0.0f);
     CHECK(learningProgress <= 1.0f);
     CHECK(phaseStrength >= 0.0f);

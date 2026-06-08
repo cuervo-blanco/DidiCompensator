@@ -145,9 +145,10 @@ namespace {
             return TRANS("Turns delay compensation on or off. When bypassed, the plugin still analyzes but stops "
                          "adding alignment delay.");
         }
-        if(key == "help.analyzer") {
-            return TRANS("The analyzer always runs in the reverb-robust tracking mode now. It favors the direct sound "
-                         "and tries not to jump toward strong reflections or wet tails.");
+        if(key == "help.phaseAssist.status") {
+            return TRANS("Phase Assist compares correlation before the phase-assist stage and after it. The grey "
+                         "marker is before the all-pass correction, and the colored marker is after it. If the "
+                         "colored marker moves to the right, Phase Assist helped.");
         }
         if(key == "help.phaseAssist") {
             return TRANS("Phase Assist is the optional post-delay phase correction stage. Broad uses one gentle "
@@ -155,9 +156,8 @@ namespace {
                          "residual phase mismatch. Off leaves the signal untouched after delay alignment.");
         }
         if(key == "help.adaptiveFir.toggle") {
-            return TRANS("Enables the optional post-alignment adaptive FIR matcher. Watch its progress and strength in "
-                         "the Adaptive FIR tile: progress shows how close it is to learning-ready, while strength "
-                         "shows how far the current filter has moved away from passthrough.");
+            return TRANS("Enables the optional post-alignment adaptive FIR matcher. The Adaptive FIR tile compares "
+                         "correlation before this stage and after it, so you can judge whether the FIR is helping.");
         }
         if(key == "help.referenceChannel") {
             return TRANS("Selects which input path acts as the timing anchor. All other paths are delay-compensated "
@@ -165,8 +165,8 @@ namespace {
         }
         if(key == "help.adaptiveFir.mode") {
             return TRANS("Learn updates the FIR only during stable, high-confidence sections. Freeze stops learning "
-                         "and holds the current filter shape. The Adaptive FIR tile reports warmup progress, current "
-                         "shape, and how much the filter is still moving before it settles.");
+                         "and holds the current filter shape. Ready shows how close the learner is to engaging, and "
+                         "Settled shows how close it is to stopping its motion so you can freeze it safely.");
         }
         if(key == "help.analysisWindow") {
             return TRANS("How much audio the analyzer uses at once. Larger windows are more robust and allow larger "
@@ -188,6 +188,11 @@ namespace {
             return TRANS("Wet/dry balance for the adaptive FIR stage. Lower values keep the correction subtle, while "
                          "higher values make the learned match more audible.");
         }
+        if(key == "help.adaptiveFir.intensity") {
+            return TRANS("Controls how hard the adaptive FIR is allowed to learn. Softer settings learn more gently "
+                         "and stay closer to the original mic, while more aggressive settings learn faster and allow "
+                         "stronger correction.");
+        }
         if(key == "help.range") {
             return TRANS("The largest delay the plugin can correct with the current analysis window. Smaller analysis "
                          "windows reduce this range.");
@@ -201,9 +206,9 @@ namespace {
                          "should settle near zero.");
         }
         if(key == "help.adaptiveFir.status") {
-            return TRANS("Adaptive FIR status. Warmup shows how close the learner is to engaging, shape shows how far "
-                         "the current filter has moved away from dry passthrough, and move shows how much the learned "
-                         "filter is still changing before it settles enough to freeze.");
+            return TRANS("Adaptive FIR compares correlation before the FIR stage and after it. Ready shows how much "
+                         "stable material has accumulated for learning, and Settled shows how close the filter is to "
+                         "stopping its movement so it is safe to freeze.");
         }
         if(key == "help.correlationSummary") {
             return TRANS("Shows the weakest post-compensation correlation across all measured paths. Closer to +1 "
@@ -443,6 +448,16 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
     };
 
+    adaptiveFirIntensityLabel.setText("Adaptive strength", juce::dontSendNotification);
+    configureLabel(adaptiveFirIntensityLabel, 13.0f, true);
+    configureSlider(adaptiveFirIntensitySlider, " %");
+    adaptiveFirIntensitySlider.textFromValueFunction = [](double value) {
+        return juce::String(value * 100.0, 0) + " %";
+    };
+    adaptiveFirIntensitySlider.valueFromTextFunction = [](const juce::String& text) {
+        return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
+    };
+
     maxRangeLabel.setText("Compensation range", juce::dontSendNotification);
     configureLabel(maxRangeLabel, 13.0f, true);
     configureValueLabel(maxRangeValueLabel, 14.0f);
@@ -464,13 +479,13 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     configureLabel(outputSkewTitleLabel, 13.0f, true);
     configureValueLabel(outputSkewValueLabel, 14.0f);
 
-    analysisStateTitleLabel.setText("Analyzer", juce::dontSendNotification);
+    analysisStateTitleLabel.setText("Phase Assist", juce::dontSendNotification);
     configureLabel(analysisStateTitleLabel, 13.0f, true);
-    configureValueLabel(analysisStateValueLabel, 15.0f);
+    configureValueLabel(analysisStateValueLabel, 13.5f);
 
     sampleRateTitleLabel.setText("Adaptive FIR", juce::dontSendNotification);
     configureLabel(sampleRateTitleLabel, 13.0f, true);
-    configureValueLabel(sampleRateValueLabel, 15.0f);
+    configureValueLabel(sampleRateValueLabel, 13.5f);
 
     polarityStateTitleLabel.setText("Polarity summary", juce::dontSendNotification);
     configureLabel(polarityStateTitleLabel, 13.0f, true);
@@ -491,6 +506,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(analysisThresholdLabel);
     addAndMakeVisible(minimumConfidenceLabel);
     addAndMakeVisible(adaptiveFirMixLabel);
+    addAndMakeVisible(adaptiveFirIntensityLabel);
     addAndMakeVisible(maxRangeLabel);
     addAndMakeVisible(maxRangeValueLabel);
     addAndMakeVisible(helpHeaderLabel);
@@ -516,6 +532,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(minimumConfidenceSlider);
     addAndMakeVisible(minimumConfidenceGuideLabel);
     addAndMakeVisible(adaptiveFirMixSlider);
+    addAndMakeVisible(adaptiveFirIntensitySlider);
 
     currentHelpText = getDefaultHelpText();
     helpValueLabel.setText(currentHelpText, juce::dontSendNotification);
@@ -613,7 +630,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     };
 
     addSharedHelp("help.compensation", compensationToggle, statusLabel);
-    addSharedHelp("help.analyzer", analysisStateTitleLabel, analysisStateValueLabel);
+    addSharedHelp("help.phaseAssist.status", analysisStateTitleLabel, analysisStateValueLabel);
     addSharedHelp("help.phaseAssist", phaseAssistLabel, phaseAssistBox);
     addSharedHelp("help.adaptiveFir.toggle", adaptiveFirToggle);
     addSharedHelp("help.referenceChannel", referenceChannelLabel, referenceChannelBox);
@@ -623,6 +640,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addSharedHelp("help.threshold", analysisThresholdLabel, analysisThresholdSlider);
     addSharedHelp("help.confidenceFloor", minimumConfidenceLabel, minimumConfidenceSlider, minimumConfidenceGuideLabel);
     addSharedHelp("help.adaptiveFir.mix", adaptiveFirMixLabel, adaptiveFirMixSlider);
+    addSharedHelp("help.adaptiveFir.intensity", adaptiveFirIntensityLabel, adaptiveFirIntensitySlider);
     addSharedHelp("help.range", maxRangeLabel, maxRangeValueLabel);
     addSharedHelp("help.addedDelay", addedDelayTitleLabel, addedDelayValueLabel);
     addSharedHelp("help.outputSkew", outputSkewTitleLabel, outputSkewValueLabel);
@@ -644,6 +662,8 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     minimumConfidenceAttachment =
         std::make_unique<SliderAttachment>(parameters, "minimumConfidence", minimumConfidenceSlider);
     adaptiveFirMixAttachment = std::make_unique<SliderAttachment>(parameters, "adaptiveFirMix", adaptiveFirMixSlider);
+    adaptiveFirIntensityAttachment =
+        std::make_unique<SliderAttachment>(parameters, "adaptiveFirIntensity", adaptiveFirIntensitySlider);
 
     applyTranslations();
     lastVisibleChannelCount = getVisibleChannelCount();
@@ -681,12 +701,13 @@ void AudioPluginAudioProcessorEditor::applyTranslations()
     minimumConfidenceLabel.setText(TRANS("Confidence floor"), juce::dontSendNotification);
     minimumConfidenceGuideLabel.setText(TRANS("Reacts sooner  <->  Waits longer"), juce::dontSendNotification);
     adaptiveFirMixLabel.setText(TRANS("Adaptive mix"), juce::dontSendNotification);
+    adaptiveFirIntensityLabel.setText(TRANS("Adaptive strength"), juce::dontSendNotification);
     maxRangeLabel.setText(TRANS("Compensation range"), juce::dontSendNotification);
     helpHeaderLabel.setText(TRANS("Quick guide"), juce::dontSendNotification);
     overviewHeaderLabel.setText(TRANS("Alignment Overview"), juce::dontSendNotification);
     addedDelayTitleLabel.setText(TRANS("Added delay"), juce::dontSendNotification);
     outputSkewTitleLabel.setText(TRANS("Output skew"), juce::dontSendNotification);
-    analysisStateTitleLabel.setText(TRANS("Analyzer"), juce::dontSendNotification);
+    analysisStateTitleLabel.setText(TRANS("Phase Assist"), juce::dontSendNotification);
     sampleRateTitleLabel.setText(TRANS("Adaptive FIR"), juce::dontSendNotification);
     polarityStateTitleLabel.setText(TRANS("Polarity summary"), juce::dontSendNotification);
     correlationTitleLabel.setText(TRANS("Worst correlation (post)"), juce::dontSendNotification);
@@ -796,32 +817,29 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
 
     if(! adaptiveFirTelemetryBounds.isEmpty()) {
         auto telemetryBounds = adaptiveFirTelemetryBounds;
-        constexpr auto gap = 6;
-        const auto sectionWidth = std::max(1, (telemetryBounds.getWidth() - (2 * gap)) / 3);
+        constexpr auto gap = 8;
+        const auto sectionWidth = std::max(1, (telemetryBounds.getWidth() - gap) / 2);
         auto learningBounds = telemetryBounds.removeFromLeft(sectionWidth);
         telemetryBounds.removeFromLeft(gap);
-        auto shapeBounds = telemetryBounds.removeFromLeft(sectionWidth);
-        telemetryBounds.removeFromLeft(gap);
-        auto moveBounds = telemetryBounds;
+        auto settledBounds = telemetryBounds;
+        const auto adaptiveTelemetryActive = adaptiveFirComparisonAvailable;
 
         drawMetricChip(g,
                        learningBounds,
-                       juce::translate("Warmup"),
-                       juce::String(smoothedAdaptiveFirLearningProgress * 100.0, 0) + "%",
-                       smoothedAdaptiveFirLearningProgress,
-                       juce::Colour::fromRGB(90, 166, 242));
+                       juce::translate("Ready"),
+                       adaptiveTelemetryActive ? juce::String(smoothedAdaptiveFirLearningProgress * 100.0, 0) + "%"
+                                               : juce::String("--"),
+                       adaptiveTelemetryActive ? smoothedAdaptiveFirLearningProgress : 0.0,
+                       adaptiveTelemetryActive ? juce::Colour::fromRGB(90, 166, 242)
+                                               : juce::Colour::fromRGB(140, 155, 161));
         drawMetricChip(g,
-                       shapeBounds,
-                       juce::translate("Effect"),
-                       juce::String(smoothedAdaptiveFirStrength * 100.0, 0) + "%",
-                       smoothedAdaptiveFirStrength,
-                       juce::Colour::fromRGB(92, 198, 164));
-        drawMetricChip(g,
-                       moveBounds,
-                       juce::translate("Changing"),
-                       juce::String(smoothedAdaptiveFirMovement * 100.0, 0) + "%",
-                       smoothedAdaptiveFirMovement,
-                       juce::Colour::fromRGB(242, 189, 87));
+                       settledBounds,
+                       juce::translate("Settled"),
+                       adaptiveTelemetryActive ? juce::String(smoothedAdaptiveFirSettledProgress * 100.0, 0) + "%"
+                                               : juce::String("--"),
+                       adaptiveTelemetryActive ? smoothedAdaptiveFirSettledProgress : 0.0,
+                       adaptiveTelemetryActive ? juce::Colour::fromRGB(92, 198, 164)
+                                               : juce::Colour::fromRGB(140, 155, 161));
     }
 
     const auto drawCorrelationMeter =
@@ -1055,8 +1073,11 @@ void AudioPluginAudioProcessorEditor::resized()
     minimumConfidenceLabel.setBounds(controlsBounds.removeFromTop(13));
     minimumConfidenceSlider.setBounds(controlsBounds.removeFromTop(26));
     minimumConfidenceGuideLabel.setBounds(controlsBounds.removeFromTop(13));
+    controlsBounds.removeFromTop(4);
     adaptiveFirMixLabel.setBounds(controlsBounds.removeFromTop(13));
     adaptiveFirMixSlider.setBounds(controlsBounds.removeFromTop(26));
+    adaptiveFirIntensityLabel.setBounds(controlsBounds.removeFromTop(13));
+    adaptiveFirIntensitySlider.setBounds(controlsBounds.removeFromTop(26));
     controlsBounds.removeFromTop(6);
     helpHeaderLabel.setBounds(controlsBounds.removeFromTop(16));
     controlsBounds.removeFromTop(4);
@@ -1340,8 +1361,7 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto phaseAssistAverageAfterCorrelation =
         state.phaseAssistAverageAfterCorrelation.load(std::memory_order_relaxed);
     const auto adaptiveFirLearningProgress = state.adaptiveFirLearningProgress.load(std::memory_order_relaxed);
-    const auto adaptiveFirStrength = state.adaptiveFirStrength.load(std::memory_order_relaxed);
-    const auto adaptiveFirMovement = state.adaptiveFirMovement.load(std::memory_order_relaxed);
+    const auto adaptiveFirSettledProgress = state.adaptiveFirSettledProgress.load(std::memory_order_relaxed);
     const auto adaptiveFirBeforeCorrelation = state.adaptiveFirBeforeCorrelation.load(std::memory_order_relaxed);
     const auto adaptiveFirAfterCorrelation = state.adaptiveFirAfterCorrelation.load(std::memory_order_relaxed);
     const auto framesPerSecond = getSelectedFramesPerSecond();
@@ -1375,8 +1395,6 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     auto anySignal = false;
     auto anyAcceptedEstimate = false;
     auto measuredChannelCount = 0;
-    auto lockedMeasuredChannelCount = 0;
-    auto phaseAssistActiveCount = 0;
     auto inverseWarningCount = 0;
     auto inverseCorrectedCount = 0;
     auto manualInvertCount = 0;
@@ -1429,14 +1447,11 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
             channelState.postCorrelationAvailable.load(std::memory_order_relaxed);
         const auto polarityInvertEnabled = channelState.polarityInvertEnabled.load(std::memory_order_relaxed);
         const auto potentialPolarityInversion = channelState.potentialPolarityInversion.load(std::memory_order_relaxed);
-        const auto channelPhaseAssistActive = channelState.phaseAssistActive.load(std::memory_order_relaxed);
 
         if(channel != referenceChannel) {
             ++measuredChannelCount;
             anySignal = anySignal || signalPresent;
             anyAcceptedEstimate = anyAcceptedEstimate || estimateAccepted;
-            lockedMeasuredChannelCount += estimateAccepted ? 1 : 0;
-            phaseAssistActiveCount += channelPhaseAssistActive ? 1 : 0;
         }
 
         if(channel == referenceChannel) {
@@ -1621,104 +1636,101 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     }
 
     const auto phaseAssistReadoutAvailable =
-        phaseAssistModeIndex != 0
-        && (phaseAssistActiveCount > 0 || anyAcceptedEstimate || std::abs(phaseAssistAverageBeforeCorrelation) > 0.001f
-            || std::abs(phaseAssistAverageAfterCorrelation) > 0.001f);
-    const auto adaptiveFirReadoutAvailable =
-        adaptiveFirEnabled
-        && (adaptiveFirGateOpen || adaptiveFirActive || adaptiveFirLearningProgress > 0.0f
-            || std::abs(adaptiveFirBeforeCorrelation) > 0.001f || std::abs(adaptiveFirAfterCorrelation) > 0.001f);
-    const auto phaseAssistDelta =
-        phaseAssistReadoutAvailable ? phaseAssistAverageAfterCorrelation - phaseAssistAverageBeforeCorrelation : 0.0f;
-    const auto adaptiveFirDelta =
-        adaptiveFirReadoutAvailable ? adaptiveFirAfterCorrelation - adaptiveFirBeforeCorrelation : 0.0f;
-
+        compensationEnabled && phaseAssistModeIndex != 0 && anySignal && anyAcceptedEstimate;
+    const auto adaptiveFirReadoutAvailable = compensationEnabled && adaptiveFirEnabled && anySignal
+                                             && (adaptiveFirGateOpen || adaptiveFirActive || adaptiveFirLearning);
     if(! analysisVisualsInitialized) {
         smoothedPhaseAssistBeforeCorrelation = phaseAssistReadoutAvailable ? phaseAssistAverageBeforeCorrelation : 0.0f;
         smoothedPhaseAssistAfterCorrelation = phaseAssistReadoutAvailable ? phaseAssistAverageAfterCorrelation : 0.0f;
         smoothedAdaptiveFirBeforeCorrelation = adaptiveFirReadoutAvailable ? adaptiveFirBeforeCorrelation : 0.0f;
         smoothedAdaptiveFirAfterCorrelation = adaptiveFirReadoutAvailable ? adaptiveFirAfterCorrelation : 0.0f;
-        smoothedAdaptiveFirLearningProgress = adaptiveFirEnabled ? adaptiveFirLearningProgress : 0.0;
-        smoothedAdaptiveFirStrength = adaptiveFirEnabled ? adaptiveFirStrength : 0.0;
-        smoothedAdaptiveFirMovement = adaptiveFirEnabled ? adaptiveFirMovement : 0.0;
+        smoothedAdaptiveFirLearningProgress = adaptiveFirReadoutAvailable ? adaptiveFirLearningProgress : 0.0;
+        smoothedAdaptiveFirSettledProgress = adaptiveFirReadoutAvailable ? adaptiveFirSettledProgress : 0.0;
         analysisVisualsInitialized = true;
     } else {
         constexpr auto comparisonSmoothing = 0.18f;
-        constexpr auto telemetrySmoothing = 0.16;
-        smoothedPhaseAssistBeforeCorrelation +=
-            comparisonSmoothing
-            * ((phaseAssistReadoutAvailable ? phaseAssistAverageBeforeCorrelation : 0.0f)
-               - smoothedPhaseAssistBeforeCorrelation);
-        smoothedPhaseAssistAfterCorrelation +=
-            comparisonSmoothing
-            * ((phaseAssistReadoutAvailable ? phaseAssistAverageAfterCorrelation : 0.0f)
-               - smoothedPhaseAssistAfterCorrelation);
-        smoothedAdaptiveFirBeforeCorrelation += comparisonSmoothing
-                                                * ((adaptiveFirReadoutAvailable ? adaptiveFirBeforeCorrelation : 0.0f)
-                                                   - smoothedAdaptiveFirBeforeCorrelation);
-        smoothedAdaptiveFirAfterCorrelation += comparisonSmoothing
-                                               * ((adaptiveFirReadoutAvailable ? adaptiveFirAfterCorrelation : 0.0f)
-                                                  - smoothedAdaptiveFirAfterCorrelation);
-        smoothedAdaptiveFirLearningProgress +=
-            telemetrySmoothing
-            * ((adaptiveFirEnabled ? adaptiveFirLearningProgress : 0.0f) - smoothedAdaptiveFirLearningProgress);
-        smoothedAdaptiveFirStrength +=
-            telemetrySmoothing * ((adaptiveFirEnabled ? adaptiveFirStrength : 0.0f) - smoothedAdaptiveFirStrength);
-        smoothedAdaptiveFirMovement +=
-            telemetrySmoothing * ((adaptiveFirEnabled ? adaptiveFirMovement : 0.0f) - smoothedAdaptiveFirMovement);
+        constexpr auto telemetrySmoothing = 0.10;
+        if(phaseAssistReadoutAvailable) {
+            smoothedPhaseAssistBeforeCorrelation +=
+                comparisonSmoothing * (phaseAssistAverageBeforeCorrelation - smoothedPhaseAssistBeforeCorrelation);
+            smoothedPhaseAssistAfterCorrelation +=
+                comparisonSmoothing * (phaseAssistAverageAfterCorrelation - smoothedPhaseAssistAfterCorrelation);
+        }
+        if(adaptiveFirReadoutAvailable) {
+            smoothedAdaptiveFirBeforeCorrelation +=
+                comparisonSmoothing * (adaptiveFirBeforeCorrelation - smoothedAdaptiveFirBeforeCorrelation);
+            smoothedAdaptiveFirAfterCorrelation +=
+                comparisonSmoothing * (adaptiveFirAfterCorrelation - smoothedAdaptiveFirAfterCorrelation);
+            smoothedAdaptiveFirLearningProgress +=
+                telemetrySmoothing * (adaptiveFirLearningProgress - smoothedAdaptiveFirLearningProgress);
+            smoothedAdaptiveFirSettledProgress +=
+                telemetrySmoothing * (adaptiveFirSettledProgress - smoothedAdaptiveFirSettledProgress);
+        }
     }
     phaseAssistComparisonAvailable = phaseAssistReadoutAvailable;
     adaptiveFirComparisonAvailable = adaptiveFirReadoutAvailable;
 
+    const auto formatStageCorrelationReadout = [&formatSignedDelta](const juce::String& beforeLabel,
+                                                                    const juce::String& afterLabel,
+                                                                    float beforeValue,
+                                                                    float afterValue) {
+        return beforeLabel + " " + juce::String(beforeValue, 2) + " -> " + afterLabel + " "
+               + juce::String(afterValue, 2) + " (" + formatSignedDelta(afterValue - beforeValue) + ")";
+    };
+
+    juce::String nextAdaptiveFirText;
+    juce::String nextPhaseAssistSummary;
+
     if(! adaptiveFirEnabled) {
-        adaptiveFirText = tr("Off");
+        nextAdaptiveFirText = tr("Off");
+    } else if(! adaptiveFirReadoutAvailable) {
+        nextAdaptiveFirText = tr("Idle");
     } else if(adaptiveFirModeIndex == 0) {
-        if(adaptiveFirLearning) {
-            adaptiveFirText = tr("Learning") + " " + juce::String(adaptiveFirLearningProgress * 100.0f, 0) + "% | "
-                              + formatSignedDelta(adaptiveFirDelta);
-        } else if(adaptiveFirGateOpen) {
-            adaptiveFirText = tr("Warmup") + " " + juce::String(adaptiveFirLearningProgress * 100.0f, 0) + "% | "
-                              + formatSignedDelta(adaptiveFirDelta);
-        } else {
-            adaptiveFirText = tr("Hold") + " | " + formatSignedDelta(adaptiveFirDelta);
-        }
+        nextAdaptiveFirText = (adaptiveFirLearning ? tr("Learning") : tr("Ready")) + " | "
+                              + formatStageCorrelationReadout(tr("Before FIR"),
+                                                              tr("After FIR"),
+                                                              smoothedAdaptiveFirBeforeCorrelation,
+                                                              smoothedAdaptiveFirAfterCorrelation);
     } else {
-        adaptiveFirText =
-            adaptiveFirActive
-                ? tr("Frozen") + " | " + formatSignedDelta(adaptiveFirDelta)
-                : tr("Frozen idle")
-                      + (adaptiveFirReadoutAvailable ? " | " + formatSignedDelta(adaptiveFirDelta) : juce::String());
+        nextAdaptiveFirText = tr(adaptiveFirActive ? "Frozen" : "Freeze ready") + " | "
+                              + formatStageCorrelationReadout(tr("Before FIR"),
+                                                              tr("After FIR"),
+                                                              smoothedAdaptiveFirBeforeCorrelation,
+                                                              smoothedAdaptiveFirAfterCorrelation);
     }
+
+    if(phaseAssistModeIndex == 0) {
+        nextPhaseAssistSummary = tr("Off");
+    } else if(! analysisPrimed) {
+        nextPhaseAssistSummary = tr("Gathering history");
+    } else if(! phaseAssistReadoutAvailable) {
+        nextPhaseAssistSummary = tr("Need stable signal");
+    } else {
+        const auto modeLabel = phaseAssistModeIndex == 1 ? tr("Broad") : tr("Cascade");
+        nextPhaseAssistSummary = modeLabel + " | "
+                                 + formatStageCorrelationReadout(tr("Before assist"),
+                                                                 tr("After assist"),
+                                                                 smoothedPhaseAssistBeforeCorrelation,
+                                                                 smoothedPhaseAssistAfterCorrelation);
+    }
+
+    const auto shouldRefreshAnalysisText = displayedAdaptiveFirSummary.isEmpty()
+                                           || displayedPhaseAssistSummary.isEmpty()
+                                           || (++analysisTextThrottleCounter >= 6);
+    if(shouldRefreshAnalysisText) {
+        analysisTextThrottleCounter = 0;
+        displayedAdaptiveFirSummary = nextAdaptiveFirText;
+        displayedPhaseAssistSummary = nextPhaseAssistSummary;
+    }
+
+    adaptiveFirText = displayedAdaptiveFirSummary;
 
     statusLabel.setColour(juce::Label::textColourId, statusColour.brighter(0.8f));
     addedDelayValueLabel.setText(formatDelayWithFrames(maximumAppliedDelay, sampleRate, framesPerSecond, 2),
                                  juce::dontSendNotification);
     outputSkewValueLabel.setText(formatSamplesAndMilliseconds(alignmentError, sampleRate, 2),
                                  juce::dontSendNotification);
-    juce::String analyzerSummary;
-    if(! analysisPrimed) {
-        analyzerSummary = tr("Gathering history");
-    } else {
-        analyzerSummary = measuredChannelCount > 0 ? tr("Locked") + " " + juce::String(lockedMeasuredChannelCount) + "/"
-                                                         + juce::String(measuredChannelCount)
-                                                   : tr("No measured path");
-        analyzerSummary += " | " + tr("floor") + " " + juce::String(minimumConfidence * 100.0f, 0) + "%";
-
-        if(phaseAssistModeIndex == 0) {
-            analyzerSummary += " | " + tr("phase off");
-        } else if(phaseAssistModeIndex == 1) {
-            analyzerSummary += " | " + tr("Broad");
-        } else if(phaseAssistModeIndex == 2) {
-            analyzerSummary += " | " + tr("Cascade");
-        } else {
-            analyzerSummary += " | " + tr("phase");
-        }
-
-        if(phaseAssistReadoutAvailable) {
-            analyzerSummary += " | " + formatSignedDelta(phaseAssistDelta);
-        }
-    }
-    analysisStateValueLabel.setText(analyzerSummary, juce::dontSendNotification);
+    analysisStateValueLabel.setText(displayedPhaseAssistSummary, juce::dontSendNotification);
     sampleRateValueLabel.setText(adaptiveFirText, juce::dontSendNotification);
     polarityStateValueLabel.setText(polarityStateText, juce::dontSendNotification);
     polarityStateValueLabel.setColour(juce::Label::textColourId, polarityStateColour);

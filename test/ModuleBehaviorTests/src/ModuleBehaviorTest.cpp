@@ -295,7 +295,7 @@ TEST_CASE("AdaptiveFirFilter stays transparent while disabled")
     const auto before = buffer;
 
     filter.processBlock(
-        buffer, 0, 1, false, didi_compensate::dsp::AdaptiveFirFilter::Mode::learn, 1.0f, makeStableGate());
+        buffer, 0, 1, false, didi_compensate::dsp::AdaptiveFirFilter::Mode::learn, 1.0f, 0.35f, makeStableGate());
 
     CHECK_FALSE(filter.isActive());
     CHECK_FALSE(filter.isLearning());
@@ -331,7 +331,7 @@ TEST_CASE("AdaptiveFirFilter learn mode reduces a gentle spectral mismatch")
         }
 
         filter.processBlock(
-            buffer, 0, 1, true, didi_compensate::dsp::AdaptiveFirFilter::Mode::learn, 1.0f, makeStableGate());
+            buffer, 0, 1, true, didi_compensate::dsp::AdaptiveFirFilter::Mode::learn, 1.0f, 0.35f, makeStableGate());
 
         if(block >= (totalBlocks - evaluationBlocks)) {
             differenceAfter += calculateRmsDifference(buffer, 0, 1);
@@ -365,7 +365,7 @@ TEST_CASE("AdaptiveFirFilter freeze mode preserves the learned coefficients")
     for(int block = 0; block < learningBlocks; ++block) {
         writeSignalBlock(buffer, learnedReferenceSignal, measuredSignal, block * blockSize);
         filter.processBlock(
-            buffer, 0, 1, true, didi_compensate::dsp::AdaptiveFirFilter::Mode::learn, 1.0f, makeStableGate());
+            buffer, 0, 1, true, didi_compensate::dsp::AdaptiveFirFilter::Mode::learn, 1.0f, 0.35f, makeStableGate());
     }
 
     const auto learnedCoefficientsBeforeFreeze = filter.learnedCoefficients;
@@ -376,7 +376,7 @@ TEST_CASE("AdaptiveFirFilter freeze mode preserves the learned coefficients")
         writeSignalBlock(
             buffer, changedReferenceSignal, measuredSignal, (learningBlocks * blockSize) + (block * blockSize));
         filter.processBlock(
-            buffer, 0, 1, true, didi_compensate::dsp::AdaptiveFirFilter::Mode::freeze, 1.0f, makeStableGate());
+            buffer, 0, 1, true, didi_compensate::dsp::AdaptiveFirFilter::Mode::freeze, 1.0f, 0.35f, makeStableGate());
     }
 
     CHECK(filter.isGateOpen());
@@ -385,4 +385,48 @@ TEST_CASE("AdaptiveFirFilter freeze mode preserves the learned coefficients")
         CHECK(filter.learnedCoefficients[tap]
               == doctest::Approx(learnedCoefficientsBeforeFreeze[tap]).epsilon(1.0e-6f));
     }
+}
+
+TEST_CASE("AdaptiveFirFilter aggressive mode learns faster than soft mode")
+{
+    didi_compensate::dsp::AdaptiveFirFilter softFilter;
+    didi_compensate::dsp::AdaptiveFirFilter aggressiveFilter;
+    const auto sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    constexpr int totalBlocks = 28;
+
+    softFilter.prepare(sampleRate, blockSize);
+    aggressiveFilter.prepare(sampleRate, blockSize);
+
+    const auto drySignal = createDeterministicNoise(totalBlocks * blockSize);
+    const auto referenceSignal = applyFir(drySignal, {0.80f, 0.18f, -0.05f});
+    const auto measuredSignal = drySignal;
+
+    juce::AudioBuffer<float> softBuffer(2, blockSize);
+    juce::AudioBuffer<float> aggressiveBuffer(2, blockSize);
+
+    for(int block = 0; block < totalBlocks; ++block) {
+        writeSignalBlock(softBuffer, referenceSignal, measuredSignal, block * blockSize);
+        writeSignalBlock(aggressiveBuffer, referenceSignal, measuredSignal, block * blockSize);
+
+        softFilter.processBlock(softBuffer,
+                                0,
+                                1,
+                                true,
+                                didi_compensate::dsp::AdaptiveFirFilter::Mode::learn,
+                                1.0f,
+                                0.10f,
+                                makeStableGate());
+        aggressiveFilter.processBlock(aggressiveBuffer,
+                                      0,
+                                      1,
+                                      true,
+                                      didi_compensate::dsp::AdaptiveFirFilter::Mode::learn,
+                                      1.0f,
+                                      0.90f,
+                                      makeStableGate());
+    }
+
+    CHECK(aggressiveFilter.getLearningProgress() >= softFilter.getLearningProgress());
+    CHECK(aggressiveFilter.getAfterCorrelation() >= softFilter.getAfterCorrelation() - 0.01f);
 }

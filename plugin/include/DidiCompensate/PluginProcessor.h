@@ -65,8 +65,7 @@ public:
         std::atomic<bool> adaptiveFirGateOpen {false};
         std::atomic<bool> adaptiveFirActive {false};
         std::atomic<float> adaptiveFirLearningProgress {0.0f};
-        std::atomic<float> adaptiveFirStrength {0.0f};
-        std::atomic<float> adaptiveFirMovement {0.0f};
+        std::atomic<float> adaptiveFirSettledProgress {0.0f};
         std::atomic<float> adaptiveFirBeforeCorrelation {0.0f};
         std::atomic<float> adaptiveFirAfterCorrelation {0.0f};
         std::atomic<bool> analysisPrimed {false};
@@ -154,6 +153,7 @@ private:
     std::atomic<float>* adaptiveFirEnabledParameter {nullptr};
     std::atomic<float>* adaptiveFirModeParameter {nullptr};
     std::atomic<float>* adaptiveFirMixParameter {nullptr};
+    std::atomic<float>* adaptiveFirIntensityParameter {nullptr};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
 };

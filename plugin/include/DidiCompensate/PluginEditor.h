@@ -74,6 +74,8 @@ private:
     juce::Label minimumConfidenceGuideLabel;
     juce::Label adaptiveFirMixLabel;
     juce::Slider adaptiveFirMixSlider;
+    juce::Label adaptiveFirIntensityLabel;
+    juce::Slider adaptiveFirIntensitySlider;
     juce::Label maxRangeLabel;
     juce::Label maxRangeValueLabel;
     juce::Label helpHeaderLabel;
@@ -125,6 +127,7 @@ private:
     std::unique_ptr<SliderAttachment> analysisThresholdAttachment;
     std::unique_ptr<SliderAttachment> minimumConfidenceAttachment;
     std::unique_ptr<SliderAttachment> adaptiveFirMixAttachment;
+    std::unique_ptr<SliderAttachment> adaptiveFirIntensityAttachment;
     std::array<std::unique_ptr<ButtonAttachment>, channelDisplayCount> polarityInvertAttachments;
 
     juce::Rectangle<int> headerBounds;
@@ -155,12 +158,14 @@ private:
     float smoothedAdaptiveFirBeforeCorrelation {0.0f};
     float smoothedAdaptiveFirAfterCorrelation {0.0f};
     double smoothedAdaptiveFirLearningProgress {0.0};
-    double smoothedAdaptiveFirStrength {0.0};
-    double smoothedAdaptiveFirMovement {0.0};
+    double smoothedAdaptiveFirSettledProgress {0.0};
     bool analysisVisualsInitialized {false};
     bool phaseAssistComparisonAvailable {false};
     bool adaptiveFirComparisonAvailable {false};
     int lastVisibleChannelCount {0};
+    int analysisTextThrottleCounter {0};
+    juce::String displayedPhaseAssistSummary;
+    juce::String displayedAdaptiveFirSummary;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)
 };

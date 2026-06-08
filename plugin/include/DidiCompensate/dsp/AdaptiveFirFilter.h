@@ -33,12 +33,14 @@ public:
                       bool enabled,
                       Mode mode,
                       float wetDry,
+                      float aggression,
                       const GateState& gateState);
 
     [[nodiscard]] bool isActive() const noexcept;
     [[nodiscard]] bool isLearning() const noexcept;
     [[nodiscard]] bool isGateOpen() const noexcept;
     [[nodiscard]] float getLearningProgress() const noexcept;
+    [[nodiscard]] float getSettledProgress() const noexcept;
     [[nodiscard]] float getStrength() const noexcept;
     [[nodiscard]] float getMovement() const noexcept;
     [[nodiscard]] float getBeforeCorrelation() const noexcept;
@@ -70,6 +72,9 @@ private:
     int lastReferenceChannel {-1};
     int lastTargetChannel {-1};
     int stableBlockCount {0};
+    int currentRequiredStableBlocks {10};
+    float currentAggression {0.35f};
+    float currentMaxDeviationNorm {1.10f};
     float smoothedWetDry {0.0f};
     bool gateOpen {false};
     bool learning {false};

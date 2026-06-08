@@ -204,7 +204,8 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
       phaseAssistModeParameter(parameterState.getRawParameterValue("phaseAssistMode")),
       adaptiveFirEnabledParameter(parameterState.getRawParameterValue("adaptiveFirEnabled")),
       adaptiveFirModeParameter(parameterState.getRawParameterValue("adaptiveFirMode")),
-      adaptiveFirMixParameter(parameterState.getRawParameterValue("adaptiveFirMix"))
+      adaptiveFirMixParameter(parameterState.getRawParameterValue("adaptiveFirMix")),
+      adaptiveFirIntensityParameter(parameterState.getRawParameterValue("adaptiveFirIntensity"))
 {
     for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
         invertChannelPolarityParameters[static_cast<size_t>(channel)] =
@@ -378,6 +379,9 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
                                             : dsp::AdaptiveFirFilter::Mode::learn;
     const auto adaptiveFirMix =
         adaptiveFirMixParameter != nullptr ? adaptiveFirMixParameter->load(std::memory_order_relaxed) : 0.35f;
+    const auto adaptiveFirIntensity = adaptiveFirIntensityParameter != nullptr
+                                          ? adaptiveFirIntensityParameter->load(std::memory_order_relaxed)
+                                          : 0.35f;
     const auto referenceChannel = getSelectedReferenceChannel();
     const auto focusChannel = getSelectedFocusChannel(referenceChannel);
     auto postCorrelationValid = false;
@@ -496,20 +500,26 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     const auto minimumConfidence =
         minimumConfidenceParameter != nullptr ? minimumConfidenceParameter->load(std::memory_order_relaxed) : 0.10f;
     const auto reverbHeavy =
-        focusState.coherence < 0.42f || (adaptiveGateCorrelationValid && std::abs(adaptiveGateCorrelation) < 0.40f);
+        focusState.coherence < 0.22f || (adaptiveGateCorrelationValid && std::abs(adaptiveGateCorrelation) < 0.18f);
     dsp::AdaptiveFirFilter::GateState adaptiveGate;
     adaptiveGate.analysisPrimed = delayEstimator.isAnalysisPrimed();
     adaptiveGate.signalPresent = focusState.signalPresent;
     adaptiveGate.levelStable = focusState.rms >= analysisThreshold;
-    adaptiveGate.lagLocked = focusState.estimateAccepted && delayTransitionError <= 0.5f;
-    adaptiveGate.confidenceStable = focusState.confidence >= std::max(0.55f, minimumConfidence + 0.15f);
-    adaptiveGate.correlationStable = adaptiveGateCorrelationValid && std::abs(adaptiveGateCorrelation) >= 0.65f;
-    adaptiveGate.coherenceStable = focusState.coherence >= 0.55f;
+    adaptiveGate.lagLocked = focusState.estimateAccepted && delayTransitionError <= 1.5f;
+    adaptiveGate.confidenceStable = focusState.confidence >= std::max(0.25f, minimumConfidence + 0.05f);
+    adaptiveGate.correlationStable = adaptiveGateCorrelationValid && std::abs(adaptiveGateCorrelation) >= 0.35f;
+    adaptiveGate.coherenceStable = focusState.coherence >= 0.30f;
     adaptiveGate.reverbHeavy = reverbHeavy;
 
     if(focusChannel >= 0) {
-        adaptiveFirFilter.processBlock(
-            buffer, referenceChannel, focusChannel, adaptiveFirEnabled, adaptiveFirMode, adaptiveFirMix, adaptiveGate);
+        adaptiveFirFilter.processBlock(buffer,
+                                       referenceChannel,
+                                       focusChannel,
+                                       adaptiveFirEnabled,
+                                       adaptiveFirMode,
+                                       adaptiveFirMix,
+                                       adaptiveFirIntensity,
+                                       adaptiveGate);
     } else {
         adaptiveFirFilter.reset();
     }
@@ -756,8 +766,7 @@ void AudioPluginAudioProcessor::resetUiState() noexcept
     uiState.adaptiveFirGateOpen.store(false, std::memory_order_relaxed);
     uiState.adaptiveFirActive.store(false, std::memory_order_relaxed);
     uiState.adaptiveFirLearningProgress.store(0.0f, std::memory_order_relaxed);
-    uiState.adaptiveFirStrength.store(0.0f, std::memory_order_relaxed);
-    uiState.adaptiveFirMovement.store(0.0f, std::memory_order_relaxed);
+    uiState.adaptiveFirSettledProgress.store(0.0f, std::memory_order_relaxed);
     uiState.adaptiveFirBeforeCorrelation.store(0.0f, std::memory_order_relaxed);
     uiState.adaptiveFirAfterCorrelation.store(0.0f, std::memory_order_relaxed);
     uiState.analysisPrimed.store(false, std::memory_order_relaxed);
@@ -824,10 +833,8 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
     uiState.adaptiveFirActive.store(compensationEnabled && adaptiveFirFilter.isActive(), std::memory_order_relaxed);
     uiState.adaptiveFirLearningProgress.store(compensationEnabled ? adaptiveFirFilter.getLearningProgress() : 0.0f,
                                               std::memory_order_relaxed);
-    uiState.adaptiveFirStrength.store(compensationEnabled ? adaptiveFirFilter.getStrength() : 0.0f,
-                                      std::memory_order_relaxed);
-    uiState.adaptiveFirMovement.store(compensationEnabled ? adaptiveFirFilter.getMovement() : 0.0f,
-                                      std::memory_order_relaxed);
+    uiState.adaptiveFirSettledProgress.store(compensationEnabled ? adaptiveFirFilter.getSettledProgress() : 0.0f,
+                                             std::memory_order_relaxed);
     uiState.adaptiveFirBeforeCorrelation.store(compensationEnabled ? adaptiveFirFilter.getBeforeCorrelation() : 0.0f,
                                                std::memory_order_relaxed);
     uiState.adaptiveFirAfterCorrelation.store(compensationEnabled ? adaptiveFirFilter.getAfterCorrelation() : 0.0f,
@@ -984,6 +991,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
                                                                   defaultAdaptiveFirModeIndex));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {"adaptiveFirMix", 12},
                                                                  "Adaptive FIR Mix",
+                                                                 juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+                                                                 0.35f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {"adaptiveFirIntensity", 13},
+                                                                 "Adaptive FIR Strength",
                                                                  juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
                                                                  0.35f));
 
