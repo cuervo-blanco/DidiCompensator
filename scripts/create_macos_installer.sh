@@ -5,13 +5,18 @@ set -euo pipefail
 usage() {
     cat <<'EOF'
 Usage:
-  create_macos_installer.sh <artifact-root> <version> <output-pkg>
+  create_macos_installer.sh [artifact-root] [version] [output-pkg]
 
 Example:
   create_macos_installer.sh \
     build/plugin/AudioPlugin_artefacts/Release \
-    0.4.4 \
-    dist/DidiCompensate_0.4.4_macos-intel.pkg
+    <version> \
+    dist/DidiCompensate_<version>_macos-apple-silicon.pkg
+
+With no arguments, the script uses:
+  artifact-root: build/plugin/AudioPlugin_artefacts/Release
+  version:       read from CMakeLists.txt
+  output-pkg:    dist/DidiCompensate_<version>.pkg
 EOF
 }
 
@@ -20,14 +25,27 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
     exit 0
 fi
 
-if [[ $# -ne 3 ]]; then
+if [[ $# -gt 3 ]]; then
     usage >&2
     exit 1
 fi
 
-artifact_root="$1"
-version="$2"
-output_pkg="$3"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(cd "$script_dir/.." && pwd)"
+default_artifact_root="$repo_root/build/plugin/AudioPlugin_artefacts/Release"
+
+read_project_version() {
+    grep -oE 'project\(DidiCompensate VERSION [0-9]+\.[0-9]+\.[0-9]+' "$repo_root/CMakeLists.txt" | awk '{print $3}'
+}
+
+artifact_root="${1:-$default_artifact_root}"
+version="${2:-$(read_project_version)}"
+output_pkg="${3:-$repo_root/dist/DidiCompensate_${version}.pkg}"
+
+if [[ -z "$version" ]]; then
+    echo "Could not determine project version from $repo_root/CMakeLists.txt" >&2
+    exit 1
+fi
 
 if [[ ! -d "$artifact_root" ]]; then
     echo "Artifact root does not exist: $artifact_root" >&2
