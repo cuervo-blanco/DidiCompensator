@@ -146,9 +146,9 @@ namespace {
                          "adding alignment delay.");
         }
         if(key == "help.phaseAssist.status") {
-            return TRANS("Phase Assist compares correlation before the phase-assist stage and after it. The grey "
-                         "marker is before the all-pass correction, and the colored marker is after it. If the "
-                         "colored marker moves to the right, Phase Assist helped.");
+            return TRANS("Phase Assist compares correlation before this stage and after this stage. The grey marker "
+                         "is before the all-pass correction, and the colored marker is after it. If the colored "
+                         "marker moves to the right, Phase Assist helped.");
         }
         if(key == "help.phaseAssist") {
             return TRANS("Phase Assist is the optional post-delay phase correction stage. Broad uses one gentle "
@@ -440,7 +440,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     minimumConfidenceSlider.valueFromTextFunction = [](const juce::String& text) {
         return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
     };
-    minimumConfidenceGuideLabel.setText("Updates faster  <->  Holds steadier", juce::dontSendNotification);
+    minimumConfidenceGuideLabel.setText(TRANS("Reacts sooner  <->  Waits longer"), juce::dontSendNotification);
     configureValueLabel(minimumConfidenceGuideLabel, 11.5f);
     minimumConfidenceGuideLabel.setJustificationType(juce::Justification::centred);
     minimumConfidenceGuideLabel.setColour(juce::Label::textColourId, juce::Colour::fromRGB(176, 197, 201));

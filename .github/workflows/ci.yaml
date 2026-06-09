@@ -22,30 +22,12 @@ permissions:
 
 jobs:
   build:
-    name: Build ${{ matrix.artifact_suffix }}
-    runs-on: ${{ matrix.os }}
+    name: Build modern macOS
+    runs-on: macos-14
     env:
       DIDICOMPENSATE_VST2_SDK_PATH: ${{ vars.DIDICOMPENSATE_VST2_SDK_PATH }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15-intel
-            artifact_suffix: macos-intel
-            cmake_args: -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=10.12
-            xcode_path: /Applications/Xcode_16.4.app
-          - os: macos-14
-            artifact_suffix: macos-apple-silicon
-            cmake_args: -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
-            xcode_path: ""
-          - os: windows-2022
-            artifact_suffix: windows
-            cmake_args: -DCMAKE_BUILD_TYPE=Release
-            xcode_path: ""
-          - os: ubuntu-22.04
-            artifact_suffix: linux
-            cmake_args: -DCMAKE_BUILD_TYPE=Release
-            xcode_path: ""
+      ARTIFACT_SUFFIX: macos-apple-silicon
+      CMAKE_ARGS: -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
 
     steps:
       - name: Checkout repository
@@ -65,34 +47,6 @@ jobs:
       - name: Prepare AAX directory on macOS
         if: runner.os == 'macOS'
         run: sudo mkdir -p "/Library/Application Support/Avid/Audio/Plug-Ins" && sudo chmod -R 777 "/Library/Application Support/Avid/Audio/Plug-Ins"
-
-      - name: Select Xcode
-        if: runner.os == 'macOS' && matrix.xcode_path != ''
-        run: sudo xcode-select -s "${{ matrix.xcode_path }}"
-
-      - name: Install Linux build dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential \
-            cmake \
-            ninja-build \
-            pkg-config \
-            libasound2-dev \
-            libjack-jackd2-dev \
-            libfreetype6-dev \
-            libfontconfig1-dev \
-            libx11-dev \
-            libxcomposite-dev \
-            libxcursor-dev \
-            libxext-dev \
-            libxinerama-dev \
-            libxrandr-dev \
-            libxrender-dev \
-            libxss-dev \
-            libgtk-3-dev \
-            libglu1-mesa-dev
 
       - name: Resolve optional VST2 SDK
         id: vst2_sdk
@@ -126,7 +80,7 @@ jobs:
           fi
 
       - name: Configure CMake
-        run: cmake -S . -B build ${{ matrix.cmake_args }} ${{ steps.vst2_sdk.outputs.cmake_arg }}
+        run: cmake -S . -B build ${{ env.CMAKE_ARGS }} ${{ steps.vst2_sdk.outputs.cmake_arg }}
 
       - name: Build
         run: cmake --build build --config Release --parallel
@@ -144,8 +98,8 @@ jobs:
           version="${{ steps.version.outputs.version }}"
           artifact_root="build/plugin/AudioPlugin_artefacts/Release"
           staging_root="release"
-          package_dir="$staging_root/DidiCompensate_${version}_${{ matrix.artifact_suffix }}"
-          archive_path="dist/DidiCompensate_${version}_${{ matrix.artifact_suffix }}.zip"
+          package_dir="$staging_root/DidiCompensate_${version}_${{ env.ARTIFACT_SUFFIX }}"
+          archive_path="dist/DidiCompensate_${version}_${{ env.ARTIFACT_SUFFIX }}.zip"
 
           mkdir -p "$package_dir" "dist"
 
@@ -167,48 +121,40 @@ jobs:
             done
           }
 
-          if [[ "${{ runner.os }}" == "macOS" ]]; then
-            copy_if_exists "$artifact_root/VST/DidiCompensate.vst"
-            copy_if_exists "$artifact_root/VST3/DidiCompensate.vst3"
-            copy_if_exists "$artifact_root/AU/DidiCompensate.component"
-            copy_if_exists "$artifact_root/AAX/DidiCompensate.aaxplugin"
-            ./scripts/create_macos_installer.sh \
-              "$artifact_root" \
-              "$version" \
-              "$package_dir/DidiCompensate.pkg"
-          elif [[ "${{ runner.os }}" == "Windows" ]]; then
-            copy_glob_if_exists "$artifact_root/VST/*.dll"
-            copy_glob_if_exists "$artifact_root/VST3/*.vst3"
-            copy_glob_if_exists "$artifact_root/AAX/*.aaxplugin"
-            copy_glob_if_exists "$artifact_root/Standalone/*.exe"
-          else
-            copy_glob_if_exists "$artifact_root/VST/*.so"
-            copy_if_exists "$artifact_root/VST3/DidiCompensate.vst3"
-            copy_if_exists "$artifact_root/LV2/DidiCompensate.lv2"
-            copy_if_exists "$artifact_root/Standalone/DidiCompensate"
-          fi
+          copy_if_exists "$artifact_root/VST/DidiCompensate.vst"
+          copy_if_exists "$artifact_root/VST3/DidiCompensate.vst3"
+          copy_if_exists "$artifact_root/AU/DidiCompensate.component"
+          copy_if_exists "$artifact_root/AAX/DidiCompensate.aaxplugin"
+          ./scripts/create_macos_installer.sh \
+            "$artifact_root" \
+            "$version" \
+            "$package_dir/DidiCompensate.pkg"
+          pkg_path="$package_dir/DidiCompensate.pkg"
 
           if [[ -z "$(find "$package_dir" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
-            echo "No release artifacts were packaged for ${{ matrix.artifact_suffix }}" >&2
+            echo "No release artifacts were packaged for ${{ env.ARTIFACT_SUFFIX }}" >&2
             exit 1
           fi
 
           tar -a -cf "$archive_path" -C "$staging_root" "$(basename "$package_dir")"
           echo "archive=$archive_path" >> "$GITHUB_OUTPUT"
+          echo "pkg=$pkg_path" >> "$GITHUB_OUTPUT"
 
       - name: Upload packaged artifacts
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == 'true')
         uses: actions/upload-artifact@v6
         with:
-          name: DidiCompensate_${{ steps.version.outputs.version }}_${{ matrix.artifact_suffix }}
-          path: ${{ steps.package.outputs.archive }}
+          name: DidiCompensate_${{ steps.version.outputs.version }}_${{ env.ARTIFACT_SUFFIX }}
+          path: |
+            ${{ steps.package.outputs.archive }}
+            ${{ steps.package.outputs.pkg }}
           if-no-files-found: error
           compression-level: 0
 
   release:
     name: Create GitHub release
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: macos-14
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == 'true')
     permissions:
       contents: write
@@ -260,12 +206,11 @@ jobs:
           name: Release ${{ steps.version.outputs.tag_name }}
           draft: false
           prerelease: false
-          files: artifacts/**/*.zip
+          files: |
+            artifacts/**/*.zip
+            artifacts/**/*.pkg
           body: |
             DidiCompensate ${{ steps.version.outputs.version }}
 
             Included artifacts:
-            - macOS Intel: pkg installer, VST3, AU, AAX, Standalone, and VST when a VST2 SDK is configured in CI
             - macOS Apple Silicon: pkg installer, VST3, AU, AAX, Standalone, and VST when a VST2 SDK is configured in CI
-            - Windows: VST3, Standalone, and any additional generated plugin formats such as VST when configured
-            - Linux: VST3, LV2, Standalone, and VST when a VST2 SDK is configured in CI
