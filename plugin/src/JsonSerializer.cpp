@@ -8,7 +8,7 @@
 
 namespace didi_compensate {
 namespace {
-    constexpr int currentStateVersion = 3;
+    constexpr int currentStateVersion = 4;
     constexpr int maximumSerializedChannels = 4;
     constexpr float minimumAnalysisThresholdDb = -96.0f;
     constexpr float defaultAnalysisThresholdDb = -34.0f;
@@ -23,6 +23,7 @@ namespace {
     constexpr auto phaseAssistModeId = "phaseAssistMode";
     constexpr auto adaptiveFirEnabledId = "adaptiveFirEnabled";
     constexpr auto adaptiveFirModeId = "adaptiveFirMode";
+    constexpr auto adaptiveFirTapCountId = "adaptiveFirTapCount";
     constexpr auto adaptiveFirMixId = "adaptiveFirMix";
     constexpr auto adaptiveFirIntensityId = "adaptiveFirIntensity";
     constexpr auto stateVersionId = "stateVersion";
@@ -58,9 +59,19 @@ namespace {
         int phaseAssistModeIndex {0};
         bool adaptiveFirEnabled {false};
         int adaptiveFirModeIndex {0};
+        int adaptiveFirTapCountIndex {0};
         float adaptiveFirMix {0.35f};
         float adaptiveFirIntensity {0.35f};
     };
+
+    int migrateLegacyAdaptiveFirModeIndex(bool legacyEnabled, int legacyModeIndex) noexcept
+    {
+        if(! legacyEnabled) {
+            return 0;
+        }
+
+        return legacyModeIndex <= 0 ? 1 : 2;
+    }
 
     float readFloatParameter(const juce::AudioProcessorValueTreeState& parameters,
                              juce::StringRef parameterId,
@@ -87,8 +98,9 @@ namespace {
                 readFloatParameter(parameters, getInvertChannelPolarityId(channel), 0.0f) >= 0.5f;
         }
         state.phaseAssistModeIndex = juce::roundToInt(readFloatParameter(parameters, phaseAssistModeId, 0.0f));
-        state.adaptiveFirEnabled = readFloatParameter(parameters, adaptiveFirEnabledId, 0.0f) >= 0.5f;
         state.adaptiveFirModeIndex = juce::roundToInt(readFloatParameter(parameters, adaptiveFirModeId, 0.0f));
+        state.adaptiveFirEnabled = state.adaptiveFirModeIndex != 0;
+        state.adaptiveFirTapCountIndex = juce::roundToInt(readFloatParameter(parameters, adaptiveFirTapCountId, 0.0f));
         state.adaptiveFirMix = readFloatParameter(parameters, adaptiveFirMixId, 0.35f);
         state.adaptiveFirIntensity = readFloatParameter(parameters, adaptiveFirIntensityId, 0.35f);
         return state;
@@ -123,6 +135,7 @@ namespace {
         serializedState->setProperty("phaseAssistModeIndex", state.phaseAssistModeIndex);
         serializedState->setProperty("adaptiveFirEnabled", state.adaptiveFirEnabled);
         serializedState->setProperty("adaptiveFirModeIndex", state.adaptiveFirModeIndex);
+        serializedState->setProperty("adaptiveFirTapCountIndex", state.adaptiveFirTapCountIndex);
         serializedState->setProperty("adaptiveFirMix", state.adaptiveFirMix);
         serializedState->setProperty("adaptiveFirIntensity", state.adaptiveFirIntensity);
         return juce::var(serializedState.get());
@@ -168,6 +181,14 @@ namespace {
         state.phaseAssistModeIndex = static_cast<int>(readPropertyOrDefault(object, "phaseAssistModeIndex", 0));
         state.adaptiveFirEnabled = static_cast<bool>(readPropertyOrDefault(object, "adaptiveFirEnabled", false));
         state.adaptiveFirModeIndex = static_cast<int>(readPropertyOrDefault(object, "adaptiveFirModeIndex", 0));
+        if(stateVersion < currentStateVersion) {
+            state.adaptiveFirModeIndex =
+                migrateLegacyAdaptiveFirModeIndex(state.adaptiveFirEnabled, state.adaptiveFirModeIndex);
+        }
+        state.adaptiveFirTapCountIndex = static_cast<int>(readPropertyOrDefault(object, "adaptiveFirTapCountIndex", 0));
+        if(stateVersion >= currentStateVersion) {
+            state.adaptiveFirEnabled = state.adaptiveFirModeIndex != 0;
+        }
         state.adaptiveFirMix = static_cast<float>(double(readPropertyOrDefault(object, "adaptiveFirMix", 0.35)));
         state.adaptiveFirIntensity =
             static_cast<float>(double(readPropertyOrDefault(object, "adaptiveFirIntensity", 0.35)));
@@ -213,10 +234,12 @@ namespace {
         }
         results.push_back(applyParameterValueIfPresent(
             parameters, phaseAssistModeId, static_cast<float>(state.phaseAssistModeIndex)));
-        results.push_back(
-            applyParameterValueIfPresent(parameters, adaptiveFirEnabledId, state.adaptiveFirEnabled ? 1.0f : 0.0f));
+        results.push_back(applyParameterValueIfPresent(
+            parameters, adaptiveFirEnabledId, state.adaptiveFirModeIndex != 0 ? 1.0f : 0.0f));
         results.push_back(applyParameterValueIfPresent(
             parameters, adaptiveFirModeId, static_cast<float>(state.adaptiveFirModeIndex)));
+        results.push_back(applyParameterValueIfPresent(
+            parameters, adaptiveFirTapCountId, static_cast<float>(state.adaptiveFirTapCountIndex)));
         results.push_back(applyParameterValueIfPresent(parameters, adaptiveFirMixId, state.adaptiveFirMix));
         results.push_back(applyParameterValueIfPresent(parameters, adaptiveFirIntensityId, state.adaptiveFirIntensity));
 

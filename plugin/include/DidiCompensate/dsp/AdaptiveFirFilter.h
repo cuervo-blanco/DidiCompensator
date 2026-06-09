@@ -10,9 +10,13 @@ class AdaptiveFirFilter
 {
 public:
     enum class Mode : int {
-        learn = 0,
-        freeze = 1,
+        off = 0,
+        automatic = 1,
+        hold = 2,
     };
+
+    static constexpr int defaultTapCount = 24;
+    static constexpr int maximumTapCount = 192;
 
     struct GateState {
         bool analysisPrimed {false};
@@ -27,6 +31,7 @@ public:
 
     void prepare(double sampleRate, int maximumBlockSize);
     void reset();
+    void setTapCount(int requestedTapCount);
     void processBlock(juce::AudioBuffer<float>& buffer,
                       int referenceChannel,
                       int targetChannel,
@@ -39,6 +44,7 @@ public:
     [[nodiscard]] bool isActive() const noexcept;
     [[nodiscard]] bool isLearning() const noexcept;
     [[nodiscard]] bool isGateOpen() const noexcept;
+    [[nodiscard]] int getTapCount() const noexcept;
     [[nodiscard]] float getLearningProgress() const noexcept;
     [[nodiscard]] float getSettledProgress() const noexcept;
     [[nodiscard]] float getStrength() const noexcept;
@@ -51,8 +57,6 @@ public:
 #else
 private:
 #endif
-    static constexpr int tapCount = 24;
-
     void ensureCapacity(int maximumBlockSize);
     void resetRuntimeState();
     void updateLearnedCoefficients(const float* referenceSamples,
@@ -69,6 +73,7 @@ private:
 
     double sampleRate {44100.0};
     int maximumBlockSize {0};
+    int activeTapCount {defaultTapCount};
     int lastReferenceChannel {-1};
     int lastTargetChannel {-1};
     int stableBlockCount {0};

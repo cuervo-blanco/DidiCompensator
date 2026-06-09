@@ -13,9 +13,11 @@
 namespace didi_compensate {
 namespace {
     constexpr std::array<int, 4> analysisWindowOptions {512, 1024, 2048, 4096};
+    constexpr std::array<int, 4> adaptiveFirTapOptions {24, 48, 96, 192};
     constexpr int defaultAnalysisWindowIndex = 3;
     constexpr int defaultPhaseAssistModeIndex = 0;
     constexpr int defaultAdaptiveFirModeIndex = 0;
+    constexpr int defaultAdaptiveFirTapCountIndex = 0;
     constexpr float maximumDelayStepPerBlockFactor = 0.33f;
     constexpr float minimumAnalysisThresholdDb = -96.0f;
     constexpr float defaultAnalysisThresholdDb = -34.0f;
@@ -81,12 +83,37 @@ namespace {
 
     juce::StringArray createAdaptiveFirModeChoices()
     {
-        return {"Learn", "Freeze"};
+        return {"Off", "Auto", "Hold"};
+    }
+
+    juce::StringArray createAdaptiveFirTapChoices()
+    {
+        juce::StringArray labels;
+        for(const auto tapCount : adaptiveFirTapOptions) {
+            labels.add(juce::String(tapCount) + " taps");
+        }
+
+        return labels;
+    }
+
+    int getAdaptiveFirTapCountFromIndex(int optionIndex)
+    {
+        const auto clampedIndex = juce::jlimit(0, static_cast<int>(adaptiveFirTapOptions.size()) - 1, optionIndex);
+        return adaptiveFirTapOptions[static_cast<size_t>(clampedIndex)];
     }
 
     juce::String getInvertChannelPolarityParameterId(int channel)
     {
         return "invertChannel" + juce::String(channel + 1) + "Polarity";
+    }
+
+    int migrateLegacyAdaptiveFirModeIndex(bool legacyEnabled, int legacyModeIndex) noexcept
+    {
+        if(! legacyEnabled) {
+            return 0;
+        }
+
+        return legacyModeIndex <= 0 ? 1 : 2;
     }
 
     int clampChannelSelection(const std::atomic<float>* parameter, int channelCount, int fallbackChannel) noexcept
@@ -127,6 +154,30 @@ namespace {
             child.setProperty("value", legacyAnalysisThresholdGainToDb(legacyThreshold), nullptr);
             break;
         }
+    }
+
+    void migrateLegacyXmlAdaptiveFirMode(juce::ValueTree& state)
+    {
+        juce::ValueTree adaptiveFirModeState;
+        auto adaptiveFirEnabled = false;
+
+        for(auto child : state) {
+            const auto parameterId = child["id"].toString();
+            if(parameterId == "adaptiveFirEnabled") {
+                adaptiveFirEnabled = static_cast<float>(double(child.getProperty("value"))) >= 0.5f;
+            } else if(parameterId == "adaptiveFirMode") {
+                adaptiveFirModeState = child;
+            }
+        }
+
+        if(! adaptiveFirModeState.isValid()) {
+            return;
+        }
+
+        const auto legacyModeIndex =
+            juce::roundToInt(static_cast<float>(double(adaptiveFirModeState.getProperty("value"))));
+        adaptiveFirModeState.setProperty(
+            "value", migrateLegacyAdaptiveFirModeIndex(adaptiveFirEnabled, legacyModeIndex), nullptr);
     }
 } // namespace
 
@@ -204,6 +255,7 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
       phaseAssistModeParameter(parameterState.getRawParameterValue("phaseAssistMode")),
       adaptiveFirEnabledParameter(parameterState.getRawParameterValue("adaptiveFirEnabled")),
       adaptiveFirModeParameter(parameterState.getRawParameterValue("adaptiveFirMode")),
+      adaptiveFirTapCountParameter(parameterState.getRawParameterValue("adaptiveFirTapCount")),
       adaptiveFirMixParameter(parameterState.getRawParameterValue("adaptiveFirMix")),
       adaptiveFirIntensityParameter(parameterState.getRawParameterValue("adaptiveFirIntensity"))
 {
@@ -297,6 +349,10 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     for(auto& phaseAssistStage : phaseAssistStages) {
         phaseAssistStage.prepare(sampleRate, std::max(samplesPerBlock, 256));
     }
+    adaptiveFirFilter.setTapCount(adaptiveFirTapCountParameter != nullptr
+                                      ? getAdaptiveFirTapCountFromIndex(static_cast<int>(
+                                          std::lround(adaptiveFirTapCountParameter->load(std::memory_order_relaxed))))
+                                      : adaptiveFirTapOptions[static_cast<size_t>(defaultAdaptiveFirTapCountIndex)]);
     adaptiveFirFilter.prepare(sampleRate, std::max(samplesPerBlock, 256));
     analysisPipelineDirty.store(true, std::memory_order_relaxed);
     configureAnalysisPipeline(sampleRate, samplesPerBlock, maxInputChannels, true);
@@ -371,12 +427,17 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     const auto phaseAssistMode = phaseAssistModeParameter != nullptr ? static_cast<dsp::PhaseAssist::Mode>(juce::jlimit(
                                      0, 2, static_cast<int>(phaseAssistModeParameter->load(std::memory_order_relaxed))))
                                                                      : dsp::PhaseAssist::Mode::off;
-    const auto adaptiveFirEnabled =
-        adaptiveFirEnabledParameter != nullptr && adaptiveFirEnabledParameter->load(std::memory_order_relaxed) >= 0.5f;
     const auto adaptiveFirMode =
         adaptiveFirModeParameter != nullptr ? static_cast<dsp::AdaptiveFirFilter::Mode>(
-            juce::jlimit(0, 1, static_cast<int>(adaptiveFirModeParameter->load(std::memory_order_relaxed))))
-                                            : dsp::AdaptiveFirFilter::Mode::learn;
+            juce::jlimit(0, 2, static_cast<int>(adaptiveFirModeParameter->load(std::memory_order_relaxed))))
+                                            : dsp::AdaptiveFirFilter::Mode::off;
+    const auto adaptiveFirTapCount =
+        adaptiveFirTapCountParameter != nullptr
+            ? getAdaptiveFirTapCountFromIndex(
+                static_cast<int>(std::lround(adaptiveFirTapCountParameter->load(std::memory_order_relaxed))))
+            : adaptiveFirTapOptions[static_cast<size_t>(defaultAdaptiveFirTapCountIndex)];
+    adaptiveFirFilter.setTapCount(adaptiveFirTapCount);
+    const auto adaptiveFirStageEnabled = adaptiveFirMode != dsp::AdaptiveFirFilter::Mode::off;
     const auto adaptiveFirMix =
         adaptiveFirMixParameter != nullptr ? adaptiveFirMixParameter->load(std::memory_order_relaxed) : 0.35f;
     const auto adaptiveFirIntensity = adaptiveFirIntensityParameter != nullptr
@@ -515,7 +576,7 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         adaptiveFirFilter.processBlock(buffer,
                                        referenceChannel,
                                        focusChannel,
-                                       adaptiveFirEnabled,
+                                       adaptiveFirStageEnabled,
                                        adaptiveFirMode,
                                        adaptiveFirMix,
                                        adaptiveFirIntensity,
@@ -599,6 +660,7 @@ void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeIn
             if(xmlState->hasTagName(parameterState.state.getType())) {
                 auto restoredState = juce::ValueTree::fromXml(*xmlState);
                 migrateLegacyXmlAnalysisThreshold(restoredState);
+                migrateLegacyXmlAdaptiveFirMode(restoredState);
                 parameterState.replaceState(restoredState);
                 analysisPipelineDirty.store(true, std::memory_order_relaxed);
                 return;
@@ -817,14 +879,12 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
             ? juce::jlimit(0, 2, static_cast<int>(phaseAssistModeParameter->load(std::memory_order_relaxed)))
             : defaultPhaseAssistModeIndex,
         std::memory_order_relaxed);
-    uiState.adaptiveFirEnabled.store(adaptiveFirEnabledParameter != nullptr
-                                         && adaptiveFirEnabledParameter->load(std::memory_order_relaxed) >= 0.5f,
-                                     std::memory_order_relaxed);
-    uiState.adaptiveFirModeIndex.store(
+    const auto adaptiveFirModeIndex =
         adaptiveFirModeParameter != nullptr
-            ? juce::jlimit(0, 1, static_cast<int>(adaptiveFirModeParameter->load(std::memory_order_relaxed)))
-            : defaultAdaptiveFirModeIndex,
-        std::memory_order_relaxed);
+            ? juce::jlimit(0, 2, static_cast<int>(adaptiveFirModeParameter->load(std::memory_order_relaxed)))
+            : defaultAdaptiveFirModeIndex;
+    uiState.adaptiveFirEnabled.store(adaptiveFirModeIndex != 0, std::memory_order_relaxed);
+    uiState.adaptiveFirModeIndex.store(adaptiveFirModeIndex, std::memory_order_relaxed);
     uiState.adaptiveFirMix.store(
         adaptiveFirMixParameter != nullptr ? adaptiveFirMixParameter->load(std::memory_order_relaxed) : 0.35f,
         std::memory_order_relaxed);
@@ -989,6 +1049,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
                                                                   "Adaptive FIR Mode",
                                                                   createAdaptiveFirModeChoices(),
                                                                   defaultAdaptiveFirModeIndex));
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {"adaptiveFirTapCount", 18},
+                                                                  "Adaptive FIR Taps",
+                                                                  createAdaptiveFirTapChoices(),
+                                                                  defaultAdaptiveFirTapCountIndex));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {"adaptiveFirMix", 12},
                                                                  "Adaptive FIR Mix",
                                                                  juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),

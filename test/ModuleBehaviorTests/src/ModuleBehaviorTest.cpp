@@ -63,6 +63,26 @@ std::vector<float> applyFir(const std::vector<float>& sourceSignal, std::initial
     return filteredSignal;
 }
 
+std::vector<float> applyFir(const std::vector<float>& sourceSignal, const std::vector<float>& taps)
+{
+    std::vector<float> filteredSignal(sourceSignal.size(), 0.0f);
+
+    for(size_t sample = 0; sample < sourceSignal.size(); ++sample) {
+        auto outputSample = 0.0f;
+        for(size_t tap = 0; tap < taps.size(); ++tap) {
+            if(sample < tap) {
+                continue;
+            }
+
+            outputSample += taps[tap] * sourceSignal[sample - tap];
+        }
+
+        filteredSignal[sample] = outputSample;
+    }
+
+    return filteredSignal;
+}
+
 float makeAllPassCoefficient(float phaseLagRadians, float centerFrequencyHz, double sampleRate)
 {
     if(phaseLagRadians < 0.01f || centerFrequencyHz <= 10.0f || sampleRate <= 0.0) {
@@ -295,7 +315,7 @@ TEST_CASE("AdaptiveFirFilter stays transparent while disabled")
     const auto before = buffer;
 
     filter.processBlock(
-        buffer, 0, 1, false, didi_compensate::dsp::AdaptiveFirFilter::Mode::learn, 1.0f, 0.35f, makeStableGate());
+        buffer, 0, 1, false, didi_compensate::dsp::AdaptiveFirFilter::Mode::automatic, 1.0f, 0.35f, makeStableGate());
 
     CHECK_FALSE(filter.isActive());
     CHECK_FALSE(filter.isLearning());
@@ -330,8 +350,14 @@ TEST_CASE("AdaptiveFirFilter learn mode reduces a gentle spectral mismatch")
             differenceBefore += calculateRmsDifference(buffer, 0, 1);
         }
 
-        filter.processBlock(
-            buffer, 0, 1, true, didi_compensate::dsp::AdaptiveFirFilter::Mode::learn, 1.0f, 0.35f, makeStableGate());
+        filter.processBlock(buffer,
+                            0,
+                            1,
+                            true,
+                            didi_compensate::dsp::AdaptiveFirFilter::Mode::automatic,
+                            1.0f,
+                            0.35f,
+                            makeStableGate());
 
         if(block >= (totalBlocks - evaluationBlocks)) {
             differenceAfter += calculateRmsDifference(buffer, 0, 1);
@@ -364,19 +390,25 @@ TEST_CASE("AdaptiveFirFilter freeze mode preserves the learned coefficients")
     juce::AudioBuffer<float> buffer(2, blockSize);
     for(int block = 0; block < learningBlocks; ++block) {
         writeSignalBlock(buffer, learnedReferenceSignal, measuredSignal, block * blockSize);
-        filter.processBlock(
-            buffer, 0, 1, true, didi_compensate::dsp::AdaptiveFirFilter::Mode::learn, 1.0f, 0.35f, makeStableGate());
+        filter.processBlock(buffer,
+                            0,
+                            1,
+                            true,
+                            didi_compensate::dsp::AdaptiveFirFilter::Mode::automatic,
+                            1.0f,
+                            0.35f,
+                            makeStableGate());
     }
 
     const auto learnedCoefficientsBeforeFreeze = filter.learnedCoefficients;
     REQUIRE(learnedCoefficientsBeforeFreeze.size()
-            == static_cast<size_t>(didi_compensate::dsp::AdaptiveFirFilter::tapCount));
+            == static_cast<size_t>(didi_compensate::dsp::AdaptiveFirFilter::defaultTapCount));
 
     for(int block = 0; block < freezeBlocks; ++block) {
         writeSignalBlock(
             buffer, changedReferenceSignal, measuredSignal, (learningBlocks * blockSize) + (block * blockSize));
         filter.processBlock(
-            buffer, 0, 1, true, didi_compensate::dsp::AdaptiveFirFilter::Mode::freeze, 1.0f, 0.35f, makeStableGate());
+            buffer, 0, 1, true, didi_compensate::dsp::AdaptiveFirFilter::Mode::hold, 1.0f, 0.35f, makeStableGate());
     }
 
     CHECK(filter.isGateOpen());
@@ -413,7 +445,7 @@ TEST_CASE("AdaptiveFirFilter aggressive mode learns faster than soft mode")
                                 0,
                                 1,
                                 true,
-                                didi_compensate::dsp::AdaptiveFirFilter::Mode::learn,
+                                didi_compensate::dsp::AdaptiveFirFilter::Mode::automatic,
                                 1.0f,
                                 0.10f,
                                 makeStableGate());
@@ -421,7 +453,7 @@ TEST_CASE("AdaptiveFirFilter aggressive mode learns faster than soft mode")
                                       0,
                                       1,
                                       true,
-                                      didi_compensate::dsp::AdaptiveFirFilter::Mode::learn,
+                                      didi_compensate::dsp::AdaptiveFirFilter::Mode::automatic,
                                       1.0f,
                                       0.90f,
                                       makeStableGate());
@@ -429,4 +461,58 @@ TEST_CASE("AdaptiveFirFilter aggressive mode learns faster than soft mode")
 
     CHECK(aggressiveFilter.getLearningProgress() >= softFilter.getLearningProgress());
     CHECK(aggressiveFilter.getAfterCorrelation() >= softFilter.getAfterCorrelation() - 0.01f);
+}
+
+TEST_CASE("AdaptiveFirFilter longer tap settings can learn a longer coloration tail")
+{
+    didi_compensate::dsp::AdaptiveFirFilter longFilter;
+    const auto sampleRate = 48000.0;
+    constexpr int blockSize = 128;
+    constexpr int totalBlocks = 180;
+    constexpr int evaluationBlocks = 36;
+
+    longFilter.prepare(sampleRate, blockSize);
+    longFilter.setTapCount(96);
+
+    std::vector<float> longMismatch(72, 0.0f);
+    longMismatch[0] = 0.58f;
+    longMismatch[18] = 0.20f;
+    longMismatch[34] = -0.16f;
+    longMismatch[51] = 0.12f;
+    longMismatch[68] = -0.08f;
+
+    const auto drySignal = createDeterministicNoise(totalBlocks * blockSize);
+    const auto referenceSignal = applyFir(drySignal, longMismatch);
+    const auto measuredSignal = drySignal;
+
+    juce::AudioBuffer<float> longBuffer(2, blockSize);
+    auto longDifferenceBefore = 0.0f;
+    auto longDifferenceAfter = 0.0f;
+
+    for(int block = 0; block < totalBlocks; ++block) {
+        writeSignalBlock(longBuffer, referenceSignal, measuredSignal, block * blockSize);
+
+        if(block >= (totalBlocks - evaluationBlocks)) {
+            longDifferenceBefore += calculateRmsDifference(longBuffer, 0, 1);
+        }
+
+        longFilter.processBlock(longBuffer,
+                                0,
+                                1,
+                                true,
+                                didi_compensate::dsp::AdaptiveFirFilter::Mode::automatic,
+                                1.0f,
+                                0.55f,
+                                makeStableGate());
+
+        if(block >= (totalBlocks - evaluationBlocks)) {
+            longDifferenceAfter += calculateRmsDifference(longBuffer, 0, 1);
+        }
+    }
+
+    CHECK(longFilter.getTapCount() == 96);
+    CHECK(longFilter.learnedCoefficients.size() == static_cast<size_t>(96));
+    CHECK(longFilter.getAfterCorrelation() > longFilter.getBeforeCorrelation() + 0.02f);
+    CHECK((longDifferenceAfter / static_cast<float>(evaluationBlocks))
+          < (longDifferenceBefore / static_cast<float>(evaluationBlocks)) - 0.01f);
 }

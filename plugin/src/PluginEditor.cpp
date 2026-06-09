@@ -155,22 +155,22 @@ namespace {
                          "all-pass section, while Cascade uses a two-band all-pass chain that can follow more complex "
                          "residual phase mismatch. Off leaves the signal untouched after delay alignment.");
         }
-        if(key == "help.adaptiveFir.toggle") {
-            return TRANS("Enables the optional post-alignment adaptive FIR matcher. The Adaptive FIR tile compares "
-                         "correlation before this stage and after it, so you can judge whether the FIR is helping.");
-        }
         if(key == "help.referenceChannel") {
             return TRANS("Selects which input path acts as the timing anchor. All other paths are delay-compensated "
                          "against this one.");
         }
         if(key == "help.adaptiveFir.mode") {
-            return TRANS("Learn updates the FIR only during stable, high-confidence sections. Freeze stops learning "
-                         "and holds the current filter shape. Ready shows how close the learner is to engaging, and "
-                         "Settled shows how close it is to stopping its motion so you can freeze it safely.");
+            return TRANS("Off bypasses the adaptive FIR stage. Auto learns only during stable, high-confidence "
+                         "sections and keeps updating the match. Hold stops learning and keeps the current filter "
+                         "shape.");
         }
         if(key == "help.analysisWindow") {
             return TRANS("How much audio the analyzer uses at once. Larger windows are more robust and allow larger "
                          "delay corrections, while smaller windows react faster but reduce the range.");
+        }
+        if(key == "help.adaptiveFir.taps") {
+            return TRANS("How long the adaptive FIR is allowed to be. More taps can match more complex mic or room "
+                         "coloration, but they also use more CPU and can be easier to overfit.");
         }
         if(key == "help.frameRate") {
             return TRANS("Used to convert added delay into film frames. It does not affect the DSP, only the "
@@ -206,9 +206,9 @@ namespace {
                          "should settle near zero.");
         }
         if(key == "help.adaptiveFir.status") {
-            return TRANS("Adaptive FIR compares correlation before the FIR stage and after it. Ready shows how much "
-                         "stable material has accumulated for learning, and Settled shows how close the filter is to "
-                         "stopping its movement so it is safe to freeze.");
+            return TRANS("Adaptive FIR compares correlation before the FIR stage and after it. Armed shows how close "
+                         "Auto mode is to having enough stable material to learn, and Settled shows how close the "
+                         "filter is to stopping its movement so Hold can safely keep it there.");
         }
         if(key == "help.correlationSummary") {
             return TRANS("Shows the weakest post-compensation correlation across all measured paths. Closer to +1 "
@@ -378,10 +378,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     compensationToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
     addAndMakeVisible(compensationToggle);
 
-    adaptiveFirToggle.setButtonText("Adaptive FIR match");
-    adaptiveFirToggle.setColour(juce::ToggleButton::textColourId, juce::Colour::fromRGB(238, 244, 244));
-    addAndMakeVisible(adaptiveFirToggle);
-
     referenceChannelLabel.setText("Reference channel", juce::dontSendNotification);
     configureLabel(referenceChannelLabel, 13.0f, true);
     referenceChannelBox.addItem("Channel 1", 1);
@@ -399,8 +395,9 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 
     adaptiveFirModeLabel.setText("Adaptive mode", juce::dontSendNotification);
     configureLabel(adaptiveFirModeLabel, 13.0f, true);
-    adaptiveFirModeBox.addItem("Learn", 1);
-    adaptiveFirModeBox.addItem("Freeze", 2);
+    adaptiveFirModeBox.addItem("Off", 1);
+    adaptiveFirModeBox.addItem("Auto", 2);
+    adaptiveFirModeBox.addItem("Hold", 3);
     addAndMakeVisible(adaptiveFirModeBox);
 
     analysisWindowLabel.setText("Analysis window", juce::dontSendNotification);
@@ -410,6 +407,14 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     analysisWindowBox.addItem("2048 samples", 3);
     analysisWindowBox.addItem("4096 samples", 4);
     addAndMakeVisible(analysisWindowBox);
+
+    adaptiveFirTapsLabel.setText("Adaptive taps", juce::dontSendNotification);
+    configureLabel(adaptiveFirTapsLabel, 13.0f, true);
+    adaptiveFirTapsBox.addItem("24 taps", 1);
+    adaptiveFirTapsBox.addItem("48 taps", 2);
+    adaptiveFirTapsBox.addItem("96 taps", 3);
+    adaptiveFirTapsBox.addItem("192 taps", 4);
+    addAndMakeVisible(adaptiveFirTapsBox);
 
     framesPerSecondLabel.setText("Frame rate", juce::dontSendNotification);
     configureLabel(framesPerSecondLabel, 13.0f, true);
@@ -526,6 +531,8 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(correlationValueLabel);
     addAndMakeVisible(analysisWindowLabel);
     addAndMakeVisible(analysisWindowBox);
+    addAndMakeVisible(adaptiveFirTapsLabel);
+    addAndMakeVisible(adaptiveFirTapsBox);
     addAndMakeVisible(framesPerSecondLabel);
     addAndMakeVisible(framesPerSecondBox);
     addAndMakeVisible(analysisThresholdSlider);
@@ -632,10 +639,10 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addSharedHelp("help.compensation", compensationToggle, statusLabel);
     addSharedHelp("help.phaseAssist.status", analysisStateTitleLabel, analysisStateValueLabel);
     addSharedHelp("help.phaseAssist", phaseAssistLabel, phaseAssistBox);
-    addSharedHelp("help.adaptiveFir.toggle", adaptiveFirToggle);
     addSharedHelp("help.referenceChannel", referenceChannelLabel, referenceChannelBox);
     addSharedHelp("help.adaptiveFir.mode", adaptiveFirModeLabel, adaptiveFirModeBox);
     addSharedHelp("help.analysisWindow", analysisWindowLabel, analysisWindowBox);
+    addSharedHelp("help.adaptiveFir.taps", adaptiveFirTapsLabel, adaptiveFirTapsBox);
     addSharedHelp("help.frameRate", framesPerSecondLabel, framesPerSecondBox);
     addSharedHelp("help.threshold", analysisThresholdLabel, analysisThresholdSlider);
     addSharedHelp("help.confidenceFloor", minimumConfidenceLabel, minimumConfidenceSlider, minimumConfidenceGuideLabel);
@@ -649,13 +656,14 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addSharedHelp("help.overview", overviewHeaderLabel);
 
     compensationAttachment = std::make_unique<ButtonAttachment>(parameters, "compensationEnabled", compensationToggle);
-    adaptiveFirAttachment = std::make_unique<ButtonAttachment>(parameters, "adaptiveFirEnabled", adaptiveFirToggle);
     referenceChannelAttachment =
         std::make_unique<ComboBoxAttachment>(parameters, "referenceChannel", referenceChannelBox);
     phaseAssistAttachment = std::make_unique<ComboBoxAttachment>(parameters, "phaseAssistMode", phaseAssistBox);
     adaptiveFirModeAttachment = std::make_unique<ComboBoxAttachment>(parameters, "adaptiveFirMode", adaptiveFirModeBox);
     analysisWindowAttachment =
         std::make_unique<ComboBoxAttachment>(parameters, "analysisWindowSize", analysisWindowBox);
+    adaptiveFirTapsAttachment =
+        std::make_unique<ComboBoxAttachment>(parameters, "adaptiveFirTapCount", adaptiveFirTapsBox);
     framesPerSecondAttachment = std::make_unique<ComboBoxAttachment>(parameters, "framesPerSecond", framesPerSecondBox);
     analysisThresholdAttachment =
         std::make_unique<SliderAttachment>(parameters, "analysisThreshold", analysisThresholdSlider);
@@ -691,11 +699,11 @@ void AudioPluginAudioProcessorEditor::applyTranslations()
     subtitleLabel.setText(TRANS("GCC-PHAT stereo and quad alignment dashboard"), juce::dontSendNotification);
     controlsHeaderLabel.setText(TRANS("Controls"), juce::dontSendNotification);
     compensationToggle.setButtonText(TRANS("Enable compensation"));
-    adaptiveFirToggle.setButtonText(TRANS("Adaptive FIR match"));
     referenceChannelLabel.setText(TRANS("Reference channel"), juce::dontSendNotification);
     phaseAssistLabel.setText(TRANS("Phase assist"), juce::dontSendNotification);
     adaptiveFirModeLabel.setText(TRANS("Adaptive mode"), juce::dontSendNotification);
     analysisWindowLabel.setText(TRANS("Analysis window"), juce::dontSendNotification);
+    adaptiveFirTapsLabel.setText(TRANS("Adaptive taps"), juce::dontSendNotification);
     framesPerSecondLabel.setText(TRANS("Frame rate"), juce::dontSendNotification);
     analysisThresholdLabel.setText(TRANS("Signal threshold"), juce::dontSendNotification);
     minimumConfidenceLabel.setText(TRANS("Confidence floor"), juce::dontSendNotification);
@@ -719,12 +727,17 @@ void AudioPluginAudioProcessorEditor::applyTranslations()
     phaseAssistBox.changeItemText(1, TRANS("Off"));
     phaseAssistBox.changeItemText(2, TRANS("Broad"));
     phaseAssistBox.changeItemText(3, TRANS("Cascade"));
-    adaptiveFirModeBox.changeItemText(1, TRANS("Learn"));
-    adaptiveFirModeBox.changeItemText(2, TRANS("Freeze"));
+    adaptiveFirModeBox.changeItemText(1, TRANS("Off"));
+    adaptiveFirModeBox.changeItemText(2, TRANS("Auto"));
+    adaptiveFirModeBox.changeItemText(3, TRANS("Hold"));
     analysisWindowBox.changeItemText(1, "512 " + juce::translate("samples"));
     analysisWindowBox.changeItemText(2, "1024 " + juce::translate("samples"));
     analysisWindowBox.changeItemText(3, "2048 " + juce::translate("samples"));
     analysisWindowBox.changeItemText(4, "4096 " + juce::translate("samples"));
+    adaptiveFirTapsBox.changeItemText(1, "24 " + juce::translate("taps"));
+    adaptiveFirTapsBox.changeItemText(2, "48 " + juce::translate("taps"));
+    adaptiveFirTapsBox.changeItemText(3, "96 " + juce::translate("taps"));
+    adaptiveFirTapsBox.changeItemText(4, "192 " + juce::translate("taps"));
     framesPerSecondBox.changeItemText(1, "23.976 " + juce::translate("fps"));
     framesPerSecondBox.changeItemText(2, "24 " + juce::translate("fps"));
     framesPerSecondBox.changeItemText(3, "25 " + juce::translate("fps"));
@@ -826,7 +839,7 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
 
         drawMetricChip(g,
                        learningBounds,
-                       juce::translate("Ready"),
+                       juce::translate("Armed"),
                        adaptiveTelemetryActive ? juce::String(smoothedAdaptiveFirLearningProgress * 100.0, 0) + "%"
                                                : juce::String("--"),
                        adaptiveTelemetryActive ? smoothedAdaptiveFirLearningProgress : 0.0,
@@ -1031,8 +1044,6 @@ void AudioPluginAudioProcessorEditor::resized()
     controlsHeaderLabel.setBounds(controlsBounds.removeFromTop(28));
     controlsBounds.removeFromTop(6);
     compensationToggle.setBounds(controlsBounds.removeFromTop(24));
-    controlsBounds.removeFromTop(4);
-    adaptiveFirToggle.setBounds(controlsBounds.removeFromTop(24));
     controlsBounds.removeFromTop(8);
 
     const auto splitRow = [](juce::Rectangle<int> row, int leftWidth) {
@@ -1064,8 +1075,14 @@ void AudioPluginAudioProcessorEditor::resized()
     adaptiveFirModeBox.setBounds(phaseValueRight);
     controlsBounds.removeFromTop(8);
 
-    analysisWindowLabel.setBounds(controlsBounds.removeFromTop(16));
-    analysisWindowBox.setBounds(controlsBounds.removeFromTop(24));
+    auto windowHeaderRow = controlsBounds.removeFromTop(16);
+    auto windowValueRow = controlsBounds.removeFromTop(24);
+    auto [windowHeaderLeft, windowHeaderRight] = splitRow(windowHeaderRow, (windowHeaderRow.getWidth() - 10) / 2);
+    auto [windowValueLeft, windowValueRight] = splitRow(windowValueRow, (windowValueRow.getWidth() - 10) / 2);
+    analysisWindowLabel.setBounds(windowHeaderLeft);
+    adaptiveFirTapsLabel.setBounds(windowHeaderRight);
+    analysisWindowBox.setBounds(windowValueLeft);
+    adaptiveFirTapsBox.setBounds(windowValueRight);
     controlsBounds.removeFromTop(6);
 
     analysisThresholdLabel.setBounds(controlsBounds.removeFromTop(13));
@@ -1685,14 +1702,14 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         nextAdaptiveFirText = tr("Off");
     } else if(! adaptiveFirReadoutAvailable) {
         nextAdaptiveFirText = tr("Idle");
-    } else if(adaptiveFirModeIndex == 0) {
-        nextAdaptiveFirText = (adaptiveFirLearning ? tr("Learning") : tr("Ready")) + " | "
+    } else if(adaptiveFirModeIndex == 1) {
+        nextAdaptiveFirText = tr("Auto") + " | "
                               + formatStageCorrelationReadout(tr("Before FIR"),
                                                               tr("After FIR"),
                                                               smoothedAdaptiveFirBeforeCorrelation,
                                                               smoothedAdaptiveFirAfterCorrelation);
     } else {
-        nextAdaptiveFirText = tr(adaptiveFirActive ? "Frozen" : "Freeze ready") + " | "
+        nextAdaptiveFirText = tr("Hold") + " | "
                               + formatStageCorrelationReadout(tr("Before FIR"),
                                                               tr("After FIR"),
                                                               smoothedAdaptiveFirBeforeCorrelation,

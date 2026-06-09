@@ -152,6 +152,7 @@ private:
     std::atomic<float>* phaseAssistModeParameter {nullptr};
     std::atomic<float>* adaptiveFirEnabledParameter {nullptr};
     std::atomic<float>* adaptiveFirModeParameter {nullptr};
+    std::atomic<float>* adaptiveFirTapCountParameter {nullptr};
     std::atomic<float>* adaptiveFirMixParameter {nullptr};
     std::atomic<float>* adaptiveFirIntensityParameter {nullptr};
 

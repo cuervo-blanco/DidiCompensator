@@ -9,6 +9,11 @@ namespace {
     constexpr float deviationActivityThreshold = 0.01f;
     constexpr float energyEpsilon = 1.0e-5f;
 
+    int clampTapCount(int requestedTapCount) noexcept
+    {
+        return juce::jlimit(AdaptiveFirFilter::defaultTapCount, AdaptiveFirFilter::maximumTapCount, requestedTapCount);
+    }
+
     int getRequiredStableBlocks(float aggression) noexcept
     {
         return juce::roundToInt(juce::jmap(juce::jlimit(0.0f, 1.0f, aggression), 0.0f, 1.0f, 16.0f, 6.0f));
@@ -49,11 +54,25 @@ void AdaptiveFirFilter::prepare(double newSampleRate, int newMaximumBlockSize)
 
 void AdaptiveFirFilter::reset()
 {
-    learnedCoefficients.assign(static_cast<size_t>(tapCount), 0.0f);
-    appliedCoefficients.assign(static_cast<size_t>(tapCount), 0.0f);
+    learnedCoefficients.assign(static_cast<size_t>(activeTapCount), 0.0f);
+    appliedCoefficients.assign(static_cast<size_t>(activeTapCount), 0.0f);
     learnedCoefficients.front() = 1.0f;
     appliedCoefficients.front() = 1.0f;
     resetRuntimeState();
+}
+
+void AdaptiveFirFilter::setTapCount(int requestedTapCount)
+{
+    const auto clampedTapCount = clampTapCount(requestedTapCount);
+    if(clampedTapCount == activeTapCount) {
+        return;
+    }
+
+    activeTapCount = clampedTapCount;
+    if(maximumBlockSize > 0) {
+        ensureCapacity(maximumBlockSize);
+    }
+    reset();
 }
 
 void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
@@ -86,7 +105,8 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
         lastTargetChannel = targetChannel;
     }
 
-    if(! enabled) {
+    const auto stageEnabled = enabled && mode != Mode::off;
+    if(! stageEnabled) {
         gateOpen = false;
         learning = false;
         stableBlockCount = 0;
@@ -110,16 +130,16 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
     for(int sample = 0; sample < numSamples; ++sample) {
         const auto drySample = targetSamples[sample];
         dryInput[static_cast<size_t>(sample)] = drySample;
-        extendedInput[static_cast<size_t>(tapCount - 1 + sample)] = drySample;
+        extendedInput[static_cast<size_t>(activeTapCount - 1 + sample)] = drySample;
     }
 
     const auto beforeCorrelation = calculateCorrelation(referenceSamples, dryInput.data(), numSamples);
 
     for(int sample = 0; sample < numSamples; ++sample) {
-        const auto baseIndex = tapCount - 1 + sample;
+        const auto baseIndex = activeTapCount - 1 + sample;
 
         double filteredSample = 0.0;
-        for(int tap = 0; tap < tapCount; ++tap) {
+        for(int tap = 0; tap < activeTapCount; ++tap) {
             filteredSample += static_cast<double>(appliedCoefficients[static_cast<size_t>(tap)])
                               * static_cast<double>(extendedInput[static_cast<size_t>(baseIndex - tap)]);
         }
@@ -142,7 +162,7 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
         stableBlockCount = std::max(0, stableBlockCount - 1);
     }
 
-    learning = mode == Mode::learn && updateSafe && stableBlockCount >= currentRequiredStableBlocks;
+    learning = mode == Mode::automatic && updateSafe && stableBlockCount >= currentRequiredStableBlocks;
     if(learning) {
         updateLearnedCoefficients(referenceSamples, extendedInput, numSamples);
     }
@@ -169,6 +189,11 @@ bool AdaptiveFirFilter::isLearning() const noexcept
 bool AdaptiveFirFilter::isGateOpen() const noexcept
 {
     return gateOpen;
+}
+
+int AdaptiveFirFilter::getTapCount() const noexcept
+{
+    return activeTapCount;
 }
 
 float AdaptiveFirFilter::getLearningProgress() const noexcept
@@ -208,14 +233,15 @@ float AdaptiveFirFilter::getAfterCorrelation() const noexcept
 void AdaptiveFirFilter::ensureCapacity(int newMaximumBlockSize)
 {
     maximumBlockSize = std::max(maximumBlockSize, std::max(1, newMaximumBlockSize));
-    inputHistory.resize(static_cast<size_t>(tapCount - 1), 0.0f);
+    inputHistory.resize(static_cast<size_t>(activeTapCount - 1), 0.0f);
     dryInput.resize(static_cast<size_t>(maximumBlockSize), 0.0f);
     filteredOutput.resize(static_cast<size_t>(maximumBlockSize), 0.0f);
-    extendedInput.resize(static_cast<size_t>(maximumBlockSize + tapCount - 1), 0.0f);
+    extendedInput.resize(static_cast<size_t>(maximumBlockSize + activeTapCount - 1), 0.0f);
 
-    if(learnedCoefficients.empty() || appliedCoefficients.empty()) {
-        learnedCoefficients.assign(static_cast<size_t>(tapCount), 0.0f);
-        appliedCoefficients.assign(static_cast<size_t>(tapCount), 0.0f);
+    if(learnedCoefficients.size() != static_cast<size_t>(activeTapCount)
+       || appliedCoefficients.size() != static_cast<size_t>(activeTapCount)) {
+        learnedCoefficients.assign(static_cast<size_t>(activeTapCount), 0.0f);
+        appliedCoefficients.assign(static_cast<size_t>(activeTapCount), 0.0f);
         learnedCoefficients.front() = 1.0f;
         appliedCoefficients.front() = 1.0f;
     }
@@ -249,11 +275,11 @@ void AdaptiveFirFilter::updateLearnedCoefficients(const float* referenceSamples,
     }
 
     for(int sample = 0; sample < numSamples; ++sample) {
-        const auto baseIndex = tapCount - 1 + sample;
+        const auto baseIndex = activeTapCount - 1 + sample;
 
         double estimate = 0.0;
         double energy = energyEpsilon;
-        for(int tap = 0; tap < tapCount; ++tap) {
+        for(int tap = 0; tap < activeTapCount; ++tap) {
             const auto inputSample = currentExtendedInput[static_cast<size_t>(baseIndex - tap)];
             estimate +=
                 static_cast<double>(learnedCoefficients[static_cast<size_t>(tap)]) * static_cast<double>(inputSample);
@@ -266,14 +292,14 @@ void AdaptiveFirFilter::updateLearnedCoefficients(const float* referenceSamples,
         const auto adaptationScale =
             getNormalizedStepSize(currentAggression) * clippedError / static_cast<float>(energy);
 
-        for(int tap = 0; tap < tapCount; ++tap) {
+        for(int tap = 0; tap < activeTapCount; ++tap) {
             const auto inputSample = currentExtendedInput[static_cast<size_t>(baseIndex - tap)];
             learnedCoefficients[static_cast<size_t>(tap)] += adaptationScale * inputSample;
         }
 
         const auto leakageAmount = getLeakageAmount(currentAggression);
         learnedCoefficients.front() += leakageAmount * (1.0f - learnedCoefficients.front());
-        for(int tap = 1; tap < tapCount; ++tap) {
+        for(int tap = 1; tap < activeTapCount; ++tap) {
             learnedCoefficients[static_cast<size_t>(tap)] *= (1.0f - leakageAmount);
         }
     }
@@ -283,7 +309,7 @@ void AdaptiveFirFilter::updateLearnedCoefficients(const float* referenceSamples,
 
 void AdaptiveFirFilter::smoothAppliedCoefficients()
 {
-    for(int tap = 0; tap < tapCount; ++tap) {
+    for(int tap = 0; tap < activeTapCount; ++tap) {
         auto& applied = appliedCoefficients[static_cast<size_t>(tap)];
         const auto learned = learnedCoefficients[static_cast<size_t>(tap)];
         applied += getCoefficientSmoothingAmount(currentAggression) * (learned - applied);
@@ -299,7 +325,7 @@ void AdaptiveFirFilter::constrainCoefficientDeviation(std::vector<float>& coeffi
     }
 
     auto deviationNormSquared = 0.0f;
-    for(int tap = 0; tap < tapCount; ++tap) {
+    for(int tap = 0; tap < activeTapCount; ++tap) {
         const auto passthroughValue = tap == 0 ? 1.0f : 0.0f;
         const auto deviation = coefficients[static_cast<size_t>(tap)] - passthroughValue;
         deviationNormSquared += deviation * deviation;
@@ -311,7 +337,7 @@ void AdaptiveFirFilter::constrainCoefficientDeviation(std::vector<float>& coeffi
     }
 
     const auto scale = currentMaxDeviationNorm / deviationNorm;
-    for(int tap = 0; tap < tapCount; ++tap) {
+    for(int tap = 0; tap < activeTapCount; ++tap) {
         const auto passthroughValue = tap == 0 ? 1.0f : 0.0f;
         auto& coefficient = coefficients[static_cast<size_t>(tap)];
         coefficient = passthroughValue + ((coefficient - passthroughValue) * scale);
@@ -321,7 +347,7 @@ void AdaptiveFirFilter::constrainCoefficientDeviation(std::vector<float>& coeffi
 float AdaptiveFirFilter::calculateDeviationNorm(const std::vector<float>& coefficients) const noexcept
 {
     auto deviationNormSquared = 0.0f;
-    for(int tap = 0; tap < tapCount; ++tap) {
+    for(int tap = 0; tap < activeTapCount; ++tap) {
         const auto passthroughValue = tap == 0 ? 1.0f : 0.0f;
         const auto deviation = coefficients[static_cast<size_t>(tap)] - passthroughValue;
         deviationNormSquared += deviation * deviation;
@@ -333,7 +359,7 @@ float AdaptiveFirFilter::calculateDeviationNorm(const std::vector<float>& coeffi
 float AdaptiveFirFilter::calculateCoefficientGapNorm() const noexcept
 {
     auto gapNormSquared = 0.0f;
-    for(int tap = 0; tap < tapCount; ++tap) {
+    for(int tap = 0; tap < activeTapCount; ++tap) {
         const auto gap = learnedCoefficients[static_cast<size_t>(tap)] - appliedCoefficients[static_cast<size_t>(tap)];
         gapNormSquared += gap * gap;
     }
@@ -375,8 +401,8 @@ void AdaptiveFirFilter::copyHistoryFromBlock(const std::vector<float>& currentEx
         return;
     }
 
-    const auto historyLength = tapCount - 1;
-    const auto startIndex = std::max(0, historyLength + numSamples - historyLength);
+    const auto historyLength = activeTapCount - 1;
+    const auto startIndex = std::max(0, numSamples);
     for(int sample = 0; sample < historyLength; ++sample) {
         inputHistory[static_cast<size_t>(sample)] = currentExtendedInput[static_cast<size_t>(startIndex + sample)];
     }

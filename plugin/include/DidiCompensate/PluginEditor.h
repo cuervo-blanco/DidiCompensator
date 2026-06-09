@@ -56,7 +56,6 @@ private:
 
     juce::Label controlsHeaderLabel;
     juce::ToggleButton compensationToggle;
-    juce::ToggleButton adaptiveFirToggle;
     juce::Label referenceChannelLabel;
     juce::ComboBox referenceChannelBox;
     juce::Label phaseAssistLabel;
@@ -65,6 +64,8 @@ private:
     juce::ComboBox adaptiveFirModeBox;
     juce::Label analysisWindowLabel;
     juce::ComboBox analysisWindowBox;
+    juce::Label adaptiveFirTapsLabel;
+    juce::ComboBox adaptiveFirTapsBox;
     juce::Label framesPerSecondLabel;
     juce::ComboBox framesPerSecondBox;
     juce::Label analysisThresholdLabel;
@@ -118,11 +119,11 @@ private:
     std::array<std::unique_ptr<juce::ProgressBar>, channelDisplayCount> delayBars;
 
     std::unique_ptr<ButtonAttachment> compensationAttachment;
-    std::unique_ptr<ButtonAttachment> adaptiveFirAttachment;
     std::unique_ptr<ComboBoxAttachment> referenceChannelAttachment;
     std::unique_ptr<ComboBoxAttachment> phaseAssistAttachment;
     std::unique_ptr<ComboBoxAttachment> adaptiveFirModeAttachment;
     std::unique_ptr<ComboBoxAttachment> analysisWindowAttachment;
+    std::unique_ptr<ComboBoxAttachment> adaptiveFirTapsAttachment;
     std::unique_ptr<ComboBoxAttachment> framesPerSecondAttachment;
     std::unique_ptr<SliderAttachment> analysisThresholdAttachment;
     std::unique_ptr<SliderAttachment> minimumConfidenceAttachment;
