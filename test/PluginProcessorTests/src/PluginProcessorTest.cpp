@@ -420,6 +420,17 @@ std::vector<float> mixDeterministicNoise(const std::vector<float>& sourceSignal,
     return mixedSignal;
 }
 
+void silenceBlockRange(std::vector<float>& signal, int samplesPerBlock, int startBlock, int blockCount)
+{
+    const auto startSample = std::max(0, startBlock * samplesPerBlock);
+    const auto endSample =
+        std::min(static_cast<int>(signal.size()), std::max(startSample, (startBlock + blockCount) * samplesPerBlock));
+
+    for(int sample = startSample; sample < endSample; ++sample) {
+        signal[static_cast<size_t>(sample)] = 0.0f;
+    }
+}
+
 float computeGainMatchedDifference(const juce::AudioBuffer<float>& buffer, int firstChannel, int secondChannel)
 {
     double dotProduct = 0.0;
@@ -526,6 +537,121 @@ ProductionScenarioMetrics runStereoProductionScenario(didi_compensate::AudioPlug
         metrics.averageGainMatchedDifference /= normalizer;
         metrics.averageDelayTrackingErrorSamples /= normalizer;
         metrics.lockedBlockRatio = static_cast<float>(lockedBlocks) / normalizer;
+    }
+
+    return metrics;
+}
+
+void writeQuadSignalBlock(
+    juce::AudioBuffer<float>& buffer,
+    const std::array<std::vector<float>, didi_compensate::AudioPluginAudioProcessor::maximumSupportedChannelCount>&
+        signals,
+    int blockStartSample)
+{
+    buffer.clear();
+
+    for(int channel = 0; channel < buffer.getNumChannels()
+                         && channel < didi_compensate::AudioPluginAudioProcessor::maximumSupportedChannelCount;
+        ++channel) {
+        for(int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+            const auto globalSample = blockStartSample + sample;
+            if(globalSample < 0 || globalSample >= static_cast<int>(signals[static_cast<size_t>(channel)].size())) {
+                continue;
+            }
+
+            buffer.setSample(channel, sample, signals[static_cast<size_t>(channel)][static_cast<size_t>(globalSample)]);
+        }
+    }
+}
+
+struct QuadScenarioMetrics {
+    float averageWorstPostCorrelation {0.0f};
+    float averageResidualSkewSamples {0.0f};
+    float averageAddedDelaySamples {0.0f};
+    float maxAppliedDelayStepSamples {0.0f};
+    float allChannelsLockedRatio {0.0f};
+    int evaluatedBlocks {0};
+};
+
+QuadScenarioMetrics runQuadProductionScenario(
+    didi_compensate::AudioPluginAudioProcessor& plugin,
+    const std::array<std::vector<float>, didi_compensate::AudioPluginAudioProcessor::maximumSupportedChannelCount>&
+        signals,
+    double sampleRate,
+    int samplesPerBlock,
+    int evaluationStartBlock)
+{
+    juce::AudioProcessor::BusesLayout quadLayout;
+    quadLayout.inputBuses.add(juce::AudioChannelSet::quadraphonic());
+    quadLayout.outputBuses.add(juce::AudioChannelSet::quadraphonic());
+
+    REQUIRE(plugin.setBusesLayout(quadLayout));
+    plugin.setPlayConfigDetails(4, 4, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(4, samplesPerBlock);
+    juce::MidiBuffer midi;
+    QuadScenarioMetrics metrics;
+    std::array<float, didi_compensate::AudioPluginAudioProcessor::maximumSupportedChannelCount> previousApplied {};
+    auto previousDelayValid = false;
+    auto availableCorrelationBlocks = 0;
+    auto fullyLockedBlocks = 0;
+
+    const auto totalBlocks = static_cast<int>(signals[0].size()) / samplesPerBlock;
+    for(int block = 0; block < totalBlocks; ++block) {
+        writeQuadSignalBlock(buffer, signals, block * samplesPerBlock);
+        plugin.processBlock(buffer, midi);
+
+        if(block < evaluationStartBlock) {
+            continue;
+        }
+
+        const auto& uiState = plugin.getUiState();
+        ++metrics.evaluatedBlocks;
+
+        if(uiState.postCorrelationAvailable.load(std::memory_order_relaxed)) {
+            metrics.averageWorstPostCorrelation += uiState.postCorrelation.load(std::memory_order_relaxed);
+            ++availableCorrelationBlocks;
+        }
+
+        metrics.averageResidualSkewSamples += uiState.alignmentErrorSamples.load(std::memory_order_relaxed);
+        metrics.averageAddedDelaySamples += uiState.maximumAppliedDelaySamples.load(std::memory_order_relaxed);
+
+        auto allMeasuredChannelsLocked = true;
+        for(int channel = 0; channel < 4; ++channel) {
+            const auto appliedDelay =
+                uiState.channels[static_cast<size_t>(channel)].appliedDelaySamples.load(std::memory_order_relaxed);
+            if(previousDelayValid) {
+                metrics.maxAppliedDelayStepSamples =
+                    std::max(metrics.maxAppliedDelayStepSamples,
+                             std::abs(appliedDelay - previousApplied[static_cast<size_t>(channel)]));
+            }
+            previousApplied[static_cast<size_t>(channel)] = appliedDelay;
+
+            if(channel == 0) {
+                continue;
+            }
+
+            allMeasuredChannelsLocked =
+                allMeasuredChannelsLocked
+                && uiState.channels[static_cast<size_t>(channel)].estimateAccepted.load(std::memory_order_relaxed);
+        }
+
+        previousDelayValid = true;
+        if(allMeasuredChannelsLocked) {
+            ++fullyLockedBlocks;
+        }
+    }
+
+    if(availableCorrelationBlocks > 0) {
+        metrics.averageWorstPostCorrelation /= static_cast<float>(availableCorrelationBlocks);
+    }
+
+    if(metrics.evaluatedBlocks > 0) {
+        const auto normalizer = static_cast<float>(metrics.evaluatedBlocks);
+        metrics.averageResidualSkewSamples /= normalizer;
+        metrics.averageAddedDelaySamples /= normalizer;
+        metrics.allChannelsLockedRatio = static_cast<float>(fullyLockedBlocks) / normalizer;
     }
 
     return metrics;
@@ -1726,6 +1852,160 @@ TEST_CASE("phase assist and adaptive FIR remain conservative in a production-sty
     CHECK(phaseStrength <= 1.0f);
     CHECK(phaseAfter >= phaseBefore - 0.01f);
     CHECK(adaptiveAfter >= adaptiveBefore - 0.01f);
+}
+
+TEST_CASE("production-style level mismatch still locks and aligns a much quieter measured path")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor bypassPlugin;
+    didi_compensate::AudioPluginAudioProcessor compensatedPlugin;
+
+    const auto sampleRate = 48000.0;
+    const auto samplesPerBlock = 128;
+    constexpr int totalBlocks = 320;
+    const auto totalSamples = totalBlocks * samplesPerBlock;
+
+    const auto drySpeech = createSpeechLikeSignal(totalSamples, sampleRate);
+    const auto referenceSignal = normalizePeak(
+        applyGainEnvelope(applyFir(drySpeech, {0.87f, 0.13f, -0.03f}), sampleRate, 0.97f, 0.02f, 0.18), 0.72f);
+
+    const auto directDelayCurve = createDelayCurve(totalSamples, sampleRate, 46.0f, 46.0f, 0.6f, 0.10);
+    auto measuredSignal = applyVariableDelay(drySpeech, directDelayCurve);
+    measuredSignal = applyFir(measuredSignal, {0.48f, 0.27f, 0.16f, 0.09f});
+    measuredSignal = addReflections(measuredSignal, {{16, 0.10f}, {39, 0.05f}});
+    measuredSignal = applyGainEnvelope(measuredSignal, sampleRate, 0.33f, 0.04f, 0.23);
+    measuredSignal = mixDeterministicNoise(measuredSignal, 0.0045f);
+    measuredSignal = normalizePeak(measuredSignal, 0.24f);
+
+    bypassPlugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
+    bypassPlugin.analysisThresholdParameter->store(-76.0f, std::memory_order_relaxed);
+    compensatedPlugin.compensationEnabledParameter->store(1.0f, std::memory_order_relaxed);
+    compensatedPlugin.analysisThresholdParameter->store(-76.0f, std::memory_order_relaxed);
+
+    const auto bypassMetrics = runStereoProductionScenario(
+        bypassPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 180, &directDelayCurve);
+    const auto compensatedMetrics = runStereoProductionScenario(
+        compensatedPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 180, &directDelayCurve);
+
+    CHECK(compensatedMetrics.averagePostCorrelation > bypassMetrics.averagePostCorrelation + 0.18f);
+    CHECK(compensatedMetrics.averageResidualSkewSamples < bypassMetrics.averageResidualSkewSamples * 0.50f);
+    CHECK(compensatedMetrics.averageDelayTrackingErrorSamples < 8.0f);
+    CHECK(compensatedMetrics.lockedBlockRatio > 0.75f);
+}
+
+TEST_CASE("short speech gaps keep the last good delay and reacquire when dialogue returns")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor plugin;
+
+    const auto sampleRate = 48000.0;
+    const auto samplesPerBlock = 128;
+    constexpr int totalBlocks = 240;
+    const auto totalSamples = totalBlocks * samplesPerBlock;
+    constexpr int gapStartBlock = 120;
+    constexpr int gapBlockCount = 8;
+
+    auto referenceSignal = normalizePeak(
+        applyGainEnvelope(createSpeechLikeSignal(totalSamples, sampleRate), sampleRate, 0.92f, 0.03f, 0.19), 0.70f);
+    const auto directDelayCurve = createDelayCurve(totalSamples, sampleRate, 52.0f, 52.0f, 0.5f, 0.08);
+    auto measuredSignal = applyVariableDelay(referenceSignal, directDelayCurve);
+    measuredSignal = applyGainEnvelope(measuredSignal, sampleRate, 0.81f, 0.02f, 0.11);
+    measuredSignal = normalizePeak(measuredSignal, 0.63f);
+
+    silenceBlockRange(referenceSignal, samplesPerBlock, gapStartBlock, gapBlockCount);
+    silenceBlockRange(measuredSignal, samplesPerBlock, gapStartBlock, gapBlockCount);
+
+    plugin.analysisThresholdParameter->store(-60.0f, std::memory_order_relaxed);
+    plugin.setPlayConfigDetails(2, 2, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(2, samplesPerBlock);
+    juce::MidiBuffer midi;
+
+    auto delayBeforeGap = 0.0f;
+    auto minimumDelayDuringGap = std::numeric_limits<float>::max();
+    auto delayAfterGap = 0.0f;
+    auto sawEstimateReturn = false;
+
+    for(int block = 0; block < totalBlocks; ++block) {
+        writeSignalBlock(buffer, referenceSignal, measuredSignal, block * samplesPerBlock);
+        plugin.processBlock(buffer, midi);
+
+        const auto& uiState = plugin.getUiState();
+        const auto appliedDelay = uiState.channels[0].appliedDelaySamples.load(std::memory_order_relaxed);
+
+        if(block == gapStartBlock - 1) {
+            delayBeforeGap = appliedDelay;
+        }
+
+        if(block >= gapStartBlock && block < (gapStartBlock + gapBlockCount)) {
+            minimumDelayDuringGap = std::min(minimumDelayDuringGap, appliedDelay);
+        }
+
+        if(block >= (gapStartBlock + gapBlockCount + 12)) {
+            delayAfterGap = appliedDelay;
+            sawEstimateReturn =
+                sawEstimateReturn || uiState.channels[1].estimateAccepted.load(std::memory_order_relaxed);
+        }
+    }
+
+    CHECK(delayBeforeGap > 45.0f);
+    CHECK(minimumDelayDuringGap > delayBeforeGap * 0.85f);
+    CHECK(sawEstimateReturn);
+    CHECK(delayAfterGap == doctest::Approx(52.0f).epsilon(0.15f));
+}
+
+TEST_CASE("production-style quad session aligns three measured paths against the reference")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor plugin;
+
+    const auto sampleRate = 48000.0;
+    const auto samplesPerBlock = 128;
+    constexpr int totalBlocks = 320;
+    const auto totalSamples = totalBlocks * samplesPerBlock;
+
+    const auto drySpeech = createSpeechLikeSignal(totalSamples, sampleRate);
+
+    std::array<std::vector<float>, didi_compensate::AudioPluginAudioProcessor::maximumSupportedChannelCount> signals;
+    signals[0] = normalizePeak(
+        applyGainEnvelope(applyFir(drySpeech, {0.86f, 0.14f, -0.03f}), sampleRate, 0.95f, 0.02f, 0.16), 0.72f);
+
+    const auto delayCurve1 = createDelayCurve(totalSamples, sampleRate, 24.0f, 24.0f, 0.4f, 0.07);
+    signals[1] = applyVariableDelay(drySpeech, delayCurve1);
+    signals[1] = applyFir(signals[1], {0.57f, 0.24f, 0.12f, 0.07f});
+    signals[1] = addReflections(signals[1], {{18, 0.08f}});
+    signals[1] = applyGainEnvelope(signals[1], sampleRate, 0.74f, 0.03f, 0.19);
+    signals[1] = mixDeterministicNoise(signals[1], 0.0025f);
+    signals[1] = normalizePeak(signals[1], 0.66f);
+
+    const auto delayCurve2 = createDelayCurve(totalSamples, sampleRate, 48.0f, 48.0f, 0.7f, 0.09);
+    signals[2] = applyVariableDelay(drySpeech, delayCurve2);
+    signals[2] = applyFir(signals[2], {0.51f, 0.26f, 0.15f, 0.08f});
+    signals[2] = addReflections(signals[2], {{24, 0.10f}, {52, 0.04f}});
+    signals[2] = applyGainEnvelope(signals[2], sampleRate, 0.63f, 0.04f, 0.23);
+    signals[2] = mixDeterministicNoise(signals[2], 0.0035f);
+    signals[2] = normalizePeak(signals[2], 0.60f);
+
+    const auto delayCurve3 = createDelayCurve(totalSamples, sampleRate, 72.0f, 72.0f, 0.9f, 0.11);
+    signals[3] = applyVariableDelay(drySpeech, delayCurve3);
+    signals[3] = applyFir(signals[3], {0.46f, 0.28f, 0.16f, 0.10f});
+    signals[3] = addReflections(signals[3], {{20, 0.12f}, {47, 0.07f}});
+    signals[3] = applyGainEnvelope(signals[3], sampleRate, 0.56f, 0.05f, 0.29);
+    signals[3] = mixDeterministicNoise(signals[3], 0.004f);
+    signals[3] = normalizePeak(signals[3], 0.56f);
+
+    plugin.analysisThresholdParameter->store(-72.0f, std::memory_order_relaxed);
+    const auto metrics = runQuadProductionScenario(plugin, signals, sampleRate, samplesPerBlock, 180);
+
+    CHECK(metrics.averageWorstPostCorrelation > 0.78f);
+    CHECK(metrics.averageResidualSkewSamples < 6.0f);
+    CHECK(metrics.allChannelsLockedRatio > 0.75f);
+    CHECK(metrics.maxAppliedDelayStepSamples <= 43.0f);
+    CHECK(plugin.delayHistory.targetDelaySamples[0] == doctest::Approx(72.0f).epsilon(0.20f));
+    CHECK(plugin.delayHistory.targetDelaySamples[1] == doctest::Approx(48.0f).epsilon(0.20f));
+    CHECK(plugin.delayHistory.targetDelaySamples[2] == doctest::Approx(24.0f).epsilon(0.20f));
+    CHECK(plugin.delayHistory.targetDelaySamples[3] == doctest::Approx(0.0f).epsilon(0.20f));
 }
 
 TEST_CASE("createEditor constructs the dashboard safely")
