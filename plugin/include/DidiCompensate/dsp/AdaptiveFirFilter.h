@@ -6,6 +6,14 @@
 
 namespace didi_compensate::dsp {
 
+/**
+ * Optional post-alignment FIR matcher for one measured channel at a time.
+ *
+ * This stage does not try to solve delay. It assumes the delay stage has
+ * already lined the signals up closely enough, then learns a conservative FIR
+ * correction that can reduce remaining tonal mismatch between the reference
+ * path and the current focus path.
+ */
 class AdaptiveFirFilter
 {
 public:
@@ -18,6 +26,9 @@ public:
     static constexpr int defaultTapCount = 24;
     static constexpr int maximumTapCount = 192;
 
+    /**
+     * Conditions that must stay stable before the filter is allowed to learn.
+     */
     struct GateState {
         bool analysisPrimed {false};
         bool signalPresent {false};

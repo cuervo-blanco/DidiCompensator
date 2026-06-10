@@ -14,9 +14,20 @@
 
 namespace didi_compensate::dsp {
 
+/**
+ * GCC-PHAT based lag tracker for the active input paths.
+ *
+ * CrossCorrelator owns the rolling analysis buffer, estimates relative lag,
+ * stabilizes large jumps across repeated observations, and updates
+ * DelayHistory with the delays needed to line up all active channels against
+ * the latest detected arrival.
+ */
 class CrossCorrelator
 {
 public:
+    /**
+     * Latest published analysis result for one channel.
+     */
     struct ChannelAnalysisState {
         float trackedLagSamples {0.0f};
         float confidence {0.0f};

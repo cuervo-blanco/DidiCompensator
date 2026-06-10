@@ -3,6 +3,12 @@
 #include <juce_core/juce_core.h>
 
 namespace didi_compensate::core {
+/**
+ * Per-channel delay targets and currently applied delays.
+ *
+ * CrossCorrelator writes target values here, and the processor slews the
+ * applied values toward those targets block by block.
+ */
 struct DelayHistory {
     void resize(int channelCount)
     {

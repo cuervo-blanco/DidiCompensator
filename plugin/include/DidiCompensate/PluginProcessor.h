@@ -14,11 +14,24 @@
 
 namespace didi_compensate {
 
+/**
+ * Host-facing processor that owns the alignment pipeline.
+ *
+ * The processor wires together lag estimation, delay application, optional
+ * phase correction, optional adaptive FIR matching, state persistence, and the
+ * published telemetry used by the editor.
+ */
 class AudioPluginAudioProcessor : public juce::AudioProcessor, private juce::AudioProcessorValueTreeState::Listener
 {
 public:
     static constexpr int maximumSupportedChannelCount = 4;
 
+    /**
+     * Per-channel values published to the editor.
+     *
+     * These atomics are a read-only snapshot from the editor's point of view.
+     * They are updated by the processor after each block.
+     */
     struct ChannelUiState {
         std::atomic<float> trackedLagSamples {0.0f};
         std::atomic<float> confidence {0.0f};
@@ -38,6 +51,12 @@ public:
         std::atomic<bool> phaseAssistActive {false};
     };
 
+    /**
+     * Block-to-block telemetry snapshot for the dashboard.
+     *
+     * This keeps the editor decoupled from the DSP objects. The editor only
+     * consumes this structure and applies visual smoothing for presentation.
+     */
     struct UiState {
         std::array<ChannelUiState, maximumSupportedChannelCount> channels;
         std::atomic<float> sampleRateHz {44100.0f};

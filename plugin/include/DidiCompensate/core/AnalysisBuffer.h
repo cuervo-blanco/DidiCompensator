@@ -3,6 +3,13 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 namespace didi_compensate::core {
+
+/**
+ * Rolling multi-block buffer used by the lag estimator.
+ *
+ * Incoming process blocks are pushed here until enough history exists for one
+ * analysis window. CrossCorrelator then reads a linearized copy per channel.
+ */
 class AnalysisBuffer
 {
 public:

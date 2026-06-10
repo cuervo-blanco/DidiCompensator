@@ -49,3 +49,22 @@ enable_testing()
 
 add_subdirectory(plugin)
 add_subdirectory(test)
+
+find_package(Doxygen QUIET)
+
+if(DOXYGEN_FOUND)
+  set(DIDICOMPENSATE_DOXYGEN_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/docs")
+  configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/docs/Doxyfile.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/docs/Doxyfile"
+    @ONLY
+  )
+
+  add_custom_target(
+    docs
+    COMMAND "${DOXYGEN_EXECUTABLE}" "${CMAKE_CURRENT_BINARY_DIR}/docs/Doxyfile"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    COMMENT "Generate Doxygen documentation"
+    VERBATIM
+  )
+endif()

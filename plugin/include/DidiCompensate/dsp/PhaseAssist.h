@@ -7,6 +7,13 @@
 
 namespace didi_compensate::dsp {
 
+/**
+ * Conservative post-delay phase correction based on all-pass sections.
+ *
+ * PhaseAssist only runs after coarse delay alignment. It searches for a small
+ * all-pass correction that improves zero-lag correlation, and leaves the
+ * channel effectively untouched when it cannot prove a better configuration.
+ */
 class PhaseAssist
 {
 public:

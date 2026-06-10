@@ -89,6 +89,16 @@ Explicit form:
   dist/DidiCompensate_<version>.pkg
 ```
 
+Build the HTML docs:
+
+```bash
+cmake --build build --target docs
+```
+
+Output path:
+
+- `build/docs/html/index.html`
+
 ## Test
 
 Run the full suite:

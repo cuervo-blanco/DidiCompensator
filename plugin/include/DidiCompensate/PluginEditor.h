@@ -11,6 +11,13 @@
 namespace didi_compensate {
 class AudioPluginAudioProcessor;
 
+/**
+ * Dashboard-style editor for controls and analysis telemetry.
+ *
+ * The editor does not own DSP state. It reads the processor's published
+ * UiState snapshot, smooths the visual presentation, and binds JUCE controls
+ * to the parameter tree.
+ */
 class AudioPluginAudioProcessorEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
