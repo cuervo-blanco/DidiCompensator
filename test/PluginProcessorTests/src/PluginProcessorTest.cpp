@@ -197,6 +197,20 @@ std::vector<float> createDeterministicNoise(int totalSamples)
     return signal;
 }
 
+std::vector<float> createDeterministicNoiseFromSeed(int totalSamples, uint32_t seed, float amplitude = 0.32f)
+{
+    std::vector<float> signal(static_cast<size_t>(totalSamples), 0.0f);
+    auto state = seed;
+
+    for(auto& sample : signal) {
+        state = (state * 1664525u) + 1013904223u;
+        const auto normalized = (static_cast<float>((state >> 8) & 0x00ffffffu) / 8388607.5f) - 1.0f;
+        sample = amplitude * normalized;
+    }
+
+    return signal;
+}
+
 std::vector<float> createDelayedSignal(const std::vector<float>& sourceSignal, int delaySamples)
 {
     std::vector<float> delayedSignal(sourceSignal.size(), 0.0f);
@@ -329,6 +343,97 @@ std::vector<float> createSpeechLikeSignal(int totalSamples, double sampleRate)
     }
 
     return normalizePeak(applyFir(signal, {0.74f, 0.20f, 0.06f}));
+}
+
+std::vector<float> createSpeechLikeSignalVariant(int totalSamples, double sampleRate, int variantIndex)
+{
+    const auto clampedVariant = std::max(0, variantIndex);
+    auto noise = createDeterministicNoiseFromSeed(
+        totalSamples, 0x13579bdfu + (0x00102030u * static_cast<uint32_t>(clampedVariant + 1)), 0.34f);
+    std::vector<float> signal(static_cast<size_t>(totalSamples), 0.0f);
+
+    constexpr auto twoPi = juce::MathConstants<double>::twoPi;
+    const auto phraseRate = 0.43 + (0.09 * static_cast<double>(clampedVariant));
+    const auto syllableRate = 3.1 + (0.55 * static_cast<double>(clampedVariant));
+    const auto articulationRate = 6.2 + (0.75 * static_cast<double>(clampedVariant));
+    const auto fundamentalHz = 118.0 + (27.0 * static_cast<double>(clampedVariant));
+    const auto secondHz = (2.06 * fundamentalHz) + (7.0 * static_cast<double>(clampedVariant));
+    const auto thirdHz = (3.93 * fundamentalHz) + (13.0 * static_cast<double>(clampedVariant));
+
+    for(int sample = 0; sample < totalSamples; ++sample) {
+        const auto timeSeconds = static_cast<double>(sample) / sampleRate;
+        const auto phraseEnvelope =
+            0.48 + (0.52 * std::sin(twoPi * phraseRate * timeSeconds - (0.25 + (0.12 * clampedVariant))));
+        const auto syllableCarrier =
+            0.5 + (0.5 * std::sin(twoPi * syllableRate * timeSeconds + (0.17 * clampedVariant)));
+        const auto syllableEnvelope = 0.18 + (0.82 * syllableCarrier * syllableCarrier);
+        const auto articulation =
+            0.60 + (0.40 * std::sin(twoPi * articulationRate * timeSeconds + (0.4 + (0.25 * clampedVariant))));
+        const auto envelope = static_cast<float>(0.15 + (0.70 * phraseEnvelope * syllableEnvelope * articulation));
+
+        const auto voicedFundamental = std::sin(twoPi * fundamentalHz * timeSeconds);
+        const auto voicedSecond = std::sin(twoPi * secondHz * timeSeconds
+                                           + 0.14 * std::sin(twoPi * (0.65 + (0.08 * clampedVariant)) * timeSeconds));
+        const auto voicedThird = std::sin(twoPi * thirdHz * timeSeconds
+                                          + 0.11 * std::sin(twoPi * (0.95 + (0.11 * clampedVariant)) * timeSeconds));
+        const auto fricative = noise[static_cast<size_t>(sample)] * (0.28 + (0.72 * syllableCarrier));
+
+        signal[static_cast<size_t>(sample)] =
+            envelope
+            * static_cast<float>((0.39 * voicedFundamental) + (0.21 * voicedSecond) + (0.10 * voicedThird)
+                                 + ((0.15f + (0.02f * clampedVariant)) * fricative));
+    }
+
+    if((clampedVariant % 2) == 0) {
+        return normalizePeak(applyFir(signal, {0.74f, 0.20f, 0.06f}));
+    }
+
+    return normalizePeak(applyFir(signal, {0.67f, 0.22f, 0.08f, 0.03f}));
+}
+
+std::vector<float> applyRepeatingBlockPattern(const std::vector<float>& sourceSignal,
+                                              int samplesPerBlock,
+                                              std::initializer_list<float> blockGains)
+{
+    auto patternedSignal = sourceSignal;
+    const std::vector<float> gains(blockGains);
+
+    if(samplesPerBlock <= 0 || gains.empty()) {
+        return patternedSignal;
+    }
+
+    for(size_t sample = 0; sample < patternedSignal.size(); ++sample) {
+        const auto blockIndex = static_cast<int>(sample / static_cast<size_t>(samplesPerBlock));
+        patternedSignal[sample] *= gains[static_cast<size_t>(blockIndex % static_cast<int>(gains.size()))];
+    }
+
+    return patternedSignal;
+}
+
+std::vector<float> mixWeightedSignals(std::initializer_list<std::pair<const std::vector<float>*, float>> sources)
+{
+    auto totalSamples = size_t {0};
+    for(const auto& [signal, gain] : sources) {
+        juce::ignoreUnused(gain);
+        if(signal == nullptr) {
+            continue;
+        }
+
+        totalSamples = std::max(totalSamples, signal->size());
+    }
+
+    std::vector<float> mixedSignal(totalSamples, 0.0f);
+    for(const auto& [signal, gain] : sources) {
+        if(signal == nullptr) {
+            continue;
+        }
+
+        for(size_t sample = 0; sample < signal->size(); ++sample) {
+            mixedSignal[sample] += gain * (*signal)[sample];
+        }
+    }
+
+    return mixedSignal;
 }
 
 std::vector<float> createDelayCurve(int totalSamples,
@@ -1953,6 +2058,263 @@ TEST_CASE("short speech gaps keep the last good delay and reacquire when dialogu
     CHECK(minimumDelayDuringGap > delayBeforeGap * 0.85f);
     CHECK(sawEstimateReturn);
     CHECK(delayAfterGap == doctest::Approx(52.0f).epsilon(0.15f));
+}
+
+TEST_CASE("different dominant speakers with light bleed can lock to shared bleed without producing a strong match")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor bypassPlugin;
+    didi_compensate::AudioPluginAudioProcessor compensatedPlugin;
+
+    const auto sampleRate = 48000.0;
+    const auto samplesPerBlock = 128;
+    constexpr int totalBlocks = 320;
+    const auto totalSamples = totalBlocks * samplesPerBlock;
+
+    const auto speakerA =
+        applyRepeatingBlockPattern(createSpeechLikeSignalVariant(totalSamples, sampleRate, 0),
+                                   samplesPerBlock,
+                                   {1.0f, 1.0f, 1.0f, 1.0f, 0.05f, 0.05f, 0.05f, 0.05f, 0.60f, 0.60f, 0.02f, 0.02f});
+    const auto speakerB =
+        applyRepeatingBlockPattern(createSpeechLikeSignalVariant(totalSamples, sampleRate, 1),
+                                   samplesPerBlock,
+                                   {0.05f, 0.05f, 0.05f, 0.05f, 1.0f, 1.0f, 1.0f, 1.0f, 0.60f, 0.60f, 0.02f, 0.02f});
+
+    const auto referenceOwn =
+        applyVariableDelay(speakerA, createDelayCurve(totalSamples, sampleRate, 18.0f, 18.0f, 0.6f, 0.07));
+    const auto referenceLeak =
+        applyVariableDelay(speakerB, createDelayCurve(totalSamples, sampleRate, 66.0f, 66.0f, 1.1f, 0.09));
+    auto referenceSignal = mixWeightedSignals({{&referenceOwn, 1.0f}, {&referenceLeak, 0.18f}});
+    referenceSignal = applyFir(referenceSignal, {0.82f, 0.12f, 0.06f});
+    referenceSignal = addReflections(referenceSignal, {{15, 0.05f}, {37, 0.03f}});
+    referenceSignal = applyGainEnvelope(referenceSignal, sampleRate, 0.89f, 0.03f, 0.17);
+    referenceSignal = mixDeterministicNoise(referenceSignal, 0.002f);
+    referenceSignal = normalizePeak(referenceSignal, 0.71f);
+
+    const auto measuredOwn =
+        applyVariableDelay(speakerB, createDelayCurve(totalSamples, sampleRate, 24.0f, 24.0f, 0.8f, 0.08));
+    const auto measuredLeak =
+        applyVariableDelay(speakerA, createDelayCurve(totalSamples, sampleRate, 74.0f, 74.0f, 1.0f, 0.10));
+    auto measuredSignal = mixWeightedSignals({{&measuredOwn, 1.0f}, {&measuredLeak, 0.16f}});
+    measuredSignal = applyFir(measuredSignal, {0.58f, 0.23f, 0.12f, 0.07f});
+    measuredSignal = addReflections(measuredSignal, {{18, 0.06f}, {41, 0.04f}});
+    measuredSignal = applyGainEnvelope(measuredSignal, sampleRate, 0.78f, 0.04f, 0.21);
+    measuredSignal = mixDeterministicNoise(measuredSignal, 0.003f);
+    measuredSignal = normalizePeak(measuredSignal, 0.63f);
+
+    bypassPlugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
+    bypassPlugin.analysisThresholdParameter->store(-72.0f, std::memory_order_relaxed);
+    bypassPlugin.minimumConfidenceParameter->store(0.35f, std::memory_order_relaxed);
+
+    compensatedPlugin.compensationEnabledParameter->store(1.0f, std::memory_order_relaxed);
+    compensatedPlugin.analysisThresholdParameter->store(-72.0f, std::memory_order_relaxed);
+    compensatedPlugin.minimumConfidenceParameter->store(0.35f, std::memory_order_relaxed);
+
+    const auto bypassMetrics =
+        runStereoProductionScenario(bypassPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 180);
+    const auto compensatedMetrics = runStereoProductionScenario(
+        compensatedPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 180);
+
+    CAPTURE(bypassMetrics.averagePostCorrelation);
+    CAPTURE(compensatedMetrics.averagePostCorrelation);
+    CAPTURE(bypassMetrics.averageResidualSkewSamples);
+    CAPTURE(compensatedMetrics.averageResidualSkewSamples);
+    CAPTURE(bypassMetrics.averageGainMatchedDifference);
+    CAPTURE(compensatedMetrics.averageGainMatchedDifference);
+    CAPTURE(compensatedMetrics.lockedBlockRatio);
+    CAPTURE(compensatedMetrics.averageAddedDelaySamples);
+    CAPTURE(compensatedMetrics.maxAppliedDelayStepSamples);
+
+    CHECK(compensatedMetrics.averagePostCorrelation < 0.30f);
+    CHECK(compensatedMetrics.averagePostCorrelation < bypassMetrics.averagePostCorrelation + 0.02f);
+    CHECK(compensatedMetrics.averageGainMatchedDifference > bypassMetrics.averageGainMatchedDifference * 0.80f);
+    CHECK(compensatedMetrics.averageResidualSkewSamples < 1.0f);
+    CHECK(compensatedMetrics.maxAppliedDelayStepSamples <= 43.0f);
+}
+
+TEST_CASE("shared boom with alternating speakers still supports separate lav alignment")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor plugin;
+
+    const auto sampleRate = 48000.0;
+    const auto samplesPerBlock = 128;
+    constexpr int totalBlocks = 360;
+    const auto totalSamples = totalBlocks * samplesPerBlock;
+    constexpr int evaluationStartBlock = 180;
+    constexpr float expectedLavADelaySamples = 74.0f;
+    constexpr float expectedLavBDelaySamples = 80.0f;
+
+    const auto speakerA =
+        applyRepeatingBlockPattern(createSpeechLikeSignalVariant(totalSamples, sampleRate, 0),
+                                   samplesPerBlock,
+                                   {1.0f, 1.0f, 1.0f, 1.0f, 0.03f, 0.03f, 0.03f, 0.03f, 0.58f, 0.58f, 0.05f, 0.05f});
+    const auto speakerB =
+        applyRepeatingBlockPattern(createSpeechLikeSignalVariant(totalSamples, sampleRate, 1),
+                                   samplesPerBlock,
+                                   {0.03f, 0.03f, 0.03f, 0.03f, 1.0f, 1.0f, 1.0f, 1.0f, 0.58f, 0.58f, 0.05f, 0.05f});
+
+    const auto boomA =
+        applyVariableDelay(speakerA, createDelayCurve(totalSamples, sampleRate, 88.0f, 88.0f, 0.0f, 0.1));
+    const auto boomB =
+        applyVariableDelay(speakerB, createDelayCurve(totalSamples, sampleRate, 98.0f, 98.0f, 0.0f, 0.1));
+    const auto lavAOwn =
+        applyVariableDelay(speakerA, createDelayCurve(totalSamples, sampleRate, 14.0f, 14.0f, 0.0f, 0.1));
+    const auto lavABleed =
+        applyVariableDelay(speakerB, createDelayCurve(totalSamples, sampleRate, 90.0f, 90.0f, 0.0f, 0.1));
+    const auto lavBOwn =
+        applyVariableDelay(speakerB, createDelayCurve(totalSamples, sampleRate, 18.0f, 18.0f, 0.0f, 0.1));
+    const auto lavBBleed =
+        applyVariableDelay(speakerA, createDelayCurve(totalSamples, sampleRate, 84.0f, 84.0f, 0.0f, 0.1));
+    const auto plantA =
+        applyVariableDelay(speakerA, createDelayCurve(totalSamples, sampleRate, 46.0f, 46.0f, 0.0f, 0.1));
+    const auto plantB =
+        applyVariableDelay(speakerB, createDelayCurve(totalSamples, sampleRate, 58.0f, 58.0f, 0.0f, 0.1));
+
+    std::array<std::vector<float>, didi_compensate::AudioPluginAudioProcessor::maximumSupportedChannelCount> signals;
+    signals[0] = mixWeightedSignals({{&boomA, 0.98f}, {&boomB, 0.93f}});
+    signals[0] = applyFir(signals[0], {0.60f, 0.23f, 0.11f, 0.06f});
+    signals[0] = addReflections(signals[0], {{22, 0.08f}, {49, 0.05f}});
+    signals[0] = applyGainEnvelope(signals[0], sampleRate, 0.86f, 0.03f, 0.14);
+    signals[0] = mixDeterministicNoise(signals[0], 0.002f);
+    signals[0] = normalizePeak(signals[0], 0.72f);
+
+    signals[1] = mixWeightedSignals({{&lavAOwn, 1.0f}, {&lavABleed, 0.11f}});
+    signals[1] = applyFir(signals[1], {0.83f, 0.13f, 0.04f});
+    signals[1] = applyGainEnvelope(signals[1], sampleRate, 0.89f, 0.03f, 0.19);
+    signals[1] = mixDeterministicNoise(signals[1], 0.0015f);
+    signals[1] = normalizePeak(signals[1], 0.67f);
+
+    signals[2] = mixWeightedSignals({{&lavBOwn, 1.0f}, {&lavBBleed, 0.12f}});
+    signals[2] = applyFir(signals[2], {0.80f, 0.15f, 0.05f});
+    signals[2] = applyGainEnvelope(signals[2], sampleRate, 0.88f, 0.03f, 0.23);
+    signals[2] = mixDeterministicNoise(signals[2], 0.0015f);
+    signals[2] = normalizePeak(signals[2], 0.66f);
+
+    signals[3] = mixWeightedSignals({{&plantA, 0.74f}, {&plantB, 0.70f}});
+    signals[3] = applyFir(signals[3], {0.66f, 0.21f, 0.09f, 0.04f});
+    signals[3] = addReflections(signals[3], {{18, 0.06f}, {43, 0.04f}});
+    signals[3] = applyGainEnvelope(signals[3], sampleRate, 0.72f, 0.04f, 0.17);
+    signals[3] = mixDeterministicNoise(signals[3], 0.002f);
+    signals[3] = normalizePeak(signals[3], 0.58f);
+
+    juce::AudioProcessor::BusesLayout quadLayout;
+    quadLayout.inputBuses.add(juce::AudioChannelSet::quadraphonic());
+    quadLayout.outputBuses.add(juce::AudioChannelSet::quadraphonic());
+
+    REQUIRE(plugin.setBusesLayout(quadLayout));
+    plugin.analysisThresholdParameter->store(-72.0f, std::memory_order_relaxed);
+    plugin.minimumConfidenceParameter->store(0.10f, std::memory_order_relaxed);
+    plugin.setPlayConfigDetails(4, 4, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(4, samplesPerBlock);
+    juce::MidiBuffer midi;
+
+    auto lavASoloBlocks = 0;
+    auto lavALockedBlocks = 0;
+    auto lavADelaySamplesSum = 0.0f;
+    auto lavADelayCount = 0;
+
+    auto lavBSoloBlocks = 0;
+    auto lavBLockedBlocks = 0;
+    auto lavBDelaySamplesSum = 0.0f;
+    auto lavBDelayCount = 0;
+
+    auto postCorrelationBlocks = 0;
+    auto averageWorstPostCorrelation = 0.0f;
+    auto lavAPostCorrelationBlocks = 0;
+    auto lavAPostCorrelationSum = 0.0f;
+    auto lavBPostCorrelationBlocks = 0;
+    auto lavBPostCorrelationSum = 0.0f;
+    auto maxAppliedDelayStepSamples = 0.0f;
+    std::array<float, didi_compensate::AudioPluginAudioProcessor::maximumSupportedChannelCount> previousApplied {};
+    auto previousAppliedValid = false;
+
+    for(int block = 0; block < totalBlocks; ++block) {
+        writeQuadSignalBlock(buffer, signals, block * samplesPerBlock);
+        plugin.processBlock(buffer, midi);
+
+        if(block < evaluationStartBlock) {
+            continue;
+        }
+
+        const auto& uiState = plugin.getUiState();
+        if(uiState.postCorrelationAvailable.load(std::memory_order_relaxed)) {
+            averageWorstPostCorrelation += uiState.postCorrelation.load(std::memory_order_relaxed);
+            ++postCorrelationBlocks;
+        }
+
+        for(int channel = 0; channel < 4; ++channel) {
+            const auto appliedDelay =
+                uiState.channels[static_cast<size_t>(channel)].appliedDelaySamples.load(std::memory_order_relaxed);
+            if(previousAppliedValid) {
+                maxAppliedDelayStepSamples = std::max(
+                    maxAppliedDelayStepSamples, std::abs(appliedDelay - previousApplied[static_cast<size_t>(channel)]));
+            }
+            previousApplied[static_cast<size_t>(channel)] = appliedDelay;
+        }
+        previousAppliedValid = true;
+
+        const auto cycleBlock = block % 12;
+        if(cycleBlock >= 0 && cycleBlock <= 3) {
+            ++lavASoloBlocks;
+            if(uiState.channels[1].estimateAccepted.load(std::memory_order_relaxed)) {
+                ++lavALockedBlocks;
+            }
+            lavADelaySamplesSum += uiState.channels[1].appliedDelaySamples.load(std::memory_order_relaxed);
+            ++lavADelayCount;
+            if(uiState.channels[1].postCorrelationAvailable.load(std::memory_order_relaxed)) {
+                lavAPostCorrelationSum += uiState.channels[1].postCorrelation.load(std::memory_order_relaxed);
+                ++lavAPostCorrelationBlocks;
+            }
+        } else if(cycleBlock >= 4 && cycleBlock <= 7) {
+            ++lavBSoloBlocks;
+            if(uiState.channels[2].estimateAccepted.load(std::memory_order_relaxed)) {
+                ++lavBLockedBlocks;
+            }
+            lavBDelaySamplesSum += uiState.channels[2].appliedDelaySamples.load(std::memory_order_relaxed);
+            ++lavBDelayCount;
+            if(uiState.channels[2].postCorrelationAvailable.load(std::memory_order_relaxed)) {
+                lavBPostCorrelationSum += uiState.channels[2].postCorrelation.load(std::memory_order_relaxed);
+                ++lavBPostCorrelationBlocks;
+            }
+        }
+    }
+
+    REQUIRE(lavASoloBlocks > 0);
+    REQUIRE(lavBSoloBlocks > 0);
+    REQUIRE(lavADelayCount > 0);
+    REQUIRE(lavBDelayCount > 0);
+    REQUIRE(lavAPostCorrelationBlocks > 0);
+    REQUIRE(lavBPostCorrelationBlocks > 0);
+
+    const auto lavALockedRatio = static_cast<float>(lavALockedBlocks) / static_cast<float>(lavASoloBlocks);
+    const auto lavBLockedRatio = static_cast<float>(lavBLockedBlocks) / static_cast<float>(lavBSoloBlocks);
+    const auto averageLavADelaySamples = lavADelaySamplesSum / static_cast<float>(lavADelayCount);
+    const auto averageLavBDelaySamples = lavBDelaySamplesSum / static_cast<float>(lavBDelayCount);
+    const auto averageLavAPostCorrelation = lavAPostCorrelationSum / static_cast<float>(lavAPostCorrelationBlocks);
+    const auto averageLavBPostCorrelation = lavBPostCorrelationSum / static_cast<float>(lavBPostCorrelationBlocks);
+    if(postCorrelationBlocks > 0) {
+        averageWorstPostCorrelation /= static_cast<float>(postCorrelationBlocks);
+    }
+
+    CAPTURE(lavALockedRatio);
+    CAPTURE(lavBLockedRatio);
+    CAPTURE(averageLavADelaySamples);
+    CAPTURE(averageLavBDelaySamples);
+    CAPTURE(averageLavAPostCorrelation);
+    CAPTURE(averageLavBPostCorrelation);
+    CAPTURE(averageWorstPostCorrelation);
+    CAPTURE(maxAppliedDelayStepSamples);
+
+    CHECK(lavALockedRatio > 0.55f);
+    CHECK(lavBLockedRatio > 0.55f);
+    CHECK(averageLavADelaySamples == doctest::Approx(expectedLavADelaySamples).epsilon(0.18f));
+    CHECK(averageLavBDelaySamples == doctest::Approx(expectedLavBDelaySamples).epsilon(0.18f));
+    CHECK(averageLavAPostCorrelation > 0.45f);
+    CHECK(averageLavBPostCorrelation > 0.45f);
+    CHECK(maxAppliedDelayStepSamples <= 43.0f);
 }
 
 TEST_CASE("production-style quad session aligns three measured paths against the reference")
