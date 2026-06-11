@@ -2,6 +2,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
+
 namespace didi_compensate {
 
 /**
@@ -13,8 +15,19 @@ namespace didi_compensate {
 class JsonSerializer
 {
 public:
-    static void serialize(const juce::AudioProcessorValueTreeState& parameters, juce::OutputStream& output);
-    static juce::Result deserialize(juce::InputStream& input, juce::AudioProcessorValueTreeState& parameters);
+    static constexpr int maximumSerializedChannels = 8;
+
+    struct AdditionalState {
+        std::array<juce::String, maximumSerializedChannels> channelNames;
+        std::array<bool, maximumSerializedChannels> channelAlignmentEnabled;
+    };
+
+    static void serialize(const juce::AudioProcessorValueTreeState& parameters,
+                          const AdditionalState& additionalState,
+                          juce::OutputStream& output);
+    static juce::Result deserialize(juce::InputStream& input,
+                                    juce::AudioProcessorValueTreeState& parameters,
+                                    AdditionalState& additionalState);
 };
 
 } // namespace didi_compensate

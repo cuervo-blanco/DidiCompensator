@@ -107,6 +107,11 @@ namespace {
         return "invertChannel" + juce::String(channel + 1) + "Polarity";
     }
 
+    juce::String getChannelPostGainParameterId(int channel)
+    {
+        return "channel" + juce::String(channel + 1) + "PostGainDb";
+    }
+
     int migrateLegacyAdaptiveFirModeIndex(bool legacyEnabled, int legacyModeIndex) noexcept
     {
         if(! legacyEnabled) {
@@ -126,21 +131,6 @@ namespace {
                                          ? static_cast<int>(std::lround(parameter->load(std::memory_order_relaxed)))
                                          : fallbackChannel;
         return juce::jlimit(0, channelCount - 1, selectedChannel);
-    }
-
-    int findFirstMeasuredChannel(int channelCount, int referenceChannel) noexcept
-    {
-        if(channelCount <= 1) {
-            return -1;
-        }
-
-        for(int channel = 0; channel < channelCount; ++channel) {
-            if(channel != referenceChannel) {
-                return channel;
-            }
-        }
-
-        return -1;
     }
 
     void migrateLegacyXmlAnalysisThreshold(juce::ValueTree& state)
@@ -260,8 +250,15 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
       adaptiveFirIntensityParameter(parameterState.getRawParameterValue("adaptiveFirIntensity"))
 {
     for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
+        channelAlignmentEnabledStates[static_cast<size_t>(channel)].store(true, std::memory_order_relaxed);
+        channelDisplayNames[static_cast<size_t>(channel)] = getDefaultChannelName(channel);
+    }
+
+    for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
         invertChannelPolarityParameters[static_cast<size_t>(channel)] =
             parameterState.getRawParameterValue(getInvertChannelPolarityParameterId(channel));
+        channelPostGainParameters[static_cast<size_t>(channel)] =
+            parameterState.getRawParameterValue(getChannelPostGainParameterId(channel));
     }
 
     parameterState.addParameterListener("analysisWindowSize", this);
@@ -379,12 +376,23 @@ bool AudioPluginAudioProcessor::isBusesLayoutSupported(const BusesLayout& layout
     const auto inputLayout = layouts.getMainInputChannelSet();
     const auto outputLayout = layouts.getMainOutputChannelSet();
 
-    if(inputLayout.isDisabled() || outputLayout.isDisabled() || inputLayout.size() != outputLayout.size()) {
+    if(inputLayout.isDisabled() || outputLayout.isDisabled()) {
         return false;
     }
 
-    const auto channelCount = inputLayout.size();
-    return channelCount == 2 || channelCount == maximumSupportedChannelCount;
+    const auto requestedInputChannelCount = inputLayout.size();
+    const auto requestedOutputChannelCount = outputLayout.size();
+
+    if(requestedInputChannelCount < 2 || requestedInputChannelCount > maximumSupportedChannelCount
+       || requestedOutputChannelCount < 2 || requestedOutputChannelCount > maximumSupportedChannelCount) {
+        return false;
+    }
+
+    if(wrapperType == juce::AudioProcessor::wrapperType_Standalone) {
+        return requestedOutputChannelCount <= requestedInputChannelCount;
+    }
+
+    return requestedInputChannelCount == requestedOutputChannelCount;
 #endif
 }
 
@@ -464,12 +472,23 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
             if(isChannelPolarityInverted(channel)) {
                 buffer.applyGain(channel, 0, buffer.getNumSamples(), -1.0f);
             }
+
+            const auto postGain = getChannelPostGainLinear(channel);
+            if(std::abs(postGain - 1.0f) > 1.0e-4f) {
+                buffer.applyGain(channel, 0, buffer.getNumSamples(), postGain);
+            }
         }
 
         for(int channel = 0; channel < activeDelayChannels; ++channel) {
             if(channel == referenceChannel) {
                 channelPostCorrelations[static_cast<size_t>(channel)] = 1.0f;
                 channelPostCorrelationAvailable[static_cast<size_t>(channel)] = true;
+                continue;
+            }
+
+            if(! isChannelAvailableForAlignment(channel)) {
+                channelPostCorrelations[static_cast<size_t>(channel)] = 0.0f;
+                channelPostCorrelationAvailable[static_cast<size_t>(channel)] = false;
                 continue;
             }
 
@@ -486,22 +505,35 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
                 channelPostCorrelationAvailable[static_cast<size_t>(channel)], std::memory_order_relaxed);
         }
 
-        auto worstMeasuredCorrelation = 0.0f;
-        auto worstMeasuredCorrelationAvailable = false;
+        auto overallMeasuredCorrelation = 0.0f;
+        auto overallMeasuredCorrelationAvailable = false;
+        auto weightedCorrelationSum = 0.0f;
+        auto weightSum = 0.0f;
+        auto fallbackCorrelationSum = 0.0f;
+        auto fallbackCorrelationCount = 0;
         for(int channel = 0; channel < activeDelayChannels; ++channel) {
             if(channel == referenceChannel || ! channelPostCorrelationAvailable[static_cast<size_t>(channel)]) {
                 continue;
             }
 
-            if(! worstMeasuredCorrelationAvailable
-               || channelPostCorrelations[static_cast<size_t>(channel)] < worstMeasuredCorrelation) {
-                worstMeasuredCorrelation = channelPostCorrelations[static_cast<size_t>(channel)];
-                worstMeasuredCorrelationAvailable = true;
-            }
+            const auto analysisState = delayEstimator.getChannelAnalysisState(channel);
+            const auto weight = juce::jlimit(0.0f, 1.0f, analysisState.confidence);
+            weightedCorrelationSum += weight * channelPostCorrelations[static_cast<size_t>(channel)];
+            weightSum += weight;
+            fallbackCorrelationSum += channelPostCorrelations[static_cast<size_t>(channel)];
+            ++fallbackCorrelationCount;
         }
 
-        uiState.postCorrelation.store(worstMeasuredCorrelation, std::memory_order_relaxed);
-        uiState.postCorrelationAvailable.store(worstMeasuredCorrelationAvailable, std::memory_order_relaxed);
+        if(weightSum > 1.0e-6f) {
+            overallMeasuredCorrelation = weightedCorrelationSum / weightSum;
+            overallMeasuredCorrelationAvailable = true;
+        } else if(fallbackCorrelationCount > 0) {
+            overallMeasuredCorrelation = fallbackCorrelationSum / static_cast<float>(fallbackCorrelationCount);
+            overallMeasuredCorrelationAvailable = true;
+        }
+
+        uiState.postCorrelation.store(overallMeasuredCorrelation, std::memory_order_relaxed);
+        uiState.postCorrelationAvailable.store(overallMeasuredCorrelationAvailable, std::memory_order_relaxed);
         for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
             const auto outputRms =
                 channel < activeDelayChannels ? buffer.getRMSLevel(channel, 0, buffer.getNumSamples()) : 0.0f;
@@ -535,7 +567,7 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
                                               : dsp::CrossCorrelator::ChannelAnalysisState {};
 
     for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
-        if(channel >= safeChannels || channel == referenceChannel) {
+        if(channel >= safeChannels || channel == referenceChannel || ! isChannelAvailableForAlignment(channel)) {
             phaseAssistStages[static_cast<size_t>(channel)].reset();
             continue;
         }
@@ -589,6 +621,11 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         if(isChannelPolarityInverted(channel)) {
             buffer.applyGain(channel, 0, buffer.getNumSamples(), -1.0f);
         }
+
+        const auto postGain = getChannelPostGainLinear(channel);
+        if(std::abs(postGain - 1.0f) > 1.0e-4f) {
+            buffer.applyGain(channel, 0, buffer.getNumSamples(), postGain);
+        }
     }
 
     for(int channel = 0; channel < safeChannels; ++channel) {
@@ -598,26 +635,45 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
             continue;
         }
 
+        if(! isChannelAvailableForAlignment(channel)) {
+            channelPostCorrelations[static_cast<size_t>(channel)] = 0.0f;
+            channelPostCorrelationAvailable[static_cast<size_t>(channel)] = false;
+            continue;
+        }
+
         auto correlationValid = false;
         channelPostCorrelations[static_cast<size_t>(channel)] =
             calculateZeroLagCorrelation(buffer, referenceChannel, channel, &correlationValid);
         channelPostCorrelationAvailable[static_cast<size_t>(channel)] = correlationValid;
     }
 
-    auto worstMeasuredCorrelation = 0.0f;
-    auto worstMeasuredCorrelationAvailable = false;
+    auto overallMeasuredCorrelation = 0.0f;
+    auto overallMeasuredCorrelationAvailable = false;
+    auto weightedCorrelationSum = 0.0f;
+    auto weightSum = 0.0f;
+    auto fallbackCorrelationSum = 0.0f;
+    auto fallbackCorrelationCount = 0;
     for(int channel = 0; channel < safeChannels; ++channel) {
         if(channel == referenceChannel || ! channelPostCorrelationAvailable[static_cast<size_t>(channel)]) {
             continue;
         }
 
-        if(! worstMeasuredCorrelationAvailable
-           || channelPostCorrelations[static_cast<size_t>(channel)] < worstMeasuredCorrelation) {
-            worstMeasuredCorrelation = channelPostCorrelations[static_cast<size_t>(channel)];
-            worstMeasuredCorrelationAvailable = true;
-        }
+        const auto analysisState = delayEstimator.getChannelAnalysisState(channel);
+        const auto weight = juce::jlimit(0.0f, 1.0f, analysisState.confidence);
+        weightedCorrelationSum += weight * channelPostCorrelations[static_cast<size_t>(channel)];
+        weightSum += weight;
+        fallbackCorrelationSum += channelPostCorrelations[static_cast<size_t>(channel)];
+        ++fallbackCorrelationCount;
     }
-    postCorrelationValid = worstMeasuredCorrelationAvailable;
+
+    if(weightSum > 1.0e-6f) {
+        overallMeasuredCorrelation = weightedCorrelationSum / weightSum;
+        overallMeasuredCorrelationAvailable = true;
+    } else if(fallbackCorrelationCount > 0) {
+        overallMeasuredCorrelation = fallbackCorrelationSum / static_cast<float>(fallbackCorrelationCount);
+        overallMeasuredCorrelationAvailable = true;
+    }
+    postCorrelationValid = overallMeasuredCorrelationAvailable;
 
     for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
         uiState.channels[static_cast<size_t>(channel)].postCorrelation.store(
@@ -626,7 +682,7 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
             channelPostCorrelationAvailable[static_cast<size_t>(channel)], std::memory_order_relaxed);
     }
 
-    uiState.postCorrelation.store(worstMeasuredCorrelation, std::memory_order_relaxed);
+    uiState.postCorrelation.store(overallMeasuredCorrelation, std::memory_order_relaxed);
     uiState.postCorrelationAvailable.store(postCorrelationValid, std::memory_order_relaxed);
     for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
         const auto outputRms = channel < safeChannels ? buffer.getRMSLevel(channel, 0, buffer.getNumSamples()) : 0.0f;
@@ -648,13 +704,16 @@ juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor()
 void AudioPluginAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     juce::MemoryOutputStream outputStream {destData, true};
-    JsonSerializer::serialize(parameterState, outputStream);
+    JsonSerializer::AdditionalState additionalState {};
+    getPersistentChannelState(additionalState.channelNames, additionalState.channelAlignmentEnabled);
+    JsonSerializer::serialize(parameterState, additionalState, outputStream);
 }
 
 void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
     juce::MemoryInputStream jsonInput {data, static_cast<size_t>(sizeInBytes), false};
-    const auto jsonResult = JsonSerializer::deserialize(jsonInput, parameterState);
+    JsonSerializer::AdditionalState additionalState {};
+    const auto jsonResult = JsonSerializer::deserialize(jsonInput, parameterState, additionalState);
     if(jsonResult.failed()) {
         if(auto xmlState = getXmlFromBinary(data, sizeInBytes)) {
             if(xmlState->hasTagName(parameterState.state.getType())) {
@@ -671,6 +730,7 @@ void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeIn
         return;
     }
 
+    applyPersistentChannelState(additionalState.channelNames, additionalState.channelAlignmentEnabled);
     analysisPipelineDirty.store(true, std::memory_order_relaxed);
     trackingRefreshRequested.store(true, std::memory_order_relaxed);
 }
@@ -683,6 +743,78 @@ juce::AudioProcessorValueTreeState& AudioPluginAudioProcessor::getValueTreeState
 const AudioPluginAudioProcessor::UiState& AudioPluginAudioProcessor::getUiState() const noexcept
 {
     return uiState;
+}
+
+juce::String AudioPluginAudioProcessor::getDefaultChannelName(int channel)
+{
+    return "Channel " + juce::String(channel + 1);
+}
+
+juce::String AudioPluginAudioProcessor::getChannelDisplayName(int channel) const
+{
+    if(channel < 0 || channel >= maximumSupportedChannelCount) {
+        return {};
+    }
+
+    const auto& name = channelDisplayNames[static_cast<size_t>(channel)];
+    return name.isNotEmpty() ? name : getDefaultChannelName(channel);
+}
+
+void AudioPluginAudioProcessor::setChannelDisplayName(int channel, const juce::String& name)
+{
+    if(channel < 0 || channel >= maximumSupportedChannelCount) {
+        return;
+    }
+
+    const auto trimmedName = name.trim();
+    channelDisplayNames[static_cast<size_t>(channel)] =
+        trimmedName.isNotEmpty() ? trimmedName : getDefaultChannelName(channel);
+    updateHostDisplay();
+}
+
+bool AudioPluginAudioProcessor::isChannelAlignmentEnabled(int channel) const noexcept
+{
+    if(channel < 0 || channel >= maximumSupportedChannelCount) {
+        return false;
+    }
+
+    return channelAlignmentEnabledStates[static_cast<size_t>(channel)].load(std::memory_order_relaxed);
+}
+
+void AudioPluginAudioProcessor::setChannelAlignmentEnabled(int channel, bool enabled) noexcept
+{
+    if(channel < 0 || channel >= maximumSupportedChannelCount) {
+        return;
+    }
+
+    channelAlignmentEnabledStates[static_cast<size_t>(channel)].store(enabled, std::memory_order_relaxed);
+    analysisPipelineDirty.store(true, std::memory_order_relaxed);
+    trackingRefreshRequested.store(true, std::memory_order_relaxed);
+    updateHostDisplay();
+}
+
+void AudioPluginAudioProcessor::getPersistentChannelState(
+    std::array<juce::String, maximumSupportedChannelCount>& channelNamesOut,
+    std::array<bool, maximumSupportedChannelCount>& channelAlignmentEnabledOut) const
+{
+    for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
+        channelNamesOut[static_cast<size_t>(channel)] = getChannelDisplayName(channel);
+        channelAlignmentEnabledOut[static_cast<size_t>(channel)] = isChannelAlignmentEnabled(channel);
+    }
+}
+
+void AudioPluginAudioProcessor::applyPersistentChannelState(
+    const std::array<juce::String, maximumSupportedChannelCount>& channelNamesIn,
+    const std::array<bool, maximumSupportedChannelCount>& channelAlignmentEnabledIn) noexcept
+{
+    for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
+        channelDisplayNames[static_cast<size_t>(channel)] =
+            channelNamesIn[static_cast<size_t>(channel)].trim().isNotEmpty()
+                ? channelNamesIn[static_cast<size_t>(channel)].trim()
+                : getDefaultChannelName(channel);
+        channelAlignmentEnabledStates[static_cast<size_t>(channel)].store(
+            channelAlignmentEnabledIn[static_cast<size_t>(channel)], std::memory_order_relaxed);
+    }
 }
 
 void AudioPluginAudioProcessor::configureAnalysisPipeline(double sampleRate,
@@ -720,7 +852,11 @@ void AudioPluginAudioProcessor::configureAnalysisPipeline(double sampleRate,
     delayEstimator.clear();
 
     for(int channel = 0; channel < inputChannelCount; ++channel) {
-        delayEstimator.enableAnalysisForChannel(channel);
+        if(isChannelAvailableForAlignment(channel)) {
+            delayEstimator.enableAnalysisForChannel(channel);
+        } else {
+            delayEstimator.disableAnalysisForChannel(channel);
+        }
     }
 
     delayHistory.resize(inputChannelCount);
@@ -750,12 +886,29 @@ int AudioPluginAudioProcessor::getSelectedAnalysisWindowSamples() const noexcept
 
 int AudioPluginAudioProcessor::getSelectedReferenceChannel() const noexcept
 {
-    return clampChannelSelection(referenceChannelParameter, inputChannelCount, 0);
+    const auto selectedChannel = clampChannelSelection(referenceChannelParameter, inputChannelCount, 0);
+    if(isChannelAvailableForAlignment(selectedChannel)) {
+        return selectedChannel;
+    }
+
+    for(int channel = 0; channel < inputChannelCount; ++channel) {
+        if(isChannelAvailableForAlignment(channel)) {
+            return channel;
+        }
+    }
+
+    return selectedChannel;
 }
 
 int AudioPluginAudioProcessor::getSelectedFocusChannel(int referenceChannel) const noexcept
 {
-    const auto fallbackChannel = findFirstMeasuredChannel(inputChannelCount, referenceChannel);
+    auto fallbackChannel = -1;
+    for(int channel = 0; channel < inputChannelCount; ++channel) {
+        if(channel != referenceChannel && isChannelAvailableForAlignment(channel)) {
+            fallbackChannel = channel;
+            break;
+        }
+    }
     if(fallbackChannel < 0) {
         return -1;
     }
@@ -768,7 +921,7 @@ int AudioPluginAudioProcessor::getSelectedFocusChannel(int referenceChannel) con
     auto bestScore = std::numeric_limits<float>::lowest();
 
     for(int channel = 0; channel < inputChannelCount; ++channel) {
-        if(channel == referenceChannel) {
+        if(channel == referenceChannel || ! isChannelAvailableForAlignment(channel)) {
             continue;
         }
 
@@ -799,6 +952,22 @@ bool AudioPluginAudioProcessor::isChannelPolarityInverted(int channel) const noe
 
     return invertChannelPolarityParameters[static_cast<size_t>(channel)] != nullptr
            && invertChannelPolarityParameters[static_cast<size_t>(channel)]->load(std::memory_order_relaxed) >= 0.5f;
+}
+
+float AudioPluginAudioProcessor::getChannelPostGainLinear(int channel) const noexcept
+{
+    if(channel < 0 || channel >= maximumSupportedChannelCount) {
+        return 1.0f;
+    }
+
+    const auto* parameter = channelPostGainParameters[static_cast<size_t>(channel)];
+    const auto gainDb = parameter != nullptr ? parameter->load(std::memory_order_relaxed) : 0.0f;
+    return juce::Decibels::decibelsToGain(gainDb);
+}
+
+bool AudioPluginAudioProcessor::isChannelAvailableForAlignment(int channel) const noexcept
+{
+    return channel >= 0 && channel < inputChannelCount && isChannelAlignmentEnabled(channel);
 }
 
 void AudioPluginAudioProcessor::resetUiState() noexcept
@@ -849,6 +1018,7 @@ void AudioPluginAudioProcessor::resetUiState() noexcept
         channelState.estimateAccepted.store(false, std::memory_order_relaxed);
         channelState.postCorrelationAvailable.store(false, std::memory_order_relaxed);
         channelState.polarityInvertEnabled.store(false, std::memory_order_relaxed);
+        channelState.channelAlignmentEnabled.store(true, std::memory_order_relaxed);
         channelState.potentialPolarityInversion.store(false, std::memory_order_relaxed);
         channelState.phaseAssistActive.store(false, std::memory_order_relaxed);
     }
@@ -906,6 +1076,7 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
     float maximumAppliedDelay = 0.0f;
     auto hasArrival = false;
     auto anyPhaseAssistActive = false;
+    auto measuredAlignmentChannelCount = 0;
     auto phaseAssistActiveCount = 0;
     auto phaseAssistStrengthSum = 0.0f;
     auto phaseAssistImprovementSum = 0.0f;
@@ -934,6 +1105,8 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
             channelState.analysisEnabled.store(analysisState.analysisEnabled, std::memory_order_relaxed);
             channelState.estimateAccepted.store(analysisState.estimateAccepted, std::memory_order_relaxed);
             channelState.polarityInvertEnabled.store(isChannelPolarityInverted(channel), std::memory_order_relaxed);
+            channelState.channelAlignmentEnabled.store(isChannelAvailableForAlignment(channel),
+                                                       std::memory_order_relaxed);
             channelState.potentialPolarityInversion.store(analysisState.potentialPolarityInversion,
                                                           std::memory_order_relaxed);
             const auto phaseAssistActive = compensationEnabled && channel != referenceChannel
@@ -947,7 +1120,8 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
             hasArrival = true;
             anyPhaseAssistActive = anyPhaseAssistActive || phaseAssistActive;
 
-            if(channel != referenceChannel) {
+            if(channel != referenceChannel && isChannelAvailableForAlignment(channel)) {
+                ++measuredAlignmentChannelCount;
                 phaseAssistActiveCount += phaseAssistActive ? 1 : 0;
                 phaseAssistStrengthSum += phaseAssistStages[static_cast<size_t>(channel)].getStrength();
                 phaseAssistImprovementSum += phaseAssistStages[static_cast<size_t>(channel)].getImprovement();
@@ -970,6 +1144,7 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
             channelState.postCorrelation.store(0.0f, std::memory_order_relaxed);
             channelState.postCorrelationAvailable.store(false, std::memory_order_relaxed);
             channelState.polarityInvertEnabled.store(false, std::memory_order_relaxed);
+            channelState.channelAlignmentEnabled.store(false, std::memory_order_relaxed);
             channelState.potentialPolarityInversion.store(false, std::memory_order_relaxed);
             channelState.phaseAssistActive.store(false, std::memory_order_relaxed);
         }
@@ -980,20 +1155,26 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
     }
     uiState.maximumAppliedDelaySamples.store(maximumAppliedDelay, std::memory_order_relaxed);
     uiState.phaseAssistActive.store(anyPhaseAssistActive, std::memory_order_relaxed);
-    const auto measuredChannelCount = std::max(0, inputChannelCount - 1);
     uiState.phaseAssistActiveCount.store(phaseAssistActiveCount, std::memory_order_relaxed);
     uiState.phaseAssistAverageStrength.store(
-        measuredChannelCount > 0 ? phaseAssistStrengthSum / static_cast<float>(measuredChannelCount) : 0.0f,
+        measuredAlignmentChannelCount > 0 ? phaseAssistStrengthSum / static_cast<float>(measuredAlignmentChannelCount)
+                                          : 0.0f,
         std::memory_order_relaxed);
-    uiState.phaseAssistAverageImprovement.store(
-        measuredChannelCount > 0 ? phaseAssistImprovementSum / static_cast<float>(measuredChannelCount) : 0.0f,
-        std::memory_order_relaxed);
-    uiState.phaseAssistAverageBeforeCorrelation.store(
-        measuredChannelCount > 0 ? phaseAssistBeforeCorrelationSum / static_cast<float>(measuredChannelCount) : 0.0f,
-        std::memory_order_relaxed);
-    uiState.phaseAssistAverageAfterCorrelation.store(
-        measuredChannelCount > 0 ? phaseAssistAfterCorrelationSum / static_cast<float>(measuredChannelCount) : 0.0f,
-        std::memory_order_relaxed);
+    uiState.phaseAssistAverageImprovement.store(measuredAlignmentChannelCount > 0
+                                                    ? phaseAssistImprovementSum
+                                                          / static_cast<float>(measuredAlignmentChannelCount)
+                                                    : 0.0f,
+                                                std::memory_order_relaxed);
+    uiState.phaseAssistAverageBeforeCorrelation.store(measuredAlignmentChannelCount > 0
+                                                          ? phaseAssistBeforeCorrelationSum
+                                                                / static_cast<float>(measuredAlignmentChannelCount)
+                                                          : 0.0f,
+                                                      std::memory_order_relaxed);
+    uiState.phaseAssistAverageAfterCorrelation.store(measuredAlignmentChannelCount > 0
+                                                         ? phaseAssistAfterCorrelationSum
+                                                               / static_cast<float>(measuredAlignmentChannelCount)
+                                                         : 0.0f,
+                                                     std::memory_order_relaxed);
 }
 
 void AudioPluginAudioProcessor::parameterChanged(const juce::String& parameterID, float newValue)
@@ -1038,6 +1219,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
             juce::ParameterID {getInvertChannelPolarityParameterId(channel), 14 + channel},
             "Invert Channel " + juce::String(channel + 1) + " Polarity",
             false));
+        params.push_back(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID {getChannelPostGainParameterId(channel), 30 + channel},
+            "Channel " + juce::String(channel + 1) + " Post Gain",
+            juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f),
+            0.0f));
     }
     params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {"phaseAssistMode", 9},
                                                                   "Phase Assist",

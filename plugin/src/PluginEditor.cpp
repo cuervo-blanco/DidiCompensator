@@ -16,12 +16,18 @@ namespace {
 
     EditorDimensions getEditorDimensionsForChannelCount(int visibleChannelCount) noexcept
     {
-        return visibleChannelCount <= 2 ? EditorDimensions {960, 700} : EditorDimensions {1280, 720};
+        const auto height = juce::jlimit(800, 1280, 392 + (visibleChannelCount * 108));
+        return EditorDimensions {1280, height};
     }
 
     juce::String getInvertChannelPolarityParameterId(int channel)
     {
         return "invertChannel" + juce::String(channel + 1) + "Polarity";
+    }
+
+    juce::String getChannelPostGainParameterId(int channel)
+    {
+        return "channel" + juce::String(channel + 1) + "PostGainDb";
     }
 
     juce::Colour getCorrelationColour(float correlation, bool available) noexcept
@@ -75,11 +81,6 @@ namespace {
         return juce::jlimit(0.0, 1.0, nextValue);
     }
 
-    juce::String formatChannelName(int channel)
-    {
-        return juce::translate("Channel") + " " + juce::String(channel + 1);
-    }
-
     juce::String getDefaultHelpText()
     {
         return juce::translate(
@@ -98,7 +99,8 @@ namespace {
         }
         if(key == "help.channel.role") {
             return TRANS("Reference path means this lane is the timing anchor. Measured path means this lane is being "
-                         "compensated against the reference.");
+                         "compensated against the reference. Excluded paths stay audible but are left out of the "
+                         "alignment analysis.");
         }
         if(key == "help.channel.lag") {
             return TRANS("Measured lag before compensation. If the measured path is late, the plugin delays the "
@@ -118,6 +120,10 @@ namespace {
         }
         if(key == "help.channel.output") {
             return TRANS("Output level for this path after compensation, phase assist, adaptive FIR, and any manual "
+                         "polarity inversion.");
+        }
+        if(key == "help.channel.gain") {
+            return TRANS("Post gain for this path. This happens after alignment, phase assist, adaptive FIR, and "
                          "polarity inversion.");
         }
         if(key == "help.channel.confidence") {
@@ -140,6 +146,10 @@ namespace {
         if(key == "help.channel.invert") {
             return TRANS("Manually invert this path's polarity. This is applied after delay compensation so you can "
                          "correct an obviously inverted mic without disturbing the lag estimate.");
+        }
+        if(key == "help.channel.align") {
+            return TRANS("Includes or excludes this path from the alignment set. Excluded paths still pass audio, but "
+                         "the analyzer stops trying to match their arrival time.");
         }
         if(key == "help.compensation") {
             return TRANS("Turns delay compensation on or off. When bypassed, the plugin still analyzes but stops "
@@ -211,12 +221,14 @@ namespace {
                          "filter is to stopping its movement so Hold can safely keep it there.");
         }
         if(key == "help.correlationSummary") {
-            return TRANS("Shows the weakest post-compensation correlation across all measured paths. Closer to +1 "
-                         "means the worst remaining path is still lining up well with the reference.");
+            return TRANS("Shows the confidence-weighted post-compensation correlation across the active measured "
+                         "paths. Closer to +1 means the group is lining up well with the reference. The weakest-path "
+                         "text calls out the least-correlated active path.");
         }
         if(key == "help.overview") {
             return TRANS("This overview summarizes all measured paths together: analyzer state, total added delay, "
-                         "residual skew, polarity warnings, and the weakest post-compensation correlation.");
+                         "residual skew, polarity warnings, the overall post-compensation correlation, and the "
+                         "weakest remaining path.");
         }
 
         return juce::translate(key);
@@ -364,7 +376,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     titleLabel.setText("DidiCompensate", juce::dontSendNotification);
     configureLabel(titleLabel, 28.0f, true);
 
-    subtitleLabel.setText("GCC-PHAT stereo and quad alignment dashboard", juce::dontSendNotification);
+    subtitleLabel.setText("GCC-PHAT multichannel alignment dashboard", juce::dontSendNotification);
     configureLabel(subtitleLabel, 15.0f);
     subtitleLabel.setColour(juce::Label::textColourId, juce::Colour::fromRGB(176, 197, 201));
 
@@ -380,10 +392,9 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 
     referenceChannelLabel.setText("Reference channel", juce::dontSendNotification);
     configureLabel(referenceChannelLabel, 13.0f, true);
-    referenceChannelBox.addItem("Channel 1", 1);
-    referenceChannelBox.addItem("Channel 2", 2);
-    referenceChannelBox.addItem("Channel 3", 3);
-    referenceChannelBox.addItem("Channel 4", 4);
+    for(int channel = 0; channel < channelDisplayCount; ++channel) {
+        referenceChannelBox.addItem(processorRef.getChannelDisplayName(channel), channel + 1);
+    }
     addAndMakeVisible(referenceChannelBox);
 
     phaseAssistLabel.setText("Phase assist", juce::dontSendNotification);
@@ -496,7 +507,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     configureLabel(polarityStateTitleLabel, 13.0f, true);
     configureValueLabel(polarityStateValueLabel, 15.0f);
 
-    correlationTitleLabel.setText("Worst correlation (post)", juce::dontSendNotification);
+    correlationTitleLabel.setText("Overall correlation (post)", juce::dontSendNotification);
     configureLabel(correlationTitleLabel, 13.0f, true);
     configureValueLabel(correlationValueLabel, 15.0f);
     correlationValueLabel.setJustificationType(juce::Justification::centredRight);
@@ -545,9 +556,15 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     helpValueLabel.setText(currentHelpText, juce::dontSendNotification);
 
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
-        channelTitleLabels[static_cast<size_t>(channel)].setText(formatChannelName(channel),
+        channelTitleLabels[static_cast<size_t>(channel)].setText(processorRef.getChannelDisplayName(channel),
                                                                  juce::dontSendNotification);
         configureLabel(channelTitleLabels[static_cast<size_t>(channel)], 18.0f, true);
+        channelTitleLabels[static_cast<size_t>(channel)].setEditable(true, true, false);
+        channelTitleLabels[static_cast<size_t>(channel)].onTextChange = [this, channel] {
+            processorRef.setChannelDisplayName(channel, channelTitleLabels[static_cast<size_t>(channel)].getText());
+            refreshChannelSelectorChoices();
+            refreshTelemetry();
+        };
 
         configureLabel(channelRoleLabels[static_cast<size_t>(channel)], 13.0f, true);
         configureValueLabel(lagValueLabels[static_cast<size_t>(channel)], 22.0f);
@@ -558,7 +575,67 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         configureValueLabel(confidenceValueLabels[static_cast<size_t>(channel)], 14.0f);
         configureValueLabel(polarityValueLabels[static_cast<size_t>(channel)], 13.0f);
         configureValueLabel(channelCorrelationValueLabels[static_cast<size_t>(channel)], 13.0f);
+        channelGainLabels[static_cast<size_t>(channel)].setText("Gain", juce::dontSendNotification);
+        configureLabel(channelGainLabels[static_cast<size_t>(channel)], 12.0f, true);
+        auto& channelGainSlider = channelGainSliders[static_cast<size_t>(channel)];
+        channelGainSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        channelGainSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 54, 20);
+        channelGainSlider.setTextValueSuffix(" dB");
+        channelGainSlider.setDoubleClickReturnValue(true, 0.0);
+        channelGainSlider.setMouseDragSensitivity(240);
+        channelGainSlider.setPopupDisplayEnabled(true, false, this);
+        channelGainSlider.setRotaryParameters(
+            juce::MathConstants<float>::pi * 1.15f, juce::MathConstants<float>::pi * 2.85f, true);
+        channelGainSlider.setColour(juce::Slider::thumbColourId, juce::Colour::fromRGB(238, 244, 244));
+        channelGainSlider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour::fromRGB(214, 132, 75));
+        channelGainSlider.setColour(juce::Slider::rotarySliderOutlineColourId, juce::Colour::fromRGB(60, 77, 81));
+        channelGainSlider.setColour(juce::Slider::textBoxTextColourId, juce::Colour::fromRGB(205, 226, 229));
+        channelGainSlider.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colour::fromRGB(26, 33, 36));
+        channelGainSlider.setColour(juce::Slider::textBoxOutlineColourId, juce::Colour::fromRGB(60, 77, 81));
+        channelGainSlider.textFromValueFunction = [](double value) {
+            const auto prefix = value > 0.0 ? "+" : "";
+            return prefix + juce::String(value, 1) + " dB";
+        };
+        channelGainSlider.valueFromTextFunction = [](const juce::String& text) {
+            return text.upToFirstOccurrenceOf("dB", false, false).trim().getDoubleValue();
+        };
         channelCorrelationColours[static_cast<size_t>(channel)] = juce::Colour::fromRGB(140, 155, 161);
+        channelAlignmentButtons[static_cast<size_t>(channel)].setButtonText("Align");
+        channelAlignmentButtons[static_cast<size_t>(channel)].setColour(juce::ToggleButton::textColourId,
+                                                                        juce::Colour::fromRGB(238, 244, 244));
+        channelAlignmentButtons[static_cast<size_t>(channel)].setColour(juce::ToggleButton::tickDisabledColourId,
+                                                                        juce::Colour::fromRGB(90, 166, 242));
+        channelAlignmentButtons[static_cast<size_t>(channel)].setColour(juce::ToggleButton::tickColourId,
+                                                                        juce::Colour::fromRGB(92, 198, 164));
+        channelAlignmentButtons[static_cast<size_t>(channel)].onClick = [this, channel] {
+            const auto enabled = channelAlignmentButtons[static_cast<size_t>(channel)].getToggleState();
+            const auto inputChannelCount = processorRef.getUiState().inputChannelCount.load(std::memory_order_relaxed);
+            const auto selectedReferenceChannel = juce::roundToInt(processorRef.getValueTreeState()
+                                                                       .getRawParameterValue("referenceChannel")
+                                                                       ->load(std::memory_order_relaxed));
+            processorRef.setChannelAlignmentEnabled(channel, enabled);
+
+            if(channel == selectedReferenceChannel && ! enabled) {
+                auto replacementChannel = selectedReferenceChannel;
+                auto foundReplacement = false;
+                for(int candidate = 0; candidate < inputChannelCount; ++candidate) {
+                    if(candidate != channel && processorRef.isChannelAlignmentEnabled(candidate)) {
+                        replacementChannel = candidate;
+                        foundReplacement = true;
+                        break;
+                    }
+                }
+
+                if(foundReplacement) {
+                    if(auto* parameter = processorRef.getValueTreeState().getParameter("referenceChannel")) {
+                        parameter->setValueNotifyingHost(
+                            parameter->convertTo0to1(static_cast<float>(replacementChannel)));
+                    }
+                }
+            }
+
+            refreshTelemetry();
+        };
         polarityInvertButtons[static_cast<size_t>(channel)].setButtonText("φ");
         polarityInvertButtons[static_cast<size_t>(channel)].setColour(juce::ToggleButton::textColourId,
                                                                       juce::Colour::fromRGB(238, 244, 244));
@@ -608,7 +685,13 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         addAndMakeVisible(confidenceValueLabels[static_cast<size_t>(channel)]);
         addAndMakeVisible(polarityValueLabels[static_cast<size_t>(channel)]);
         addAndMakeVisible(channelCorrelationValueLabels[static_cast<size_t>(channel)]);
+        addAndMakeVisible(channelGainLabels[static_cast<size_t>(channel)]);
+        addAndMakeVisible(channelGainSliders[static_cast<size_t>(channel)]);
+        addAndMakeVisible(channelAlignmentButtons[static_cast<size_t>(channel)]);
         addAndMakeVisible(polarityInvertButtons[static_cast<size_t>(channel)]);
+
+        channelGainAttachments[static_cast<size_t>(channel)] = std::make_unique<SliderAttachment>(
+            parameters, getChannelPostGainParameterId(channel), channelGainSliders[static_cast<size_t>(channel)]);
 
         polarityInvertAttachments[static_cast<size_t>(channel)] =
             std::make_unique<ButtonAttachment>(parameters,
@@ -617,6 +700,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 
         registerHelpText(channelTitleLabels[static_cast<size_t>(channel)], "help.channel.card");
         registerHelpText(channelRoleLabels[static_cast<size_t>(channel)], "help.channel.role");
+        registerHelpText(channelAlignmentButtons[static_cast<size_t>(channel)], "help.channel.align");
         registerHelpText(lagValueLabels[static_cast<size_t>(channel)], "help.channel.lag");
         registerHelpText(targetDelayValueLabels[static_cast<size_t>(channel)], "help.channel.targetDelay");
         registerHelpText(appliedDelayValueLabels[static_cast<size_t>(channel)], "help.channel.appliedDelay");
@@ -627,6 +711,8 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         registerHelpText(*outputLevelBars[static_cast<size_t>(channel)], "help.channel.outputBar");
         registerHelpText(*confidenceBars[static_cast<size_t>(channel)], "help.channel.confidence");
         registerHelpText(*delayBars[static_cast<size_t>(channel)], "help.channel.delayBar");
+        registerHelpText(channelGainLabels[static_cast<size_t>(channel)], "help.channel.gain");
+        registerHelpText(channelGainSliders[static_cast<size_t>(channel)], "help.channel.gain");
         registerHelpText(polarityValueLabels[static_cast<size_t>(channel)], "help.channel.polarity");
         registerHelpText(channelCorrelationValueLabels[static_cast<size_t>(channel)], "help.channel.correlation");
         registerHelpText(polarityInvertButtons[static_cast<size_t>(channel)], "help.channel.invert");
@@ -674,6 +760,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         std::make_unique<SliderAttachment>(parameters, "adaptiveFirIntensity", adaptiveFirIntensitySlider);
 
     applyTranslations();
+    refreshChannelSelectorChoices();
     lastVisibleChannelCount = getVisibleChannelCount();
     const auto editorDimensions = getEditorDimensionsForChannelCount(lastVisibleChannelCount);
     setSize(editorDimensions.width, editorDimensions.height);
@@ -696,7 +783,7 @@ void AudioPluginAudioProcessorEditor::refreshTranslatedStrings()
 void AudioPluginAudioProcessorEditor::applyTranslations()
 {
     titleLabel.setText("DidiCompensate", juce::dontSendNotification);
-    subtitleLabel.setText(TRANS("GCC-PHAT stereo and quad alignment dashboard"), juce::dontSendNotification);
+    subtitleLabel.setText(TRANS("GCC-PHAT multichannel alignment dashboard"), juce::dontSendNotification);
     controlsHeaderLabel.setText(TRANS("Controls"), juce::dontSendNotification);
     compensationToggle.setButtonText(TRANS("Enable compensation"));
     referenceChannelLabel.setText(TRANS("Reference channel"), juce::dontSendNotification);
@@ -718,12 +805,9 @@ void AudioPluginAudioProcessorEditor::applyTranslations()
     analysisStateTitleLabel.setText(TRANS("Phase Assist"), juce::dontSendNotification);
     sampleRateTitleLabel.setText(TRANS("Adaptive FIR"), juce::dontSendNotification);
     polarityStateTitleLabel.setText(TRANS("Polarity summary"), juce::dontSendNotification);
-    correlationTitleLabel.setText(TRANS("Worst correlation (post)"), juce::dontSendNotification);
+    correlationTitleLabel.setText(TRANS("Overall correlation (post)"), juce::dontSendNotification);
 
-    referenceChannelBox.changeItemText(1, formatChannelName(0));
-    referenceChannelBox.changeItemText(2, formatChannelName(1));
-    referenceChannelBox.changeItemText(3, formatChannelName(2));
-    referenceChannelBox.changeItemText(4, formatChannelName(3));
+    refreshChannelSelectorChoices();
     phaseAssistBox.changeItemText(1, TRANS("Off"));
     phaseAssistBox.changeItemText(2, TRANS("Broad"));
     phaseAssistBox.changeItemText(3, TRANS("Cascade"));
@@ -745,13 +829,22 @@ void AudioPluginAudioProcessorEditor::applyTranslations()
     framesPerSecondBox.changeItemText(5, "30 " + juce::translate("fps"));
 
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
-        channelTitleLabels[static_cast<size_t>(channel)].setText(formatChannelName(channel),
+        channelAlignmentButtons[static_cast<size_t>(channel)].setButtonText(TRANS("Align"));
+        channelGainLabels[static_cast<size_t>(channel)].setText(TRANS("Gain"), juce::dontSendNotification);
+        channelTitleLabels[static_cast<size_t>(channel)].setText(processorRef.getChannelDisplayName(channel),
                                                                  juce::dontSendNotification);
     }
 
     if(currentHelpText.isEmpty() || currentHelpText == getDefaultHelpText()) {
         currentHelpText = getDefaultHelpText();
         helpValueLabel.setText(currentHelpText, juce::dontSendNotification);
+    }
+}
+
+void AudioPluginAudioProcessorEditor::refreshChannelSelectorChoices()
+{
+    for(int channel = 0; channel < channelDisplayCount; ++channel) {
+        referenceChannelBox.changeItemText(channel + 1, processorRef.getChannelDisplayName(channel));
     }
 }
 
@@ -1017,11 +1110,9 @@ void AudioPluginAudioProcessorEditor::resized()
         channelBounds = {};
     }
 
-    constexpr int channelGap = 12;
-    const auto gridColumns = visibleChannelCount <= 2 ? visibleChannelCount : 2;
-    const auto gridRows = std::max(1, (visibleChannelCount + gridColumns - 1) / gridColumns);
-    const auto cellWidth = (contentBounds.getWidth() - (channelGap * (gridColumns - 1))) / gridColumns;
-    const auto cellHeight = (contentBounds.getHeight() - (channelGap * (gridRows - 1))) / gridRows;
+    constexpr int channelGap = 8;
+    constexpr int channelCardHeight = 120;
+    auto nextChannelY = contentBounds.getY();
 
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
         const auto isVisible = channel < visibleChannelCount;
@@ -1031,13 +1122,9 @@ void AudioPluginAudioProcessorEditor::resized()
             continue;
         }
 
-        const auto row = channel / gridColumns;
-        const auto column = channel % gridColumns;
         channelCardBounds[static_cast<size_t>(channel)] =
-            juce::Rectangle<int>(contentBounds.getX() + (column * (cellWidth + channelGap)),
-                                 contentBounds.getY() + (row * (cellHeight + channelGap)),
-                                 cellWidth,
-                                 cellHeight);
+            juce::Rectangle<int>(contentBounds.getX(), nextChannelY, contentBounds.getWidth(), channelCardHeight);
+        nextChannelY += channelCardHeight + channelGap;
     }
 
     auto controlsBounds = controlsCardBounds.reduced(16);
@@ -1138,7 +1225,7 @@ void AudioPluginAudioProcessorEditor::resized()
     polarityStateValueLabel.setBounds(bottomMetrics);
 
     auto correlationHeaderBounds = overviewBounds.removeFromTop(20);
-    correlationValueLabel.setBounds(correlationHeaderBounds.removeFromRight(72));
+    correlationValueLabel.setBounds(correlationHeaderBounds.removeFromRight(210));
     correlationHeaderBounds.removeFromRight(10);
     correlationTitleLabel.setBounds(correlationHeaderBounds);
     overviewBounds.removeFromTop(4);
@@ -1152,41 +1239,58 @@ void AudioPluginAudioProcessorEditor::resized()
         }
 
         auto cardBounds = channelCardBounds[static_cast<size_t>(channel)].reduced(14);
+        auto nameBounds = cardBounds.removeFromLeft(170);
+        channelTitleLabels[static_cast<size_t>(channel)].setBounds(nameBounds.removeFromTop(24));
+        channelRoleLabels[static_cast<size_t>(channel)].setBounds(nameBounds.removeFromTop(18));
+        polarityValueLabels[static_cast<size_t>(channel)].setBounds(nameBounds.removeFromTop(18));
 
-        auto headerRow = cardBounds.removeFromTop(20);
-        auto invertBounds = headerRow.removeFromRight(24);
-        channelTitleLabels[static_cast<size_t>(channel)].setBounds(headerRow.removeFromLeft(102));
-        channelRoleLabels[static_cast<size_t>(channel)].setBounds(headerRow);
-        polarityInvertButtons[static_cast<size_t>(channel)].setBounds(invertBounds);
+        cardBounds.removeFromLeft(8);
+        auto topRow = cardBounds.removeFromTop(38);
         cardBounds.removeFromTop(4);
+        auto bottomRow = cardBounds.removeFromTop(34);
 
-        lagValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(18));
-        cardBounds.removeFromTop(3);
+        auto lagBounds = topRow.removeFromLeft(152);
+        lagValueLabels[static_cast<size_t>(channel)].setBounds(lagBounds);
 
-        inputLevelValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(13));
-        inputLevelBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(8));
-        cardBounds.removeFromTop(1);
+        topRow.removeFromLeft(6);
+        auto targetBounds = topRow.removeFromLeft(104);
+        targetDelayValueLabels[static_cast<size_t>(channel)].setBounds(targetBounds.removeFromTop(18));
 
-        outputLevelValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(13));
-        outputLevelBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(8));
-        cardBounds.removeFromTop(1);
+        topRow.removeFromLeft(6);
+        auto appliedBounds = topRow.removeFromLeft(104);
+        appliedDelayValueLabels[static_cast<size_t>(channel)].setBounds(appliedBounds.removeFromTop(18));
+        delayBars[static_cast<size_t>(channel)]->setBounds(appliedBounds.removeFromTop(12));
 
-        confidenceValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(13));
-        confidenceBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(8));
-        cardBounds.removeFromTop(1);
+        topRow.removeFromLeft(6);
+        auto inputBounds = topRow.removeFromLeft(80);
+        inputLevelValueLabels[static_cast<size_t>(channel)].setBounds(inputBounds.removeFromTop(18));
+        inputLevelBars[static_cast<size_t>(channel)]->setBounds(inputBounds.removeFromTop(12));
 
-        polarityValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(14));
-        cardBounds.removeFromTop(2);
+        topRow.removeFromLeft(6);
+        auto outputBounds = topRow.removeFromLeft(80);
+        outputLevelValueLabels[static_cast<size_t>(channel)].setBounds(outputBounds.removeFromTop(18));
+        outputLevelBars[static_cast<size_t>(channel)]->setBounds(outputBounds.removeFromTop(12));
 
-        channelCorrelationValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(14));
-        channelCorrelationMeterBounds[static_cast<size_t>(channel)] = cardBounds.removeFromTop(12);
-        cardBounds.removeFromTop(2);
+        topRow.removeFromLeft(6);
+        auto confidenceBounds = topRow.removeFromLeft(72);
+        confidenceValueLabels[static_cast<size_t>(channel)].setBounds(confidenceBounds.removeFromTop(18));
+        confidenceBars[static_cast<size_t>(channel)]->setBounds(confidenceBounds.removeFromTop(12));
 
-        appliedDelayValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(14));
-        delayBars[static_cast<size_t>(channel)]->setBounds(cardBounds.removeFromTop(10));
-        cardBounds.removeFromTop(2);
+        topRow.removeFromLeft(6);
+        auto buttonBounds = topRow.removeFromLeft(74);
+        channelAlignmentButtons[static_cast<size_t>(channel)].setBounds(buttonBounds.removeFromTop(18));
+        buttonBounds.removeFromTop(4);
+        polarityInvertButtons[static_cast<size_t>(channel)].setBounds(buttonBounds.removeFromTop(18));
 
-        targetDelayValueLabels[static_cast<size_t>(channel)].setBounds(cardBounds.removeFromTop(14));
+        auto gainBounds = bottomRow.removeFromLeft(132);
+        channelGainLabels[static_cast<size_t>(channel)].setBounds(gainBounds.removeFromLeft(36));
+        gainBounds.removeFromLeft(6);
+        channelGainSliders[static_cast<size_t>(channel)].setBounds(gainBounds);
+        bottomRow.removeFromLeft(8);
+        channelCorrelationValueLabels[static_cast<size_t>(channel)].setBounds(bottomRow.removeFromLeft(56));
+        bottomRow.removeFromLeft(8);
+        bottomRow.removeFromTop((bottomRow.getHeight() - 16) / 2);
+        channelCorrelationMeterBounds[static_cast<size_t>(channel)] = bottomRow.removeFromTop(16);
     }
 }
 
@@ -1247,7 +1351,7 @@ juce::String AudioPluginAudioProcessorEditor::getHoveredHelpText() const
 
 int AudioPluginAudioProcessorEditor::getVisibleChannelCount() const
 {
-    const auto activeChannelCount = processorRef.getTotalNumInputChannels();
+    const auto activeChannelCount = processorRef.getUiState().inputChannelCount.load(std::memory_order_relaxed);
     if(activeChannelCount <= 0) {
         return 2;
     }
@@ -1268,6 +1372,9 @@ void AudioPluginAudioProcessorEditor::setChannelCardVisible(int channel, bool sh
     confidenceValueLabels[index].setVisible(shouldBeVisible);
     polarityValueLabels[index].setVisible(shouldBeVisible);
     channelCorrelationValueLabels[index].setVisible(shouldBeVisible);
+    channelGainLabels[index].setVisible(shouldBeVisible);
+    channelGainSliders[index].setVisible(shouldBeVisible);
+    channelAlignmentButtons[index].setVisible(shouldBeVisible);
     polarityInvertButtons[index].setVisible(shouldBeVisible);
 
     if(inputLevelBars[index] != nullptr) {
@@ -1356,6 +1463,14 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         const auto normalizedValue = std::abs(value) < 0.005f ? 0.0f : value;
         return (normalizedValue >= 0.0f ? "+" : "") + juce::String(normalizedValue, 2);
     };
+    const auto formatCompactMilliseconds = [](float samples, float sampleRate, int decimals = 2) {
+        const auto milliseconds = sampleRate > 0.0f ? (1000.0f * samples / sampleRate) : 0.0f;
+        return juce::String(milliseconds, decimals) + " ms";
+    };
+    const auto formatCompactMeterValue = [this](double meterProgress) {
+        const auto fullText = formatMeterLevel(meterProgress);
+        return fullText.replace(" dBFS", " dB");
+    };
     const auto sampleRate = state.sampleRateHz.load(std::memory_order_relaxed);
     const auto inputChannelCount = state.inputChannelCount.load(std::memory_order_relaxed);
     const auto referenceChannel = state.referenceChannel.load(std::memory_order_relaxed);
@@ -1382,8 +1497,14 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto adaptiveFirBeforeCorrelation = state.adaptiveFirBeforeCorrelation.load(std::memory_order_relaxed);
     const auto adaptiveFirAfterCorrelation = state.adaptiveFirAfterCorrelation.load(std::memory_order_relaxed);
     const auto framesPerSecond = getSelectedFramesPerSecond();
-    const auto selectorChannelCount =
-        inputChannelCount > 0 ? juce::jlimit(2, channelDisplayCount, inputChannelCount) : 2;
+    const auto titleColour = juce::Colour::fromRGB(238, 244, 244);
+    const auto valueColour = juce::Colour::fromRGB(205, 226, 229);
+    const auto mutedColour = juce::Colour::fromRGB(140, 155, 161);
+    const auto dimmedColour = juce::Colour::fromRGB(115, 128, 133);
+    const auto goodColour = juce::Colour::fromRGB(92, 198, 164);
+    const auto focusColour = juce::Colour::fromRGB(90, 166, 242);
+    const auto warningColour = juce::Colour::fromRGB(242, 189, 87);
+    const auto errorColour = juce::Colour::fromRGB(214, 132, 75);
 
     const auto confidenceFloorColour = getConfidenceFloorColour(minimumConfidence);
     minimumConfidenceSlider.setColour(juce::Slider::trackColourId, confidenceFloorColour);
@@ -1394,8 +1515,11 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     auto correlationText = juce::String("--");
     juce::String adaptiveFirText {tr("Off")};
 
-    for(int itemId = 1; itemId <= channelDisplayCount; ++itemId) {
-        referenceChannelBox.setItemEnabled(itemId, itemId <= selectorChannelCount);
+    for(int channel = 0; channel < channelDisplayCount; ++channel) {
+        const auto activeInLayout = channel < inputChannelCount;
+        const auto storedAlignmentEnabled = processorRef.isChannelAlignmentEnabled(channel);
+        const auto allowSelection = activeInLayout && (storedAlignmentEnabled || channel == referenceChannel);
+        referenceChannelBox.setItemEnabled(channel + 1, allowSelection);
     }
 
     correlationEstimateAvailable = postCorrelationAvailable;
@@ -1415,42 +1539,61 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     auto inverseWarningCount = 0;
     auto inverseCorrectedCount = 0;
     auto manualInvertCount = 0;
+    auto weakestMeasuredCorrelation = 0.0f;
+    auto weakestMeasuredCorrelationAvailable = false;
+    auto weakestMeasuredChannel = -1;
 
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
-        channelTitleLabels[static_cast<size_t>(channel)].setText(formatChannelName(channel),
-                                                                 juce::dontSendNotification);
+        const auto index = static_cast<size_t>(channel);
+        const auto activeInLayout = channel < inputChannelCount;
+        const auto storedAlignmentEnabled = processorRef.isChannelAlignmentEnabled(channel);
+        const auto effectiveAlignmentEnabled = activeInLayout && storedAlignmentEnabled;
+        const auto isReferenceChannel = channel == referenceChannel;
 
-        if(channel >= inputChannelCount) {
-            channelRoleLabels[static_cast<size_t>(channel)].setText(tr("Unavailable"), juce::dontSendNotification);
-            lagValueLabels[static_cast<size_t>(channel)].setText(tr("Not active in current layout"),
-                                                                 juce::dontSendNotification);
-            targetDelayValueLabels[static_cast<size_t>(channel)].setText(tr("Target compensation") + ": --",
-                                                                         juce::dontSendNotification);
-            appliedDelayValueLabels[static_cast<size_t>(channel)].setText(tr("Applied compensation") + ": --",
-                                                                          juce::dontSendNotification);
-            inputLevelValueLabels[static_cast<size_t>(channel)].setText(tr("Input") + ": --",
-                                                                        juce::dontSendNotification);
-            outputLevelValueLabels[static_cast<size_t>(channel)].setText(tr("Output") + ": --",
-                                                                         juce::dontSendNotification);
-            confidenceValueLabels[static_cast<size_t>(channel)].setText(tr("Confidence") + ": --",
-                                                                        juce::dontSendNotification);
-            polarityValueLabels[static_cast<size_t>(channel)].setText(tr("Polarity") + ": --",
-                                                                      juce::dontSendNotification);
-            channelCorrelationValueLabels[static_cast<size_t>(channel)].setText(tr("Correlation") + ": --",
-                                                                                juce::dontSendNotification);
-            polarityInvertButtons[static_cast<size_t>(channel)].setEnabled(false);
+        if(! channelTitleLabels[index].isBeingEdited()) {
+            channelTitleLabels[index].setText(processorRef.getChannelDisplayName(channel), juce::dontSendNotification);
+        }
+
+        channelTitleLabels[index].setColour(juce::Label::textColourId, activeInLayout ? titleColour : mutedColour);
+        channelRoleLabels[index].setColour(juce::Label::textColourId, activeInLayout ? mutedColour : dimmedColour);
+        lagValueLabels[index].setColour(juce::Label::textColourId, activeInLayout ? valueColour : dimmedColour);
+        targetDelayValueLabels[index].setColour(juce::Label::textColourId, activeInLayout ? valueColour : dimmedColour);
+        appliedDelayValueLabels[index].setColour(juce::Label::textColourId,
+                                                 activeInLayout ? valueColour : dimmedColour);
+        inputLevelValueLabels[index].setColour(juce::Label::textColourId, activeInLayout ? valueColour : dimmedColour);
+        outputLevelValueLabels[index].setColour(juce::Label::textColourId, activeInLayout ? valueColour : dimmedColour);
+        confidenceValueLabels[index].setColour(juce::Label::textColourId, activeInLayout ? valueColour : dimmedColour);
+        channelGainLabels[index].setColour(juce::Label::textColourId, activeInLayout ? mutedColour : dimmedColour);
+
+        channelAlignmentButtons[index].setToggleState(storedAlignmentEnabled, juce::dontSendNotification);
+        channelAlignmentButtons[index].setEnabled(activeInLayout);
+        channelGainSliders[index].setEnabled(activeInLayout);
+
+        if(! activeInLayout) {
+            channelRoleLabels[index].setText(tr("Unavailable"), juce::dontSendNotification);
+            lagValueLabels[index].setText(tr("Not in current layout"), juce::dontSendNotification);
+            targetDelayValueLabels[index].setText(tr("Target --"), juce::dontSendNotification);
+            appliedDelayValueLabels[index].setText(tr("Applied --"), juce::dontSendNotification);
+            inputLevelValueLabels[index].setText(tr("In --"), juce::dontSendNotification);
+            outputLevelValueLabels[index].setText(tr("Out --"), juce::dontSendNotification);
+            confidenceValueLabels[index].setText(tr("Lock --"), juce::dontSendNotification);
+            polarityValueLabels[index].setText(tr("Polarity --"), juce::dontSendNotification);
+            polarityValueLabels[index].setColour(juce::Label::textColourId, dimmedColour);
+            channelCorrelationValueLabels[index].setText("--", juce::dontSendNotification);
+            channelCorrelationValueLabels[index].setColour(juce::Label::textColourId, dimmedColour);
+            polarityInvertButtons[index].setEnabled(false);
             inputLevelProgress[static_cast<size_t>(channel)] = 0.0;
             outputLevelProgress[static_cast<size_t>(channel)] = 0.0;
             confidenceProgress[static_cast<size_t>(channel)] = 0.0;
             delayProgress[static_cast<size_t>(channel)] = 0.0;
-            channelCorrelationAvailable[static_cast<size_t>(channel)] = false;
-            targetChannelCorrelations[static_cast<size_t>(channel)] = 0.0f;
-            smoothedChannelCorrelations[static_cast<size_t>(channel)] = 0.0f;
-            channelCorrelationColours[static_cast<size_t>(channel)] = juce::Colour::fromRGB(140, 155, 161);
+            channelCorrelationAvailable[index] = false;
+            targetChannelCorrelations[index] = 0.0f;
+            smoothedChannelCorrelations[index] = 0.0f;
+            channelCorrelationColours[index] = mutedColour;
             continue;
         }
 
-        const auto& channelState = state.channels[static_cast<size_t>(channel)];
+        const auto& channelState = state.channels[index];
         const auto lag = channelState.trackedLagSamples.load(std::memory_order_relaxed);
         const auto confidence = channelState.confidence.load(std::memory_order_relaxed);
         const auto rms = channelState.inputRms.load(std::memory_order_relaxed);
@@ -1464,197 +1607,232 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
             channelState.postCorrelationAvailable.load(std::memory_order_relaxed);
         const auto polarityInvertEnabled = channelState.polarityInvertEnabled.load(std::memory_order_relaxed);
         const auto potentialPolarityInversion = channelState.potentialPolarityInversion.load(std::memory_order_relaxed);
+        const auto meterInputTarget = levelToMeterProgress(rms);
+        const auto meterOutputTarget = levelToMeterProgress(outputRms);
+        const auto meterConfidenceTarget = juce::jlimit(0.0, 1.0, static_cast<double>(confidence));
 
-        if(channel != referenceChannel) {
+        if(! isReferenceChannel && effectiveAlignmentEnabled) {
             ++measuredChannelCount;
             anySignal = anySignal || signalPresent;
             anyAcceptedEstimate = anyAcceptedEstimate || estimateAccepted;
         }
 
-        if(channel == referenceChannel) {
-            channelRoleLabels[static_cast<size_t>(channel)].setText(tr("Reference path"), juce::dontSendNotification);
+        if(isReferenceChannel) {
+            channelRoleLabels[index].setText(tr("Reference path"), juce::dontSendNotification);
+            channelRoleLabels[index].setColour(juce::Label::textColourId, focusColour);
+        } else if(effectiveAlignmentEnabled) {
+            channelRoleLabels[index].setText(tr("Measured path"), juce::dontSendNotification);
+            channelRoleLabels[index].setColour(juce::Label::textColourId, mutedColour);
         } else {
-            channelRoleLabels[static_cast<size_t>(channel)].setText(tr("Measured path"), juce::dontSendNotification);
+            channelRoleLabels[index].setText(tr("Excluded path"), juce::dontSendNotification);
+            channelRoleLabels[index].setColour(juce::Label::textColourId, warningColour);
         }
 
-        if(channel == referenceChannel) {
-            lagValueLabels[static_cast<size_t>(channel)].setText(tr("Reference lane"), juce::dontSendNotification);
+        if(isReferenceChannel) {
+            lagValueLabels[index].setText(tr("Anchor lane"), juce::dontSendNotification);
+            lagValueLabels[index].setColour(juce::Label::textColourId, focusColour);
+        } else if(! effectiveAlignmentEnabled) {
+            lagValueLabels[index].setText(tr("Alignment excluded"), juce::dontSendNotification);
+            lagValueLabels[index].setColour(juce::Label::textColourId, warningColour);
         } else if(! analysisPrimed) {
-            lagValueLabels[static_cast<size_t>(channel)].setText(tr("Filling analysis window"),
-                                                                 juce::dontSendNotification);
+            lagValueLabels[index].setText(tr("Filling analysis window"), juce::dontSendNotification);
+            lagValueLabels[index].setColour(juce::Label::textColourId, focusColour);
         } else if(! signalPresent) {
-            lagValueLabels[static_cast<size_t>(channel)].setText(tr("Signal below threshold"),
-                                                                 juce::dontSendNotification);
+            lagValueLabels[index].setText(tr("Signal below threshold"), juce::dontSendNotification);
+            lagValueLabels[index].setColour(juce::Label::textColourId, errorColour);
         } else if(! estimateAccepted) {
-            lagValueLabels[static_cast<size_t>(channel)].setText(tr("Lag estimate is ambiguous"),
-                                                                 juce::dontSendNotification);
+            lagValueLabels[index].setText(tr("Lag estimate is ambiguous"), juce::dontSendNotification);
+            lagValueLabels[index].setColour(juce::Label::textColourId, warningColour);
         } else if(lag >= 0.0f) {
-            lagValueLabels[static_cast<size_t>(channel)].setText(
-                tr("Late by") + " " + formatSamplesAndMilliseconds(lag, sampleRate), juce::dontSendNotification);
+            lagValueLabels[index].setText(tr("Late") + " " + formatCompactMilliseconds(lag, sampleRate),
+                                          juce::dontSendNotification);
+            lagValueLabels[index].setColour(juce::Label::textColourId, warningColour);
         } else {
-            lagValueLabels[static_cast<size_t>(channel)].setText(
-                tr("Early by") + " " + formatSamplesAndMilliseconds(std::abs(lag), sampleRate),
-                juce::dontSendNotification);
+            lagValueLabels[index].setText(tr("Early") + " " + formatCompactMilliseconds(std::abs(lag), sampleRate),
+                                          juce::dontSendNotification);
+            lagValueLabels[index].setColour(juce::Label::textColourId, focusColour);
         }
 
-        inputLevelProgress[static_cast<size_t>(channel)] = smoothVisualProgress(
-            inputLevelProgress[static_cast<size_t>(channel)], levelToMeterProgress(rms), 0.16, 0.045);
-        outputLevelProgress[static_cast<size_t>(channel)] = smoothVisualProgress(
-            outputLevelProgress[static_cast<size_t>(channel)], levelToMeterProgress(outputRms), 0.16, 0.045);
-        confidenceProgress[static_cast<size_t>(channel)] =
-            smoothVisualProgress(confidenceProgress[static_cast<size_t>(channel)],
-                                 juce::jlimit(0.0, 1.0, static_cast<double>(confidence)),
-                                 0.12,
-                                 0.06);
+        inputLevelProgress[index] = smoothVisualProgress(inputLevelProgress[index], meterInputTarget, 0.16, 0.045);
+        outputLevelProgress[index] = smoothVisualProgress(outputLevelProgress[index], meterOutputTarget, 0.16, 0.045);
+        confidenceProgress[index] =
+            effectiveAlignmentEnabled
+                ? smoothVisualProgress(confidenceProgress[index], meterConfidenceTarget, 0.12, 0.06)
+                : 0.0;
 
-        targetDelayValueLabels[static_cast<size_t>(channel)].setText(
-            tr("Target compensation") + ": " + formatSamplesAndMilliseconds(targetDelay, sampleRate, 2),
+        targetDelayValueLabels[index].setText(
+            effectiveAlignmentEnabled ? tr("Target") + " " + formatCompactMilliseconds(targetDelay, sampleRate)
+                                      : tr("Target --"),
             juce::dontSendNotification);
-        appliedDelayValueLabels[static_cast<size_t>(channel)].setText(
-            tr("Applied compensation") + ": " + formatSamplesAndMilliseconds(appliedDelay, sampleRate, 2),
+        appliedDelayValueLabels[index].setText(
+            effectiveAlignmentEnabled ? tr("Applied") + " " + formatCompactMilliseconds(appliedDelay, sampleRate)
+                                      : tr("Applied --"),
             juce::dontSendNotification);
-        inputLevelValueLabels[static_cast<size_t>(channel)].setText(
-            tr("Input") + ": " + formatMeterLevel(inputLevelProgress[static_cast<size_t>(channel)]),
-            juce::dontSendNotification);
-        outputLevelValueLabels[static_cast<size_t>(channel)].setText(
-            tr("Output") + ": " + formatMeterLevel(outputLevelProgress[static_cast<size_t>(channel)]),
-            juce::dontSendNotification);
-        confidenceValueLabels[static_cast<size_t>(channel)].setText(
-            tr("Confidence") + ": "
-                + juce::String(static_cast<float>(confidenceProgress[static_cast<size_t>(channel)] * 100.0), 1) + "%",
+        inputLevelValueLabels[index].setText(tr("In") + " " + formatCompactMeterValue(inputLevelProgress[index]),
+                                             juce::dontSendNotification);
+        outputLevelValueLabels[index].setText(tr("Out") + " " + formatCompactMeterValue(outputLevelProgress[index]),
+                                              juce::dontSendNotification);
+        confidenceValueLabels[index].setText(
+            effectiveAlignmentEnabled
+                ? tr("Lock") + " " + juce::String(static_cast<float>(confidenceProgress[index] * 100.0), 0) + "%"
+                : tr("Lock --"),
             juce::dontSendNotification);
 
         juce::String polarityText;
-        juce::Colour polarityColour {juce::Colour::fromRGB(205, 226, 229)};
-        if(channel == referenceChannel) {
+        auto polarityColour = valueColour;
+        if(isReferenceChannel) {
             if(polarityInvertEnabled) {
-                polarityText = tr("Polarity") + ": " + tr("reference inverted");
-                polarityColour = juce::Colour::fromRGB(90, 166, 242);
+                polarityText = tr("Reference φ");
+                polarityColour = focusColour;
                 ++manualInvertCount;
             } else {
-                polarityText = tr("Polarity") + ": " + tr("reference path");
-                polarityColour = juce::Colour::fromRGB(140, 155, 161);
+                polarityText = tr("Reference");
+                polarityColour = mutedColour;
+            }
+        } else if(! effectiveAlignmentEnabled) {
+            if(polarityInvertEnabled) {
+                polarityText = tr("Manual φ");
+                polarityColour = focusColour;
+                ++manualInvertCount;
+            } else {
+                polarityText = tr("Excluded");
+                polarityColour = mutedColour;
             }
         } else if(! analysisPrimed) {
-            polarityText = tr("Polarity") + ": " + tr("waiting for history");
-            polarityColour = juce::Colour::fromRGB(90, 166, 242);
+            polarityText = tr("Waiting");
+            polarityColour = focusColour;
         } else if(! signalPresent) {
-            polarityText = tr("Polarity") + ": " + tr("need signal");
-            polarityColour = juce::Colour::fromRGB(214, 132, 75);
+            polarityText = tr("Need level");
+            polarityColour = errorColour;
         } else if(! estimateAccepted) {
-            polarityText = tr("Polarity") + ": " + tr("need stable lag");
-            polarityColour = juce::Colour::fromRGB(242, 189, 87);
+            polarityText = tr("Need lock");
+            polarityColour = warningColour;
         } else if(potentialPolarityInversion && polarityInvertEnabled) {
-            polarityText = tr("Polarity") + ": " + tr("inverse corrected");
-            polarityColour = juce::Colour::fromRGB(92, 198, 164);
+            polarityText = tr("Inverse fixed");
+            polarityColour = goodColour;
             ++inverseCorrectedCount;
         } else if(potentialPolarityInversion) {
-            polarityText = tr("Polarity") + ": " + tr("potential inverse");
-            polarityColour = juce::Colour::fromRGB(242, 189, 87);
+            polarityText = tr("Inverse?");
+            polarityColour = warningColour;
             ++inverseWarningCount;
         } else if(polarityInvertEnabled) {
-            polarityText = tr("Polarity") + ": " + tr("manual invert");
-            polarityColour = juce::Colour::fromRGB(90, 166, 242);
+            polarityText = tr("Manual φ");
+            polarityColour = focusColour;
             ++manualInvertCount;
         } else {
-            polarityText = tr("Polarity") + ": " + tr("normal");
-            polarityColour = juce::Colour::fromRGB(92, 198, 164);
+            polarityText = tr("Normal");
+            polarityColour = goodColour;
         }
 
-        polarityValueLabels[static_cast<size_t>(channel)].setText(polarityText, juce::dontSendNotification);
-        polarityValueLabels[static_cast<size_t>(channel)].setColour(juce::Label::textColourId, polarityColour);
+        polarityValueLabels[index].setText(polarityText, juce::dontSendNotification);
+        polarityValueLabels[index].setColour(juce::Label::textColourId, polarityColour);
 
-        channelCorrelationAvailable[static_cast<size_t>(channel)] =
-            channel != referenceChannel && channelPostCorrelationAvailable;
-        targetChannelCorrelations[static_cast<size_t>(channel)] =
-            channel != referenceChannel ? channelPostCorrelation : 0.0f;
-        if(! channelCorrelationSmoothingInitialized[static_cast<size_t>(channel)]) {
-            smoothedChannelCorrelations[static_cast<size_t>(channel)] =
-                targetChannelCorrelations[static_cast<size_t>(channel)];
-            channelCorrelationSmoothingInitialized[static_cast<size_t>(channel)] = true;
+        channelCorrelationAvailable[index] =
+            ! isReferenceChannel && effectiveAlignmentEnabled && channelPostCorrelationAvailable;
+        targetChannelCorrelations[index] =
+            ! isReferenceChannel && effectiveAlignmentEnabled ? channelPostCorrelation : 0.0f;
+        if(! channelCorrelationSmoothingInitialized[index]) {
+            smoothedChannelCorrelations[index] = targetChannelCorrelations[index];
+            channelCorrelationSmoothingInitialized[index] = true;
         } else {
             constexpr auto smoothingAmount = 0.24f;
-            smoothedChannelCorrelations[static_cast<size_t>(channel)] +=
-                smoothingAmount
-                * (targetChannelCorrelations[static_cast<size_t>(channel)]
-                   - smoothedChannelCorrelations[static_cast<size_t>(channel)]);
+            smoothedChannelCorrelations[index] +=
+                smoothingAmount * (targetChannelCorrelations[index] - smoothedChannelCorrelations[index]);
         }
-        channelCorrelationColours[static_cast<size_t>(channel)] =
-            getCorrelationColour(targetChannelCorrelations[static_cast<size_t>(channel)],
-                                 channelCorrelationAvailable[static_cast<size_t>(channel)]);
-        channelCorrelationValueLabels[static_cast<size_t>(channel)].setText(
-            channel == referenceChannel ? tr("Correlation") + ": " + tr("anchor path")
-                                        : (channelCorrelationAvailable[static_cast<size_t>(channel)]
-                                               ? tr("Correlation") + ": " + juce::String(channelPostCorrelation, 2)
-                                               : tr("Correlation") + ": --"),
+        channelCorrelationColours[index] =
+            getCorrelationColour(targetChannelCorrelations[index], channelCorrelationAvailable[index]);
+        channelCorrelationValueLabels[index].setText(
+            isReferenceChannel ? tr("Reference")
+                               : (channelCorrelationAvailable[index] ? juce::String(channelPostCorrelation, 2) : "--"),
             juce::dontSendNotification);
-        channelCorrelationValueLabels[static_cast<size_t>(channel)].setColour(
-            juce::Label::textColourId,
-            channel == referenceChannel ? juce::Colour::fromRGB(140, 155, 161)
-                                        : channelCorrelationColours[static_cast<size_t>(channel)]);
-        polarityInvertButtons[static_cast<size_t>(channel)].setEnabled(true);
+        channelCorrelationValueLabels[index].setColour(
+            juce::Label::textColourId, isReferenceChannel ? mutedColour : channelCorrelationColours[index]);
+        polarityInvertButtons[index].setEnabled(true);
 
-        delayProgress[static_cast<size_t>(channel)] =
-            maxDelaySamples > 0
+        if(channelCorrelationAvailable[index]
+           && (! weakestMeasuredCorrelationAvailable || channelPostCorrelation < weakestMeasuredCorrelation)) {
+            weakestMeasuredCorrelation = channelPostCorrelation;
+            weakestMeasuredCorrelationAvailable = true;
+            weakestMeasuredChannel = channel;
+        }
+
+        delayProgress[index] =
+            effectiveAlignmentEnabled && maxDelaySamples > 0
                 ? juce::jlimit(0.0, 1.0, static_cast<double>(appliedDelay) / static_cast<double>(maxDelaySamples))
                 : 0.0;
     }
 
     if(measuredChannelCount <= 0) {
-        polarityStateText = tr("Need measured path");
-        polarityStateColour = juce::Colour::fromRGB(214, 132, 75);
+        polarityStateText = inputChannelCount > 1 ? tr("No measured paths armed") : tr("Need measured path");
+        polarityStateColour = errorColour;
         correlationEstimateAvailable = false;
     } else if(! analysisPrimed) {
         polarityStateText = tr("Waiting for history");
-        polarityStateColour = juce::Colour::fromRGB(90, 166, 242);
+        polarityStateColour = focusColour;
     } else if(inverseWarningCount > 0) {
         polarityStateText = tr("Potential inverse on") + " " + juce::String(inverseWarningCount) + " "
                             + (inverseWarningCount == 1 ? tr("path") : tr("paths"));
-        polarityStateColour = juce::Colour::fromRGB(242, 189, 87);
+        polarityStateColour = warningColour;
     } else if(inverseCorrectedCount > 0) {
         polarityStateText = tr("Inverse corrected on") + " " + juce::String(inverseCorrectedCount) + " "
                             + (inverseCorrectedCount == 1 ? tr("path") : tr("paths"));
-        polarityStateColour = juce::Colour::fromRGB(92, 198, 164);
+        polarityStateColour = goodColour;
     } else if(manualInvertCount > 0) {
         polarityStateText = tr("Manual invert on") + " " + juce::String(manualInvertCount) + " "
                             + (manualInvertCount == 1 ? tr("path") : tr("paths"));
-        polarityStateColour = juce::Colour::fromRGB(90, 166, 242);
+        polarityStateColour = focusColour;
     } else if(! anySignal) {
         polarityStateText = tr("No measured signal");
-        polarityStateColour = juce::Colour::fromRGB(214, 132, 75);
+        polarityStateColour = errorColour;
     } else if(! anyAcceptedEstimate) {
         polarityStateText = tr("Waiting for stable lag");
-        polarityStateColour = juce::Colour::fromRGB(242, 189, 87);
+        polarityStateColour = warningColour;
     } else {
         polarityStateText = tr("No inverse warnings");
-        polarityStateColour = juce::Colour::fromRGB(92, 198, 164);
+        polarityStateColour = goodColour;
     }
 
     correlationText = correlationEstimateAvailable ? juce::String(postCorrelation, 2) : "--";
+    auto correlationTitleText = tr("Overall correlation (post)");
+    if(weakestMeasuredCorrelationAvailable && weakestMeasuredChannel >= 0) {
+        auto weakestLabel = processorRef.getChannelDisplayName(weakestMeasuredChannel).trim();
+        if(weakestLabel.isEmpty()) {
+            weakestLabel = tr("Channel") + " " + juce::String(weakestMeasuredChannel + 1);
+        } else if(weakestLabel.length() > 14) {
+            weakestLabel = weakestLabel.substring(0, 14).trimEnd() + "...";
+        }
+
+        correlationTitleText +=
+            " | " + tr("Weakest") + " " + weakestLabel + " " + juce::String(weakestMeasuredCorrelation, 2);
+    }
 
     if(! compensationEnabled) {
         statusLabel.setText(tr("Bypassed"), juce::dontSendNotification);
-        statusColour = juce::Colour::fromRGB(140, 155, 161);
+        statusColour = mutedColour;
+    } else if(measuredChannelCount <= 0) {
+        statusLabel.setText(tr("Need path"), juce::dontSendNotification);
+        statusColour = errorColour;
     } else if(! analysisPrimed) {
         statusLabel.setText(tr("Listening"), juce::dontSendNotification);
-        statusColour = juce::Colour::fromRGB(90, 166, 242);
+        statusColour = focusColour;
     } else if(! anySignal) {
         statusLabel.setText(tr("Need signal"), juce::dontSendNotification);
-        statusColour = juce::Colour::fromRGB(214, 132, 75);
+        statusColour = errorColour;
     } else if(! anyAcceptedEstimate) {
         statusLabel.setText(tr("Ambiguous"), juce::dontSendNotification);
-        statusColour = juce::Colour::fromRGB(242, 189, 87);
+        statusColour = warningColour;
     } else if(alignmentError <= 0.5f) {
         statusLabel.setText(tr("Locked"), juce::dontSendNotification);
-        statusColour = juce::Colour::fromRGB(92, 198, 164);
+        statusColour = goodColour;
     } else {
         statusLabel.setText(tr("Adjusting"), juce::dontSendNotification);
-        statusColour = juce::Colour::fromRGB(90, 166, 242);
+        statusColour = focusColour;
     }
 
-    const auto phaseAssistReadoutAvailable =
-        compensationEnabled && phaseAssistModeIndex != 0 && anySignal && anyAcceptedEstimate;
-    const auto adaptiveFirReadoutAvailable = compensationEnabled && adaptiveFirEnabled && anySignal
+    const auto phaseAssistReadoutAvailable = compensationEnabled && measuredChannelCount > 0
+                                             && phaseAssistModeIndex != 0 && anySignal && anyAcceptedEstimate;
+    const auto adaptiveFirReadoutAvailable = compensationEnabled && measuredChannelCount > 0 && adaptiveFirEnabled
+                                             && anySignal
                                              && (adaptiveFirGateOpen || adaptiveFirActive || adaptiveFirLearning);
     if(! analysisVisualsInitialized) {
         smoothedPhaseAssistBeforeCorrelation = phaseAssistReadoutAvailable ? phaseAssistAverageBeforeCorrelation : 0.0f;
@@ -1751,7 +1929,7 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     sampleRateValueLabel.setText(adaptiveFirText, juce::dontSendNotification);
     polarityStateValueLabel.setText(polarityStateText, juce::dontSendNotification);
     polarityStateValueLabel.setColour(juce::Label::textColourId, polarityStateColour);
-    correlationTitleLabel.setText(tr("Worst correlation (post)"), juce::dontSendNotification);
+    correlationTitleLabel.setText(correlationTitleText, juce::dontSendNotification);
     correlationValueLabel.setText(correlationText, juce::dontSendNotification);
     correlationValueLabel.setColour(juce::Label::textColourId,
                                     correlationEstimateAvailable ? correlationMeterColour

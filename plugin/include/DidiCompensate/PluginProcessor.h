@@ -24,7 +24,7 @@ namespace didi_compensate {
 class AudioPluginAudioProcessor : public juce::AudioProcessor, private juce::AudioProcessorValueTreeState::Listener
 {
 public:
-    static constexpr int maximumSupportedChannelCount = 4;
+    static constexpr int maximumSupportedChannelCount = 8;
 
     /**
      * Per-channel values published to the editor.
@@ -47,6 +47,7 @@ public:
         std::atomic<bool> estimateAccepted {false};
         std::atomic<bool> postCorrelationAvailable {false};
         std::atomic<bool> polarityInvertEnabled {false};
+        std::atomic<bool> channelAlignmentEnabled {true};
         std::atomic<bool> potentialPolarityInversion {false};
         std::atomic<bool> phaseAssistActive {false};
     };
@@ -122,6 +123,16 @@ public:
 
     juce::AudioProcessorValueTreeState& getValueTreeState() noexcept;
     const UiState& getUiState() const noexcept;
+    [[nodiscard]] static juce::String getDefaultChannelName(int channel);
+    [[nodiscard]] juce::String getChannelDisplayName(int channel) const;
+    void setChannelDisplayName(int channel, const juce::String& name);
+    [[nodiscard]] bool isChannelAlignmentEnabled(int channel) const noexcept;
+    void setChannelAlignmentEnabled(int channel, bool enabled) noexcept;
+    void getPersistentChannelState(std::array<juce::String, maximumSupportedChannelCount>& channelNamesOut,
+                                   std::array<bool, maximumSupportedChannelCount>& channelAlignmentEnabledOut) const;
+    void applyPersistentChannelState(
+        const std::array<juce::String, maximumSupportedChannelCount>& channelNamesIn,
+        const std::array<bool, maximumSupportedChannelCount>& channelAlignmentEnabledIn) noexcept;
 
 #ifdef UNIT_TESTING
 public:
@@ -139,6 +150,8 @@ private:
     [[nodiscard]] int getSelectedReferenceChannel() const noexcept;
     [[nodiscard]] int getSelectedFocusChannel(int referenceChannel) const noexcept;
     [[nodiscard]] bool isChannelPolarityInverted(int channel) const noexcept;
+    [[nodiscard]] float getChannelPostGainLinear(int channel) const noexcept;
+    [[nodiscard]] bool isChannelAvailableForAlignment(int channel) const noexcept;
     void publishUiState(bool compensationEnabled) noexcept;
     void resetUiState() noexcept;
     void parameterChanged(const juce::String& parameterID, float newValue) override;
@@ -160,6 +173,8 @@ private:
     int inputChannelCount {0};
     std::atomic<bool> analysisPipelineDirty {true};
     std::atomic<bool> trackingRefreshRequested {false};
+    std::array<std::atomic<bool>, maximumSupportedChannelCount> channelAlignmentEnabledStates {};
+    std::array<juce::String, maximumSupportedChannelCount> channelDisplayNames;
 
     std::atomic<float>* compensationEnabledParameter {nullptr};
     std::atomic<float>* referenceChannelParameter {nullptr};
@@ -168,6 +183,7 @@ private:
     std::atomic<float>* analysisWindowParameter {nullptr};
     std::atomic<float>* framesPerSecondParameter {nullptr};
     std::array<std::atomic<float>*, maximumSupportedChannelCount> invertChannelPolarityParameters {};
+    std::array<std::atomic<float>*, maximumSupportedChannelCount> channelPostGainParameters {};
     std::atomic<float>* phaseAssistModeParameter {nullptr};
     std::atomic<float>* adaptiveFirEnabledParameter {nullptr};
     std::atomic<float>* adaptiveFirModeParameter {nullptr};

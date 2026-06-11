@@ -31,7 +31,7 @@ public:
     [[nodiscard]] bool isPolarityToggleEnabledForChannel(int channel) const noexcept;
 
 private:
-    static constexpr int channelDisplayCount = 4;
+    static constexpr int channelDisplayCount = 8;
 
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
@@ -45,6 +45,7 @@ private:
     void updateHelpText();
     void refreshTelemetry();
     void applyTranslations();
+    void refreshChannelSelectorChoices();
     [[nodiscard]] juce::String getHoveredHelpText() const;
     [[nodiscard]] int getVisibleChannelCount() const;
     void setChannelCardVisible(int channel, bool shouldBeVisible);
@@ -113,6 +114,9 @@ private:
     std::array<juce::Label, channelDisplayCount> confidenceValueLabels;
     std::array<juce::Label, channelDisplayCount> polarityValueLabels;
     std::array<juce::Label, channelDisplayCount> channelCorrelationValueLabels;
+    std::array<juce::Label, channelDisplayCount> channelGainLabels;
+    std::array<juce::Slider, channelDisplayCount> channelGainSliders;
+    std::array<juce::ToggleButton, channelDisplayCount> channelAlignmentButtons;
     std::array<juce::ToggleButton, channelDisplayCount> polarityInvertButtons;
 
     std::array<double, channelDisplayCount> inputLevelProgress {};
@@ -136,6 +140,7 @@ private:
     std::unique_ptr<SliderAttachment> minimumConfidenceAttachment;
     std::unique_ptr<SliderAttachment> adaptiveFirMixAttachment;
     std::unique_ptr<SliderAttachment> adaptiveFirIntensityAttachment;
+    std::array<std::unique_ptr<SliderAttachment>, channelDisplayCount> channelGainAttachments;
     std::array<std::unique_ptr<ButtonAttachment>, channelDisplayCount> polarityInvertAttachments;
 
     juce::Rectangle<int> headerBounds;

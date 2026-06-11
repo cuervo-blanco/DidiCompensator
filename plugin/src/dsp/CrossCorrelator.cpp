@@ -162,7 +162,19 @@ int CrossCorrelator::clampReferenceChannel() const
     const auto loadedValue = referenceChannelParameter != nullptr
                                  ? static_cast<int>(referenceChannelParameter->load(std::memory_order_relaxed))
                                  : defaultReferenceChannel;
-    return juce::jlimit(0, std::max(0, inputChannelCount - 1), loadedValue);
+    const auto clampedChannel = juce::jlimit(0, std::max(0, inputChannelCount - 1), loadedValue);
+    if(clampedChannel >= 0 && clampedChannel < inputChannelCount
+       && activeChannelsForAnalysis.getUnchecked(clampedChannel)) {
+        return clampedChannel;
+    }
+
+    for(int channel = 0; channel < inputChannelCount; ++channel) {
+        if(activeChannelsForAnalysis.getUnchecked(channel)) {
+            return channel;
+        }
+    }
+
+    return clampedChannel;
 }
 
 float CrossCorrelator::getCurrentAnalysisThreshold() const
@@ -705,6 +717,27 @@ void CrossCorrelator::updateDelayHistory()
         potentialPolarityInversionByChannel.set(channel, false);
     }
 
+    auto anyActiveAnalysisChannel = false;
+    for(int channel = 0; channel < inputChannelCount; ++channel) {
+        anyActiveAnalysisChannel = anyActiveAnalysisChannel || activeChannelsForAnalysis.getUnchecked(channel);
+    }
+
+    if(! anyActiveAnalysisChannel) {
+        for(int channel = 0; channel < inputChannelCount; ++channel) {
+            committedLagSamples.set(channel, 0.0f);
+            lastConfidenceByChannel.set(channel, 0.0f);
+            lastCoherenceByChannel.set(channel, 0.0f);
+            acceptedEstimateByChannel.set(channel, false);
+            lastPolarityCorrelationByChannel.set(channel, 0.0f);
+            potentialPolarityInversionByChannel.set(channel, false);
+            trackedLagInitializedByChannel.set(channel, false);
+            belowThresholdHoldBlocksByChannel.set(channel, 0);
+            clearPendingLagState(channel);
+            delayHistory->targetDelaySamples.set(channel, 0.0f);
+        }
+        return;
+    }
+
     const auto referenceChannel = clampReferenceChannel();
     if(referenceChannel != lastReferenceChannel) {
         resetTrackingState();
@@ -791,10 +824,18 @@ void CrossCorrelator::updateDelayHistory()
 
     float latestArrivalOffset = 0.0f;
     for(int channel = 0; channel < inputChannelCount; ++channel) {
+        if(! activeChannelsForAnalysis.getUnchecked(channel) && channel != referenceChannel) {
+            continue;
+        }
         latestArrivalOffset = std::max(latestArrivalOffset, committedLagSamples.getUnchecked(channel));
     }
 
     for(int channel = 0; channel < inputChannelCount; ++channel) {
+        if(! activeChannelsForAnalysis.getUnchecked(channel) && channel != referenceChannel) {
+            delayHistory->targetDelaySamples.set(channel, 0.0f);
+            continue;
+        }
+
         const auto lag = committedLagSamples.getUnchecked(channel);
         const auto delay = juce::jlimit(0.0f, static_cast<float>(maxDelayInSamples), latestArrivalOffset - lag);
         delayHistory->targetDelaySamples.set(channel, delay);

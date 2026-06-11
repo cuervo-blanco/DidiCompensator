@@ -815,6 +815,9 @@ TEST_CASE("constructor sets up cleaned parameter defaults")
         REQUIRE(plugin.invertChannelPolarityParameters[static_cast<size_t>(channel)] != nullptr);
         CHECK(plugin.invertChannelPolarityParameters[static_cast<size_t>(channel)]->load(std::memory_order_relaxed)
               == doctest::Approx(0.0f).epsilon(EPS));
+        REQUIRE(plugin.channelPostGainParameters[static_cast<size_t>(channel)] != nullptr);
+        CHECK(plugin.channelPostGainParameters[static_cast<size_t>(channel)]->load(std::memory_order_relaxed)
+              == doctest::Approx(0.0f).epsilon(EPS));
     }
     CHECK(plugin.phaseAssistModeParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
     CHECK(plugin.adaptiveFirEnabledParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
@@ -824,10 +827,14 @@ TEST_CASE("constructor sets up cleaned parameter defaults")
     CHECK(plugin.adaptiveFirIntensityParameter->load(std::memory_order_relaxed) == doctest::Approx(0.35f).epsilon(EPS));
 }
 
-TEST_CASE("processor supports stereo and quad layouts but rejects three-channel layouts")
+TEST_CASE("processor supports matched layouts from two to eight channels")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
     didi_compensate::AudioPluginAudioProcessor plugin;
+
+    juce::AudioProcessor::BusesLayout monoLayout;
+    monoLayout.inputBuses.add(juce::AudioChannelSet::mono());
+    monoLayout.outputBuses.add(juce::AudioChannelSet::mono());
 
     juce::AudioProcessor::BusesLayout stereoLayout;
     stereoLayout.inputBuses.add(juce::AudioChannelSet::stereo());
@@ -841,9 +848,54 @@ TEST_CASE("processor supports stereo and quad layouts but rejects three-channel 
     threeChannelLayout.inputBuses.add(juce::AudioChannelSet::discreteChannels(3));
     threeChannelLayout.outputBuses.add(juce::AudioChannelSet::discreteChannels(3));
 
+    juce::AudioProcessor::BusesLayout eightChannelLayout;
+    eightChannelLayout.inputBuses.add(juce::AudioChannelSet::discreteChannels(8));
+    eightChannelLayout.outputBuses.add(juce::AudioChannelSet::discreteChannels(8));
+
+    juce::AudioProcessor::BusesLayout nineChannelLayout;
+    nineChannelLayout.inputBuses.add(juce::AudioChannelSet::discreteChannels(9));
+    nineChannelLayout.outputBuses.add(juce::AudioChannelSet::discreteChannels(9));
+
+    juce::AudioProcessor::BusesLayout mismatchedLayout;
+    mismatchedLayout.inputBuses.add(juce::AudioChannelSet::stereo());
+    mismatchedLayout.outputBuses.add(juce::AudioChannelSet::discreteChannels(3));
+
+    CHECK_FALSE(plugin.isBusesLayoutSupported(monoLayout));
     CHECK(plugin.isBusesLayoutSupported(stereoLayout));
+    CHECK(plugin.isBusesLayoutSupported(threeChannelLayout));
     CHECK(plugin.isBusesLayoutSupported(quadLayout));
-    CHECK_FALSE(plugin.isBusesLayoutSupported(threeChannelLayout));
+    CHECK(plugin.isBusesLayoutSupported(eightChannelLayout));
+    CHECK_FALSE(plugin.isBusesLayoutSupported(nineChannelLayout));
+    CHECK_FALSE(plugin.isBusesLayoutSupported(mismatchedLayout));
+}
+
+TEST_CASE("standalone processor supports extra analysis inputs over stereo monitoring")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
+    didi_compensate::AudioPluginAudioProcessor plugin;
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+
+    juce::AudioProcessor::BusesLayout fourInStereoOutLayout;
+    fourInStereoOutLayout.inputBuses.add(juce::AudioChannelSet::discreteChannels(4));
+    fourInStereoOutLayout.outputBuses.add(juce::AudioChannelSet::stereo());
+
+    juce::AudioProcessor::BusesLayout eightInStereoOutLayout;
+    eightInStereoOutLayout.inputBuses.add(juce::AudioChannelSet::discreteChannels(8));
+    eightInStereoOutLayout.outputBuses.add(juce::AudioChannelSet::stereo());
+
+    juce::AudioProcessor::BusesLayout stereoInQuadOutLayout;
+    stereoInQuadOutLayout.inputBuses.add(juce::AudioChannelSet::stereo());
+    stereoInQuadOutLayout.outputBuses.add(juce::AudioChannelSet::quadraphonic());
+
+    juce::AudioProcessor::BusesLayout monoInStereoOutLayout;
+    monoInStereoOutLayout.inputBuses.add(juce::AudioChannelSet::mono());
+    monoInStereoOutLayout.outputBuses.add(juce::AudioChannelSet::stereo());
+
+    CHECK(plugin.isBusesLayoutSupported(fourInStereoOutLayout));
+    CHECK(plugin.isBusesLayoutSupported(eightInStereoOutLayout));
+    CHECK_FALSE(plugin.isBusesLayoutSupported(stereoInQuadOutLayout));
+    CHECK_FALSE(plugin.isBusesLayoutSupported(monoInStereoOutLayout));
 }
 
 TEST_CASE("prepareToPlay initializes GCC-PHAT analysis and delay line state")
@@ -986,6 +1038,14 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     sourcePlugin.adaptiveFirTapCountParameter->store(2.0f, std::memory_order_relaxed);
     sourcePlugin.adaptiveFirMixParameter->store(0.62f, std::memory_order_relaxed);
     sourcePlugin.adaptiveFirIntensityParameter->store(0.81f, std::memory_order_relaxed);
+    sourcePlugin.channelPostGainParameters[0]->store(3.5f, std::memory_order_relaxed);
+    sourcePlugin.channelPostGainParameters[1]->store(-4.0f, std::memory_order_relaxed);
+    sourcePlugin.channelPostGainParameters[5]->store(1.5f, std::memory_order_relaxed);
+    sourcePlugin.setChannelDisplayName(0, "Lav");
+    sourcePlugin.setChannelDisplayName(1, "Boom");
+    sourcePlugin.setChannelDisplayName(5, "Plant 6");
+    sourcePlugin.setChannelAlignmentEnabled(2, false);
+    sourcePlugin.setChannelAlignmentEnabled(5, false);
 
     juce::MemoryBlock stateData;
     sourcePlugin.getStateInformation(stateData);
@@ -1009,6 +1069,14 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirTapCountIndex"));
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirMix"));
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirIntensity"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("channel1PostGainDb"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("channel2PostGainDb"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("channel6PostGainDb"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("channelName1"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("channelName2"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("channelName6"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("channelAlignmentEnabled3"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("channelAlignmentEnabled6"));
 
     didi_compensate::AudioPluginAudioProcessor restoredPlugin;
     restoredPlugin.setStateInformation(stateData.getData(), (int) stateData.getSize());
@@ -1041,6 +1109,18 @@ TEST_CASE("plugin state round-trips through JSON serialization")
           == doctest::Approx(0.62f).epsilon(EPS));
     CHECK(restoredPlugin.adaptiveFirIntensityParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.81f).epsilon(EPS));
+    CHECK(restoredPlugin.channelPostGainParameters[0]->load(std::memory_order_relaxed)
+          == doctest::Approx(3.5f).epsilon(EPS));
+    CHECK(restoredPlugin.channelPostGainParameters[1]->load(std::memory_order_relaxed)
+          == doctest::Approx(-4.0f).epsilon(EPS));
+    CHECK(restoredPlugin.channelPostGainParameters[5]->load(std::memory_order_relaxed)
+          == doctest::Approx(1.5f).epsilon(EPS));
+    CHECK(restoredPlugin.getChannelDisplayName(0) == "Lav");
+    CHECK(restoredPlugin.getChannelDisplayName(1) == "Boom");
+    CHECK(restoredPlugin.getChannelDisplayName(5) == "Plant 6");
+    CHECK_FALSE(restoredPlugin.isChannelAlignmentEnabled(2));
+    CHECK_FALSE(restoredPlugin.isChannelAlignmentEnabled(5));
+    CHECK(restoredPlugin.isChannelAlignmentEnabled(0));
 }
 
 TEST_CASE("legacy JSON maps measured polarity fallback onto the remembered focus channel")
@@ -1210,6 +1290,39 @@ TEST_CASE("ui state keeps output skew separate from added delay")
     CHECK(uiState.alignmentErrorSamples.load(std::memory_order_relaxed) < 0.5f);
 }
 
+TEST_CASE("processBlock applies per-channel post gain after alignment stages")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor plugin;
+
+    const int channels = 2;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+
+    plugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
+    plugin.channelPostGainParameters[0]->store(6.0f, std::memory_order_relaxed);
+    plugin.channelPostGainParameters[1]->store(-6.0f, std::memory_order_relaxed);
+    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
+    fillRamp(buffer);
+    auto original = buffer;
+
+    juce::MidiBuffer midi;
+    plugin.processBlock(buffer, midi);
+
+    const auto boostedGain = juce::Decibels::decibelsToGain(6.0f);
+    const auto cutGain = juce::Decibels::decibelsToGain(-6.0f);
+
+    CHECK(buffer.getSample(0, 20) == doctest::Approx(original.getSample(0, 20) * boostedGain).epsilon(EPS));
+    CHECK(buffer.getSample(1, 20) == doctest::Approx(original.getSample(1, 20) * cutGain).epsilon(EPS));
+    CHECK(plugin.getUiState().channels[0].outputRms.load(std::memory_order_relaxed)
+          == doctest::Approx(buffer.getRMSLevel(0, 0, samplesPerBlock)).epsilon(EPS));
+    CHECK(plugin.getUiState().channels[1].outputRms.load(std::memory_order_relaxed)
+          == doctest::Approx(buffer.getRMSLevel(1, 0, samplesPerBlock)).epsilon(EPS));
+}
+
 TEST_CASE("processBlock learns delay and aligns the reference channel when target is late")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
@@ -1269,6 +1382,45 @@ TEST_CASE("processBlock tracks delay targets for all non-reference channels in q
     CHECK(plugin.delayHistory.targetDelaySamples[1] == doctest::Approx(24.0f).epsilon(0.1f));
     CHECK(plugin.delayHistory.targetDelaySamples[2] == doctest::Approx(12.0f).epsilon(0.1f));
     CHECK(plugin.delayHistory.targetDelaySamples[3] == doctest::Approx(0.0f).epsilon(0.1f));
+}
+
+TEST_CASE("processBlock can exclude a measured channel from multichannel alignment")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor plugin;
+
+    const int channels = 4;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+
+    juce::AudioProcessor::BusesLayout quadLayout;
+    quadLayout.inputBuses.add(juce::AudioChannelSet::quadraphonic());
+    quadLayout.outputBuses.add(juce::AudioChannelSet::quadraphonic());
+
+    REQUIRE(plugin.setBusesLayout(quadLayout));
+    plugin.setChannelAlignmentEnabled(1, false);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
+    juce::MidiBuffer midi;
+
+    for(int pass = 0; pass < 48; ++pass) {
+        writeImpulseQuartet(buffer, 24, {36, 48, 60});
+        plugin.processBlock(buffer, midi);
+    }
+
+    auto* activeChannels = plugin.delayEstimator.getActiveChannelsForAnalysis();
+    REQUIRE(activeChannels != nullptr);
+    CHECK(activeChannels->getReference(0));
+    CHECK_FALSE(activeChannels->getReference(1));
+    CHECK(activeChannels->getReference(2));
+    CHECK(activeChannels->getReference(3));
+    CHECK(plugin.delayHistory.targetDelaySamples[0] == doctest::Approx(36.0f).epsilon(0.1f));
+    CHECK(plugin.delayHistory.targetDelaySamples[1] == doctest::Approx(0.0f).epsilon(0.1f));
+    CHECK(plugin.delayHistory.targetDelaySamples[2] == doctest::Approx(12.0f).epsilon(0.1f));
+    CHECK(plugin.delayHistory.targetDelaySamples[3] == doctest::Approx(0.0f).epsilon(0.1f));
+    CHECK_FALSE(plugin.getUiState().channels[1].channelAlignmentEnabled.load(std::memory_order_relaxed));
+    CHECK_FALSE(plugin.getUiState().channels[1].postCorrelationAvailable.load(std::memory_order_relaxed));
 }
 
 TEST_CASE("processBlock compensates a long delayed impulse train")
@@ -1499,7 +1651,7 @@ TEST_CASE("processor can invert the measured channel in stereo with the per-chan
     CHECK(plugin.getUiState().channels[1].polarityInvertEnabled.load(std::memory_order_relaxed));
 }
 
-TEST_CASE("stereo editor exposes enabled polarity toggles for both active channels")
+TEST_CASE("stereo editor only shows the active host channels")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
     didi_compensate::AudioPluginAudioProcessor plugin;
@@ -1519,7 +1671,7 @@ TEST_CASE("stereo editor exposes enabled polarity toggles for both active channe
     CHECK(editor->isPolarityToggleEnabledForChannel(0));
     CHECK(editor->isPolarityToggleEnabledForChannel(1));
     CHECK_FALSE(editor->isPolarityToggleVisibleForChannel(2));
-    CHECK_FALSE(editor->isPolarityToggleVisibleForChannel(3));
+    CHECK_FALSE(editor->isPolarityToggleVisibleForChannel(7));
 }
 
 TEST_CASE("robust delay tracking holds the direct-path delay when wet reflections get stronger")
@@ -2380,11 +2532,11 @@ TEST_CASE("createEditor constructs the dashboard safely")
 
     std::unique_ptr<juce::AudioProcessorEditor> editor(plugin.createEditor());
     REQUIRE(editor != nullptr);
-    CHECK(editor->getWidth() == 960);
-    CHECK(editor->getHeight() == 700);
+    CHECK(editor->getWidth() == 1280);
+    CHECK(editor->getHeight() == 800);
 }
 
-TEST_CASE("createEditor expands for quad layouts")
+TEST_CASE("createEditor keeps the fixed multichannel dashboard for quad layouts")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
     didi_compensate::AudioPluginAudioProcessor plugin;
@@ -2400,6 +2552,6 @@ TEST_CASE("createEditor expands for quad layouts")
     std::unique_ptr<juce::AudioProcessorEditor> editor(plugin.createEditor());
     REQUIRE(editor != nullptr);
     CHECK(editor->getWidth() == 1280);
-    CHECK(editor->getHeight() == 720);
+    CHECK(editor->getHeight() == 824);
 }
 } //namespace

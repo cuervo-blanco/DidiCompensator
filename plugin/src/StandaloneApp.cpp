@@ -1,4 +1,5 @@
 #include "DidiCompensate/PluginEditor.h"
+#include "DidiCompensate/PluginProcessor.h"
 
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -28,6 +29,7 @@ namespace {
     constexpr auto minimumOptionsButtonWidth = 72;
     constexpr auto settingsButtonWidth = 116;
     constexpr auto settingsStorageKey = "standaloneLanguage";
+    constexpr int standaloneMaximumChannelCount = AudioPluginAudioProcessor::maximumSupportedChannelCount;
 
     constexpr auto spanishPrTranslations = R"translations(
 language: Spanish (Puerto Rico)
@@ -458,13 +460,103 @@ countries: ca
 
     juce::Array<juce::StandalonePluginHolder::PluginInOuts> getPreferredChannelConfigurations()
     {
-    #ifdef JucePlugin_PreferredChannelConfigurations
-        juce::StandalonePluginHolder::PluginInOuts channels[] = {JucePlugin_PreferredChannelConfigurations};
-        return {channels, juce::numElementsInArray(channels)};
-    #else
-        return {};
-    #endif
+        juce::Array<juce::StandalonePluginHolder::PluginInOuts> channels;
+
+        for(int channelCount = standaloneMaximumChannelCount; channelCount >= 2; --channelCount) {
+            channels.add({static_cast<short>(channelCount), static_cast<short>(channelCount)});
+        }
+
+        return channels;
     }
+
+    class StandaloneAudioSettingsComponent final : public juce::Component
+    {
+    public:
+        StandaloneAudioSettingsComponent(juce::StandalonePluginHolder& pluginHolder,
+                                         juce::AudioDeviceManager& deviceManagerToUse,
+                                         int maxAudioInputChannels,
+                                         int maxAudioOutputChannels)
+            : owner(pluginHolder),
+              deviceSelector(deviceManagerToUse,
+                             0,
+                             maxAudioInputChannels,
+                             0,
+                             maxAudioOutputChannels,
+                             true,
+                             (pluginHolder.processor != nullptr && pluginHolder.processor->producesMidi()),
+                             true,
+                             false),
+              shouldMuteLabel({}, TRANS("Feedback Loop:")),
+              shouldMuteButton(TRANS("Mute audio input"))
+        {
+            setOpaque(true);
+
+            shouldMuteButton.setClickingTogglesState(true);
+            shouldMuteButton.getToggleStateValue().referTo(owner.getMuteInputValue());
+
+            addAndMakeVisible(deviceSelector);
+
+            if(owner.getProcessorHasPotentialFeedbackLoop()) {
+                addAndMakeVisible(shouldMuteButton);
+                addAndMakeVisible(shouldMuteLabel);
+                shouldMuteLabel.attachToComponent(&shouldMuteButton, true);
+            }
+        }
+
+        void paint(juce::Graphics& g) override
+        {
+            g.fillAll(getLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId));
+        }
+
+        void resized() override
+        {
+            const juce::ScopedValueSetter<bool> scope(isResizing, true);
+
+            auto bounds = getLocalBounds();
+
+            if(owner.getProcessorHasPotentialFeedbackLoop()) {
+                const auto itemHeight = deviceSelector.getItemHeight();
+                auto extra = bounds.removeFromTop(itemHeight);
+                const auto separatorHeight = itemHeight >> 1;
+
+                shouldMuteButton.setBounds(juce::Rectangle<int>(
+                    extra.proportionOfWidth(0.35f), separatorHeight, extra.proportionOfWidth(0.60f), itemHeight));
+                bounds.removeFromTop(separatorHeight);
+            }
+
+            deviceSelector.setBounds(bounds);
+        }
+
+        void childBoundsChanged(juce::Component* childComp) override
+        {
+            if(! isResizing && childComp == &deviceSelector) {
+                setToRecommendedSize();
+            }
+        }
+
+        void setToRecommendedSize()
+        {
+            const auto extraHeight = [&] {
+                if(! owner.getProcessorHasPotentialFeedbackLoop()) {
+                    return 0;
+                }
+
+                const auto itemHeight = deviceSelector.getItemHeight();
+                return itemHeight + (itemHeight >> 1);
+            }();
+
+            setSize(getWidth(), deviceSelector.getHeight() + extraHeight);
+        }
+
+    private:
+        juce::StandalonePluginHolder& owner;
+        juce::AudioDeviceSelectorComponent deviceSelector;
+        juce::Label shouldMuteLabel;
+        juce::ToggleButton shouldMuteButton;
+        bool isResizing = false;
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StandaloneAudioSettingsComponent)
+    };
 
     class LocalisedStandaloneWindow : public juce::DocumentWindow, private juce::Button::Listener
     {
@@ -564,7 +656,23 @@ countries: ca
 
         void showAudioSettingsDialog()
         {
-            pluginHolder->showAudioSettingsDialog();
+            juce::DialogWindow::LaunchOptions options;
+
+            auto content = std::make_unique<StandaloneAudioSettingsComponent>(*pluginHolder,
+                                                                              pluginHolder->deviceManager,
+                                                                              standaloneMaximumChannelCount,
+                                                                              standaloneMaximumChannelCount);
+            content->setSize(500, 550);
+            content->setToRecommendedSize();
+
+            options.content.setOwned(content.release());
+            options.dialogTitle = TRANS("Audio/MIDI Settings");
+            options.dialogBackgroundColour =
+                options.content->getLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId);
+            options.escapeKeyTriggersCloseButton = true;
+            options.useNativeTitleBar = true;
+            options.resizable = false;
+            options.launchAsync();
         }
 
         void savePluginState()
