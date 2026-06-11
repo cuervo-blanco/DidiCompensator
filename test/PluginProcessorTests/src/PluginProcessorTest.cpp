@@ -1674,6 +1674,39 @@ TEST_CASE("stereo editor only shows the active host channels")
     CHECK_FALSE(editor->isPolarityToggleVisibleForChannel(7));
 }
 
+TEST_CASE("channel gain knob reaches maximum gain and drives the processor")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor plugin;
+
+    const int channels = 2;
+    const int samplesPerBlock = 128;
+    const auto sampleRate = 48000.0;
+
+    plugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
+    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
+    plugin.prepareToPlay(sampleRate, samplesPerBlock);
+
+    std::unique_ptr<juce::AudioProcessorEditor> editor(plugin.createEditor());
+    REQUIRE(editor != nullptr);
+
+    auto* gainSlider = dynamic_cast<juce::Slider*>(editor->findChildWithID("channel-gain-1"));
+    REQUIRE(gainSlider != nullptr);
+
+    gainSlider->setValue(24.0, juce::sendNotificationSync);
+    CHECK(plugin.channelPostGainParameters[0]->load(std::memory_order_relaxed) == doctest::Approx(24.0f).epsilon(EPS));
+
+    juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
+    fillRamp(buffer);
+    auto original = buffer;
+
+    juce::MidiBuffer midi;
+    plugin.processBlock(buffer, midi);
+
+    const auto maximumBoostGain = juce::Decibels::decibelsToGain(24.0f);
+    CHECK(buffer.getSample(0, 20) == doctest::Approx(original.getSample(0, 20) * maximumBoostGain).epsilon(EPS));
+}
+
 TEST_CASE("robust delay tracking holds the direct-path delay when wet reflections get stronger")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;

@@ -578,12 +578,13 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         channelGainLabels[static_cast<size_t>(channel)].setText("Gain", juce::dontSendNotification);
         configureLabel(channelGainLabels[static_cast<size_t>(channel)], 12.0f, true);
         auto& channelGainSlider = channelGainSliders[static_cast<size_t>(channel)];
+        channelGainSlider.setComponentID("channel-gain-" + juce::String(channel + 1));
         channelGainSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
         channelGainSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 54, 20);
         channelGainSlider.setTextValueSuffix(" dB");
         channelGainSlider.setDoubleClickReturnValue(true, 0.0);
         channelGainSlider.setMouseDragSensitivity(240);
-        channelGainSlider.setPopupDisplayEnabled(true, false, this);
+        channelGainSlider.setTextBoxIsEditable(false);
         channelGainSlider.setRotaryParameters(
             juce::MathConstants<float>::pi * 1.15f, juce::MathConstants<float>::pi * 2.85f, true);
         channelGainSlider.setColour(juce::Slider::thumbColourId, juce::Colour::fromRGB(238, 244, 244));
