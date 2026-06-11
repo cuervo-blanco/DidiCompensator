@@ -1690,7 +1690,27 @@ TEST_CASE("channel gain knob reaches maximum gain and drives the processor")
     std::unique_ptr<juce::AudioProcessorEditor> editor(plugin.createEditor());
     REQUIRE(editor != nullptr);
 
-    auto* gainSlider = dynamic_cast<juce::Slider*>(editor->findChildWithID("channel-gain-1"));
+    const std::function<juce::Component*(juce::Component&, const juce::String&)> findDescendantWithId =
+        [&findDescendantWithId](juce::Component& component, const juce::String& componentId) -> juce::Component* {
+        if(component.getComponentID() == componentId) {
+            return &component;
+        }
+
+        for(int childIndex = 0; childIndex < component.getNumChildComponents(); ++childIndex) {
+            auto* child = component.getChildComponent(childIndex);
+            if(child == nullptr) {
+                continue;
+            }
+
+            if(auto* match = findDescendantWithId(*child, componentId)) {
+                return match;
+            }
+        }
+
+        return nullptr;
+    };
+
+    auto* gainSlider = dynamic_cast<juce::Slider*>(findDescendantWithId(*editor, "channel-gain-1"));
     REQUIRE(gainSlider != nullptr);
 
     gainSlider->setValue(24.0, juce::sendNotificationSync);
@@ -2566,7 +2586,7 @@ TEST_CASE("createEditor constructs the dashboard safely")
     std::unique_ptr<juce::AudioProcessorEditor> editor(plugin.createEditor());
     REQUIRE(editor != nullptr);
     CHECK(editor->getWidth() == 1280);
-    CHECK(editor->getHeight() == 800);
+    CHECK(editor->getHeight() == 824);
 }
 
 TEST_CASE("createEditor keeps the fixed multichannel dashboard for quad layouts")

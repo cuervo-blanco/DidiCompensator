@@ -26,6 +26,7 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    void paintChannelArea(juce::Graphics&);
     void refreshTranslatedStrings();
     [[nodiscard]] bool isPolarityToggleVisibleForChannel(int channel) const noexcept;
     [[nodiscard]] bool isPolarityToggleEnabledForChannel(int channel) const noexcept;
@@ -103,6 +104,8 @@ private:
     juce::Label polarityStateValueLabel;
     juce::Label correlationTitleLabel;
     juce::Label correlationValueLabel;
+    juce::Viewport channelViewport;
+    std::unique_ptr<juce::Component> channelViewportContent;
 
     std::array<juce::Label, channelDisplayCount> channelTitleLabels;
     std::array<juce::Label, channelDisplayCount> channelRoleLabels;
