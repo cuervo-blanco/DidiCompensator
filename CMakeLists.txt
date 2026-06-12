@@ -4,7 +4,7 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0")
   set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 endif()
 
-project(DidiCompensate VERSION 0.5.5)
+project(DidiCompensate VERSION 0.5.6)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,8 +27,8 @@ include(cmake/cpm.cmake)
 
 cpmaddpackage(
   NAME JUCE
-  GIT_TAG 8.0.2
-  VERSION 8.0.2
+  GIT_TAG 8.0.13
+  VERSION 8.0.13
   GITHUB_REPOSITORY juce-framework/JUCE
   SOURCE_DIR ${LIB_DIR}/juce
 )

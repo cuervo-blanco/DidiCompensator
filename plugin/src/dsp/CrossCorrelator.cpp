@@ -163,8 +163,7 @@ int CrossCorrelator::clampReferenceChannel() const
                                  ? static_cast<int>(referenceChannelParameter->load(std::memory_order_relaxed))
                                  : defaultReferenceChannel;
     const auto clampedChannel = juce::jlimit(0, std::max(0, inputChannelCount - 1), loadedValue);
-    if(clampedChannel >= 0 && clampedChannel < inputChannelCount
-       && activeChannelsForAnalysis.getUnchecked(clampedChannel)) {
+    if(clampedChannel >= 0 && clampedChannel < inputChannelCount) {
         return clampedChannel;
     }
 

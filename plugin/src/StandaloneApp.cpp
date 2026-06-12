@@ -621,7 +621,8 @@ countries: ca
                     const auto y = props->getIntValue("windowY", defaultValue);
 
                     if(x != defaultValue && y != defaultValue) {
-                        const auto screenLimits = displays.getDisplayForRect({x, y, width, height})->userArea;
+                        const auto screenLimits =
+                            displays.getDisplayForRect({x, y, width, height})->userBounds.getSmallestIntegerContainer();
 
                         return {juce::jlimit(screenLimits.getX(),
                                              juce::jmax(screenLimits.getX(), screenLimits.getRight() - width),
@@ -634,7 +635,7 @@ countries: ca
                     }
                 }
 
-                const auto displayArea = displays.getPrimaryDisplay()->userArea;
+                const auto displayArea = displays.getPrimaryDisplay()->userBounds.getSmallestIntegerContainer();
                 return {displayArea.getCentreX() - (width / 2), displayArea.getCentreY() - (height / 2), width, height};
             }();
 
@@ -770,7 +771,7 @@ countries: ca
                 : owner(filterWindow),
                   notification(this),
                   editor(owner.getAudioProcessor()->hasEditor()
-                             ? owner.getAudioProcessor()->createEditorIfNeeded()
+                             ? owner.getAudioProcessor()->createEditorAndMakeActive()
                              : new juce::GenericAudioProcessorEditor(*owner.getAudioProcessor()))
             {
                 inputMutedValue.referTo(owner.pluginHolder->getMuteInputValue());
