@@ -2583,10 +2583,12 @@ TEST_CASE("createEditor constructs the dashboard safely")
     plugin.setPlayConfigDetails(2, 2, 48000.0, 512);
     plugin.prepareToPlay(48000.0, 512);
 
-    std::unique_ptr<juce::AudioProcessorEditor> editor(plugin.createEditor());
+    auto editor = std::unique_ptr<didi_compensate::AudioPluginAudioProcessorEditor>(
+        dynamic_cast<didi_compensate::AudioPluginAudioProcessorEditor*>(plugin.createEditor()));
     REQUIRE(editor != nullptr);
     CHECK(editor->getWidth() == 1280);
     CHECK(editor->getHeight() == 824);
+    CHECK_FALSE(editor->isChannelAreaVerticallyScrollable());
 }
 
 TEST_CASE("createEditor keeps the fixed multichannel dashboard for quad layouts")
@@ -2602,9 +2604,32 @@ TEST_CASE("createEditor keeps the fixed multichannel dashboard for quad layouts"
     plugin.setPlayConfigDetails(4, 4, 48000.0, 512);
     plugin.prepareToPlay(48000.0, 512);
 
-    std::unique_ptr<juce::AudioProcessorEditor> editor(plugin.createEditor());
+    auto editor = std::unique_ptr<didi_compensate::AudioPluginAudioProcessorEditor>(
+        dynamic_cast<didi_compensate::AudioPluginAudioProcessorEditor*>(plugin.createEditor()));
     REQUIRE(editor != nullptr);
     CHECK(editor->getWidth() == 1280);
     CHECK(editor->getHeight() == 824);
+    CHECK(editor->isChannelAreaVerticallyScrollable());
+}
+
+TEST_CASE("createEditor keeps the channel area scrollable for eight-channel layouts")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensate::AudioPluginAudioProcessor plugin;
+
+    juce::AudioProcessor::BusesLayout eightChannelLayout;
+    eightChannelLayout.inputBuses.add(juce::AudioChannelSet::discreteChannels(8));
+    eightChannelLayout.outputBuses.add(juce::AudioChannelSet::discreteChannels(8));
+
+    REQUIRE(plugin.setBusesLayout(eightChannelLayout));
+    plugin.setPlayConfigDetails(8, 8, 48000.0, 512);
+    plugin.prepareToPlay(48000.0, 512);
+
+    auto editor = std::unique_ptr<didi_compensate::AudioPluginAudioProcessorEditor>(
+        dynamic_cast<didi_compensate::AudioPluginAudioProcessorEditor*>(plugin.createEditor()));
+    REQUIRE(editor != nullptr);
+    CHECK(editor->getWidth() == 1280);
+    CHECK(editor->getHeight() == 824);
+    CHECK(editor->isChannelAreaVerticallyScrollable());
 }
 } //namespace

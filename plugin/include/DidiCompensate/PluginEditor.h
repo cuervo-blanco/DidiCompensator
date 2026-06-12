@@ -30,6 +30,7 @@ public:
     void refreshTranslatedStrings();
     [[nodiscard]] bool isPolarityToggleVisibleForChannel(int channel) const noexcept;
     [[nodiscard]] bool isPolarityToggleEnabledForChannel(int channel) const noexcept;
+    [[nodiscard]] bool isChannelAreaVerticallyScrollable() const noexcept;
 
 private:
     static constexpr int channelDisplayCount = 8;
@@ -39,6 +40,7 @@ private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
 
     void timerCallback() override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void configureLabel(juce::Label& label, float fontHeight, bool bold = false);
     void configureValueLabel(juce::Label& label, float fontHeight);
     void configureSlider(juce::Slider& slider, const juce::String& suffix, int textBoxWidth = 72);

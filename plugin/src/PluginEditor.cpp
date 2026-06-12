@@ -460,9 +460,10 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     channelViewportContent = std::make_unique<ChannelViewportContent>(*this);
     channelViewport.setOpaque(false);
     channelViewport.setViewedComponent(channelViewportContent.get(), false);
-    channelViewport.setScrollBarsShown(true, false);
+    channelViewport.setScrollBarsShown(true, false, true, false);
     channelViewport.setScrollBarThickness(10);
     addAndMakeVisible(channelViewport);
+    channelViewportContent->addMouseListener(this, true);
 
     titleLabel.setText("DidiCompensate", juce::dontSendNotification);
     configureLabel(titleLabel, 28.0f, true);
@@ -677,6 +678,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         channelGainSlider.setDoubleClickReturnValue(true, 0.0);
         channelGainSlider.setMouseDragSensitivity(240);
         channelGainSlider.setTextBoxIsEditable(false);
+        channelGainSlider.setScrollWheelEnabled(false);
         channelGainSlider.setRotaryParameters(
             juce::MathConstants<float>::pi * 1.15f, juce::MathConstants<float>::pi * 2.85f, true);
         channelGainSlider.setColour(juce::Slider::thumbColourId, juce::Colour::fromRGB(238, 244, 244));
@@ -862,7 +864,12 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     startTimerHz(30);
 }
 
-AudioPluginAudioProcessorEditor::~AudioPluginAudioProcessorEditor() {}
+AudioPluginAudioProcessorEditor::~AudioPluginAudioProcessorEditor()
+{
+    if(channelViewportContent != nullptr) {
+        channelViewportContent->removeMouseListener(this);
+    }
+}
 
 void AudioPluginAudioProcessorEditor::refreshTranslatedStrings()
 {
@@ -957,6 +964,15 @@ bool AudioPluginAudioProcessorEditor::isPolarityToggleEnabledForChannel(int chan
     }
 
     return polarityInvertButtons[static_cast<size_t>(channel)].isEnabled();
+}
+
+bool AudioPluginAudioProcessorEditor::isChannelAreaVerticallyScrollable() const noexcept
+{
+    if(channelViewportContent == nullptr) {
+        return false;
+    }
+
+    return channelViewportContent->getHeight() > channelViewport.getHeight();
 }
 
 void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
@@ -1355,6 +1371,23 @@ void AudioPluginAudioProcessorEditor::timerCallback()
     repaint();
     if(channelViewportContent != nullptr) {
         channelViewportContent->repaint();
+    }
+}
+
+void AudioPluginAudioProcessorEditor::mouseWheelMove(const juce::MouseEvent& event,
+                                                     const juce::MouseWheelDetails& wheel)
+{
+    if(channelViewportContent == nullptr) {
+        return;
+    }
+
+    auto* eventComponent = event.eventComponent;
+    if(eventComponent == nullptr || eventComponent == &channelViewport) {
+        return;
+    }
+
+    if(eventComponent == channelViewportContent.get() || channelViewportContent->isParentOf(eventComponent)) {
+        channelViewport.useMouseWheelMoveIfNeeded(event, wheel);
     }
 }
 
