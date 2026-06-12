@@ -44,6 +44,7 @@ private:
     void configureLabel(juce::Label& label, float fontHeight, bool bold = false);
     void configureValueLabel(juce::Label& label, float fontHeight);
     void configureSlider(juce::Slider& slider, const juce::String& suffix, int textBoxWidth = 72);
+    void configureKnobSlider(juce::Slider& slider, const juce::String& suffix, int textBoxWidth = 72);
     void registerHelpText(juce::Component& component, juce::String text);
     void updateHelpText();
     void refreshTelemetry();
@@ -64,6 +65,10 @@ private:
     juce::Label titleLabel;
     juce::Label subtitleLabel;
     juce::Label statusLabel;
+    juce::Label presetHeaderLabel;
+    juce::ComboBox presetBox;
+    juce::TextButton presetPreviousButton;
+    juce::TextButton presetNextButton;
 
     juce::Label controlsHeaderLabel;
     juce::ToggleButton compensationToggle;
@@ -92,8 +97,10 @@ private:
     juce::Label maxRangeValueLabel;
     juce::Label helpHeaderLabel;
     juce::Label helpValueLabel;
+    juce::TextButton openUserGuideButton;
 
     juce::Label overviewHeaderLabel;
+    juce::Label statusTitleLabel;
     juce::Label addedDelayTitleLabel;
     juce::Label addedDelayValueLabel;
     juce::Label outputSkewTitleLabel;
@@ -104,6 +111,8 @@ private:
     juce::Label sampleRateValueLabel;
     juce::Label polarityStateTitleLabel;
     juce::Label polarityStateValueLabel;
+    juce::Label weakestPathTitleLabel;
+    juce::Label weakestPathValueLabel;
     juce::Label correlationTitleLabel;
     juce::Label correlationValueLabel;
     juce::Viewport channelViewport;
@@ -149,14 +158,21 @@ private:
     std::array<std::unique_ptr<ButtonAttachment>, channelDisplayCount> polarityInvertAttachments;
 
     juce::Rectangle<int> headerBounds;
+    juce::Rectangle<int> logoBounds;
+    juce::Rectangle<int> presetAreaBounds;
     juce::Rectangle<int> controlsCardBounds;
     juce::Rectangle<int> overviewCardBounds;
+    juce::Rectangle<int> channelSectionBounds;
+    juce::Rectangle<int> channelTableHeaderBounds;
     juce::Rectangle<int> correlationMeterBounds;
     juce::Rectangle<int> phaseAssistComparisonBounds;
     juce::Rectangle<int> adaptiveFirComparisonBounds;
     juce::Rectangle<int> adaptiveFirTelemetryBounds;
+    std::array<juce::Rectangle<int>, 6> overviewTopMetricBounds;
+    std::array<juce::Rectangle<int>, 2> overviewStageBounds;
     std::array<juce::Rectangle<int>, channelDisplayCount> channelCardBounds;
     std::array<juce::Rectangle<int>, channelDisplayCount> channelCorrelationMeterBounds;
+    std::array<juce::Rectangle<int>, 9> channelHeaderColumnBounds;
     std::vector<std::pair<juce::Component*, juce::String>> helpEntries;
     juce::String currentHelpText;
 
