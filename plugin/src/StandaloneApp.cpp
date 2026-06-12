@@ -41,6 +41,8 @@ countries: pr
 "File" = "Archivo"
 "Audio" = "Audio"
 "Language" = "Idioma"
+"Audio Settings..." = "Ajustes de audio..."
+"Audio Settings" = "Ajustes de audio"
 "Audio/MIDI Settings..." = "Ajustes de audio/MIDI..."
 "Audio/MIDI Settings" = "Ajustes de audio/MIDI"
 "Save current state..." = "Guardar estado actual..."
@@ -228,6 +230,8 @@ countries: ca
 "File" = "Fichier"
 "Audio" = "Audio"
 "Language" = "Langue"
+"Audio Settings..." = "Réglages audio..."
+"Audio Settings" = "Réglages audio"
 "Audio/MIDI Settings..." = "Réglages audio/MIDI..."
 "Audio/MIDI Settings" = "Réglages audio/MIDI"
 "Save current state..." = "Enregistrer l'état actuel..."
@@ -488,8 +492,8 @@ countries: ca
                              maxAudioInputChannels,
                              0,
                              maxAudioOutputChannels,
-                             true,
-                             (pluginHolder.processor != nullptr && pluginHolder.processor->producesMidi()),
+                             false,
+                             false,
                              true,
                              false),
               shouldMuteLabel({}, TRANS("Feedback Loop:")),
@@ -676,7 +680,7 @@ countries: ca
             content->setToRecommendedSize();
 
             options.content.setOwned(content.release());
-            options.dialogTitle = TRANS("Audio/MIDI Settings");
+            options.dialogTitle = TRANS("Audio Settings");
             options.dialogBackgroundColour =
                 options.content->getLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId);
             options.escapeKeyTriggersCloseButton = true;
@@ -1019,7 +1023,7 @@ countries: ca
                 }
                 case 1: {
                     juce::PopupMenu menu;
-                    menu.addItem(menuAudioSettings, TRANS("Audio/MIDI Settings..."));
+                    menu.addItem(menuAudioSettings, TRANS("Audio Settings..."));
                     return menu;
                 }
                 case 2:
@@ -1049,7 +1053,7 @@ countries: ca
         juce::PopupMenu createOptionsMenu() const
         {
             juce::PopupMenu menu;
-            menu.addItem(menuAudioSettings, TRANS("Audio/MIDI Settings..."));
+            menu.addItem(menuAudioSettings, TRANS("Audio Settings..."));
             menu.addSubMenu(TRANS("Language"), createLanguageMenu());
             menu.addSeparator();
             menu.addItem(menuSaveCurrentState, TRANS("Save current state..."));
