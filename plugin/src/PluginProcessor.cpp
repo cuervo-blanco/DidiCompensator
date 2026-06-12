@@ -817,6 +817,41 @@ void AudioPluginAudioProcessor::applyPersistentChannelState(
     }
 }
 
+void AudioPluginAudioProcessor::resetToDefaultState()
+{
+    for(auto* parameter : getParameters()) {
+        if(parameter != nullptr) {
+            parameter->setValueNotifyingHost(parameter->getDefaultValue());
+        }
+    }
+
+    for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
+        channelDisplayNames[static_cast<size_t>(channel)] = getDefaultChannelName(channel);
+        channelAlignmentEnabledStates[static_cast<size_t>(channel)].store(true, std::memory_order_relaxed);
+    }
+
+    delayEstimator.clear();
+    delayEstimator.invalidateTracking();
+
+    for(auto& phaseAssistStage : phaseAssistStages) {
+        phaseAssistStage.reset();
+    }
+
+    adaptiveFirFilter.reset();
+
+    const auto activeDelayChannels = std::min(inputChannelCount, delayHistory.appliedDelaySamples.size());
+    for(int channel = 0; channel < activeDelayChannels; ++channel) {
+        delayHistory.targetDelaySamples.set(channel, 0.0f);
+        delayHistory.appliedDelaySamples.set(channel, 0.0f);
+    }
+
+    trackingRefreshRequested.store(true, std::memory_order_relaxed);
+    analysisPipelineDirty.store(true, std::memory_order_relaxed);
+    publishUiState(compensationEnabledParameter == nullptr
+                   || compensationEnabledParameter->load(std::memory_order_relaxed) >= 0.5f);
+    updateHostDisplay();
+}
+
 void AudioPluginAudioProcessor::configureAnalysisPipeline(double sampleRate,
                                                           int samplesPerBlock,
                                                           int channelCount,

@@ -450,6 +450,54 @@ namespace {
         AudioPluginAudioProcessorEditor& owner;
     };
 
+    class VerticalMeterComponent final : public juce::Component
+    {
+    public:
+        VerticalMeterComponent(double& progressIn, juce::Colour fillColourIn)
+            : progress(progressIn), fillColour(fillColourIn)
+        {
+            setOpaque(false);
+        }
+
+        void paint(juce::Graphics& g) override
+        {
+            auto bounds = getLocalBounds().toFloat();
+            if(bounds.isEmpty()) {
+                return;
+            }
+
+            g.setColour(juce::Colour::fromRGB(38, 58, 62));
+            g.fillRect(bounds);
+            g.setColour(juce::Colour::fromRGBA(255, 255, 255, 26));
+            g.drawRect(bounds, 1.0f);
+
+            auto fillBounds = bounds.reduced(2.0f);
+            if(fillBounds.isEmpty()) {
+                return;
+            }
+
+            const auto clampedProgress = static_cast<float>(juce::jlimit(0.0, 1.0, progress));
+            const auto fillHeight = fillBounds.getHeight() * clampedProgress;
+            fillBounds.removeFromTop(fillBounds.getHeight() - fillHeight);
+
+            if(fillBounds.getHeight() > 0.0f) {
+                g.setColour(fillColour);
+                g.fillRect(fillBounds);
+            }
+
+            g.setColour(juce::Colour::fromRGBA(255, 255, 255, 16));
+            constexpr std::array<float, 3> markerPositions {0.25f, 0.5f, 0.75f};
+            for(const auto marker : markerPositions) {
+                const auto y = bounds.getBottom() - (bounds.getHeight() * marker);
+                g.drawHorizontalLine(juce::roundToInt(y), bounds.getX() + 1.0f, bounds.getRight() - 1.0f);
+            }
+        }
+
+    private:
+        double& progress;
+        juce::Colour fillColour;
+    };
+
     template <size_t Count>
     std::array<juce::Rectangle<int>, Count> splitHorizontalByWeights(juce::Rectangle<int> bounds,
                                                                      const std::array<int, Count>& weights)
@@ -503,15 +551,12 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     configureLabel(presetHeaderLabel, 12.0f, true);
     presetHeaderLabel.setJustificationType(juce::Justification::centredRight);
 
-    presetBox.addItem("Default", 1);
-    presetBox.setSelectedId(1);
-    presetBox.setEnabled(false);
-    presetBox.setTextWhenNothingSelected(TRANS("Default"));
-
-    presetPreviousButton.setButtonText("<");
-    presetPreviousButton.setEnabled(false);
-    presetNextButton.setButtonText(">");
-    presetNextButton.setEnabled(false);
+    presetButton.setButtonText(TRANS("Default"));
+    presetButton.onClick = [this] { showPresetMenu(); };
+    presetButton.setColour(juce::TextButton::buttonColourId, juce::Colour::fromRGB(18, 31, 39));
+    presetButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour::fromRGB(38, 58, 62));
+    presetButton.setColour(juce::TextButton::textColourOffId, juce::Colour::fromRGB(238, 244, 244));
+    presetButton.setColour(juce::TextButton::textColourOnId, juce::Colour::fromRGB(238, 244, 244));
 
     controlsHeaderLabel.setText("Analysis Settings", juce::dontSendNotification);
     configureLabel(controlsHeaderLabel, 18.0f, true);
@@ -568,7 +613,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 
     analysisThresholdLabel.setText("Signal threshold", juce::dontSendNotification);
     configureLabel(analysisThresholdLabel, 13.0f, true);
-    configureKnobSlider(analysisThresholdSlider, {}, 88);
+    configureKnobSlider(analysisThresholdSlider, {}, 96);
     analysisThresholdSlider.textFromValueFunction = [](double value) { return juce::String(value, 1) + " dBFS"; };
     analysisThresholdSlider.valueFromTextFunction = [](const juce::String& text) {
         return text.upToFirstOccurrenceOf("dBFS", false, false).trim().getDoubleValue();
@@ -576,7 +621,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 
     minimumConfidenceLabel.setText("Confidence floor", juce::dontSendNotification);
     configureLabel(minimumConfidenceLabel, 13.0f, true);
-    configureKnobSlider(minimumConfidenceSlider, " %", 76);
+    configureKnobSlider(minimumConfidenceSlider, {}, 76);
     minimumConfidenceSlider.textFromValueFunction = [](double value) { return juce::String(value * 100.0, 0) + "%"; };
     minimumConfidenceSlider.valueFromTextFunction = [](const juce::String& text) {
         return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
@@ -588,17 +633,17 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 
     adaptiveFirMixLabel.setText("Adaptive mix", juce::dontSendNotification);
     configureLabel(adaptiveFirMixLabel, 13.0f, true);
-    configureKnobSlider(adaptiveFirMixSlider, " %", 76);
-    adaptiveFirMixSlider.textFromValueFunction = [](double value) { return juce::String(value * 100.0, 0) + " %"; };
+    configureKnobSlider(adaptiveFirMixSlider, {}, 76);
+    adaptiveFirMixSlider.textFromValueFunction = [](double value) { return juce::String(value * 100.0, 0) + "%"; };
     adaptiveFirMixSlider.valueFromTextFunction = [](const juce::String& text) {
         return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
     };
 
     adaptiveFirIntensityLabel.setText("Adaptive strength", juce::dontSendNotification);
     configureLabel(adaptiveFirIntensityLabel, 13.0f, true);
-    configureKnobSlider(adaptiveFirIntensitySlider, " %", 76);
+    configureKnobSlider(adaptiveFirIntensitySlider, {}, 76);
     adaptiveFirIntensitySlider.textFromValueFunction = [](double value) {
-        return juce::String(value * 100.0, 0) + " %";
+        return juce::String(value * 100.0, 0) + "%";
     };
     adaptiveFirIntensitySlider.valueFromTextFunction = [](const juce::String& text) {
         return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
@@ -663,9 +708,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(subtitleLabel);
     addAndMakeVisible(statusLabel);
     addAndMakeVisible(presetHeaderLabel);
-    addAndMakeVisible(presetBox);
-    addAndMakeVisible(presetPreviousButton);
-    addAndMakeVisible(presetNextButton);
+    addAndMakeVisible(presetButton);
     addAndMakeVisible(controlsHeaderLabel);
     addAndMakeVisible(referenceChannelLabel);
     addAndMakeVisible(phaseAssistLabel);
@@ -712,6 +755,10 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 
     auto& channelContainer = *channelViewportContent;
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
+        channelNumberLabels[static_cast<size_t>(channel)].setText(juce::String(channel + 1),
+                                                                  juce::dontSendNotification);
+        configureValueLabel(channelNumberLabels[static_cast<size_t>(channel)], 16.0f);
+        channelNumberLabels[static_cast<size_t>(channel)].setJustificationType(juce::Justification::centred);
         channelTitleLabels[static_cast<size_t>(channel)].setText(processorRef.getChannelDisplayName(channel),
                                                                  juce::dontSendNotification);
         configureLabel(channelTitleLabels[static_cast<size_t>(channel)], 18.0f, true);
@@ -744,7 +791,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         auto& channelGainSlider = channelGainSliders[static_cast<size_t>(channel)];
         channelGainSlider.setComponentID("channel-gain-" + juce::String(channel + 1));
         channelGainSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-        channelGainSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 54, 20);
+        channelGainSlider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 72, 18);
         channelGainSlider.setTextValueSuffix(" dB");
         channelGainSlider.setDoubleClickReturnValue(true, 0.0);
         channelGainSlider.setMouseDragSensitivity(240);
@@ -802,45 +849,41 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 
             refreshTelemetry();
         };
-        polarityInvertButtons[static_cast<size_t>(channel)].setButtonText("φ");
-        polarityInvertButtons[static_cast<size_t>(channel)].setColour(juce::ToggleButton::textColourId,
-                                                                      juce::Colour::fromRGB(238, 244, 244));
-        polarityInvertButtons[static_cast<size_t>(channel)].setColour(juce::ToggleButton::tickDisabledColourId,
-                                                                      juce::Colour::fromRGB(90, 166, 242));
-        polarityInvertButtons[static_cast<size_t>(channel)].setColour(juce::ToggleButton::tickColourId,
+        polarityInvertButtons[static_cast<size_t>(channel)].setButtonText(
+            juce::String(juce::CharPointer_UTF8("\xcf\x86")));
+        polarityInvertButtons[static_cast<size_t>(channel)].setClickingTogglesState(true);
+        polarityInvertButtons[static_cast<size_t>(channel)].setColour(juce::TextButton::buttonColourId,
+                                                                      juce::Colour::fromRGB(18, 31, 39));
+        polarityInvertButtons[static_cast<size_t>(channel)].setColour(juce::TextButton::buttonOnColourId,
                                                                       juce::Colour::fromRGB(92, 198, 164));
+        polarityInvertButtons[static_cast<size_t>(channel)].setColour(juce::TextButton::textColourOffId,
+                                                                      juce::Colour::fromRGB(238, 244, 244));
+        polarityInvertButtons[static_cast<size_t>(channel)].setColour(juce::TextButton::textColourOnId,
+                                                                      juce::Colour::fromRGB(7, 14, 18));
 
-        inputLevelBars[static_cast<size_t>(channel)] =
-            std::make_unique<juce::ProgressBar>(inputLevelProgress[static_cast<size_t>(channel)]);
-        outputLevelBars[static_cast<size_t>(channel)] =
-            std::make_unique<juce::ProgressBar>(outputLevelProgress[static_cast<size_t>(channel)]);
-        confidenceBars[static_cast<size_t>(channel)] =
-            std::make_unique<juce::ProgressBar>(confidenceProgress[static_cast<size_t>(channel)]);
+        inputLevelBars[static_cast<size_t>(channel)] = std::make_unique<VerticalMeterComponent>(
+            inputLevelProgress[static_cast<size_t>(channel)], juce::Colour::fromRGB(92, 198, 164));
+        outputLevelBars[static_cast<size_t>(channel)] = std::make_unique<VerticalMeterComponent>(
+            outputLevelProgress[static_cast<size_t>(channel)], juce::Colour::fromRGB(242, 189, 87));
+        confidenceBars[static_cast<size_t>(channel)] = std::make_unique<VerticalMeterComponent>(
+            confidenceProgress[static_cast<size_t>(channel)], juce::Colour::fromRGB(242, 189, 87));
         delayBars[static_cast<size_t>(channel)] =
             std::make_unique<juce::ProgressBar>(delayProgress[static_cast<size_t>(channel)]);
 
-        inputLevelBars[static_cast<size_t>(channel)]->setPercentageDisplay(false);
-        outputLevelBars[static_cast<size_t>(channel)]->setPercentageDisplay(false);
-        confidenceBars[static_cast<size_t>(channel)]->setPercentageDisplay(false);
         delayBars[static_cast<size_t>(channel)]->setPercentageDisplay(false);
 
-        inputLevelBars[static_cast<size_t>(channel)]->setColour(juce::ProgressBar::foregroundColourId,
-                                                                juce::Colour::fromRGB(92, 198, 164));
-        outputLevelBars[static_cast<size_t>(channel)]->setColour(juce::ProgressBar::foregroundColourId,
-                                                                 juce::Colour::fromRGB(242, 189, 87));
-        confidenceBars[static_cast<size_t>(channel)]->setColour(juce::ProgressBar::foregroundColourId,
-                                                                juce::Colour::fromRGB(242, 189, 87));
         delayBars[static_cast<size_t>(channel)]->setColour(juce::ProgressBar::foregroundColourId,
                                                            juce::Colour::fromRGB(90, 166, 242));
 
-        for(auto* bar : {inputLevelBars[static_cast<size_t>(channel)].get(),
-                         outputLevelBars[static_cast<size_t>(channel)].get(),
-                         confidenceBars[static_cast<size_t>(channel)].get(),
-                         delayBars[static_cast<size_t>(channel)].get()}) {
-            bar->setColour(juce::ProgressBar::backgroundColourId, juce::Colour::fromRGB(38, 58, 62));
-            channelContainer.addAndMakeVisible(*bar);
-        }
+        delayBars[static_cast<size_t>(channel)]->setColour(juce::ProgressBar::backgroundColourId,
+                                                           juce::Colour::fromRGB(38, 58, 62));
 
+        channelContainer.addAndMakeVisible(*inputLevelBars[static_cast<size_t>(channel)]);
+        channelContainer.addAndMakeVisible(*outputLevelBars[static_cast<size_t>(channel)]);
+        channelContainer.addAndMakeVisible(*confidenceBars[static_cast<size_t>(channel)]);
+        channelContainer.addAndMakeVisible(*delayBars[static_cast<size_t>(channel)]);
+
+        channelContainer.addAndMakeVisible(channelNumberLabels[static_cast<size_t>(channel)]);
         channelContainer.addAndMakeVisible(channelTitleLabels[static_cast<size_t>(channel)]);
         channelContainer.addAndMakeVisible(channelRoleLabels[static_cast<size_t>(channel)]);
         channelContainer.addAndMakeVisible(lagValueLabels[static_cast<size_t>(channel)]);
@@ -865,6 +908,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
                                                polarityInvertButtons[static_cast<size_t>(channel)]);
 
         registerHelpText(channelTitleLabels[static_cast<size_t>(channel)], "help.channel.card");
+        registerHelpText(channelNumberLabels[static_cast<size_t>(channel)], "help.channel.card");
         registerHelpText(channelRoleLabels[static_cast<size_t>(channel)], "help.channel.role");
         registerHelpText(channelAlignmentButtons[static_cast<size_t>(channel)], "help.channel.align");
         registerHelpText(lagValueLabels[static_cast<size_t>(channel)], "help.channel.lag");
@@ -889,7 +933,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     };
 
     addSharedHelp("help.compensation", compensationToggle, statusLabel);
-    addSharedHelp("help.default", presetHeaderLabel, presetBox, presetPreviousButton, presetNextButton);
+    addSharedHelp("help.default", presetHeaderLabel, presetButton);
     addSharedHelp("help.phaseAssist.status", analysisStateTitleLabel, analysisStateValueLabel);
     addSharedHelp("help.phaseAssist", phaseAssistLabel, phaseAssistBox);
     addSharedHelp("help.referenceChannel", referenceChannelLabel, referenceChannelBox);
@@ -946,6 +990,140 @@ AudioPluginAudioProcessorEditor::~AudioPluginAudioProcessorEditor()
     }
 }
 
+void AudioPluginAudioProcessorEditor::showPresetMenu()
+{
+    enum PresetMenuItemId { presetMenuSave = 1, presetMenuLoad, presetMenuReset };
+
+    juce::PopupMenu menu;
+    menu.addItem(presetMenuSave, TRANS("Save current state..."));
+    menu.addItem(presetMenuLoad, TRANS("Load a saved state..."));
+    menu.addSeparator();
+    menu.addItem(presetMenuReset, TRANS("Reset to default state"));
+
+    auto options = juce::PopupMenu::Options().withTargetComponent(&presetButton);
+    menu.showMenuAsync(
+        options,
+        juce::ModalCallbackFunction::create(
+            [safeThis = juce::Component::SafePointer<AudioPluginAudioProcessorEditor>(this)](int result) {
+                if(safeThis == nullptr) {
+                    return;
+                }
+
+                switch(result) {
+                    case presetMenuSave:
+                        safeThis->saveCurrentStateToFile();
+                        break;
+                    case presetMenuLoad:
+                        safeThis->loadStateFromFile();
+                        break;
+                    case presetMenuReset:
+                        safeThis->resetToDefaultState();
+                        break;
+                    default:
+                        break;
+                }
+            }));
+}
+
+void AudioPluginAudioProcessorEditor::saveCurrentStateToFile()
+{
+    auto suggestedFile = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                             .getChildFile(currentPresetDisplayName.isNotEmpty() ? currentPresetDisplayName
+                                                                                 : juce::String("DidiCompensate"))
+                             .withFileExtension("json");
+    presetFileChooser = std::make_unique<juce::FileChooser>(TRANS("Save current state"), suggestedFile, "*.json");
+    const auto flags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                       | juce::FileBrowserComponent::warnAboutOverwriting;
+    presetFileChooser->launchAsync(
+        flags,
+        [safeThis =
+             juce::Component::SafePointer<AudioPluginAudioProcessorEditor>(this)](const juce::FileChooser& chooser) {
+            if(safeThis == nullptr) {
+                return;
+            }
+
+            auto destination = chooser.getResult();
+            safeThis->presetFileChooser.reset();
+
+            if(destination == juce::File {}) {
+                return;
+            }
+
+            if(! destination.hasFileExtension("json")) {
+                destination = destination.withFileExtension("json");
+            }
+
+            juce::MemoryBlock stateData;
+            safeThis->processorRef.getStateInformation(stateData);
+            if(destination.replaceWithData(stateData.getData(), stateData.getSize())) {
+                safeThis->setPresetDisplayName(destination.getFileNameWithoutExtension());
+                return;
+            }
+
+            juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,
+                                                   TRANS("Error whilst saving"),
+                                                   TRANS("Couldn't write to the specified file!"));
+        });
+}
+
+void AudioPluginAudioProcessorEditor::loadStateFromFile()
+{
+    auto initialDirectory = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
+    presetFileChooser = std::make_unique<juce::FileChooser>(TRANS("Load a saved state"), initialDirectory, "*.json");
+    const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
+    presetFileChooser->launchAsync(
+        flags,
+        [safeThis =
+             juce::Component::SafePointer<AudioPluginAudioProcessorEditor>(this)](const juce::FileChooser& chooser) {
+            if(safeThis == nullptr) {
+                return;
+            }
+
+            juce::MemoryBlock stateData;
+            const auto source = chooser.getResult();
+            safeThis->presetFileChooser.reset();
+
+            if(source == juce::File {}) {
+                return;
+            }
+
+            if(! source.loadFileAsData(stateData)) {
+                juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,
+                                                       TRANS("Error whilst loading"),
+                                                       TRANS("Couldn't read from the specified file!"));
+                return;
+            }
+
+            safeThis->processorRef.setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
+            safeThis->refreshChannelSelectorChoices();
+            safeThis->refreshTelemetry();
+            safeThis->resized();
+            safeThis->repaint();
+            safeThis->setPresetDisplayName(source.getFileNameWithoutExtension());
+        });
+}
+
+void AudioPluginAudioProcessorEditor::resetToDefaultState()
+{
+    processorRef.resetToDefaultState();
+    refreshChannelSelectorChoices();
+    refreshTelemetry();
+    resized();
+    repaint();
+    setPresetDisplayName(TRANS("Default"));
+}
+
+void AudioPluginAudioProcessorEditor::setPresetDisplayName(const juce::String& displayName)
+{
+    currentPresetDisplayName = displayName.isNotEmpty() ? displayName : "Default";
+    auto buttonText = currentPresetDisplayName == "Default" ? juce::translate("Default") : currentPresetDisplayName;
+    if(buttonText.length() > 28) {
+        buttonText = buttonText.substring(0, 28).trimEnd() + "...";
+    }
+
+    presetButton.setButtonText(buttonText + "  v");
+}
+
 void AudioPluginAudioProcessorEditor::refreshTranslatedStrings()
 {
     applyTranslations();
@@ -960,7 +1138,7 @@ void AudioPluginAudioProcessorEditor::applyTranslations()
     titleLabel.setText("DidiCompensate", juce::dontSendNotification);
     subtitleLabel.setText(TRANS("GCC-PHAT multichannel alignment dashboard"), juce::dontSendNotification);
     presetHeaderLabel.setText(TRANS("Presets"), juce::dontSendNotification);
-    presetBox.changeItemText(1, TRANS("Default"));
+    setPresetDisplayName(currentPresetDisplayName);
     controlsHeaderLabel.setText(TRANS("Analysis Settings"), juce::dontSendNotification);
     compensationToggle.setButtonText(TRANS("Enable compensation"));
     referenceChannelLabel.setText(TRANS("Reference channel"), juce::dontSendNotification);
@@ -1088,7 +1266,7 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
     g.drawRect(logoBounds, 1);
     g.setColour(juce::Colour::fromRGB(92, 198, 164));
     g.setFont(24.0f);
-    g.drawText(juce::CharPointer_UTF8("\xcf\x86"), logoBounds, juce::Justification::centred, false);
+    g.drawText("DC", logoBounds, juce::Justification::centred, false);
 
     g.setColour(juce::Colour::fromRGBA(255, 255, 255, 18));
     g.drawRect(presetAreaBounds, 1);
@@ -1224,15 +1402,17 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
                    false);
     }
 
-    static constexpr std::array<const char*, 9> channelHeaders {"Channel",
-                                                                "Lag / Status",
-                                                                "Target Comp.",
-                                                                "Applied Comp.",
-                                                                "Input",
-                                                                "Output",
-                                                                "Confidence",
-                                                                "Polarity",
-                                                                "Correlation"};
+    static constexpr std::array<const char*, 11> channelHeaders {"",
+                                                                 "Channel",
+                                                                 "",
+                                                                 "Lag / Status",
+                                                                 "Target Comp.",
+                                                                 "Applied Comp.",
+                                                                 "Input",
+                                                                 "Output",
+                                                                 "Confidence",
+                                                                 "Polarity",
+                                                                 "Correlation"};
 
     g.setColour(juce::Colour::fromRGB(176, 197, 201));
     g.setFont(11.5f);
@@ -1244,7 +1424,7 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
 
         g.drawText(juce::translate(channelHeaders[index]),
                    headerCell,
-                   index >= 2 ? juce::Justification::centred : juce::Justification::centredLeft,
+                   index >= 3 ? juce::Justification::centred : juce::Justification::centredLeft,
                    false);
     }
 }
@@ -1311,12 +1491,7 @@ void AudioPluginAudioProcessorEditor::resized()
     auto presetInner = presetAreaBounds.reduced(0, 4);
     presetHeaderLabel.setBounds(presetInner.removeFromTop(14));
     presetInner.removeFromTop(8);
-    auto presetRow = presetInner.removeFromTop(28);
-    presetNextButton.setBounds(presetRow.removeFromRight(28));
-    presetRow.removeFromRight(6);
-    presetPreviousButton.setBounds(presetRow.removeFromRight(28));
-    presetRow.removeFromRight(6);
-    presetBox.setBounds(presetRow.removeFromRight(236));
+    presetButton.setBounds(presetInner.removeFromTop(28).removeFromRight(298));
 
     const auto visibleChannelCount = getVisibleChannelCount();
 
@@ -1437,7 +1612,7 @@ void AudioPluginAudioProcessorEditor::resized()
         adaptiveFirTelemetryBounds = stage.removeFromTop(24);
     }
 
-    constexpr std::array<int, 9> channelColumnWeights {26, 16, 10, 10, 9, 9, 9, 8, 15};
+    constexpr std::array<int, 11> channelColumnWeights {5, 24, 12, 16, 10, 10, 9, 9, 9, 8, 15};
     const auto channelHeaderInner = channelTableHeaderBounds.reduced(8, 5);
     channelHeaderColumnBounds = splitHorizontalByWeights(channelHeaderInner, channelColumnWeights);
 
@@ -1475,49 +1650,67 @@ void AudioPluginAudioProcessorEditor::resized()
         auto rowBounds = channelCardBounds[static_cast<size_t>(channel)].reduced(8, 8);
         auto columns = splitHorizontalByWeights(rowBounds, channelColumnWeights);
 
-        auto channelBounds = columns[0].reduced(6, 4);
+        channelNumberLabels[static_cast<size_t>(channel)].setBounds(columns[0].reduced(2, 4));
+
+        auto channelBounds = columns[1].reduced(6, 4);
         auto channelHeaderRow = channelBounds.removeFromTop(24);
-        channelAlignmentButtons[static_cast<size_t>(channel)].setBounds(channelHeaderRow.removeFromRight(62));
-        channelHeaderRow.removeFromRight(8);
         channelTitleLabels[static_cast<size_t>(channel)].setBounds(channelHeaderRow);
         channelBounds.removeFromTop(4);
         channelRoleLabels[static_cast<size_t>(channel)].setBounds(channelBounds.removeFromTop(18));
         channelBounds.removeFromTop(4);
-        auto gainBounds = channelBounds.removeFromTop(44);
-        channelGainLabels[static_cast<size_t>(channel)].setBounds(gainBounds.removeFromLeft(36));
-        gainBounds.removeFromLeft(8);
+        auto alignBounds = channelBounds.removeFromTop(22);
+        channelAlignmentButtons[static_cast<size_t>(channel)].setBounds(alignBounds.removeFromLeft(78));
+
+        auto gainBounds = columns[2].reduced(4, 2);
+        channelGainLabels[static_cast<size_t>(channel)].setBounds(gainBounds.removeFromTop(14));
+        gainBounds.removeFromTop(2);
         channelGainSliders[static_cast<size_t>(channel)].setBounds(gainBounds);
 
-        lagValueLabels[static_cast<size_t>(channel)].setBounds(columns[1].reduced(6, 4));
-        targetDelayValueLabels[static_cast<size_t>(channel)].setBounds(columns[2].reduced(6, 4));
+        lagValueLabels[static_cast<size_t>(channel)].setBounds(columns[3].reduced(6, 4));
+        targetDelayValueLabels[static_cast<size_t>(channel)].setBounds(columns[4].reduced(6, 4));
 
-        auto appliedBounds = columns[3].reduced(6, 4);
+        auto appliedBounds = columns[5].reduced(6, 4);
         appliedDelayValueLabels[static_cast<size_t>(channel)].setBounds(appliedBounds.removeFromTop(18));
         appliedBounds.removeFromTop(6);
         delayBars[static_cast<size_t>(channel)]->setBounds(appliedBounds.removeFromTop(12));
 
-        auto inputBounds = columns[4].reduced(6, 4);
+        auto inputBounds = columns[6].reduced(6, 4);
         inputLevelValueLabels[static_cast<size_t>(channel)].setBounds(inputBounds.removeFromTop(18));
         inputBounds.removeFromTop(6);
-        inputLevelBars[static_cast<size_t>(channel)]->setBounds(inputBounds.removeFromTop(12));
+        const auto inputMeterWidth = std::min(18, inputBounds.getWidth());
+        inputLevelBars[static_cast<size_t>(channel)]->setBounds(
+            juce::Rectangle<int>(inputBounds.getCentreX() - (inputMeterWidth / 2),
+                                 inputBounds.getY(),
+                                 inputMeterWidth,
+                                 std::max(24, inputBounds.getHeight())));
 
-        auto outputBounds = columns[5].reduced(6, 4);
+        auto outputBounds = columns[7].reduced(6, 4);
         outputLevelValueLabels[static_cast<size_t>(channel)].setBounds(outputBounds.removeFromTop(18));
         outputBounds.removeFromTop(6);
-        outputLevelBars[static_cast<size_t>(channel)]->setBounds(outputBounds.removeFromTop(12));
+        const auto outputMeterWidth = std::min(18, outputBounds.getWidth());
+        outputLevelBars[static_cast<size_t>(channel)]->setBounds(
+            juce::Rectangle<int>(outputBounds.getCentreX() - (outputMeterWidth / 2),
+                                 outputBounds.getY(),
+                                 outputMeterWidth,
+                                 std::max(24, outputBounds.getHeight())));
 
-        auto confidenceBounds = columns[6].reduced(6, 4);
+        auto confidenceBounds = columns[8].reduced(6, 4);
         confidenceValueLabels[static_cast<size_t>(channel)].setBounds(confidenceBounds.removeFromTop(18));
         confidenceBounds.removeFromTop(6);
-        confidenceBars[static_cast<size_t>(channel)]->setBounds(confidenceBounds.removeFromTop(12));
+        const auto confidenceMeterWidth = std::min(18, confidenceBounds.getWidth());
+        confidenceBars[static_cast<size_t>(channel)]->setBounds(
+            juce::Rectangle<int>(confidenceBounds.getCentreX() - (confidenceMeterWidth / 2),
+                                 confidenceBounds.getY(),
+                                 confidenceMeterWidth,
+                                 std::max(24, confidenceBounds.getHeight())));
 
-        auto polarityBounds = columns[7].reduced(6, 4);
+        auto polarityBounds = columns[9].reduced(6, 4);
         polarityValueLabels[static_cast<size_t>(channel)].setBounds(polarityBounds.removeFromTop(18));
         polarityBounds.removeFromTop(10);
         polarityInvertButtons[static_cast<size_t>(channel)].setBounds(
             juce::Rectangle<int>(polarityBounds.getX(), polarityBounds.getY(), polarityBounds.getWidth(), 22));
 
-        auto correlationBounds = columns[8].reduced(6, 4);
+        auto correlationBounds = columns[10].reduced(6, 4);
         channelCorrelationValueLabels[static_cast<size_t>(channel)].setBounds(correlationBounds.removeFromTop(18));
         correlationBounds.removeFromTop(8);
         channelCorrelationMeterBounds[static_cast<size_t>(channel)] = correlationBounds.removeFromTop(18);
@@ -1635,6 +1828,7 @@ int AudioPluginAudioProcessorEditor::getVisibleChannelCount() const
 void AudioPluginAudioProcessorEditor::setChannelCardVisible(int channel, bool shouldBeVisible)
 {
     const auto index = static_cast<size_t>(channel);
+    channelNumberLabels[index].setVisible(shouldBeVisible);
     channelTitleLabels[index].setVisible(shouldBeVisible);
     channelRoleLabels[index].setVisible(shouldBeVisible);
     lagValueLabels[index].setVisible(shouldBeVisible);
@@ -1829,6 +2023,7 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         }
 
         channelTitleLabels[index].setColour(juce::Label::textColourId, activeInLayout ? titleColour : mutedColour);
+        channelNumberLabels[index].setColour(juce::Label::textColourId, activeInLayout ? titleColour : dimmedColour);
         channelRoleLabels[index].setColour(juce::Label::textColourId, activeInLayout ? mutedColour : dimmedColour);
         lagValueLabels[index].setColour(juce::Label::textColourId, activeInLayout ? valueColour : dimmedColour);
         targetDelayValueLabels[index].setColour(juce::Label::textColourId, activeInLayout ? valueColour : dimmedColour);
@@ -1844,8 +2039,7 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         channelGainSliders[index].setEnabled(activeInLayout);
 
         if(! activeInLayout) {
-            channelRoleLabels[index].setText(tr("Ch") + " " + juce::String(channel + 1) + " | " + tr("Unavailable"),
-                                             juce::dontSendNotification);
+            channelRoleLabels[index].setText(tr("Unavailable"), juce::dontSendNotification);
             lagValueLabels[index].setText(tr("Not in current layout"), juce::dontSendNotification);
             targetDelayValueLabels[index].setText(tr("--"), juce::dontSendNotification);
             appliedDelayValueLabels[index].setText(tr("--"), juce::dontSendNotification);
@@ -1893,16 +2087,13 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         }
 
         if(isReferenceChannel) {
-            channelRoleLabels[index].setText(tr("Ch") + " " + juce::String(channel + 1) + " | " + tr("Reference path"),
-                                             juce::dontSendNotification);
+            channelRoleLabels[index].setText(tr("Reference path"), juce::dontSendNotification);
             channelRoleLabels[index].setColour(juce::Label::textColourId, focusColour);
         } else if(effectiveAlignmentEnabled) {
-            channelRoleLabels[index].setText(tr("Ch") + " " + juce::String(channel + 1) + " | " + tr("Measured path"),
-                                             juce::dontSendNotification);
+            channelRoleLabels[index].setText(tr("Measured path"), juce::dontSendNotification);
             channelRoleLabels[index].setColour(juce::Label::textColourId, mutedColour);
         } else {
-            channelRoleLabels[index].setText(tr("Ch") + " " + juce::String(channel + 1) + " | " + tr("Excluded path"),
-                                             juce::dontSendNotification);
+            channelRoleLabels[index].setText(tr("Excluded path"), juce::dontSendNotification);
             channelRoleLabels[index].setColour(juce::Label::textColourId, warningColour);
         }
 

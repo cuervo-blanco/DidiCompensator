@@ -133,6 +133,7 @@ public:
     void applyPersistentChannelState(
         const std::array<juce::String, maximumSupportedChannelCount>& channelNamesIn,
         const std::array<bool, maximumSupportedChannelCount>& channelAlignmentEnabledIn) noexcept;
+    void resetToDefaultState();
 
 #ifdef UNIT_TESTING
 public:

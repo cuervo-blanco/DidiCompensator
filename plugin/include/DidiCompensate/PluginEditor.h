@@ -45,6 +45,11 @@ private:
     void configureValueLabel(juce::Label& label, float fontHeight);
     void configureSlider(juce::Slider& slider, const juce::String& suffix, int textBoxWidth = 72);
     void configureKnobSlider(juce::Slider& slider, const juce::String& suffix, int textBoxWidth = 72);
+    void showPresetMenu();
+    void saveCurrentStateToFile();
+    void loadStateFromFile();
+    void resetToDefaultState();
+    void setPresetDisplayName(const juce::String& displayName);
     void registerHelpText(juce::Component& component, juce::String text);
     void updateHelpText();
     void refreshTelemetry();
@@ -66,9 +71,7 @@ private:
     juce::Label subtitleLabel;
     juce::Label statusLabel;
     juce::Label presetHeaderLabel;
-    juce::ComboBox presetBox;
-    juce::TextButton presetPreviousButton;
-    juce::TextButton presetNextButton;
+    juce::TextButton presetButton;
 
     juce::Label controlsHeaderLabel;
     juce::ToggleButton compensationToggle;
@@ -118,6 +121,7 @@ private:
     juce::Viewport channelViewport;
     std::unique_ptr<juce::Component> channelViewportContent;
 
+    std::array<juce::Label, channelDisplayCount> channelNumberLabels;
     std::array<juce::Label, channelDisplayCount> channelTitleLabels;
     std::array<juce::Label, channelDisplayCount> channelRoleLabels;
     std::array<juce::Label, channelDisplayCount> lagValueLabels;
@@ -131,16 +135,16 @@ private:
     std::array<juce::Label, channelDisplayCount> channelGainLabels;
     std::array<juce::Slider, channelDisplayCount> channelGainSliders;
     std::array<juce::ToggleButton, channelDisplayCount> channelAlignmentButtons;
-    std::array<juce::ToggleButton, channelDisplayCount> polarityInvertButtons;
+    std::array<juce::TextButton, channelDisplayCount> polarityInvertButtons;
 
     std::array<double, channelDisplayCount> inputLevelProgress {};
     std::array<double, channelDisplayCount> outputLevelProgress {};
     std::array<double, channelDisplayCount> confidenceProgress {};
     std::array<double, channelDisplayCount> delayProgress {};
 
-    std::array<std::unique_ptr<juce::ProgressBar>, channelDisplayCount> inputLevelBars;
-    std::array<std::unique_ptr<juce::ProgressBar>, channelDisplayCount> outputLevelBars;
-    std::array<std::unique_ptr<juce::ProgressBar>, channelDisplayCount> confidenceBars;
+    std::array<std::unique_ptr<juce::Component>, channelDisplayCount> inputLevelBars;
+    std::array<std::unique_ptr<juce::Component>, channelDisplayCount> outputLevelBars;
+    std::array<std::unique_ptr<juce::Component>, channelDisplayCount> confidenceBars;
     std::array<std::unique_ptr<juce::ProgressBar>, channelDisplayCount> delayBars;
 
     std::unique_ptr<ButtonAttachment> compensationAttachment;
@@ -172,9 +176,11 @@ private:
     std::array<juce::Rectangle<int>, 2> overviewStageBounds;
     std::array<juce::Rectangle<int>, channelDisplayCount> channelCardBounds;
     std::array<juce::Rectangle<int>, channelDisplayCount> channelCorrelationMeterBounds;
-    std::array<juce::Rectangle<int>, 9> channelHeaderColumnBounds;
+    std::array<juce::Rectangle<int>, 11> channelHeaderColumnBounds;
     std::vector<std::pair<juce::Component*, juce::String>> helpEntries;
     juce::String currentHelpText;
+    juce::String currentPresetDisplayName {"Default"};
+    std::unique_ptr<juce::FileChooser> presetFileChooser;
 
     juce::Colour statusColour {juce::Colour::fromRGB(70, 179, 143)};
     juce::Colour correlationMeterColour {juce::Colour::fromRGB(92, 198, 164)};

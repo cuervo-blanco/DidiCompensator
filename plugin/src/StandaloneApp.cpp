@@ -1007,7 +1007,7 @@ countries: ca
 
         juce::StringArray getMenuBarNames() override
         {
-            return {TRANS("File"), TRANS("Audio"), TRANS("Language")};
+            return {TRANS("Audio"), TRANS("Language")};
         }
 
         juce::PopupMenu getMenuForIndex(int topLevelMenuIndex, const juce::String&) override
@@ -1015,18 +1015,10 @@ countries: ca
             switch(topLevelMenuIndex) {
                 case 0: {
                     juce::PopupMenu menu;
-                    menu.addItem(menuSaveCurrentState, TRANS("Save current state..."));
-                    menu.addItem(menuLoadSavedState, TRANS("Load a saved state..."));
-                    menu.addSeparator();
-                    menu.addItem(menuResetToDefaultState, TRANS("Reset to default state"));
-                    return menu;
-                }
-                case 1: {
-                    juce::PopupMenu menu;
                     menu.addItem(menuAudioSettings, TRANS("Audio Settings..."));
                     return menu;
                 }
-                case 2:
+                case 1:
                     return createLanguageMenu();
                 default:
                     return {};
@@ -1055,11 +1047,6 @@ countries: ca
             juce::PopupMenu menu;
             menu.addItem(menuAudioSettings, TRANS("Audio Settings..."));
             menu.addSubMenu(TRANS("Language"), createLanguageMenu());
-            menu.addSeparator();
-            menu.addItem(menuSaveCurrentState, TRANS("Save current state..."));
-            menu.addItem(menuLoadSavedState, TRANS("Load a saved state..."));
-            menu.addSeparator();
-            menu.addItem(menuResetToDefaultState, TRANS("Reset to default state"));
             return menu;
         }
 
