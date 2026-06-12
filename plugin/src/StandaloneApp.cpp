@@ -26,7 +26,9 @@ namespace {
     };
 
     constexpr auto languageMenuBaseId = 100;
+    #if ! JUCE_MAC
     constexpr auto minimumOptionsButtonWidth = 72;
+    #endif
     constexpr auto settingsButtonWidth = 116;
     constexpr auto settingsStorageKey = "standaloneLanguage";
     constexpr int standaloneMaximumChannelCount = AudioPluginAudioProcessor::maximumSupportedChannelCount;
@@ -36,6 +38,8 @@ language: Spanish (Puerto Rico)
 countries: pr
 
 "Options" = "Opciones"
+"File" = "Archivo"
+"Audio" = "Audio"
 "Language" = "Idioma"
 "Audio/MIDI Settings..." = "Ajustes de audio/MIDI..."
 "Audio/MIDI Settings" = "Ajustes de audio/MIDI"
@@ -221,6 +225,8 @@ language: French (Canada)
 countries: ca
 
 "Options" = "Options"
+"File" = "Fichier"
+"Audio" = "Audio"
 "Language" = "Langue"
 "Audio/MIDI Settings..." = "Réglages audio/MIDI..."
 "Audio/MIDI Settings" = "Réglages audio/MIDI"
@@ -558,7 +564,9 @@ countries: ca
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StandaloneAudioSettingsComponent)
     };
 
-    class LocalisedStandaloneWindow : public juce::DocumentWindow, private juce::Button::Listener
+    class LocalisedStandaloneWindow : public juce::DocumentWindow,
+                                      private juce::Button::Listener,
+                                      private juce::MenuBarModel
     {
     public:
         using PluginInOuts = juce::StandalonePluginHolder::PluginInOuts;
@@ -583,9 +591,11 @@ countries: ca
             setConstrainer(&decoratorConstrainer);
             setTitleBarButtonsRequired(juce::DocumentWindow::minimiseButton | juce::DocumentWindow::closeButton, false);
 
+    #if ! JUCE_MAC
             juce::Component::addAndMakeVisible(optionsButton);
             optionsButton.addListener(this);
             optionsButton.setTriggeredOnMouseDown(true);
+    #endif
 
             pluginHolder = std::make_unique<juce::StandalonePluginHolder>(settingsToUse,
                                                                           takeOwnershipOfSettings,
@@ -687,12 +697,15 @@ countries: ca
 
         void refreshTranslations()
         {
+    #if ! JUCE_MAC
             optionsButton.setButtonText(TRANS("Options"));
+    #endif
 
             if(auto* content = dynamic_cast<MainContentComponent*>(getContentComponent())) {
                 content->refreshTranslations();
             }
 
+            menuItemsChanged();
             resized();
             repaint();
         }
@@ -722,13 +735,27 @@ countries: ca
         {
             juce::DocumentWindow::resized();
 
+    #if ! JUCE_MAC
             const auto buttonHeight = getTitleBarHeight() - 8;
             optionsButton.changeWidthToFitText(buttonHeight);
             const auto buttonWidth = juce::jmax(minimumOptionsButtonWidth, optionsButton.getWidth() + 18);
             optionsButton.setBounds(8, 6, buttonWidth, buttonHeight);
+    #endif
+        }
+
+        juce::MenuBarModel* getMenuBarModel() noexcept
+        {
+            return this;
         }
 
     private:
+        enum MenuCommandIds {
+            menuAudioSettings = 1,
+            menuSaveCurrentState = 2,
+            menuLoadSavedState = 3,
+            menuResetToDefaultState = 4
+        };
+
         class MainContentComponent final : public juce::Component,
                                            private juce::Value::Listener,
                                            private juce::Button::Listener,
@@ -970,6 +997,45 @@ countries: ca
 
         void buttonClicked(juce::Button*) override
         {
+            createOptionsMenu().showMenuAsync(juce::PopupMenu::Options(),
+                                              juce::ModalCallbackFunction::forComponent(menuCallback, this));
+        }
+
+        juce::StringArray getMenuBarNames() override
+        {
+            return {TRANS("File"), TRANS("Audio"), TRANS("Language")};
+        }
+
+        juce::PopupMenu getMenuForIndex(int topLevelMenuIndex, const juce::String&) override
+        {
+            switch(topLevelMenuIndex) {
+                case 0: {
+                    juce::PopupMenu menu;
+                    menu.addItem(menuSaveCurrentState, TRANS("Save current state..."));
+                    menu.addItem(menuLoadSavedState, TRANS("Load a saved state..."));
+                    menu.addSeparator();
+                    menu.addItem(menuResetToDefaultState, TRANS("Reset to default state"));
+                    return menu;
+                }
+                case 1: {
+                    juce::PopupMenu menu;
+                    menu.addItem(menuAudioSettings, TRANS("Audio/MIDI Settings..."));
+                    return menu;
+                }
+                case 2:
+                    return createLanguageMenu();
+                default:
+                    return {};
+            }
+        }
+
+        void menuItemSelected(int menuItemID, int /*topLevelMenuIndex*/) override
+        {
+            handleMenuResult(menuItemID);
+        }
+
+        juce::PopupMenu createLanguageMenu() const
+        {
             juce::PopupMenu languageMenu;
 
             for(const auto& choice : languageChoices) {
@@ -977,17 +1043,20 @@ countries: ca
                     menuIdForLanguage(choice.option), choice.displayName, true, currentLanguage == choice.option);
             }
 
-            juce::PopupMenu menu;
-            menu.addItem(1, TRANS("Audio/MIDI Settings..."));
-            menu.addSubMenu(TRANS("Language"), languageMenu);
-            menu.addSeparator();
-            menu.addItem(2, TRANS("Save current state..."));
-            menu.addItem(3, TRANS("Load a saved state..."));
-            menu.addSeparator();
-            menu.addItem(4, TRANS("Reset to default state"));
+            return languageMenu;
+        }
 
-            menu.showMenuAsync(juce::PopupMenu::Options(),
-                               juce::ModalCallbackFunction::forComponent(menuCallback, this));
+        juce::PopupMenu createOptionsMenu() const
+        {
+            juce::PopupMenu menu;
+            menu.addItem(menuAudioSettings, TRANS("Audio/MIDI Settings..."));
+            menu.addSubMenu(TRANS("Language"), createLanguageMenu());
+            menu.addSeparator();
+            menu.addItem(menuSaveCurrentState, TRANS("Save current state..."));
+            menu.addItem(menuLoadSavedState, TRANS("Load a saved state..."));
+            menu.addSeparator();
+            menu.addItem(menuResetToDefaultState, TRANS("Reset to default state"));
+            return menu;
         }
 
         void handleMenuResult(int result)
@@ -1004,16 +1073,16 @@ countries: ca
             }
 
             switch(result) {
-                case 1:
+                case menuAudioSettings:
                     showAudioSettingsDialog();
                     break;
-                case 2:
+                case menuSaveCurrentState:
                     pluginHolder->askUserToSaveState();
                     break;
-                case 3:
+                case menuLoadSavedState:
                     pluginHolder->askUserToLoadState();
                     break;
-                case 4:
+                case menuResetToDefaultState:
                     resetToDefaultState();
                     break;
                 default:
@@ -1078,11 +1147,17 @@ countries: ca
             applyLanguage(currentLanguage);
 
             mainWindow.reset(createWindow());
+    #if JUCE_MAC
+            juce::MenuBarModel::setMacMainMenu(mainWindow->getMenuBarModel());
+    #endif
             mainWindow->setVisible(true);
         }
 
         void shutdown() override
         {
+    #if JUCE_MAC
+            juce::MenuBarModel::setMacMainMenu(nullptr);
+    #endif
             mainWindow = nullptr;
             appProperties.saveIfNeeded();
             juce::LocalisedStrings::setCurrentMappings(nullptr);
