@@ -47,9 +47,14 @@ countries: pr
 "Audio/MIDI Settings" = "Ajustes de audio/MIDI"
 "Save current state..." = "Guardar estado actual..."
 "Load a saved state..." = "Cargar un estado guardado..."
+"Save preset..." = "Guardar preset..."
+"Load preset..." = "Cargar preset..."
 "Reset to default state" = "Restablecer al estado predeterminado"
 "Save current state" = "Guardar estado actual"
 "Load a saved state" = "Cargar un estado guardado"
+"Save preset" = "Guardar preset"
+"Load a preset" = "Cargar un preset"
+"Untitled" = "Sin nombre"
 "Error whilst saving" = "Error al guardar"
 "Couldn't write to the specified file!" = "No se pudo escribir en el archivo especificado."
 "Error whilst loading" = "Error al cargar"
@@ -236,9 +241,14 @@ countries: ca
 "Audio/MIDI Settings" = "Réglages audio/MIDI"
 "Save current state..." = "Enregistrer l'état actuel..."
 "Load a saved state..." = "Charger un état enregistré..."
+"Save preset..." = "Enregistrer le preset..."
+"Load preset..." = "Charger le preset..."
 "Reset to default state" = "Rétablir l'état par défaut"
 "Save current state" = "Enregistrer l'état actuel"
 "Load a saved state" = "Charger un état enregistré"
+"Save preset" = "Enregistrer le preset"
+"Load a preset" = "Charger un preset"
+"Untitled" = "Sans titre"
 "Error whilst saving" = "Erreur pendant l'enregistrement"
 "Couldn't write to the specified file!" = "Impossible d'écrire dans le fichier indiqué."
 "Error whilst loading" = "Erreur pendant le chargement"
@@ -754,12 +764,7 @@ countries: ca
         }
 
     private:
-        enum MenuCommandIds {
-            menuAudioSettings = 1,
-            menuSaveCurrentState = 2,
-            menuLoadSavedState = 3,
-            menuResetToDefaultState = 4
-        };
+        enum MenuCommandIds { menuAudioSettings = 1 };
 
         class MainContentComponent final : public juce::Component,
                                            private juce::Value::Listener,
@@ -1067,15 +1072,6 @@ countries: ca
             switch(result) {
                 case menuAudioSettings:
                     showAudioSettingsDialog();
-                    break;
-                case menuSaveCurrentState:
-                    pluginHolder->askUserToSaveState();
-                    break;
-                case menuLoadSavedState:
-                    pluginHolder->askUserToLoadState();
-                    break;
-                case menuResetToDefaultState:
-                    resetToDefaultState();
                     break;
                 default:
                     break;

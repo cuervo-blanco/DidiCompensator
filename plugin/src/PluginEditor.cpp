@@ -10,6 +10,12 @@
 
 namespace didi_compensate {
 namespace {
+    constexpr int presetDefaultItemId = 1;
+    constexpr int presetRecentItemBaseId = 100;
+    constexpr int presetLoadItemId = 10001;
+    constexpr int presetSaveItemId = 10002;
+    constexpr int presetResetItemId = 10003;
+
     struct EditorDimensions {
         int width;
         int height;
@@ -549,14 +555,30 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 
     presetHeaderLabel.setText("Presets", juce::dontSendNotification);
     configureLabel(presetHeaderLabel, 12.0f, true);
-    presetHeaderLabel.setJustificationType(juce::Justification::centredRight);
+    presetHeaderLabel.setJustificationType(juce::Justification::centredLeft);
 
-    presetButton.setButtonText(TRANS("Default"));
-    presetButton.onClick = [this] { showPresetMenu(); };
-    presetButton.setColour(juce::TextButton::buttonColourId, juce::Colour::fromRGB(18, 31, 39));
-    presetButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour::fromRGB(38, 58, 62));
-    presetButton.setColour(juce::TextButton::textColourOffId, juce::Colour::fromRGB(238, 244, 244));
-    presetButton.setColour(juce::TextButton::textColourOnId, juce::Colour::fromRGB(238, 244, 244));
+    presetBox.onChange = [this] { handlePresetSelection(presetBox.getSelectedId()); };
+    presetBox.setTextWhenNothingSelected(TRANS("Default"));
+    presetBox.setColour(juce::ComboBox::backgroundColourId, juce::Colour::fromRGB(18, 31, 39));
+    presetBox.setColour(juce::ComboBox::outlineColourId, juce::Colour::fromRGB(60, 77, 81));
+    presetBox.setColour(juce::ComboBox::textColourId, juce::Colour::fromRGB(238, 244, 244));
+    presetBox.setColour(juce::ComboBox::arrowColourId, juce::Colour::fromRGB(205, 226, 229));
+
+    presetPreviousButton.setButtonText("<");
+    presetPreviousButton.onClick = [this] { selectPreviousPreset(); };
+    presetPreviousButton.setEnabled(false);
+    presetPreviousButton.setColour(juce::TextButton::buttonColourId, juce::Colour::fromRGB(18, 31, 39));
+    presetPreviousButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour::fromRGB(38, 58, 62));
+    presetPreviousButton.setColour(juce::TextButton::textColourOffId, juce::Colour::fromRGB(238, 244, 244));
+    presetPreviousButton.setColour(juce::TextButton::textColourOnId, juce::Colour::fromRGB(238, 244, 244));
+
+    presetNextButton.setButtonText(">");
+    presetNextButton.onClick = [this] { selectNextPreset(); };
+    presetNextButton.setEnabled(false);
+    presetNextButton.setColour(juce::TextButton::buttonColourId, juce::Colour::fromRGB(18, 31, 39));
+    presetNextButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour::fromRGB(38, 58, 62));
+    presetNextButton.setColour(juce::TextButton::textColourOffId, juce::Colour::fromRGB(238, 244, 244));
+    presetNextButton.setColour(juce::TextButton::textColourOnId, juce::Colour::fromRGB(238, 244, 244));
 
     controlsHeaderLabel.setText("Analysis Settings", juce::dontSendNotification);
     configureLabel(controlsHeaderLabel, 18.0f, true);
@@ -708,7 +730,9 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(subtitleLabel);
     addAndMakeVisible(statusLabel);
     addAndMakeVisible(presetHeaderLabel);
-    addAndMakeVisible(presetButton);
+    addAndMakeVisible(presetBox);
+    addAndMakeVisible(presetPreviousButton);
+    addAndMakeVisible(presetNextButton);
     addAndMakeVisible(controlsHeaderLabel);
     addAndMakeVisible(referenceChannelLabel);
     addAndMakeVisible(phaseAssistLabel);
@@ -933,7 +957,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     };
 
     addSharedHelp("help.compensation", compensationToggle, statusLabel);
-    addSharedHelp("help.default", presetHeaderLabel, presetButton);
+    addSharedHelp("help.default", presetHeaderLabel, presetBox, presetPreviousButton, presetNextButton);
     addSharedHelp("help.phaseAssist.status", analysisStateTitleLabel, analysisStateValueLabel);
     addSharedHelp("help.phaseAssist", phaseAssistLabel, phaseAssistBox);
     addSharedHelp("help.referenceChannel", referenceChannelLabel, referenceChannelBox);
@@ -973,6 +997,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     adaptiveFirIntensityAttachment =
         std::make_unique<SliderAttachment>(parameters, "adaptiveFirIntensity", adaptiveFirIntensitySlider);
 
+    refreshPresetChoices();
     applyTranslations();
     refreshChannelSelectorChoices();
     lastVisibleChannelCount = getVisibleChannelCount();
@@ -990,48 +1015,122 @@ AudioPluginAudioProcessorEditor::~AudioPluginAudioProcessorEditor()
     }
 }
 
-void AudioPluginAudioProcessorEditor::showPresetMenu()
+void AudioPluginAudioProcessorEditor::refreshPresetChoices()
 {
-    enum PresetMenuItemId { presetMenuSave = 1, presetMenuLoad, presetMenuReset };
+    suppressPresetSelectionCallback = true;
+    presetBox.clear(juce::dontSendNotification);
+    presetBox.addItem(TRANS("Default"), presetDefaultItemId);
 
-    juce::PopupMenu menu;
-    menu.addItem(presetMenuSave, TRANS("Save current state..."));
-    menu.addItem(presetMenuLoad, TRANS("Load a saved state..."));
-    menu.addSeparator();
-    menu.addItem(presetMenuReset, TRANS("Reset to default state"));
+    for(size_t index = 0; index < recentPresetFiles.size(); ++index) {
+        auto presetName = recentPresetFiles[index].getFileNameWithoutExtension();
+        if(presetName.isEmpty()) {
+            presetName = TRANS("Untitled");
+        }
 
-    auto options = juce::PopupMenu::Options().withTargetComponent(&presetButton);
-    menu.showMenuAsync(
-        options,
-        juce::ModalCallbackFunction::create(
-            [safeThis = juce::Component::SafePointer<AudioPluginAudioProcessorEditor>(this)](int result) {
-                if(safeThis == nullptr) {
-                    return;
-                }
+        presetBox.addItem(presetName, presetRecentItemBaseId + static_cast<int>(index));
+    }
 
-                switch(result) {
-                    case presetMenuSave:
-                        safeThis->saveCurrentStateToFile();
-                        break;
-                    case presetMenuLoad:
-                        safeThis->loadStateFromFile();
-                        break;
-                    case presetMenuReset:
-                        safeThis->resetToDefaultState();
-                        break;
-                    default:
-                        break;
-                }
-            }));
+    presetBox.addSeparator();
+    presetBox.addItem(TRANS("Load preset..."), presetLoadItemId);
+    presetBox.addItem(TRANS("Save preset..."), presetSaveItemId);
+    presetBox.addItem(TRANS("Reset to default state"), presetResetItemId);
+
+    const auto recentPresetLimit = presetRecentItemBaseId + static_cast<int>(recentPresetFiles.size());
+    if(currentPresetSelectionId != presetDefaultItemId
+       && (currentPresetSelectionId < presetRecentItemBaseId || currentPresetSelectionId >= recentPresetLimit)) {
+        currentPresetSelectionId = presetDefaultItemId;
+    }
+
+    presetBox.setSelectedId(currentPresetSelectionId, juce::dontSendNotification);
+    suppressPresetSelectionCallback = false;
+
+    const auto presetEntryCount = 1 + static_cast<int>(recentPresetFiles.size());
+    presetPreviousButton.setEnabled(presetEntryCount > 1);
+    presetNextButton.setEnabled(presetEntryCount > 1);
+}
+
+void AudioPluginAudioProcessorEditor::handlePresetSelection(int selectedId)
+{
+    if(suppressPresetSelectionCallback) {
+        return;
+    }
+
+    if(selectedId == presetLoadItemId) {
+        presetBox.setSelectedId(currentPresetSelectionId, juce::dontSendNotification);
+        loadStateFromFile();
+        return;
+    }
+
+    if(selectedId == presetSaveItemId) {
+        presetBox.setSelectedId(currentPresetSelectionId, juce::dontSendNotification);
+        saveCurrentStateToFile();
+        return;
+    }
+
+    if(selectedId == presetResetItemId || selectedId == presetDefaultItemId) {
+        resetToDefaultState();
+        return;
+    }
+
+    if(selectedId >= presetRecentItemBaseId) {
+        const auto presetIndex = selectedId - presetRecentItemBaseId;
+        if(presetIndex >= 0 && presetIndex < static_cast<int>(recentPresetFiles.size())) {
+            loadPresetFromFile(recentPresetFiles[static_cast<size_t>(presetIndex)]);
+        }
+    }
+}
+
+void AudioPluginAudioProcessorEditor::selectPreviousPreset()
+{
+    const auto presetEntryCount = 1 + static_cast<int>(recentPresetFiles.size());
+    if(presetEntryCount <= 1) {
+        return;
+    }
+
+    auto currentPresetIndex = 0;
+    if(currentPresetSelectionId >= presetRecentItemBaseId) {
+        currentPresetIndex = currentPresetSelectionId - presetRecentItemBaseId + 1;
+    }
+
+    const auto previousPresetIndex = (currentPresetIndex + presetEntryCount - 1) % presetEntryCount;
+    if(previousPresetIndex == 0) {
+        resetToDefaultState();
+        return;
+    }
+
+    loadPresetFromFile(recentPresetFiles[static_cast<size_t>(previousPresetIndex - 1)]);
+}
+
+void AudioPluginAudioProcessorEditor::selectNextPreset()
+{
+    const auto presetEntryCount = 1 + static_cast<int>(recentPresetFiles.size());
+    if(presetEntryCount <= 1) {
+        return;
+    }
+
+    auto currentPresetIndex = 0;
+    if(currentPresetSelectionId >= presetRecentItemBaseId) {
+        currentPresetIndex = currentPresetSelectionId - presetRecentItemBaseId + 1;
+    }
+
+    const auto nextPresetIndex = (currentPresetIndex + 1) % presetEntryCount;
+    if(nextPresetIndex == 0) {
+        resetToDefaultState();
+        return;
+    }
+
+    loadPresetFromFile(recentPresetFiles[static_cast<size_t>(nextPresetIndex - 1)]);
 }
 
 void AudioPluginAudioProcessorEditor::saveCurrentStateToFile()
 {
-    auto suggestedFile = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
-                             .getChildFile(currentPresetDisplayName.isNotEmpty() ? currentPresetDisplayName
-                                                                                 : juce::String("DidiCompensate"))
-                             .withFileExtension("json");
-    presetFileChooser = std::make_unique<juce::FileChooser>(TRANS("Save current state"), suggestedFile, "*.json");
+    auto suggestedFile = currentPresetFile != juce::File {}
+                             ? currentPresetFile
+                             : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                                   .getChildFile(currentPresetDisplayName.isNotEmpty() ? currentPresetDisplayName
+                                                                                       : juce::String("DidiCompensate"))
+                                   .withFileExtension("json");
+    presetFileChooser = std::make_unique<juce::FileChooser>(TRANS("Save preset"), suggestedFile, "*.json");
     const auto flags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                        | juce::FileBrowserComponent::warnAboutOverwriting;
     presetFileChooser->launchAsync(
@@ -1057,6 +1156,19 @@ void AudioPluginAudioProcessorEditor::saveCurrentStateToFile()
             safeThis->processorRef.getStateInformation(stateData);
             if(destination.replaceWithData(stateData.getData(), stateData.getSize())) {
                 safeThis->setPresetDisplayName(destination.getFileNameWithoutExtension());
+                const auto existingPreset =
+                    std::find(safeThis->recentPresetFiles.begin(), safeThis->recentPresetFiles.end(), destination);
+                if(existingPreset == safeThis->recentPresetFiles.end()) {
+                    safeThis->recentPresetFiles.push_back(destination);
+                }
+
+                const auto selectedPreset =
+                    std::find(safeThis->recentPresetFiles.begin(), safeThis->recentPresetFiles.end(), destination);
+                safeThis->currentPresetFile = destination;
+                safeThis->currentPresetSelectionId =
+                    presetRecentItemBaseId
+                    + static_cast<int>(std::distance(safeThis->recentPresetFiles.begin(), selectedPreset));
+                safeThis->refreshPresetChoices();
                 return;
             }
 
@@ -1068,39 +1180,62 @@ void AudioPluginAudioProcessorEditor::saveCurrentStateToFile()
 
 void AudioPluginAudioProcessorEditor::loadStateFromFile()
 {
-    auto initialDirectory = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
-    presetFileChooser = std::make_unique<juce::FileChooser>(TRANS("Load a saved state"), initialDirectory, "*.json");
+    auto initialDirectory = currentPresetFile.getParentDirectory();
+    if(! initialDirectory.isDirectory()) {
+        initialDirectory = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
+    }
+
+    presetFileChooser = std::make_unique<juce::FileChooser>(TRANS("Load a preset"), initialDirectory, "*.json");
     const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
-    presetFileChooser->launchAsync(
-        flags,
-        [safeThis =
-             juce::Component::SafePointer<AudioPluginAudioProcessorEditor>(this)](const juce::FileChooser& chooser) {
-            if(safeThis == nullptr) {
-                return;
-            }
+    presetFileChooser->launchAsync(flags,
+                                   [safeThis = juce::Component::SafePointer<AudioPluginAudioProcessorEditor>(this)](
+                                       const juce::FileChooser& chooser) {
+                                       if(safeThis == nullptr) {
+                                           return;
+                                       }
 
-            juce::MemoryBlock stateData;
-            const auto source = chooser.getResult();
-            safeThis->presetFileChooser.reset();
+                                       const auto source = chooser.getResult();
+                                       safeThis->presetFileChooser.reset();
 
-            if(source == juce::File {}) {
-                return;
-            }
+                                       if(source == juce::File {}) {
+                                           return;
+                                       }
 
-            if(! source.loadFileAsData(stateData)) {
-                juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,
-                                                       TRANS("Error whilst loading"),
-                                                       TRANS("Couldn't read from the specified file!"));
-                return;
-            }
+                                       safeThis->loadPresetFromFile(source);
+                                   });
+}
 
-            safeThis->processorRef.setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
-            safeThis->refreshChannelSelectorChoices();
-            safeThis->refreshTelemetry();
-            safeThis->resized();
-            safeThis->repaint();
-            safeThis->setPresetDisplayName(source.getFileNameWithoutExtension());
-        });
+void AudioPluginAudioProcessorEditor::loadPresetFromFile(const juce::File& sourceFile)
+{
+    if(sourceFile == juce::File {}) {
+        return;
+    }
+
+    juce::MemoryBlock stateData;
+    if(! sourceFile.loadFileAsData(stateData)) {
+        juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,
+                                               TRANS("Error whilst loading"),
+                                               TRANS("Couldn't read from the specified file!"));
+        return;
+    }
+
+    processorRef.setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
+    refreshChannelSelectorChoices();
+    refreshTelemetry();
+    resized();
+    repaint();
+    setPresetDisplayName(sourceFile.getFileNameWithoutExtension());
+
+    const auto existingPreset = std::find(recentPresetFiles.begin(), recentPresetFiles.end(), sourceFile);
+    if(existingPreset == recentPresetFiles.end()) {
+        recentPresetFiles.push_back(sourceFile);
+    }
+
+    const auto selectedPreset = std::find(recentPresetFiles.begin(), recentPresetFiles.end(), sourceFile);
+    currentPresetFile = sourceFile;
+    currentPresetSelectionId =
+        presetRecentItemBaseId + static_cast<int>(std::distance(recentPresetFiles.begin(), selectedPreset));
+    refreshPresetChoices();
 }
 
 void AudioPluginAudioProcessorEditor::resetToDefaultState()
@@ -1110,18 +1245,15 @@ void AudioPluginAudioProcessorEditor::resetToDefaultState()
     refreshTelemetry();
     resized();
     repaint();
+    currentPresetFile = juce::File {};
+    currentPresetSelectionId = presetDefaultItemId;
     setPresetDisplayName(TRANS("Default"));
+    refreshPresetChoices();
 }
 
 void AudioPluginAudioProcessorEditor::setPresetDisplayName(const juce::String& displayName)
 {
     currentPresetDisplayName = displayName.isNotEmpty() ? displayName : "Default";
-    auto buttonText = currentPresetDisplayName == "Default" ? juce::translate("Default") : currentPresetDisplayName;
-    if(buttonText.length() > 28) {
-        buttonText = buttonText.substring(0, 28).trimEnd() + "...";
-    }
-
-    presetButton.setButtonText(buttonText + "  v");
 }
 
 void AudioPluginAudioProcessorEditor::refreshTranslatedStrings()
@@ -1138,7 +1270,8 @@ void AudioPluginAudioProcessorEditor::applyTranslations()
     titleLabel.setText("DidiCompensate", juce::dontSendNotification);
     subtitleLabel.setText(TRANS("GCC-PHAT multichannel alignment dashboard"), juce::dontSendNotification);
     presetHeaderLabel.setText(TRANS("Presets"), juce::dontSendNotification);
-    setPresetDisplayName(currentPresetDisplayName);
+    presetBox.setTextWhenNothingSelected(TRANS("Default"));
+    refreshPresetChoices();
     controlsHeaderLabel.setText(TRANS("Analysis Settings"), juce::dontSendNotification);
     compensationToggle.setButtonText(TRANS("Enable compensation"));
     referenceChannelLabel.setText(TRANS("Reference channel"), juce::dontSendNotification);
@@ -1491,7 +1624,12 @@ void AudioPluginAudioProcessorEditor::resized()
     auto presetInner = presetAreaBounds.reduced(0, 4);
     presetHeaderLabel.setBounds(presetInner.removeFromTop(14));
     presetInner.removeFromTop(8);
-    presetButton.setBounds(presetInner.removeFromTop(28).removeFromRight(298));
+    auto presetRow = presetInner.removeFromTop(28).removeFromRight(298);
+    presetNextButton.setBounds(presetRow.removeFromRight(28));
+    presetRow.removeFromRight(6);
+    presetPreviousButton.setBounds(presetRow.removeFromRight(28));
+    presetRow.removeFromRight(6);
+    presetBox.setBounds(presetRow);
 
     const auto visibleChannelCount = getVisibleChannelCount();
 

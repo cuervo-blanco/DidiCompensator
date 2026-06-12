@@ -45,9 +45,13 @@ private:
     void configureValueLabel(juce::Label& label, float fontHeight);
     void configureSlider(juce::Slider& slider, const juce::String& suffix, int textBoxWidth = 72);
     void configureKnobSlider(juce::Slider& slider, const juce::String& suffix, int textBoxWidth = 72);
-    void showPresetMenu();
+    void refreshPresetChoices();
+    void handlePresetSelection(int selectedId);
+    void selectPreviousPreset();
+    void selectNextPreset();
     void saveCurrentStateToFile();
     void loadStateFromFile();
+    void loadPresetFromFile(const juce::File& sourceFile);
     void resetToDefaultState();
     void setPresetDisplayName(const juce::String& displayName);
     void registerHelpText(juce::Component& component, juce::String text);
@@ -71,7 +75,9 @@ private:
     juce::Label subtitleLabel;
     juce::Label statusLabel;
     juce::Label presetHeaderLabel;
-    juce::TextButton presetButton;
+    juce::ComboBox presetBox;
+    juce::TextButton presetPreviousButton;
+    juce::TextButton presetNextButton;
 
     juce::Label controlsHeaderLabel;
     juce::ToggleButton compensationToggle;
@@ -180,6 +186,10 @@ private:
     std::vector<std::pair<juce::Component*, juce::String>> helpEntries;
     juce::String currentHelpText;
     juce::String currentPresetDisplayName {"Default"};
+    juce::File currentPresetFile;
+    std::vector<juce::File> recentPresetFiles;
+    int currentPresetSelectionId {1};
+    bool suppressPresetSelectionCallback {false};
     std::unique_ptr<juce::FileChooser> presetFileChooser;
 
     juce::Colour statusColour {juce::Colour::fromRGB(70, 179, 143)};
