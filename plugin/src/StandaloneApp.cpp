@@ -16,6 +16,8 @@ juce::JUCEApplicationBase* juce_CreateApplication();
 
 namespace didi_compensate::standalone {
 namespace {
+    const auto standaloneBackgroundColour = juce::Colour::fromRGB(20, 23, 26);
+
     enum class LanguageOption { englishUs, spanishPr, frenchCa };
 
     struct LanguageChoice {
@@ -525,7 +527,7 @@ countries: ca
 
         void paint(juce::Graphics& g) override
         {
-            g.fillAll(getLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId));
+            g.fillAll(standaloneBackgroundColour);
         }
 
         void resized() override
@@ -597,13 +599,20 @@ countries: ca
                                   bool autoOpenMidiDevices = false)
             : juce::DocumentWindow(title,
                                    backgroundColour,
-                                   juce::DocumentWindow::minimiseButton | juce::DocumentWindow::closeButton),
+                                   juce::DocumentWindow::closeButton | juce::DocumentWindow::minimiseButton
+                                       | juce::DocumentWindow::maximiseButton),
               optionsButton(TRANS("Options")),
               currentLanguage(language),
               onLanguageSelected(std::move(onLanguageSelectedIn))
         {
             setConstrainer(&decoratorConstrainer);
+    #if JUCE_MAC
+            setUsingNativeTitleBar(true);
+            setTitleBarButtonsRequired(juce::DocumentWindow::allButtons, true);
+            setTitleBarTextCentred(true);
+    #else
             setTitleBarButtonsRequired(juce::DocumentWindow::minimiseButton | juce::DocumentWindow::closeButton, false);
+    #endif
 
     #if ! JUCE_MAC
             juce::Component::addAndMakeVisible(optionsButton);
@@ -653,7 +662,12 @@ countries: ca
 
             if(auto* processor = getAudioProcessor()) {
                 if(auto* editor = processor->getActiveEditor()) {
+    #if JUCE_MAC
+                    setResizable(true, false);
+                    setResizeLimits(editor->getWidth(), editor->getHeight(), 2200, 1600);
+    #else
                     setResizable(editor->isResizable(), false);
+    #endif
                 }
             }
         }
@@ -692,8 +706,7 @@ countries: ca
 
             options.content.setOwned(content.release());
             options.dialogTitle = TRANS("Audio Settings");
-            options.dialogBackgroundColour =
-                options.content->getLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId);
+            options.dialogBackgroundColour = standaloneBackgroundColour;
             options.escapeKeyTriggersCloseButton = true;
             options.useNativeTitleBar = true;
             options.resizable = false;
@@ -1173,7 +1186,7 @@ countries: ca
         {
             return new LocalisedStandaloneWindow(
                 getApplicationName(),
-                juce::LookAndFeel::getDefaultLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId),
+                standaloneBackgroundColour,
                 appProperties.getUserSettings(),
                 false,
                 currentLanguage,

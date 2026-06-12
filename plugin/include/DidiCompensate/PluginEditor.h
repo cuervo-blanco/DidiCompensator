@@ -192,8 +192,8 @@ private:
     bool suppressPresetSelectionCallback {false};
     std::unique_ptr<juce::FileChooser> presetFileChooser;
 
-    juce::Colour statusColour {juce::Colour::fromRGB(70, 179, 143)};
-    juce::Colour correlationMeterColour {juce::Colour::fromRGB(92, 198, 164)};
+    juce::Colour statusColour {juce::Colour::fromRGB(22, 225, 86)};
+    juce::Colour correlationMeterColour {juce::Colour::fromRGB(22, 225, 86)};
     float smoothedCorrelationDisplay {0.0f};
     float targetCorrelationDisplay {0.0f};
     bool correlationSmoothingInitialized {false};

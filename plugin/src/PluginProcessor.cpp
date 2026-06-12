@@ -39,6 +39,26 @@ namespace {
         return clampAnalysisThresholdDb(juce::Decibels::gainToDecibels(clampedGain, minimumAnalysisThresholdDb));
     }
 
+    juce::String formatThresholdText(float value, int) noexcept
+    {
+        return juce::String(clampAnalysisThresholdDb(value), 1) + " dBFS";
+    }
+
+    float parseThresholdText(const juce::String& text) noexcept
+    {
+        return clampAnalysisThresholdDb(text.upToFirstOccurrenceOf("dBFS", false, false).trim().getFloatValue());
+    }
+
+    juce::String formatPercentText(float value, int) noexcept
+    {
+        return juce::String(juce::jlimit(0.0f, 1.0f, value) * 100.0f, 0) + "%";
+    }
+
+    float parsePercentText(const juce::String& text) noexcept
+    {
+        return juce::jlimit(0.0f, 1.0f, text.upToFirstOccurrenceOf("%", false, false).trim().getFloatValue() / 100.0f);
+    }
+
     int getAnalysisWindowFromIndex(int optionIndex)
     {
         const auto clampedIndex = juce::jlimit(0, static_cast<int>(analysisWindowOptions.size()) - 1, optionIndex);
@@ -1238,11 +1258,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
         juce::ParameterID {"analysisThreshold", 3},
         "Signal Threshold",
         juce::NormalisableRange<float>(minimumAnalysisThresholdDb, 0.0f, 0.5f),
-        defaultAnalysisThresholdDb));
+        defaultAnalysisThresholdDb,
+        juce::AudioParameterFloatAttributes()
+            .withStringFromValueFunction(formatThresholdText)
+            .withValueFromStringFunction(parseThresholdText)));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {"minimumConfidence", 4},
                                                                  "Confidence Floor",
                                                                  juce::NormalisableRange<float>(0.0f, 0.95f, 0.01f),
-                                                                 0.10f));
+                                                                 0.10f,
+                                                                 juce::AudioParameterFloatAttributes()
+                                                                     .withStringFromValueFunction(formatPercentText)
+                                                                     .withValueFromStringFunction(parsePercentText)));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {"analysisWindowSize", 5},
                                                                   "Analysis Window",
                                                                   createAnalysisWindowChoices(),
@@ -1277,11 +1303,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {"adaptiveFirMix", 12},
                                                                  "Adaptive FIR Mix",
                                                                  juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
-                                                                 0.35f));
+                                                                 0.35f,
+                                                                 juce::AudioParameterFloatAttributes()
+                                                                     .withStringFromValueFunction(formatPercentText)
+                                                                     .withValueFromStringFunction(parsePercentText)));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {"adaptiveFirIntensity", 13},
                                                                  "Adaptive FIR Strength",
                                                                  juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
-                                                                 0.35f));
+                                                                 0.35f,
+                                                                 juce::AudioParameterFloatAttributes()
+                                                                     .withStringFromValueFunction(formatPercentText)
+                                                                     .withValueFromStringFunction(parsePercentText)));
 
     return {params.begin(), params.end()};
 }
