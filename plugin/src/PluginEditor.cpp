@@ -25,64 +25,217 @@ namespace {
     constexpr float channelValueFontHeight = 12.5f;
     constexpr float channelLagFontHeight = 14.0f;
     constexpr float channelGainLabelFontHeight = 11.5f;
-    constexpr int channelPolarityButtonSize = 24;
-    constexpr int channelMeterWidth = 18;
+    constexpr int channelPolarityButtonSize = 30;
+    constexpr int channelMeterWidth = 14;
+    constexpr std::array<int, 11> channelColumnWeights {4, 23, 10, 17, 10, 10, 8, 8, 9, 7, 14};
 
     juce::Colour appBackgroundColour()
     {
-        return juce::Colour::fromRGB(20, 23, 26);
+        return juce::Colour::fromRGB(0x12, 0x15, 0x17);
     }
     juce::Colour panelBackgroundColour()
     {
-        return juce::Colour::fromRGB(30, 34, 38);
+        return juce::Colour::fromRGB(0x15, 0x19, 0x1B);
     }
-    juce::Colour rowBackgroundColour()
+    juce::Colour surfaceBackgroundColour()
     {
-        return juce::Colour::fromRGB(37, 42, 46);
+        return juce::Colour::fromRGB(0x20, 0x26, 0x2A);
     }
-    juce::Colour rowAlternateBackgroundColour()
+    juce::Colour raisedSectionColour()
     {
-        return juce::Colour::fromRGB(33, 38, 42);
-    }
-    juce::Colour controlBackgroundColour()
-    {
-        return juce::Colour::fromRGB(60, 66, 72);
+        return juce::Colour::fromRGB(0x2E, 0x36, 0x3A);
     }
     juce::Colour controlOutlineColour()
     {
-        return juce::Colour::fromRGB(83, 89, 95);
+        return juce::Colour::fromRGB(0x42, 0x4B, 0x50);
     }
     juce::Colour textPrimaryColour()
     {
-        return juce::Colour::fromRGB(228, 231, 233);
+        return juce::Colour::fromRGB(0xE1, 0xE5, 0xE5);
     }
     juce::Colour textSecondaryColour()
     {
-        return juce::Colour::fromRGB(181, 186, 190);
+        return juce::Colour::fromRGB(0xAE, 0xB6, 0xB8);
+    }
+    juce::Colour disabledTextColour()
+    {
+        return juce::Colour::fromRGB(0x62, 0x6B, 0x70);
     }
     juce::Colour textMutedColour()
     {
-        return juce::Colour::fromRGB(138, 145, 151);
+        return disabledTextColour();
     }
     juce::Colour accentTealColour()
     {
-        return juce::Colour::fromRGB(0, 142, 143);
+        return juce::Colour::fromRGB(0x5A, 0x54, 0x76);
     }
     juce::Colour accentGreenColour()
     {
-        return juce::Colour::fromRGB(22, 225, 86);
+        return juce::Colour::fromRGB(0x61, 0xF2, 0x7D);
     }
     juce::Colour accentAmberColour()
     {
-        return juce::Colour::fromRGB(214, 170, 72);
+        return juce::Colour::fromRGB(0xE9, 0xC1, 0x45);
     }
     juce::Colour accentRedColour()
     {
-        return juce::Colour::fromRGB(208, 92, 73);
+        return juce::Colour::fromRGB(0xE8, 0x70, 0x68);
     }
     juce::Colour accentNeutralColour()
     {
-        return juce::Colour::fromRGB(115, 123, 129);
+        return juce::Colour::fromRGB(0x62, 0x6B, 0x70);
+    }
+    juce::Colour buttonBackgroundColour()
+    {
+        return juce::Colour::fromRGB(0x25, 0x2C, 0x30);
+    }
+    juce::Colour buttonBorderColour()
+    {
+        return juce::Colour::fromRGB(0x3A, 0x44, 0x49);
+    }
+    juce::Colour buttonHoverColour()
+    {
+        return juce::Colour::fromRGB(0x30, 0x39, 0x3E);
+    }
+    juce::Colour buttonPressedColour()
+    {
+        return juce::Colour::fromRGB(0x10, 0x14, 0x15);
+    }
+    juce::Colour buttonActiveBackgroundColour()
+    {
+        return juce::Colour::fromRGB(0x34, 0x30, 0x4A);
+    }
+    juce::Colour buttonActiveTextColour()
+    {
+        return juce::Colour::fromRGB(0xF0, 0xF5, 0xF5);
+    }
+    juce::Colour fieldBackgroundColour()
+    {
+        return juce::Colour::fromRGB(0x1B, 0x20, 0x23);
+    }
+    juce::Colour fieldBorderColour()
+    {
+        return juce::Colour::fromRGB(0x35, 0x40, 0x45);
+    }
+    juce::Colour fieldFocusedBorderColour()
+    {
+        return juce::Colour::fromRGB(0x4A, 0x46, 0x63);
+    }
+    juce::Colour placeholderTextColour()
+    {
+        return juce::Colour::fromRGB(0x73, 0x7D, 0x82);
+    }
+    juce::Colour knobBodyColour()
+    {
+        return juce::Colour::fromRGB(0x00, 0x00, 0x00);
+    }
+    juce::Colour knobInnerFaceColour()
+    {
+        return juce::Colour::fromRGB(0x2B, 0x31, 0x35);
+    }
+    juce::Colour knobHighlightColour()
+    {
+        return juce::Colour::fromRGB(0x74, 0x7B, 0x80);
+    }
+    juce::Colour knobPointerColour()
+    {
+        return juce::Colour::fromRGB(0xC7, 0xD0, 0xD0);
+    }
+    juce::Colour knobInactiveArcColour()
+    {
+        return juce::Colour::fromRGB(0x3A, 0x44, 0x49);
+    }
+    juce::Colour knobActiveArcColour()
+    {
+        return juce::Colour::fromRGB(0xD9, 0xDD, 0xDF);
+    }
+    juce::Colour meterBackgroundColour()
+    {
+        return juce::Colour::fromRGB(0x15, 0x19, 0x1B);
+    }
+    juce::Colour meterOutlineColour()
+    {
+        return appBackgroundColour();
+    }
+    juce::Colour meterGridColour()
+    {
+        return appBackgroundColour();
+    }
+    juce::Colour meterGreenColour()
+    {
+        return juce::Colour::fromRGB(0x3F, 0xD4, 0x6C);
+    }
+    juce::Colour meterYellowColour()
+    {
+        return juce::Colour::fromRGB(0xD8, 0xB7, 0x43);
+    }
+    juce::Colour meterRedColour()
+    {
+        return juce::Colour::fromRGB(0xD2, 0x4D, 0x43);
+    }
+    juce::Colour confidenceMeterColour()
+    {
+        return juce::Colour::fromRGB(0xC6, 0x9C, 0x58);
+    }
+    juce::Colour peakMarkerColour()
+    {
+        return juce::Colour::fromRGB(0xD6, 0xDC, 0xDC);
+    }
+    juce::Colour correlationMidColour()
+    {
+        return juce::Colour::fromRGB(0x62, 0x6B, 0x70);
+    }
+    juce::Colour listeningBackgroundColour()
+    {
+        return juce::Colour::fromRGB(0x1B, 0x20, 0x23);
+    }
+    juce::Colour listeningTextColour()
+    {
+        return juce::Colour::fromRGB(0x9F, 0xA9, 0xBB);
+    }
+    juce::Colour lockedBackgroundColour()
+    {
+        return juce::Colour::fromRGB(0x10, 0x24, 0x18);
+    }
+    juce::Colour lockedBorderColour()
+    {
+        return juce::Colour::fromRGB(0x4C, 0x83, 0x61);
+    }
+    juce::Colour lockedTextColour()
+    {
+        return juce::Colour::fromRGB(0xBF, 0xE8, 0xC5);
+    }
+    juce::Colour warningBackgroundColour()
+    {
+        return juce::Colour::fromRGB(0x2A, 0x25, 0x14);
+    }
+    juce::Colour warningBorderColour()
+    {
+        return juce::Colour::fromRGB(0x8A, 0x74, 0x40);
+    }
+    juce::Colour warningTextColour()
+    {
+        return juce::Colour::fromRGB(0xE6, 0xD6, 0xA0);
+    }
+    juce::Colour errorBackgroundColour()
+    {
+        return juce::Colour::fromRGB(0x2A, 0x15, 0x15);
+    }
+    juce::Colour errorBorderColour()
+    {
+        return juce::Colour::fromRGB(0x8B, 0x52, 0x52);
+    }
+    juce::Colour errorTextColour()
+    {
+        return juce::Colour::fromRGB(0xE4, 0xB5, 0xB5);
+    }
+    juce::Colour bypassedBackgroundColour()
+    {
+        return juce::Colour::fromRGB(0x1A, 0x1E, 0x20);
+    }
+    juce::Colour bypassedTextColour()
+    {
+        return juce::Colour::fromRGB(0x78, 0x82, 0x87);
     }
 
     struct EditorDimensions {
@@ -112,34 +265,33 @@ namespace {
             return accentNeutralColour();
         }
 
-        if(correlation >= 0.25f) {
-            return accentGreenColour();
+        const auto clampedCorrelation = juce::jlimit(-1.0f, 1.0f, correlation);
+        if(clampedCorrelation >= 0.0f) {
+            return accentNeutralColour().interpolatedWith(meterGreenColour(), clampedCorrelation);
         }
 
-        if(correlation <= -0.25f) {
-            return accentAmberColour();
-        }
-
-        return accentTealColour();
+        return accentNeutralColour().interpolatedWith(meterRedColour(), std::abs(clampedCorrelation));
     }
 
     juce::Colour getConfidenceFloorColour(double value) noexcept
     {
         if(value < 0.25) {
-            return accentGreenColour();
+            return confidenceMeterColour().darker(0.3f);
         }
 
         if(value < 0.60) {
-            return accentTealColour();
+            return confidenceMeterColour();
         }
 
-        return accentAmberColour();
+        return accentAmberColour().brighter(0.08f);
     }
+
+    constexpr double meterFloorDb = -96.0;
 
     double levelToMeterProgress(float rms) noexcept
     {
-        const auto decibels = juce::Decibels::gainToDecibels(std::max(rms, 1.0e-6f), -60.0f);
-        return juce::jmap(static_cast<double>(decibels), -60.0, 0.0, 0.0, 1.0);
+        const auto decibels = juce::Decibels::gainToDecibels(std::max(rms, 1.0e-6f), static_cast<float>(meterFloorDb));
+        return juce::jmap(static_cast<double>(decibels), meterFloorDb, 0.0, 0.0, 1.0);
     }
 
     double smoothVisualProgress(double currentValue,
@@ -285,11 +437,13 @@ namespace {
         }
         if(key == "help.addedDelay") {
             return TRANS("Extra latency currently being added to align the active paths. This is the number to watch "
-                         "if you care about monitoring delay or frame offset to picture.");
+                         "if you care about monitoring delay or frame offset to picture. Click the readout to cycle "
+                         "between samples, milliseconds, and frames.");
         }
         if(key == "help.outputSkew") {
             return TRANS("Residual mismatch after processing. Lower is better. If compensation is working well, this "
-                         "should settle near zero.");
+                         "should settle near zero. Click the readout to cycle between samples, milliseconds, and "
+                         "frames.");
         }
         if(key == "help.adaptiveFir.status") {
             return TRANS("Adaptive FIR compares correlation before the FIR stage and after it. Armed shows how close "
@@ -308,49 +462,6 @@ namespace {
         }
 
         return juce::translate(key);
-    }
-
-    float getSafeCornerRadius(juce::Rectangle<float> bounds, float requestedRadius) noexcept
-    {
-        const auto minDimension = std::min(bounds.getWidth(), bounds.getHeight());
-        if(minDimension <= 0.0f) {
-            return 0.0f;
-        }
-
-        return juce::jlimit(0.0f, minDimension * 0.5f, requestedRadius);
-    }
-
-    void fillRoundedRectangleSafe(juce::Graphics& g, juce::Rectangle<float> bounds, float requestedRadius)
-    {
-        if(bounds.getWidth() <= 0.0f || bounds.getHeight() <= 0.0f) {
-            return;
-        }
-
-        const auto radius = getSafeCornerRadius(bounds, requestedRadius);
-        if(radius <= 0.0f) {
-            g.fillRect(bounds);
-            return;
-        }
-
-        g.fillRoundedRectangle(bounds, radius);
-    }
-
-    void drawRoundedRectangleSafe(juce::Graphics& g,
-                                  juce::Rectangle<float> bounds,
-                                  float requestedRadius,
-                                  float lineThickness)
-    {
-        if(bounds.getWidth() <= 0.0f || bounds.getHeight() <= 0.0f || lineThickness <= 0.0f) {
-            return;
-        }
-
-        const auto radius = getSafeCornerRadius(bounds, requestedRadius);
-        if(radius <= 0.0f) {
-            g.drawRect(bounds, lineThickness);
-            return;
-        }
-
-        g.drawRoundedRectangle(bounds, radius, lineThickness);
     }
 
     void drawComparisonLane(juce::Graphics& g,
@@ -375,10 +486,10 @@ namespace {
                 juce::jlimit(-1.0f, 1.0f, afterValue), -1.0f, 1.0f, trackBounds.getX(), trackBounds.getRight())
                       : centerX;
 
-        g.setColour(controlBackgroundColour());
-        fillRoundedRectangleSafe(g, trackBounds, trackBounds.getHeight() * 0.5f);
+        g.setColour(meterBackgroundColour());
+        g.fillRect(trackBounds);
         g.setColour(controlOutlineColour().withAlpha(0.45f));
-        drawRoundedRectangleSafe(g, trackBounds.reduced(0.5f), trackBounds.getHeight() * 0.5f, 1.0f);
+        g.drawRect(trackBounds, 1.0f);
         g.setColour(textSecondaryColour().withAlpha(0.35f));
         g.drawLine(centerX, trackBounds.getY(), centerX, trackBounds.getBottom(), 1.0f);
 
@@ -389,7 +500,7 @@ namespace {
 
             if(fillBounds.getWidth() > 0.75f && fillBounds.getHeight() > 0.0f) {
                 g.setColour(accentColour.withAlpha(0.24f));
-                fillRoundedRectangleSafe(g, fillBounds, fillBounds.getHeight() * 0.5f);
+                g.fillRect(fillBounds);
             }
         }
 
@@ -401,6 +512,55 @@ namespace {
         g.setColour(available ? accentColour : accentNeutralColour());
         g.fillEllipse(
             afterX - afterRadius, trackBounds.getCentreY() - afterRadius, afterRadius * 2.0f, afterRadius * 2.0f);
+    }
+
+    void drawStageComparisonReadout(juce::Graphics& g,
+                                    juce::Rectangle<int> bounds,
+                                    float beforeValue,
+                                    float afterValue,
+                                    bool available,
+                                    juce::Colour afterColour)
+    {
+        if(bounds.isEmpty()) {
+            return;
+        }
+
+        auto labelRow = bounds.removeFromTop(16);
+        auto valueRow = bounds.removeFromTop(30);
+        constexpr int arrowWidth = 28;
+        const auto columnWidth = std::max(1, (labelRow.getWidth() - arrowWidth) / 2);
+
+        auto beforeLabelBounds = labelRow.removeFromLeft(columnWidth);
+        labelRow.removeFromLeft(arrowWidth);
+        auto afterLabelBounds = labelRow;
+
+        auto beforeValueBounds = valueRow.removeFromLeft(columnWidth);
+        auto arrowValueBounds = valueRow.removeFromLeft(arrowWidth);
+        auto afterValueBounds = valueRow;
+
+        g.setColour(textSecondaryColour());
+        g.setFont(11.0f);
+        g.drawText(juce::translate("Before"), beforeLabelBounds, juce::Justification::centred, false);
+        g.drawText(juce::translate("After"), afterLabelBounds, juce::Justification::centred, false);
+
+        g.setColour(textSecondaryColour().withAlpha(0.85f));
+        g.setFont(18.0f);
+        g.drawText(juce::String(juce::CharPointer_UTF8("\xE2\x86\x92")),
+                   arrowValueBounds,
+                   juce::Justification::centred,
+                   false);
+
+        g.setFont(19.0f);
+        g.setColour(available ? textPrimaryColour() : disabledTextColour());
+        g.drawText(available ? juce::String(beforeValue, 4) : juce::String("--"),
+                   beforeValueBounds,
+                   juce::Justification::centred,
+                   false);
+        g.setColour(available ? afterColour : disabledTextColour());
+        g.drawText(available ? juce::String(afterValue, 4) : juce::String("--"),
+                   afterValueBounds,
+                   juce::Justification::centred,
+                   false);
     }
 
     void drawMetricChip(juce::Graphics& g,
@@ -419,16 +579,16 @@ namespace {
             return;
         }
 
-        g.setColour(controlBackgroundColour());
-        fillRoundedRectangleSafe(g, floatBounds, floatBounds.getHeight() * 0.5f);
+        g.setColour(meterBackgroundColour());
+        g.fillRect(floatBounds);
         g.setColour(controlOutlineColour().withAlpha(0.45f));
-        drawRoundedRectangleSafe(g, floatBounds.reduced(0.5f), floatBounds.getHeight() * 0.5f, 1.0f);
+        g.drawRect(floatBounds, 1.0f);
 
         auto fillBounds = floatBounds.reduced(1.0f, 1.0f);
         fillBounds.setWidth(fillBounds.getWidth() * static_cast<float>(juce::jlimit(0.0, 1.0, progress)));
         if(fillBounds.getWidth() > 0.75f && fillBounds.getHeight() > 0.0f) {
             g.setColour(accentColour.withAlpha(0.28f));
-            fillRoundedRectangleSafe(g, fillBounds, fillBounds.getHeight() * 0.5f);
+            g.fillRect(fillBounds);
         }
 
         auto textBounds = bounds.reduced(8, 0);
@@ -447,18 +607,42 @@ namespace {
             return;
         }
 
-        const auto floatBounds = bounds.toFloat();
-        g.setColour(panelBackgroundColour());
-        g.fillRect(floatBounds);
-        g.setColour(controlOutlineColour().withAlpha(0.55f));
-        g.drawRect(floatBounds, 1.0f);
+        g.setColour(appBackgroundColour());
+        g.fillRect(bounds);
+    }
+
+    template <size_t Count>
+    void drawVerticalScaleLabels(juce::Graphics& g,
+                                 juce::Rectangle<int> bounds,
+                                 const std::array<juce::String, Count>& labels,
+                                 juce::Colour colour)
+    {
+        if(bounds.isEmpty()) {
+            return;
+        }
+
+        g.setColour(colour);
+        g.setFont(9.0f);
+
+        for(size_t index = 0; index < Count; ++index) {
+            const auto ratio = Count == 1 ? 0.0f : static_cast<float>(index) / static_cast<float>(Count - 1);
+            const auto y = juce::roundToInt(bounds.getY() + (bounds.getHeight() * ratio));
+            auto rowBounds = juce::Rectangle<int>(bounds.getX(), y - 6, bounds.getWidth(), 12);
+            if(index == 0) {
+                rowBounds.setY(bounds.getY() - 1);
+            } else if(index == Count - 1) {
+                rowBounds.setY(bounds.getBottom() - rowBounds.getHeight() + 1);
+            }
+
+            g.drawText(labels[index], rowBounds, juce::Justification::centredRight, false);
+        }
     }
 
     void drawCorrelationMeter(juce::Graphics& g,
                               juce::Rectangle<int> bounds,
                               float displayValue,
                               bool available,
-                              juce::Colour colour)
+                              juce::Colour markerColour)
     {
         if(bounds.isEmpty()) {
             return;
@@ -471,41 +655,29 @@ namespace {
                 juce::jlimit(-1.0f, 1.0f, displayValue), -1.0f, 1.0f, trackBounds.getX(), trackBounds.getRight())
                       : centerX;
 
-        g.setColour(controlBackgroundColour());
-        fillRoundedRectangleSafe(g, trackBounds, trackBounds.getHeight() * 0.5f);
-        g.setColour(controlOutlineColour().withAlpha(0.45f));
-        drawRoundedRectangleSafe(g, trackBounds.reduced(0.5f), trackBounds.getHeight() * 0.5f, 1.0f);
-        g.setColour(textSecondaryColour().withAlpha(0.42f));
-        g.drawLine(centerX, trackBounds.getY() - 1.0f, centerX, trackBounds.getBottom() + 1.0f, 1.2f);
-
-        if(available) {
-            auto fillBounds = trackBounds.reduced(1.0f, 3.0f);
-            if(indicatorX >= centerX) {
-                fillBounds.setLeft(centerX);
-                fillBounds.setRight(indicatorX);
-            } else {
-                fillBounds.setLeft(indicatorX);
-                fillBounds.setRight(centerX);
-            }
-
-            if(fillBounds.getWidth() > 0.75f && fillBounds.getHeight() > 0.0f) {
-                g.setColour(colour.withAlpha(0.32f));
-                fillRoundedRectangleSafe(g, fillBounds, fillBounds.getHeight() * 0.5f);
-            }
+        juce::ColourGradient gradient(meterRedColour(),
+                                      trackBounds.getX(),
+                                      trackBounds.getCentreY(),
+                                      meterGreenColour(),
+                                      trackBounds.getRight(),
+                                      trackBounds.getCentreY(),
+                                      false);
+        gradient.addColour(0.5, correlationMidColour());
+        g.setGradientFill(gradient);
+        g.fillRect(trackBounds);
+        if(! available) {
+            g.setColour(appBackgroundColour().withAlpha(0.48f));
+            g.fillRect(trackBounds);
         }
 
-        constexpr auto indicatorRadius = 5.5f;
-        g.setColour(available ? colour : accentNeutralColour());
-        g.fillEllipse(indicatorX - indicatorRadius,
-                      trackBounds.getCentreY() - indicatorRadius,
-                      indicatorRadius * 2.0f,
-                      indicatorRadius * 2.0f);
-        g.setColour(textPrimaryColour().withAlpha(0.82f));
-        g.drawEllipse(indicatorX - indicatorRadius,
-                      trackBounds.getCentreY() - indicatorRadius,
-                      indicatorRadius * 2.0f,
-                      indicatorRadius * 2.0f,
-                      1.0f);
+        g.setColour(textSecondaryColour().withAlpha(0.35f));
+        g.drawLine(centerX, trackBounds.getY() - 1.0f, centerX, trackBounds.getBottom() + 1.0f, 1.2f);
+
+        const auto markerHeight = std::max(trackBounds.getHeight() * 3.0f, trackBounds.getHeight() + 10.0f);
+        auto markerBounds = juce::Rectangle<float>(
+            indicatorX - 1.0f, trackBounds.getCentreY() - (markerHeight * 0.5f), 2.0f, markerHeight);
+        g.setColour(available ? markerColour : disabledTextColour());
+        g.fillRect(markerBounds);
     }
 
     class ChannelViewportContent final : public juce::Component
@@ -525,11 +697,22 @@ namespace {
         AudioPluginAudioProcessorEditor& owner;
     };
 
+    class ControlsViewportContent final : public juce::Component
+    {
+    public:
+        ControlsViewportContent()
+        {
+            setOpaque(false);
+        }
+    };
+
     class VerticalMeterComponent final : public juce::Component
     {
     public:
-        VerticalMeterComponent(double& progressIn, juce::Colour fillColourIn)
-            : progress(progressIn), fillColour(fillColourIn)
+        enum class Style { audioLevel, confidence };
+
+        VerticalMeterComponent(double& progressIn, Style styleIn, const bool* clipActiveIn = nullptr)
+            : progress(progressIn), style(styleIn), clipActive(clipActiveIn)
         {
             setOpaque(false);
         }
@@ -541,36 +724,373 @@ namespace {
                 return;
             }
 
-            g.setColour(controlBackgroundColour());
+            g.setColour(meterBackgroundColour());
             g.fillRect(bounds);
-            g.setColour(controlOutlineColour().withAlpha(0.45f));
+            g.setColour(meterOutlineColour());
             g.drawRect(bounds, 1.0f);
 
-            auto fillBounds = bounds.reduced(2.0f);
-            if(fillBounds.isEmpty()) {
+            auto meterBounds = bounds.reduced(2.0f);
+            if(meterBounds.isEmpty()) {
                 return;
             }
 
             const auto clampedProgress = static_cast<float>(juce::jlimit(0.0, 1.0, progress));
+            auto fillBounds = meterBounds;
             const auto fillHeight = fillBounds.getHeight() * clampedProgress;
             fillBounds.removeFromTop(fillBounds.getHeight() - fillHeight);
 
             if(fillBounds.getHeight() > 0.0f) {
-                g.setColour(fillColour);
+                if(style == Style::audioLevel) {
+                    juce::ColourGradient levelGradient(meterRedColour(),
+                                                       meterBounds.getCentreX(),
+                                                       meterBounds.getY(),
+                                                       meterGreenColour(),
+                                                       meterBounds.getCentreX(),
+                                                       meterBounds.getBottom(),
+                                                       false);
+                    levelGradient.addColour(0.28, meterYellowColour());
+                    g.setGradientFill(levelGradient);
+                } else {
+                    g.setColour(confidenceMeterColour());
+                }
+
                 g.fillRect(fillBounds);
             }
 
-            g.setColour(textSecondaryColour().withAlpha(0.12f));
-            constexpr std::array<float, 3> markerPositions {0.25f, 0.5f, 0.75f};
-            for(const auto marker : markerPositions) {
+            g.setColour(meterGridColour());
+            for(int markerIndex = 1; markerIndex < 20; ++markerIndex) {
+                const auto marker = static_cast<float>(markerIndex) / 20.0f;
                 const auto y = bounds.getBottom() - (bounds.getHeight() * marker);
-                g.drawHorizontalLine(juce::roundToInt(y), bounds.getX() + 1.0f, bounds.getRight() - 1.0f);
+                g.drawLine(bounds.getX() + 1.0f, y, bounds.getRight() - 1.0f, y, 0.55f);
+            }
+
+            if(style == Style::audioLevel && clampedProgress > 0.0f) {
+                const auto peakY = fillBounds.getY();
+                g.setColour(peakMarkerColour());
+                g.drawHorizontalLine(juce::roundToInt(peakY), bounds.getX() + 1.0f, bounds.getRight() - 1.0f);
+            }
+
+            if(style == Style::audioLevel && clipActive != nullptr && *clipActive) {
+                auto clipBounds = bounds.toNearestInt().removeFromTop(5).reduced(2, 1).toFloat();
+                if(! clipBounds.isEmpty()) {
+                    g.setColour(meterRedColour().brighter(0.2f));
+                    g.fillRect(clipBounds);
+                }
             }
         }
 
     private:
         double& progress;
-        juce::Colour fillColour;
+        Style style;
+        const bool* clipActive;
+    };
+
+    class EditorLookAndFeel final : public juce::LookAndFeel_V4
+    {
+    public:
+        EditorLookAndFeel()
+        {
+            setColour(juce::PopupMenu::backgroundColourId, panelBackgroundColour());
+            setColour(juce::PopupMenu::textColourId, textPrimaryColour());
+            setColour(juce::PopupMenu::highlightedBackgroundColourId, buttonActiveBackgroundColour());
+            setColour(juce::PopupMenu::highlightedTextColourId, buttonActiveTextColour());
+            setColour(juce::ComboBox::backgroundColourId, fieldBackgroundColour());
+            setColour(juce::ComboBox::textColourId, textPrimaryColour());
+            setColour(juce::ComboBox::outlineColourId, fieldBorderColour());
+            setColour(juce::ComboBox::focusedOutlineColourId, fieldFocusedBorderColour());
+            setColour(juce::ComboBox::arrowColourId, textSecondaryColour());
+            setColour(juce::ScrollBar::backgroundColourId, panelBackgroundColour());
+            setColour(juce::ScrollBar::trackColourId, panelBackgroundColour());
+            setColour(juce::ScrollBar::thumbColourId, raisedSectionColour());
+        }
+
+        void drawRotarySlider(juce::Graphics& g,
+                              int x,
+                              int y,
+                              int width,
+                              int height,
+                              float sliderPosProportional,
+                              float rotaryStartAngle,
+                              float rotaryEndAngle,
+                              juce::Slider& slider) override
+        {
+            const auto side = static_cast<float>(std::min(width, height));
+            auto bounds = juce::Rectangle<float>(static_cast<float>(x) + ((static_cast<float>(width) - side) * 0.5f),
+                                                 static_cast<float>(y) + ((static_cast<float>(height) - side) * 0.5f),
+                                                 side,
+                                                 side)
+                              .reduced(4.0f);
+            const auto radius = std::min(bounds.getWidth(), bounds.getHeight()) * 0.5f;
+            const auto centre = bounds.getCentre();
+            const auto angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
+            const auto innerBounds = bounds.reduced(radius * 0.24f);
+            const auto activeArcColour = slider.findColour(juce::Slider::rotarySliderFillColourId);
+            const auto inactiveArcColour = slider.findColour(juce::Slider::rotarySliderOutlineColourId);
+
+            g.setColour(knobBodyColour());
+            g.fillEllipse(bounds);
+            g.setColour(knobInnerFaceColour());
+            g.fillEllipse(innerBounds);
+
+            juce::Path innerHighlightArc;
+            innerHighlightArc.addCentredArc(innerBounds.getCentreX(),
+                                            innerBounds.getCentreY(),
+                                            std::max(0.0f, innerBounds.getWidth() * 0.5f - 0.8f),
+                                            std::max(0.0f, innerBounds.getHeight() * 0.5f - 0.8f),
+                                            0.0f,
+                                            juce::MathConstants<float>::pi * 1.16f,
+                                            juce::MathConstants<float>::pi * 1.84f,
+                                            true);
+            g.setColour(knobHighlightColour().brighter(0.18f));
+            g.strokePath(innerHighlightArc,
+                         juce::PathStrokeType(1.35f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+            juce::Path inactiveArc;
+            inactiveArc.addCentredArc(
+                centre.x, centre.y, radius * 0.88f, radius * 0.88f, 0.0f, rotaryStartAngle, rotaryEndAngle, true);
+            g.setColour(inactiveArcColour);
+            g.strokePath(inactiveArc,
+                         juce::PathStrokeType(1.9f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+            juce::Path activeArc;
+            activeArc.addCentredArc(
+                centre.x, centre.y, radius * 0.88f, radius * 0.88f, 0.0f, rotaryStartAngle, angle, true);
+            g.setColour(activeArcColour);
+            g.strokePath(activeArc,
+                         juce::PathStrokeType(3.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+            juce::Path pointer;
+            const auto pointerLength = innerBounds.getHeight() * 0.43f;
+            const auto pointerThickness = 2.1f;
+            pointer.addRoundedRectangle(
+                -pointerThickness * 0.5f, -pointerLength, pointerThickness, pointerLength, pointerThickness * 0.5f);
+            g.setColour(knobPointerColour());
+            g.fillPath(pointer, juce::AffineTransform::rotation(angle).translated(centre.x, centre.y));
+        }
+
+        void drawButtonBackground(juce::Graphics& g,
+                                  juce::Button& button,
+                                  const juce::Colour&,
+                                  bool shouldDrawButtonAsHighlighted,
+                                  bool shouldDrawButtonAsDown) override
+        {
+            auto bounds = button.getLocalBounds().toFloat().reduced(0.5f);
+            auto fill = button.getToggleState() ? buttonActiveBackgroundColour() : buttonBackgroundColour();
+            auto border = button.getToggleState() ? fieldFocusedBorderColour() : buttonBorderColour();
+
+            if(! button.isEnabled()) {
+                fill = bypassedBackgroundColour();
+                border = buttonBorderColour();
+            } else if(shouldDrawButtonAsDown) {
+                fill = button.getToggleState() ? buttonActiveBackgroundColour().darker(0.16f) : buttonPressedColour();
+            } else if(shouldDrawButtonAsHighlighted) {
+                fill = button.getToggleState() ? buttonActiveBackgroundColour().brighter(0.08f) : buttonHoverColour();
+            }
+
+            g.setColour(fill);
+            g.fillRect(bounds);
+            g.setColour(border);
+            g.drawRect(bounds, 1.0f);
+        }
+
+        void drawToggleButton(juce::Graphics& g,
+                              juce::ToggleButton& button,
+                              bool shouldDrawButtonAsHighlighted,
+                              bool shouldDrawButtonAsDown) override
+        {
+            auto bounds = button.getLocalBounds();
+            const auto renderAsCompactButton =
+                bounds.getWidth() < 108 && button.getComponentID() != "channel-align-switch";
+            if(renderAsCompactButton) {
+                auto fill =
+                    button.getToggleState() ? buttonActiveBackgroundColour() : juce::Colour::fromRGB(0x25, 0x2C, 0x30);
+                auto border =
+                    button.getToggleState() ? fieldFocusedBorderColour() : juce::Colour::fromRGB(0x3A, 0x44, 0x49);
+                auto text = button.getToggleState() ? buttonActiveTextColour() : textPrimaryColour();
+
+                if(! button.isEnabled()) {
+                    fill = juce::Colour::fromRGB(0x1A, 0x1E, 0x20);
+                    border = juce::Colour::fromRGB(0x3A, 0x44, 0x49);
+                    text = disabledTextColour();
+                } else if(shouldDrawButtonAsDown) {
+                    fill = fill.darker(0.15f);
+                } else if(shouldDrawButtonAsHighlighted) {
+                    fill = fill.brighter(0.08f);
+                }
+
+                auto compactBounds = bounds.toFloat().reduced(0.5f);
+                g.setColour(fill);
+                g.fillRoundedRectangle(compactBounds, 5.0f);
+                g.setColour(border);
+                g.drawRoundedRectangle(compactBounds, 5.0f, 1.0f);
+                g.setColour(text);
+                g.setFont(juce::FontOptions(12.0f));
+                g.drawText(button.getButtonText(), bounds, juce::Justification::centred, false);
+                return;
+            }
+
+            auto switchBounds = bounds.removeFromLeft(std::min(44, bounds.getWidth())).reduced(0, 2).toFloat();
+            bounds.removeFromLeft(8);
+
+            g.setColour(button.isEnabled() ? textPrimaryColour() : disabledTextColour());
+            g.setFont(juce::FontOptions(13.0f));
+            g.drawText(button.getButtonText(), bounds, juce::Justification::centredLeft, false);
+
+            auto fill =
+                button.getToggleState() ? buttonActiveBackgroundColour() : juce::Colour::fromRGB(0x25, 0x2C, 0x30);
+            auto border =
+                button.getToggleState() ? fieldFocusedBorderColour() : juce::Colour::fromRGB(0x3A, 0x44, 0x49);
+            auto knob = button.getToggleState() ? juce::Colour::fromRGB(0xD7, 0xDE, 0xDE)
+                                                : juce::Colour::fromRGB(0x77, 0x80, 0x85);
+
+            if(! button.isEnabled()) {
+                fill = juce::Colour::fromRGB(0x1A, 0x1E, 0x20);
+                border = juce::Colour::fromRGB(0x3A, 0x44, 0x49);
+                knob = juce::Colour::fromRGB(0x4D, 0x55, 0x59);
+            } else if(shouldDrawButtonAsDown) {
+                fill = fill.darker(0.15f);
+            } else if(shouldDrawButtonAsHighlighted) {
+                fill = fill.brighter(0.08f);
+            }
+
+            const auto radius = switchBounds.getHeight() * 0.5f;
+            g.setColour(fill);
+            g.fillRoundedRectangle(switchBounds, radius);
+            g.setColour(border);
+            g.drawRoundedRectangle(switchBounds, radius, 1.0f);
+
+            auto knobBounds = switchBounds.reduced(1.0f);
+            const auto knobSize = knobBounds.getHeight();
+            const auto knobX = button.getToggleState() ? knobBounds.getRight() - knobSize : knobBounds.getX();
+            knobBounds.setX(knobX);
+            knobBounds.setWidth(knobSize);
+            g.setColour(knob);
+            g.fillEllipse(knobBounds);
+        }
+
+        void drawPopupMenuBackground(juce::Graphics& g, int width, int height) override
+        {
+            g.fillAll(panelBackgroundColour());
+            g.setColour(controlOutlineColour());
+            g.drawRect(0, 0, width, height, 1);
+        }
+
+        void drawPopupMenuItem(juce::Graphics& g,
+                               const juce::Rectangle<int>& area,
+                               bool isSeparator,
+                               bool isActive,
+                               bool isHighlighted,
+                               bool isTicked,
+                               bool hasSubMenu,
+                               const juce::String& text,
+                               const juce::String& shortcutKeyText,
+                               const juce::Drawable* icon,
+                               const juce::Colour* textColour) override
+        {
+            if(isSeparator) {
+                g.setColour(controlOutlineColour().withAlpha(0.7f));
+                g.drawLine(static_cast<float>(area.getX() + 6),
+                           static_cast<float>(area.getCentreY()),
+                           static_cast<float>(area.getRight() - 6),
+                           static_cast<float>(area.getCentreY()),
+                           1.0f);
+                return;
+            }
+
+            auto itemBounds = area.reduced(3, 1);
+            if(isHighlighted && isActive) {
+                g.setColour(buttonActiveBackgroundColour());
+                g.fillRect(itemBounds);
+                g.setColour(fieldFocusedBorderColour());
+                g.drawRect(itemBounds, 1);
+            }
+
+            auto colour = textColour != nullptr ? *textColour : (isActive ? textPrimaryColour() : disabledTextColour());
+            if(isHighlighted && isActive) {
+                colour = buttonActiveTextColour();
+            }
+
+            g.setColour(colour);
+            g.setFont(juce::FontOptions(13.0f));
+            auto textBounds = itemBounds.reduced(10, 0);
+            if(isTicked) {
+                g.drawText(juce::CharPointer_UTF8("\xE2\x9C\x93"),
+                           textBounds.removeFromLeft(18),
+                           juce::Justification::centred,
+                           false);
+            }
+
+            if(icon != nullptr) {
+                icon->drawWithin(g, textBounds.removeFromLeft(18).toFloat(), juce::RectanglePlacement::centred, 1.0f);
+                textBounds.removeFromLeft(6);
+            }
+
+            auto shortcutBounds = textBounds.removeFromRight(80);
+            g.drawText(text, textBounds, juce::Justification::centredLeft, false);
+            g.setColour(colour.withAlpha(0.7f));
+            g.drawText(shortcutKeyText, shortcutBounds, juce::Justification::centredRight, false);
+
+            if(hasSubMenu) {
+                g.drawText(">", itemBounds.removeFromRight(18), juce::Justification::centred, false);
+            }
+        }
+
+        void drawComboBox(juce::Graphics& g,
+                          int width,
+                          int height,
+                          bool isButtonDown,
+                          int buttonX,
+                          int buttonY,
+                          int buttonW,
+                          int buttonH,
+                          juce::ComboBox& box) override
+        {
+            juce::ignoreUnused(buttonX, buttonY, buttonW, buttonH);
+            auto bounds =
+                juce::Rectangle<float>(0.5f, 0.5f, static_cast<float>(width) - 1.0f, static_cast<float>(height) - 1.0f);
+            g.setColour(fieldBackgroundColour());
+            g.fillRect(bounds);
+
+            auto outline = box.hasKeyboardFocus(true) ? fieldFocusedBorderColour() : fieldBorderColour();
+            if(! box.isEnabled()) {
+                outline = buttonBorderColour();
+            } else if(isButtonDown) {
+                outline = fieldFocusedBorderColour().brighter(0.12f);
+            }
+
+            g.setColour(outline);
+            g.drawRect(bounds, 1.0f);
+
+            const auto arrowArea =
+                juce::Rectangle<float>(static_cast<float>(width - 24), 0.0f, 24.0f, static_cast<float>(height));
+            juce::Path arrow;
+            arrow.startNewSubPath(arrowArea.getCentreX() - 4.0f, arrowArea.getCentreY() - 2.0f);
+            arrow.lineTo(arrowArea.getCentreX(), arrowArea.getCentreY() + 3.0f);
+            arrow.lineTo(arrowArea.getCentreX() + 4.0f, arrowArea.getCentreY() - 2.0f);
+            g.setColour(textSecondaryColour());
+            g.strokePath(arrow, juce::PathStrokeType(1.7f));
+        }
+
+        juce::Font getComboBoxFont(juce::ComboBox&) override
+        {
+            return juce::FontOptions(13.0f);
+        }
+
+        void drawComboBoxTextWhenNothingSelected(juce::Graphics& g, juce::ComboBox& box, juce::Label&) override
+        {
+            g.setColour(placeholderTextColour());
+            g.setFont(juce::FontOptions(13.0f));
+            g.drawText(box.getTextWhenNothingSelected(),
+                       juce::Rectangle<int>(8, 1, box.getWidth() - 32, box.getHeight() - 2),
+                       juce::Justification::centredLeft,
+                       true);
+        }
+
+        void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override
+        {
+            label.setBounds(8, 1, box.getWidth() - 32, box.getHeight() - 2);
+            label.setFont(juce::FontOptions(13.0f));
+        }
     };
 
     template <size_t Count>
@@ -602,19 +1122,39 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 {
     auto& parameters = processorRef.getValueTreeState();
     const auto configureChoiceBox = [](juce::ComboBox& box) {
-        box.setColour(juce::ComboBox::backgroundColourId, controlBackgroundColour());
-        box.setColour(juce::ComboBox::outlineColourId, controlOutlineColour());
+        box.setColour(juce::ComboBox::backgroundColourId, fieldBackgroundColour());
+        box.setColour(juce::ComboBox::outlineColourId, fieldBorderColour());
+        box.setColour(juce::ComboBox::focusedOutlineColourId, fieldFocusedBorderColour());
         box.setColour(juce::ComboBox::textColourId, textPrimaryColour());
         box.setColour(juce::ComboBox::arrowColourId, textSecondaryColour());
     };
 
     setOpaque(true);
+    editorLookAndFeel = std::make_unique<EditorLookAndFeel>();
+    setLookAndFeel(editorLookAndFeel.get());
+    setResizable(true, true);
+    setResizeLimits(1024, 720, 2200, 1600);
+    statusBackgroundColour = surfaceBackgroundColour();
+    statusBorderColour = buttonBorderColour();
+
+    const auto configureViewport = [](juce::Viewport& viewport) {
+        viewport.setOpaque(false);
+        viewport.setScrollBarsShown(true, false, true, false);
+        viewport.setScrollBarThickness(10);
+        viewport.getVerticalScrollBar().setColour(juce::ScrollBar::backgroundColourId, panelBackgroundColour());
+        viewport.getVerticalScrollBar().setColour(juce::ScrollBar::trackColourId, panelBackgroundColour());
+        viewport.getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId, raisedSectionColour());
+    };
+
+    controlsViewportContent = std::make_unique<ControlsViewportContent>();
+    controlsViewport.setViewedComponent(controlsViewportContent.get(), false);
+    configureViewport(controlsViewport);
+    addAndMakeVisible(controlsViewport);
+    controlsViewportContent->addMouseListener(this, true);
 
     channelViewportContent = std::make_unique<ChannelViewportContent>(*this);
-    channelViewport.setOpaque(false);
     channelViewport.setViewedComponent(channelViewportContent.get(), false);
-    channelViewport.setScrollBarsShown(true, false, true, false);
-    channelViewport.setScrollBarThickness(10);
+    configureViewport(channelViewport);
     addAndMakeVisible(channelViewport);
     channelViewportContent->addMouseListener(this, true);
 
@@ -626,11 +1166,12 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     subtitleLabel.setColour(juce::Label::textColourId, textSecondaryColour());
 
     configureLabel(statusLabel, fieldLabelFontHeight, true);
-    statusLabel.setJustificationType(juce::Justification::centred);
+    statusLabel.setJustificationType(juce::Justification::centredLeft);
 
-    presetHeaderLabel.setText("Presets", juce::dontSendNotification);
+    presetHeaderLabel.setText({}, juce::dontSendNotification);
     configureLabel(presetHeaderLabel, 12.0f, true);
     presetHeaderLabel.setJustificationType(juce::Justification::centredLeft);
+    presetHeaderLabel.setVisible(false);
 
     presetBox.onChange = [this] { handlePresetSelection(presetBox.getSelectedId()); };
     presetBox.setTextWhenNothingSelected(TRANS("Default"));
@@ -639,25 +1180,24 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     presetPreviousButton.setButtonText("<");
     presetPreviousButton.onClick = [this] { selectPreviousPreset(); };
     presetPreviousButton.setEnabled(false);
-    presetPreviousButton.setColour(juce::TextButton::buttonColourId, controlBackgroundColour());
-    presetPreviousButton.setColour(juce::TextButton::buttonOnColourId, panelBackgroundColour());
+    presetPreviousButton.setColour(juce::TextButton::buttonColourId, buttonBackgroundColour());
+    presetPreviousButton.setColour(juce::TextButton::buttonOnColourId, buttonActiveBackgroundColour());
     presetPreviousButton.setColour(juce::TextButton::textColourOffId, textPrimaryColour());
-    presetPreviousButton.setColour(juce::TextButton::textColourOnId, textPrimaryColour());
+    presetPreviousButton.setColour(juce::TextButton::textColourOnId, buttonActiveTextColour());
 
     presetNextButton.setButtonText(">");
     presetNextButton.onClick = [this] { selectNextPreset(); };
     presetNextButton.setEnabled(false);
-    presetNextButton.setColour(juce::TextButton::buttonColourId, controlBackgroundColour());
-    presetNextButton.setColour(juce::TextButton::buttonOnColourId, panelBackgroundColour());
+    presetNextButton.setColour(juce::TextButton::buttonColourId, buttonBackgroundColour());
+    presetNextButton.setColour(juce::TextButton::buttonOnColourId, buttonActiveBackgroundColour());
     presetNextButton.setColour(juce::TextButton::textColourOffId, textPrimaryColour());
-    presetNextButton.setColour(juce::TextButton::textColourOnId, textPrimaryColour());
+    presetNextButton.setColour(juce::TextButton::textColourOnId, buttonActiveTextColour());
 
-    controlsHeaderLabel.setText("Analysis Settings", juce::dontSendNotification);
+    controlsHeaderLabel.setText("Analysis", juce::dontSendNotification);
     configureLabel(controlsHeaderLabel, sectionHeaderFontHeight, true);
 
     compensationToggle.setButtonText("Enable compensation");
     compensationToggle.setColour(juce::ToggleButton::textColourId, textPrimaryColour());
-    addAndMakeVisible(compensationToggle);
 
     referenceChannelLabel.setText("Reference channel", juce::dontSendNotification);
     configureLabel(referenceChannelLabel, fieldLabelFontHeight, true);
@@ -665,7 +1205,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         referenceChannelBox.addItem(processorRef.getChannelDisplayName(channel), channel + 1);
     }
     configureChoiceBox(referenceChannelBox);
-    addAndMakeVisible(referenceChannelBox);
 
     phaseAssistLabel.setText("Phase assist", juce::dontSendNotification);
     configureLabel(phaseAssistLabel, fieldLabelFontHeight, true);
@@ -673,7 +1212,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     phaseAssistBox.addItem("Broad", 2);
     phaseAssistBox.addItem("Cascade", 3);
     configureChoiceBox(phaseAssistBox);
-    addAndMakeVisible(phaseAssistBox);
 
     adaptiveFirModeLabel.setText("Adaptive mode", juce::dontSendNotification);
     configureLabel(adaptiveFirModeLabel, fieldLabelFontHeight, true);
@@ -681,7 +1219,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     adaptiveFirModeBox.addItem("Auto", 2);
     adaptiveFirModeBox.addItem("Hold", 3);
     configureChoiceBox(adaptiveFirModeBox);
-    addAndMakeVisible(adaptiveFirModeBox);
 
     analysisWindowLabel.setText("Analysis window", juce::dontSendNotification);
     configureLabel(analysisWindowLabel, fieldLabelFontHeight, true);
@@ -690,7 +1227,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     analysisWindowBox.addItem("2048 samples", 3);
     analysisWindowBox.addItem("4096 samples", 4);
     configureChoiceBox(analysisWindowBox);
-    addAndMakeVisible(analysisWindowBox);
 
     adaptiveFirTapsLabel.setText("Adaptive taps", juce::dontSendNotification);
     configureLabel(adaptiveFirTapsLabel, fieldLabelFontHeight, true);
@@ -699,7 +1235,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     adaptiveFirTapsBox.addItem("96 taps", 3);
     adaptiveFirTapsBox.addItem("192 taps", 4);
     configureChoiceBox(adaptiveFirTapsBox);
-    addAndMakeVisible(adaptiveFirTapsBox);
 
     framesPerSecondLabel.setText("Frame rate", juce::dontSendNotification);
     configureLabel(framesPerSecondLabel, fieldLabelFontHeight, true);
@@ -709,7 +1244,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     framesPerSecondBox.addItem("29.97 fps", 4);
     framesPerSecondBox.addItem("30 fps", 5);
     configureChoiceBox(framesPerSecondBox);
-    addAndMakeVisible(framesPerSecondBox);
 
     analysisThresholdLabel.setText("Signal threshold", juce::dontSendNotification);
     configureLabel(analysisThresholdLabel, fieldLabelFontHeight, true);
@@ -726,10 +1260,11 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     minimumConfidenceSlider.valueFromTextFunction = [](const juce::String& text) {
         return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
     };
-    minimumConfidenceGuideLabel.setText(TRANS("Reacts sooner  <->  Waits longer"), juce::dontSendNotification);
+    minimumConfidenceGuideLabel.setText({}, juce::dontSendNotification);
     configureValueLabel(minimumConfidenceGuideLabel, 11.5f);
     minimumConfidenceGuideLabel.setJustificationType(juce::Justification::centred);
     minimumConfidenceGuideLabel.setColour(juce::Label::textColourId, textSecondaryColour());
+    minimumConfidenceGuideLabel.setVisible(false);
 
     adaptiveFirMixLabel.setText("Adaptive mix", juce::dontSendNotification);
     configureLabel(adaptiveFirMixLabel, fieldLabelFontHeight, true);
@@ -758,16 +1293,17 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     configureValueLabel(helpValueLabel, 12.5f);
     helpValueLabel.setJustificationType(juce::Justification::topLeft);
     openUserGuideButton.setButtonText("Open user guide");
-    openUserGuideButton.setColour(juce::TextButton::buttonColourId, controlBackgroundColour());
-    openUserGuideButton.setColour(juce::TextButton::buttonOnColourId, panelBackgroundColour());
+    openUserGuideButton.setColour(juce::TextButton::buttonColourId, buttonBackgroundColour());
+    openUserGuideButton.setColour(juce::TextButton::buttonOnColourId, buttonActiveBackgroundColour());
     openUserGuideButton.setColour(juce::TextButton::textColourOffId, textPrimaryColour());
-    openUserGuideButton.setColour(juce::TextButton::textColourOnId, textPrimaryColour());
+    openUserGuideButton.setColour(juce::TextButton::textColourOnId, buttonActiveTextColour());
     openUserGuideButton.onClick = [] {
         juce::URL("https://github.com/cuervo-blanco/DidiCompensate#readme").launchInDefaultBrowser();
     };
 
-    overviewHeaderLabel.setText("Overall Analysis", juce::dontSendNotification);
+    overviewHeaderLabel.setText({}, juce::dontSendNotification);
     configureLabel(overviewHeaderLabel, sectionHeaderFontHeight, true);
+    overviewHeaderLabel.setVisible(false);
 
     statusTitleLabel.setText("Status", juce::dontSendNotification);
     configureLabel(statusTitleLabel, fieldLabelFontHeight, true);
@@ -777,11 +1313,23 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     configureValueLabel(addedDelayValueLabel, 19.0f);
     addedDelayValueLabel.setJustificationType(juce::Justification::topLeft);
     addedDelayValueLabel.setMinimumHorizontalScale(0.8f);
+    addedDelayTitleLabel.setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    addedDelayValueLabel.setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    addedDelayTitleLabel.setInterceptsMouseClicks(true, false);
+    addedDelayValueLabel.setInterceptsMouseClicks(true, false);
+    addedDelayTitleLabel.addMouseListener(this, false);
+    addedDelayValueLabel.addMouseListener(this, false);
 
     outputSkewTitleLabel.setText("Output skew", juce::dontSendNotification);
     configureLabel(outputSkewTitleLabel, fieldLabelFontHeight, true);
     configureValueLabel(outputSkewValueLabel, 14.0f);
     outputSkewValueLabel.setMinimumHorizontalScale(0.8f);
+    outputSkewTitleLabel.setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    outputSkewValueLabel.setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    outputSkewTitleLabel.setInterceptsMouseClicks(true, false);
+    outputSkewValueLabel.setInterceptsMouseClicks(true, false);
+    outputSkewTitleLabel.addMouseListener(this, false);
+    outputSkewValueLabel.addMouseListener(this, false);
 
     analysisStateTitleLabel.setText("Phase Assist", juce::dontSendNotification);
     configureLabel(analysisStateTitleLabel, fieldLabelFontHeight, true);
@@ -802,33 +1350,48 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     configureLabel(weakestPathTitleLabel, fieldLabelFontHeight, true);
     configureValueLabel(weakestPathValueLabel, 15.0f);
     weakestPathValueLabel.setMinimumHorizontalScale(0.72f);
+    configureValueLabel(weakestPathDetailLabel, 12.5f);
+    weakestPathDetailLabel.setMinimumHorizontalScale(0.72f);
 
     correlationTitleLabel.setText("Overall correlation (post)", juce::dontSendNotification);
     configureLabel(correlationTitleLabel, fieldLabelFontHeight, true);
     configureValueLabel(correlationValueLabel, 15.0f);
     correlationValueLabel.setJustificationType(juce::Justification::centredRight);
 
+    auto& controlsContainer = *controlsViewportContent;
     addAndMakeVisible(titleLabel);
     addAndMakeVisible(subtitleLabel);
     addAndMakeVisible(statusLabel);
-    addAndMakeVisible(presetHeaderLabel);
     addAndMakeVisible(presetBox);
     addAndMakeVisible(presetPreviousButton);
     addAndMakeVisible(presetNextButton);
-    addAndMakeVisible(controlsHeaderLabel);
-    addAndMakeVisible(referenceChannelLabel);
-    addAndMakeVisible(phaseAssistLabel);
-    addAndMakeVisible(adaptiveFirModeLabel);
-    addAndMakeVisible(analysisThresholdLabel);
-    addAndMakeVisible(minimumConfidenceLabel);
-    addAndMakeVisible(adaptiveFirMixLabel);
-    addAndMakeVisible(adaptiveFirIntensityLabel);
-    addAndMakeVisible(maxRangeLabel);
-    addAndMakeVisible(maxRangeValueLabel);
-    addAndMakeVisible(helpHeaderLabel);
-    addAndMakeVisible(helpValueLabel);
-    addAndMakeVisible(openUserGuideButton);
-    addAndMakeVisible(overviewHeaderLabel);
+    controlsContainer.addAndMakeVisible(controlsHeaderLabel);
+    controlsContainer.addAndMakeVisible(compensationToggle);
+    controlsContainer.addAndMakeVisible(referenceChannelLabel);
+    controlsContainer.addAndMakeVisible(referenceChannelBox);
+    controlsContainer.addAndMakeVisible(phaseAssistLabel);
+    controlsContainer.addAndMakeVisible(phaseAssistBox);
+    controlsContainer.addAndMakeVisible(adaptiveFirModeLabel);
+    controlsContainer.addAndMakeVisible(adaptiveFirModeBox);
+    controlsContainer.addAndMakeVisible(analysisWindowLabel);
+    controlsContainer.addAndMakeVisible(analysisWindowBox);
+    controlsContainer.addAndMakeVisible(adaptiveFirTapsLabel);
+    controlsContainer.addAndMakeVisible(adaptiveFirTapsBox);
+    controlsContainer.addAndMakeVisible(framesPerSecondLabel);
+    controlsContainer.addAndMakeVisible(framesPerSecondBox);
+    controlsContainer.addAndMakeVisible(analysisThresholdLabel);
+    controlsContainer.addAndMakeVisible(analysisThresholdSlider);
+    controlsContainer.addAndMakeVisible(minimumConfidenceLabel);
+    controlsContainer.addAndMakeVisible(minimumConfidenceSlider);
+    controlsContainer.addAndMakeVisible(adaptiveFirMixLabel);
+    controlsContainer.addAndMakeVisible(adaptiveFirMixSlider);
+    controlsContainer.addAndMakeVisible(adaptiveFirIntensityLabel);
+    controlsContainer.addAndMakeVisible(adaptiveFirIntensitySlider);
+    controlsContainer.addAndMakeVisible(maxRangeLabel);
+    controlsContainer.addAndMakeVisible(maxRangeValueLabel);
+    controlsContainer.addAndMakeVisible(helpHeaderLabel);
+    controlsContainer.addAndMakeVisible(helpValueLabel);
+    controlsContainer.addAndMakeVisible(openUserGuideButton);
     addAndMakeVisible(statusTitleLabel);
     addAndMakeVisible(addedDelayTitleLabel);
     addAndMakeVisible(addedDelayValueLabel);
@@ -842,19 +1405,9 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addAndMakeVisible(polarityStateValueLabel);
     addAndMakeVisible(weakestPathTitleLabel);
     addAndMakeVisible(weakestPathValueLabel);
+    addAndMakeVisible(weakestPathDetailLabel);
     addAndMakeVisible(correlationTitleLabel);
     addAndMakeVisible(correlationValueLabel);
-    addAndMakeVisible(analysisWindowLabel);
-    addAndMakeVisible(analysisWindowBox);
-    addAndMakeVisible(adaptiveFirTapsLabel);
-    addAndMakeVisible(adaptiveFirTapsBox);
-    addAndMakeVisible(framesPerSecondLabel);
-    addAndMakeVisible(framesPerSecondBox);
-    addAndMakeVisible(analysisThresholdSlider);
-    addAndMakeVisible(minimumConfidenceSlider);
-    addAndMakeVisible(minimumConfidenceGuideLabel);
-    addAndMakeVisible(adaptiveFirMixSlider);
-    addAndMakeVisible(adaptiveFirIntensitySlider);
 
     currentHelpText = getDefaultHelpText();
     helpValueLabel.setText(currentHelpText, juce::dontSendNotification);
@@ -899,13 +1452,14 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         confidenceValueLabels[static_cast<size_t>(channel)].setMinimumHorizontalScale(0.75f);
         polarityValueLabels[static_cast<size_t>(channel)].setMinimumHorizontalScale(0.75f);
         channelCorrelationValueLabels[static_cast<size_t>(channel)].setMinimumHorizontalScale(0.75f);
-        channelGainLabels[static_cast<size_t>(channel)].setText("Gain", juce::dontSendNotification);
+        channelGainLabels[static_cast<size_t>(channel)].setText({}, juce::dontSendNotification);
         configureLabel(channelGainLabels[static_cast<size_t>(channel)], channelGainLabelFontHeight, true);
         channelGainLabels[static_cast<size_t>(channel)].setJustificationType(juce::Justification::centred);
+        channelGainLabels[static_cast<size_t>(channel)].setVisible(false);
         auto& channelGainSlider = channelGainSliders[static_cast<size_t>(channel)];
         channelGainSlider.setComponentID("channel-gain-" + juce::String(channel + 1));
         channelGainSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-        channelGainSlider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 72, 18);
+        channelGainSlider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 54, 16);
         channelGainSlider.setTextValueSuffix(" dB");
         channelGainSlider.setDoubleClickReturnValue(true, 0.0);
         channelGainSlider.setMouseDragSensitivity(240);
@@ -913,12 +1467,12 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         channelGainSlider.setScrollWheelEnabled(false);
         channelGainSlider.setRotaryParameters(
             juce::MathConstants<float>::pi * 1.15f, juce::MathConstants<float>::pi * 2.85f, true);
-        channelGainSlider.setColour(juce::Slider::thumbColourId, textPrimaryColour());
-        channelGainSlider.setColour(juce::Slider::rotarySliderFillColourId, accentTealColour());
-        channelGainSlider.setColour(juce::Slider::rotarySliderOutlineColourId, controlOutlineColour());
+        channelGainSlider.setColour(juce::Slider::thumbColourId, knobPointerColour());
+        channelGainSlider.setColour(juce::Slider::rotarySliderFillColourId, knobActiveArcColour());
+        channelGainSlider.setColour(juce::Slider::rotarySliderOutlineColourId, knobInactiveArcColour());
         channelGainSlider.setColour(juce::Slider::textBoxTextColourId, textPrimaryColour());
-        channelGainSlider.setColour(juce::Slider::textBoxBackgroundColourId, panelBackgroundColour());
-        channelGainSlider.setColour(juce::Slider::textBoxOutlineColourId, controlOutlineColour());
+        channelGainSlider.setColour(juce::Slider::textBoxBackgroundColourId, fieldBackgroundColour());
+        channelGainSlider.setColour(juce::Slider::textBoxOutlineColourId, fieldBorderColour());
         channelGainSlider.textFromValueFunction = [](double value) {
             const auto prefix = value > 0.0 ? "+" : "";
             return prefix + juce::String(value, 1) + " dB";
@@ -928,12 +1482,13 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         };
         channelCorrelationColours[static_cast<size_t>(channel)] = accentNeutralColour();
         channelAlignmentButtons[static_cast<size_t>(channel)].setButtonText("Align");
+        channelAlignmentButtons[static_cast<size_t>(channel)].setComponentID("channel-align-switch");
         channelAlignmentButtons[static_cast<size_t>(channel)].setColour(juce::ToggleButton::textColourId,
                                                                         textPrimaryColour());
         channelAlignmentButtons[static_cast<size_t>(channel)].setColour(juce::ToggleButton::tickDisabledColourId,
                                                                         accentTealColour());
         channelAlignmentButtons[static_cast<size_t>(channel)].setColour(juce::ToggleButton::tickColourId,
-                                                                        accentGreenColour());
+                                                                        accentTealColour());
         channelAlignmentButtons[static_cast<size_t>(channel)].onClick = [this, channel] {
             const auto enabled = channelAlignmentButtons[static_cast<size_t>(channel)].getToggleState();
             const auto inputChannelCount = processorRef.getUiState().inputChannelCount.load(std::memory_order_relaxed);
@@ -967,29 +1522,24 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
             juce::String(juce::CharPointer_UTF8("\xcf\x86")));
         polarityInvertButtons[static_cast<size_t>(channel)].setClickingTogglesState(true);
         polarityInvertButtons[static_cast<size_t>(channel)].setColour(juce::TextButton::buttonColourId,
-                                                                      controlBackgroundColour());
+                                                                      buttonBackgroundColour());
         polarityInvertButtons[static_cast<size_t>(channel)].setColour(juce::TextButton::buttonOnColourId,
-                                                                      accentTealColour());
+                                                                      buttonActiveBackgroundColour());
         polarityInvertButtons[static_cast<size_t>(channel)].setColour(juce::TextButton::textColourOffId,
                                                                       textPrimaryColour());
         polarityInvertButtons[static_cast<size_t>(channel)].setColour(juce::TextButton::textColourOnId,
-                                                                      appBackgroundColour());
+                                                                      buttonActiveTextColour());
 
-        inputLevelBars[static_cast<size_t>(channel)] = std::make_unique<VerticalMeterComponent>(
-            inputLevelProgress[static_cast<size_t>(channel)], accentGreenColour());
-        outputLevelBars[static_cast<size_t>(channel)] = std::make_unique<VerticalMeterComponent>(
-            outputLevelProgress[static_cast<size_t>(channel)], accentTealColour());
+        inputLevelBars[static_cast<size_t>(channel)] =
+            std::make_unique<VerticalMeterComponent>(inputLevelProgress[static_cast<size_t>(channel)],
+                                                     VerticalMeterComponent::Style::audioLevel,
+                                                     &inputClipIndicators[static_cast<size_t>(channel)]);
+        outputLevelBars[static_cast<size_t>(channel)] =
+            std::make_unique<VerticalMeterComponent>(outputLevelProgress[static_cast<size_t>(channel)],
+                                                     VerticalMeterComponent::Style::audioLevel,
+                                                     &outputClipIndicators[static_cast<size_t>(channel)]);
         confidenceBars[static_cast<size_t>(channel)] = std::make_unique<VerticalMeterComponent>(
-            confidenceProgress[static_cast<size_t>(channel)], accentGreenColour());
-        delayBars[static_cast<size_t>(channel)] =
-            std::make_unique<juce::ProgressBar>(delayProgress[static_cast<size_t>(channel)]);
-
-        delayBars[static_cast<size_t>(channel)]->setPercentageDisplay(false);
-
-        delayBars[static_cast<size_t>(channel)]->setColour(juce::ProgressBar::foregroundColourId, accentTealColour());
-
-        delayBars[static_cast<size_t>(channel)]->setColour(juce::ProgressBar::backgroundColourId,
-                                                           controlBackgroundColour());
+            confidenceProgress[static_cast<size_t>(channel)], VerticalMeterComponent::Style::confidence);
 
         channelContainer.addAndMakeVisible(*inputLevelBars[static_cast<size_t>(channel)]);
         channelContainer.addAndMakeVisible(*outputLevelBars[static_cast<size_t>(channel)]);
@@ -1006,7 +1556,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         channelContainer.addAndMakeVisible(confidenceValueLabels[static_cast<size_t>(channel)]);
         channelContainer.addAndMakeVisible(polarityValueLabels[static_cast<size_t>(channel)]);
         channelContainer.addAndMakeVisible(channelCorrelationValueLabels[static_cast<size_t>(channel)]);
-        channelContainer.addAndMakeVisible(channelGainLabels[static_cast<size_t>(channel)]);
         channelContainer.addAndMakeVisible(channelGainSliders[static_cast<size_t>(channel)]);
         channelContainer.addAndMakeVisible(channelAlignmentButtons[static_cast<size_t>(channel)]);
         channelContainer.addAndMakeVisible(polarityInvertButtons[static_cast<size_t>(channel)]);
@@ -1032,7 +1581,6 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
         registerHelpText(*inputLevelBars[static_cast<size_t>(channel)], "help.channel.input");
         registerHelpText(*outputLevelBars[static_cast<size_t>(channel)], "help.channel.outputBar");
         registerHelpText(*confidenceBars[static_cast<size_t>(channel)], "help.channel.confidence");
-        registerHelpText(channelGainLabels[static_cast<size_t>(channel)], "help.channel.gain");
         registerHelpText(channelGainSliders[static_cast<size_t>(channel)], "help.channel.gain");
         registerHelpText(polarityValueLabels[static_cast<size_t>(channel)], "help.channel.polarity");
         registerHelpText(channelCorrelationValueLabels[static_cast<size_t>(channel)], "help.channel.correlation");
@@ -1044,7 +1592,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     };
 
     addSharedHelp("help.compensation", compensationToggle, statusLabel);
-    addSharedHelp("help.default", presetHeaderLabel, presetBox, presetPreviousButton, presetNextButton);
+    addSharedHelp("help.default", presetBox, presetPreviousButton, presetNextButton);
     addSharedHelp("help.phaseAssist.status", analysisStateTitleLabel, analysisStateValueLabel);
     addSharedHelp("help.phaseAssist", phaseAssistLabel, phaseAssistBox);
     addSharedHelp("help.referenceChannel", referenceChannelLabel, referenceChannelBox);
@@ -1053,7 +1601,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addSharedHelp("help.adaptiveFir.taps", adaptiveFirTapsLabel, adaptiveFirTapsBox);
     addSharedHelp("help.frameRate", framesPerSecondLabel, framesPerSecondBox);
     addSharedHelp("help.threshold", analysisThresholdLabel, analysisThresholdSlider);
-    addSharedHelp("help.confidenceFloor", minimumConfidenceLabel, minimumConfidenceSlider, minimumConfidenceGuideLabel);
+    addSharedHelp("help.confidenceFloor", minimumConfidenceLabel, minimumConfidenceSlider);
     addSharedHelp("help.adaptiveFir.mix", adaptiveFirMixLabel, adaptiveFirMixSlider);
     addSharedHelp("help.adaptiveFir.intensity", adaptiveFirIntensityLabel, adaptiveFirIntensitySlider);
     addSharedHelp("help.range", maxRangeLabel, maxRangeValueLabel);
@@ -1063,8 +1611,15 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     addSharedHelp("help.outputSkew", outputSkewTitleLabel, outputSkewValueLabel);
     addSharedHelp("help.adaptiveFir.status", sampleRateTitleLabel, sampleRateValueLabel);
     addSharedHelp("help.correlationSummary", weakestPathTitleLabel, weakestPathValueLabel);
+    addSharedHelp("help.correlationSummary", weakestPathDetailLabel);
     addSharedHelp("help.correlationSummary", correlationTitleLabel, correlationValueLabel);
-    addSharedHelp("help.overview", overviewHeaderLabel);
+    addSharedHelp("help.overview",
+                  statusTitleLabel,
+                  addedDelayTitleLabel,
+                  outputSkewTitleLabel,
+                  polarityStateTitleLabel,
+                  weakestPathTitleLabel,
+                  correlationTitleLabel);
 
     compensationAttachment = std::make_unique<ButtonAttachment>(parameters, "compensationEnabled", compensationToggle);
     referenceChannelAttachment =
@@ -1097,9 +1652,14 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 
 AudioPluginAudioProcessorEditor::~AudioPluginAudioProcessorEditor()
 {
+    if(controlsViewportContent != nullptr) {
+        controlsViewportContent->removeMouseListener(this);
+    }
     if(channelViewportContent != nullptr) {
         channelViewportContent->removeMouseListener(this);
     }
+
+    setLookAndFeel(nullptr);
 }
 
 void AudioPluginAudioProcessorEditor::refreshPresetChoices()
@@ -1356,10 +1916,10 @@ void AudioPluginAudioProcessorEditor::applyTranslations()
 {
     titleLabel.setText("DidiCompensate", juce::dontSendNotification);
     subtitleLabel.setText(TRANS("GCC-PHAT multichannel alignment dashboard"), juce::dontSendNotification);
-    presetHeaderLabel.setText(TRANS("Presets"), juce::dontSendNotification);
+    presetHeaderLabel.setText({}, juce::dontSendNotification);
     presetBox.setTextWhenNothingSelected(TRANS("Default"));
     refreshPresetChoices();
-    controlsHeaderLabel.setText(TRANS("Analysis Settings"), juce::dontSendNotification);
+    controlsHeaderLabel.setText(TRANS("Analysis"), juce::dontSendNotification);
     compensationToggle.setButtonText(TRANS("Enable compensation"));
     referenceChannelLabel.setText(TRANS("Reference channel"), juce::dontSendNotification);
     phaseAssistLabel.setText(TRANS("Phase assist"), juce::dontSendNotification);
@@ -1369,13 +1929,13 @@ void AudioPluginAudioProcessorEditor::applyTranslations()
     framesPerSecondLabel.setText(TRANS("Frame rate"), juce::dontSendNotification);
     analysisThresholdLabel.setText(TRANS("Signal threshold"), juce::dontSendNotification);
     minimumConfidenceLabel.setText(TRANS("Confidence floor"), juce::dontSendNotification);
-    minimumConfidenceGuideLabel.setText(TRANS("Reacts sooner  <->  Waits longer"), juce::dontSendNotification);
+    minimumConfidenceGuideLabel.setText({}, juce::dontSendNotification);
     adaptiveFirMixLabel.setText(TRANS("Adaptive mix"), juce::dontSendNotification);
     adaptiveFirIntensityLabel.setText(TRANS("Adaptive strength"), juce::dontSendNotification);
     maxRangeLabel.setText(TRANS("Compensation range"), juce::dontSendNotification);
     helpHeaderLabel.setText(TRANS("Quick guide"), juce::dontSendNotification);
     openUserGuideButton.setButtonText(TRANS("Open user guide"));
-    overviewHeaderLabel.setText(TRANS("Overall Analysis"), juce::dontSendNotification);
+    overviewHeaderLabel.setText({}, juce::dontSendNotification);
     statusTitleLabel.setText(TRANS("Status"), juce::dontSendNotification);
     addedDelayTitleLabel.setText(TRANS("Added delay"), juce::dontSendNotification);
     outputSkewTitleLabel.setText(TRANS("Output skew"), juce::dontSendNotification);
@@ -1408,7 +1968,7 @@ void AudioPluginAudioProcessorEditor::applyTranslations()
 
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
         channelAlignmentButtons[static_cast<size_t>(channel)].setButtonText(TRANS("Align"));
-        channelGainLabels[static_cast<size_t>(channel)].setText(TRANS("Gain"), juce::dontSendNotification);
+        channelGainLabels[static_cast<size_t>(channel)].setText({}, juce::dontSendNotification);
         channelTitleLabels[static_cast<size_t>(channel)].setText(processorRef.getChannelDisplayName(channel),
                                                                  juce::dontSendNotification);
     }
@@ -1463,7 +2023,7 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
     drawDashboardCard(g, channelSectionBounds);
     drawDashboardCard(g, channelTableHeaderBounds);
 
-    g.setColour(controlOutlineColour().withAlpha(0.36f));
+    g.setColour(controlOutlineColour().withAlpha(0.30f));
     g.drawLine(static_cast<float>(controlsCardBounds.getRight()),
                static_cast<float>(headerBounds.getBottom()),
                static_cast<float>(controlsCardBounds.getRight()),
@@ -1480,7 +2040,7 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
                static_cast<float>(headerBounds.getBottom()),
                1.0f);
 
-    g.setColour(accentTealColour().darker(0.45f));
+    g.setColour(raisedSectionColour());
     g.fillRect(logoBounds);
     g.setColour(controlOutlineColour().withAlpha(0.55f));
     g.drawRect(logoBounds, 1);
@@ -1488,35 +2048,50 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
     g.setFont(24.0f);
     g.drawText("DC", logoBounds, juce::Justification::centred, false);
 
-    g.setColour(controlOutlineColour().withAlpha(0.32f));
-    g.drawRect(presetAreaBounds, 1);
-
-    g.setColour(controlOutlineColour().withAlpha(0.32f));
-    for(const auto& bounds : overviewTopMetricBounds) {
-        if(! bounds.isEmpty()) {
-            g.drawRect(bounds, 1);
-        }
+    g.setColour(controlOutlineColour().withAlpha(0.22f));
+    for(size_t index = 1; index < overviewTopMetricBounds.size(); ++index) {
+        const auto x = static_cast<float>(overviewTopMetricBounds[index].getX());
+        g.drawLine(x,
+                   static_cast<float>(overviewTopMetricBounds[index].getY()),
+                   x,
+                   static_cast<float>(overviewTopMetricBounds[index].getBottom()),
+                   1.0f);
     }
-    for(const auto& bounds : overviewStageBounds) {
-        if(! bounds.isEmpty()) {
-            g.drawRect(bounds, 1);
-        }
+    for(size_t index = 1; index < overviewStageBounds.size(); ++index) {
+        const auto x = static_cast<float>(overviewStageBounds[index].getX());
+        g.drawLine(x,
+                   static_cast<float>(overviewStageBounds[index].getY()),
+                   x,
+                   static_cast<float>(overviewStageBounds[index].getBottom()),
+                   1.0f);
     }
-
     const auto statusBounds = statusLabel.getBounds().toFloat();
     if(statusBounds.getWidth() > 0.0f && statusBounds.getHeight() > 0.0f) {
-        g.setColour(statusColour.withAlpha(0.22f));
-        g.fillRect(statusBounds);
-        g.setColour(statusColour.withAlpha(0.9f));
-        g.drawRect(statusBounds, 1.0f);
+        const auto circleDiameter = std::min(10.0f, statusBounds.getHeight() - 4.0f);
+        const auto circleY = statusBounds.getCentreY() - (circleDiameter * 0.5f);
+        const auto circleX = statusBounds.getX() - circleDiameter - 6.0f;
+        g.setColour(statusColour);
+        g.fillEllipse(circleX, circleY, circleDiameter, circleDiameter);
     }
 
+    drawStageComparisonReadout(g,
+                               analysisStateValueLabel.getBounds(),
+                               displayedPhaseAssistBeforeCorrelation,
+                               displayedPhaseAssistAfterCorrelation,
+                               phaseAssistComparisonAvailable,
+                               accentGreenColour());
     drawComparisonLane(g,
                        phaseAssistComparisonBounds,
                        smoothedPhaseAssistBeforeCorrelation,
                        smoothedPhaseAssistAfterCorrelation,
                        phaseAssistComparisonAvailable,
                        accentGreenColour());
+    drawStageComparisonReadout(g,
+                               sampleRateValueLabel.getBounds(),
+                               displayedAdaptiveFirBeforeCorrelation,
+                               displayedAdaptiveFirAfterCorrelation,
+                               adaptiveFirComparisonAvailable,
+                               accentTealColour());
     drawComparisonLane(g,
                        adaptiveFirComparisonBounds,
                        smoothedAdaptiveFirBeforeCorrelation,
@@ -1551,56 +2126,10 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
 
     if(! correlationMeterBounds.isEmpty()) {
         auto meterBounds = correlationMeterBounds.reduced(6, 0);
-        const auto trackBounds = meterBounds.removeFromTop(24).toFloat();
+        const auto trackBounds = meterBounds.removeFromTop(24);
         const auto labelBounds = meterBounds;
-        const auto centerX = trackBounds.getCentreX();
-        const auto indicatorX = correlationEstimateAvailable
-                                    ? juce::jmap(juce::jlimit(-1.0f, 1.0f, smoothedCorrelationDisplay),
-                                                 -1.0f,
-                                                 1.0f,
-                                                 trackBounds.getX(),
-                                                 trackBounds.getRight())
-                                    : centerX;
-
-        if(trackBounds.getWidth() > 0.0f && trackBounds.getHeight() > 0.0f) {
-            g.setColour(controlBackgroundColour());
-            fillRoundedRectangleSafe(g, trackBounds, trackBounds.getHeight() * 0.5f);
-
-            g.setColour(controlOutlineColour().withAlpha(0.42f));
-            drawRoundedRectangleSafe(g, trackBounds.reduced(0.5f), trackBounds.getHeight() * 0.5f, 1.0f);
-        }
-
-        g.setColour(textSecondaryColour().withAlpha(0.4f));
-        g.drawLine(centerX, trackBounds.getY() - 1.0f, centerX, trackBounds.getBottom() + 1.0f, 1.5f);
-
-        if(correlationEstimateAvailable) {
-            auto fillBounds = trackBounds.reduced(1.0f, 4.0f);
-            if(indicatorX >= centerX) {
-                fillBounds.setLeft(centerX);
-                fillBounds.setRight(indicatorX);
-            } else {
-                fillBounds.setLeft(indicatorX);
-                fillBounds.setRight(centerX);
-            }
-
-            if(fillBounds.getWidth() > 0.75f && fillBounds.getHeight() > 0.0f) {
-                g.setColour(correlationMeterColour.withAlpha(0.32f));
-                fillRoundedRectangleSafe(g, fillBounds, fillBounds.getHeight() * 0.5f);
-            }
-        }
-
-        const auto indicatorRadius = 7.0f;
-        const auto indicatorY = trackBounds.getCentreY();
-        const auto indicatorColour = correlationEstimateAvailable ? correlationMeterColour : accentNeutralColour();
-        g.setColour(indicatorColour);
-        g.fillEllipse(
-            indicatorX - indicatorRadius, indicatorY - indicatorRadius, indicatorRadius * 2.0f, indicatorRadius * 2.0f);
-        g.setColour(textPrimaryColour().withAlpha(0.82f));
-        g.drawEllipse(indicatorX - indicatorRadius,
-                      indicatorY - indicatorRadius,
-                      indicatorRadius * 2.0f,
-                      indicatorRadius * 2.0f,
-                      1.2f);
+        drawCorrelationMeter(
+            g, trackBounds, smoothedCorrelationDisplay, correlationEstimateAvailable, textPrimaryColour());
 
         g.setColour(textSecondaryColour());
         g.setFont(12.0f);
@@ -1621,7 +2150,7 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
 
     static constexpr std::array<const char*, 11> channelHeaders {"",
                                                                  "Channel",
-                                                                 "",
+                                                                 "Gain (post)",
                                                                  "Lag / Status",
                                                                  "Target Comp.",
                                                                  "Applied Comp.",
@@ -1639,31 +2168,72 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
             continue;
         }
 
-        g.drawText(juce::translate(channelHeaders[index]),
-                   headerCell,
-                   index >= 3 ? juce::Justification::centred : juce::Justification::centredLeft,
-                   false);
+        const auto justification = index == 1 ? juce::Justification::centredLeft : juce::Justification::centred;
+        g.drawText(juce::translate(channelHeaders[index]), headerCell, justification, false);
     }
 }
 
 void AudioPluginAudioProcessorEditor::paintChannelArea(juce::Graphics& g)
 {
+    static const std::array<juce::String, 4> levelScaleLabels {
+        juce::String("0"), juce::String("-24"), juce::String("-48"), juce::String("-96")};
+    static const std::array<juce::String, 3> confidenceScaleLabels {
+        juce::String("100"), juce::String("50"), juce::String("0")};
+
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
         if(channelCardBounds[static_cast<size_t>(channel)].isEmpty()) {
             continue;
         }
 
         auto rowBounds = channelCardBounds[static_cast<size_t>(channel)];
-        g.setColour(channel % 2 == 0 ? rowBackgroundColour() : rowAlternateBackgroundColour());
+        g.setColour(appBackgroundColour());
         g.fillRect(rowBounds);
-        g.setColour(controlOutlineColour().withAlpha(0.32f));
-        g.drawRect(rowBounds, 1);
+        g.setColour(controlOutlineColour().withAlpha(0.20f));
+        g.drawLine(static_cast<float>(rowBounds.getX()),
+                   static_cast<float>(rowBounds.getBottom() - 1),
+                   static_cast<float>(rowBounds.getRight()),
+                   static_cast<float>(rowBounds.getBottom() - 1),
+                   1.0f);
+
+        auto separatorBounds = channelCardBounds[static_cast<size_t>(channel)].reduced(8, 10);
+        auto separatorColumns = splitHorizontalByWeights(separatorBounds, channelColumnWeights);
+        g.setColour(controlOutlineColour().withAlpha(0.20f));
+        for(size_t index = 1; index < separatorColumns.size(); ++index) {
+            if(index == 1) {
+                continue;
+            }
+            const auto x = static_cast<float>(separatorColumns[index].getX());
+            g.drawLine(x,
+                       static_cast<float>(separatorBounds.getY() + 6),
+                       x,
+                       static_cast<float>(separatorBounds.getBottom() - 6),
+                       1.0f);
+        }
 
         drawCorrelationMeter(g,
                              channelCorrelationMeterBounds[static_cast<size_t>(channel)],
                              smoothedChannelCorrelations[static_cast<size_t>(channel)],
                              channelCorrelationAvailable[static_cast<size_t>(channel)],
                              channelCorrelationColours[static_cast<size_t>(channel)]);
+
+        const auto drawMeterScale =
+            [&](size_t columnIndex, juce::Component* meterComponent, const auto& labels, juce::Colour colour) {
+                if(meterComponent == nullptr) {
+                    return;
+                }
+
+                auto scaleBounds = separatorColumns[columnIndex].reduced(4, 6);
+                scaleBounds.removeFromTop(22);
+                scaleBounds.setY(meterComponent->getY());
+                scaleBounds.setHeight(meterComponent->getHeight());
+                scaleBounds.setRight(meterComponent->getX() - 4);
+                drawVerticalScaleLabels(g, scaleBounds, labels, colour.withAlpha(0.86f));
+            };
+
+        drawMeterScale(6, inputLevelBars[static_cast<size_t>(channel)].get(), levelScaleLabels, textSecondaryColour());
+        drawMeterScale(7, outputLevelBars[static_cast<size_t>(channel)].get(), levelScaleLabels, textSecondaryColour());
+        drawMeterScale(
+            8, confidenceBars[static_cast<size_t>(channel)].get(), confidenceScaleLabels, textSecondaryColour());
     }
 }
 
@@ -1671,8 +2241,8 @@ void AudioPluginAudioProcessorEditor::resized()
 {
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
         if(inputLevelBars[static_cast<size_t>(channel)] == nullptr
-           || confidenceBars[static_cast<size_t>(channel)] == nullptr
-           || delayBars[static_cast<size_t>(channel)] == nullptr) {
+           || outputLevelBars[static_cast<size_t>(channel)] == nullptr
+           || confidenceBars[static_cast<size_t>(channel)] == nullptr) {
             return;
         }
     }
@@ -1693,6 +2263,7 @@ void AudioPluginAudioProcessorEditor::resized()
     overviewCardBounds = bounds.removeFromTop(236);
     channelSectionBounds = bounds;
     channelTableHeaderBounds = channelSectionBounds.removeFromTop(34);
+    controlsViewport.setBounds(controlsCardBounds.reduced(14, 12));
     channelViewport.setBounds(channelSectionBounds);
 
     auto headerArea = headerBounds.reduced(16, 12);
@@ -1705,9 +2276,8 @@ void AudioPluginAudioProcessorEditor::resized()
 
     presetAreaBounds = headerArea;
     auto presetInner = presetAreaBounds.reduced(0, 4);
-    presetHeaderLabel.setBounds(presetInner.removeFromTop(14));
-    presetInner.removeFromTop(8);
-    auto presetRow = presetInner.removeFromTop(28).removeFromRight(298);
+    presetHeaderLabel.setBounds({});
+    auto presetRow = juce::Rectangle<int>(presetInner.getRight() - 298, presetInner.getCentreY() - 14, 298, 28);
     presetNextButton.setBounds(presetRow.removeFromRight(28));
     presetRow.removeFromRight(6);
     presetPreviousButton.setBounds(presetRow.removeFromRight(28));
@@ -1723,51 +2293,56 @@ void AudioPluginAudioProcessorEditor::resized()
         meterBounds = {};
     }
 
-    auto controlsBounds = controlsCardBounds.reduced(16, 14);
+    const auto controlsViewportWidth =
+        std::max(1, controlsViewport.getWidth() - controlsViewport.getScrollBarThickness() - 2);
+    auto controlsBounds = juce::Rectangle<int>(0, 0, controlsViewportWidth, 700).reduced(4, 2);
     const auto layoutStackedRow = [&controlsBounds](juce::Label& label, juce::Component& component, int controlHeight) {
-        auto row = controlsBounds.removeFromTop(44);
+        auto row = controlsBounds.removeFromTop(42);
         label.setBounds(row.removeFromTop(16));
         row.removeFromTop(4);
         component.setBounds(row.removeFromTop(controlHeight));
-        controlsBounds.removeFromTop(6);
+        controlsBounds.removeFromTop(4);
     };
     const auto layoutInlineRow =
-        [&controlsBounds](juce::Label& label, juce::Component& component, int controlWidth, int rowHeight = 48) {
+        [&controlsBounds](juce::Label& label, juce::Component& component, int controlWidth, int rowHeight = 46) {
             auto row = controlsBounds.removeFromTop(rowHeight);
             auto controlBounds = row.removeFromRight(std::min(controlWidth, row.getWidth()));
-            row.removeFromRight(10);
+            row.removeFromRight(8);
             label.setBounds(row);
             component.setBounds(controlBounds);
             controlsBounds.removeFromTop(4);
         };
 
     controlsHeaderLabel.setBounds(controlsBounds.removeFromTop(26));
-    controlsBounds.removeFromTop(10);
+    controlsBounds.removeFromTop(8);
     compensationToggle.setBounds(controlsBounds.removeFromTop(24));
-    controlsBounds.removeFromTop(10);
+    controlsBounds.removeFromTop(8);
     layoutStackedRow(referenceChannelLabel, referenceChannelBox, 28);
     layoutStackedRow(analysisWindowLabel, analysisWindowBox, 28);
     layoutStackedRow(maxRangeLabel, maxRangeValueLabel, 26);
-    layoutInlineRow(analysisThresholdLabel, analysisThresholdSlider, 182, 50);
-    layoutInlineRow(minimumConfidenceLabel, minimumConfidenceSlider, 182, 50);
-    minimumConfidenceGuideLabel.setBounds(controlsBounds.removeFromTop(14));
-    controlsBounds.removeFromTop(6);
+    layoutInlineRow(analysisThresholdLabel, analysisThresholdSlider, 182, 46);
+    layoutInlineRow(minimumConfidenceLabel, minimumConfidenceSlider, 182, 46);
+    minimumConfidenceGuideLabel.setBounds({});
     layoutInlineRow(framesPerSecondLabel, framesPerSecondBox, 168, 28);
     layoutInlineRow(phaseAssistLabel, phaseAssistBox, 168, 28);
     layoutInlineRow(adaptiveFirModeLabel, adaptiveFirModeBox, 168, 28);
     layoutInlineRow(adaptiveFirTapsLabel, adaptiveFirTapsBox, 168, 28);
-    layoutInlineRow(adaptiveFirMixLabel, adaptiveFirMixSlider, 182, 50);
-    layoutInlineRow(adaptiveFirIntensityLabel, adaptiveFirIntensitySlider, 182, 50);
+    layoutInlineRow(adaptiveFirMixLabel, adaptiveFirMixSlider, 182, 46);
+    layoutInlineRow(adaptiveFirIntensityLabel, adaptiveFirIntensitySlider, 182, 46);
     controlsBounds.removeFromTop(4);
-    helpHeaderLabel.setBounds(controlsBounds.removeFromTop(18));
+    helpHeaderLabel.setBounds(controlsBounds.removeFromTop(16));
+    controlsBounds.removeFromTop(4);
+    helpValueLabel.setBounds(controlsBounds.removeFromTop(94));
     controlsBounds.removeFromTop(6);
-    auto guideButtonBounds = controlsBounds.removeFromBottom(30);
-    helpValueLabel.setBounds(controlsBounds);
-    openUserGuideButton.setBounds(guideButtonBounds);
+    openUserGuideButton.setBounds(controlsBounds.removeFromTop(30));
+
+    const auto controlsContentHeight = std::max(controlsViewport.getHeight(), openUserGuideButton.getBottom() + 8);
+    if(controlsViewportContent != nullptr) {
+        controlsViewportContent->setBounds(0, 0, controlsViewportWidth, controlsContentHeight);
+    }
 
     auto overviewBounds = overviewCardBounds.reduced(16, 14);
-    overviewHeaderLabel.setBounds(overviewBounds.removeFromTop(22));
-    overviewBounds.removeFromTop(10);
+    overviewHeaderLabel.setBounds({});
 
     auto metricsRowBounds = overviewBounds.removeFromTop(96);
     overviewTopMetricBounds = splitHorizontalByWeights(metricsRowBounds, std::array<int, 6> {14, 16, 14, 20, 15, 21});
@@ -1778,7 +2353,8 @@ void AudioPluginAudioProcessorEditor::resized()
         auto cell = overviewTopMetricBounds[0].reduced(10, 8);
         statusTitleLabel.setBounds(cell.removeFromTop(18));
         cell.removeFromTop(10);
-        statusLabel.setBounds(cell.removeFromTop(30));
+        auto statusTextBounds = cell.removeFromTop(24);
+        statusLabel.setBounds(statusTextBounds.withTrimmedLeft(18));
     }
     {
         auto cell = overviewTopMetricBounds[1].reduced(10, 8);
@@ -1802,7 +2378,9 @@ void AudioPluginAudioProcessorEditor::resized()
         auto cell = overviewTopMetricBounds[4].reduced(10, 8);
         weakestPathTitleLabel.setBounds(cell.removeFromTop(18));
         cell.removeFromTop(6);
-        weakestPathValueLabel.setBounds(cell);
+        weakestPathValueLabel.setBounds(cell.removeFromTop(20));
+        cell.removeFromTop(2);
+        weakestPathDetailLabel.setBounds(cell.removeFromTop(18));
     }
     {
         auto cell = overviewTopMetricBounds[5].reduced(10, 8);
@@ -1811,34 +2389,33 @@ void AudioPluginAudioProcessorEditor::resized()
         headerRow.removeFromRight(8);
         correlationTitleLabel.setBounds(headerRow);
         cell.removeFromTop(12);
-        correlationMeterBounds = cell.removeFromTop(24);
+        correlationMeterBounds = cell.removeFromTop(6);
     }
 
     {
         auto stage = overviewStageBounds[0].reduced(10, 8);
         analysisStateTitleLabel.setBounds(stage.removeFromTop(18));
         stage.removeFromTop(6);
-        analysisStateValueLabel.setBounds(stage.removeFromTop(36));
-        stage.removeFromTop(10);
-        phaseAssistComparisonBounds = stage.removeFromTop(20);
+        analysisStateValueLabel.setBounds(stage.removeFromTop(48));
+        stage.removeFromTop(6);
+        phaseAssistComparisonBounds = stage.removeFromTop(18);
     }
     {
         auto stage = overviewStageBounds[1].reduced(10, 8);
         sampleRateTitleLabel.setBounds(stage.removeFromTop(18));
         stage.removeFromTop(6);
-        sampleRateValueLabel.setBounds(stage.removeFromTop(36));
-        stage.removeFromTop(10);
-        adaptiveFirComparisonBounds = stage.removeFromTop(20);
+        sampleRateValueLabel.setBounds(stage.removeFromTop(48));
+        stage.removeFromTop(6);
+        adaptiveFirComparisonBounds = stage.removeFromTop(18);
         stage.removeFromTop(8);
         adaptiveFirTelemetryBounds = stage.removeFromTop(24);
     }
 
-    constexpr std::array<int, 11> channelColumnWeights {4, 22, 10, 18, 10, 10, 8, 8, 9, 7, 14};
     const auto channelHeaderInner = channelTableHeaderBounds.reduced(10, 6);
     channelHeaderColumnBounds = splitHorizontalByWeights(channelHeaderInner, channelColumnWeights);
 
-    constexpr int channelGap = 6;
-    constexpr int channelCardHeight = 114;
+    constexpr int channelGap = 0;
+    constexpr int channelCardHeight = 120;
     const auto channelViewportWidth =
         std::max(1, channelViewport.getWidth() - channelViewport.getScrollBarThickness() - 2);
     auto nextChannelY = 0;
@@ -1880,14 +2457,14 @@ void AudioPluginAudioProcessorEditor::resized()
         channelRoleLabels[static_cast<size_t>(channel)].setBounds(channelBounds.removeFromTop(16));
         channelBounds.removeFromTop(4);
         auto alignBounds = channelBounds.removeFromTop(20);
-        channelAlignmentButtons[static_cast<size_t>(channel)].setBounds(alignBounds.removeFromLeft(64));
+        channelAlignmentButtons[static_cast<size_t>(channel)].setBounds(
+            alignBounds.removeFromLeft(std::min(114, alignBounds.getWidth())));
 
         auto gainBounds = columns[2].reduced(2, 6);
-        channelGainLabels[static_cast<size_t>(channel)].setBounds(gainBounds.removeFromTop(14));
-        gainBounds.removeFromTop(4);
-        const auto gainKnobSize = std::min(gainBounds.getWidth(), gainBounds.getHeight());
+        channelGainLabels[static_cast<size_t>(channel)].setBounds({});
+        const auto gainKnobSize = std::min({gainBounds.getWidth(), gainBounds.getHeight() - 16, 46});
         channelGainSliders[static_cast<size_t>(channel)].setBounds(juce::Rectangle<int>(
-            gainBounds.getCentreX() - (gainKnobSize / 2), gainBounds.getY(), gainKnobSize, gainKnobSize));
+            gainBounds.getCentreX() - (gainKnobSize / 2), gainBounds.getY(), gainKnobSize, gainKnobSize + 16));
 
         lagValueLabels[static_cast<size_t>(channel)].setBounds(columns[3].reduced(6, 8));
         targetDelayValueLabels[static_cast<size_t>(channel)].setBounds(columns[4].reduced(6, 10));
@@ -1900,7 +2477,7 @@ void AudioPluginAudioProcessorEditor::resized()
         inputBounds.removeFromTop(6);
         const auto inputMeterWidth = std::min(channelMeterWidth, inputBounds.getWidth());
         inputLevelBars[static_cast<size_t>(channel)]->setBounds(
-            juce::Rectangle<int>(inputBounds.getCentreX() - (inputMeterWidth / 2),
+            juce::Rectangle<int>(inputBounds.getRight() - inputMeterWidth,
                                  inputBounds.getY(),
                                  inputMeterWidth,
                                  std::max(24, inputBounds.getHeight())));
@@ -1910,7 +2487,7 @@ void AudioPluginAudioProcessorEditor::resized()
         outputBounds.removeFromTop(6);
         const auto outputMeterWidth = std::min(channelMeterWidth, outputBounds.getWidth());
         outputLevelBars[static_cast<size_t>(channel)]->setBounds(
-            juce::Rectangle<int>(outputBounds.getCentreX() - (outputMeterWidth / 2),
+            juce::Rectangle<int>(outputBounds.getRight() - outputMeterWidth,
                                  outputBounds.getY(),
                                  outputMeterWidth,
                                  std::max(24, outputBounds.getHeight())));
@@ -1920,7 +2497,7 @@ void AudioPluginAudioProcessorEditor::resized()
         confidenceBounds.removeFromTop(6);
         const auto confidenceMeterWidth = std::min(channelMeterWidth, confidenceBounds.getWidth());
         confidenceBars[static_cast<size_t>(channel)]->setBounds(
-            juce::Rectangle<int>(confidenceBounds.getCentreX() - (confidenceMeterWidth / 2),
+            juce::Rectangle<int>(confidenceBounds.getRight() - confidenceMeterWidth,
                                  confidenceBounds.getY(),
                                  confidenceMeterWidth,
                                  std::max(24, confidenceBounds.getHeight())));
@@ -1939,7 +2516,7 @@ void AudioPluginAudioProcessorEditor::resized()
         auto correlationBounds = columns[10].reduced(6, 6);
         channelCorrelationValueLabels[static_cast<size_t>(channel)].setBounds(correlationBounds.removeFromTop(16));
         correlationBounds.removeFromTop(8);
-        channelCorrelationMeterBounds[static_cast<size_t>(channel)] = correlationBounds.removeFromTop(18);
+        channelCorrelationMeterBounds[static_cast<size_t>(channel)] = correlationBounds.removeFromTop(5);
     }
 
     if(channelViewportContent != nullptr) {
@@ -1963,15 +2540,33 @@ void AudioPluginAudioProcessorEditor::timerCallback()
     }
 }
 
+void AudioPluginAudioProcessorEditor::mouseUp(const juce::MouseEvent& event)
+{
+    auto* eventComponent = event.eventComponent;
+    if(eventComponent == nullptr) {
+        return;
+    }
+
+    if(eventComponent == &addedDelayTitleLabel || eventComponent == &addedDelayValueLabel
+       || eventComponent == &outputSkewTitleLabel || eventComponent == &outputSkewValueLabel) {
+        cycleTimeDisplayMode();
+    }
+}
+
 void AudioPluginAudioProcessorEditor::mouseWheelMove(const juce::MouseEvent& event,
                                                      const juce::MouseWheelDetails& wheel)
 {
-    if(channelViewportContent == nullptr) {
+    if(controlsViewportContent == nullptr || channelViewportContent == nullptr) {
         return;
     }
 
     auto* eventComponent = event.eventComponent;
-    if(eventComponent == nullptr || eventComponent == &channelViewport) {
+    if(eventComponent == nullptr) {
+        return;
+    }
+
+    if(eventComponent == controlsViewportContent.get() || controlsViewportContent->isParentOf(eventComponent)) {
+        controlsViewport.useMouseWheelMoveIfNeeded(event, wheel);
         return;
     }
 
@@ -2001,12 +2596,12 @@ void AudioPluginAudioProcessorEditor::configureSlider(juce::Slider& slider,
     slider.setSliderStyle(juce::Slider::LinearHorizontal);
     slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, textBoxWidth, 24);
     slider.setTextValueSuffix(suffix);
-    slider.setColour(juce::Slider::thumbColourId, textPrimaryColour());
-    slider.setColour(juce::Slider::trackColourId, accentTealColour());
-    slider.setColour(juce::Slider::backgroundColourId, controlBackgroundColour());
+    slider.setColour(juce::Slider::thumbColourId, knobPointerColour());
+    slider.setColour(juce::Slider::trackColourId, knobActiveArcColour());
+    slider.setColour(juce::Slider::backgroundColourId, knobInactiveArcColour());
     slider.setColour(juce::Slider::textBoxTextColourId, textPrimaryColour());
-    slider.setColour(juce::Slider::textBoxBackgroundColourId, panelBackgroundColour());
-    slider.setColour(juce::Slider::textBoxOutlineColourId, controlOutlineColour());
+    slider.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+    slider.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
 }
 
 void AudioPluginAudioProcessorEditor::configureKnobSlider(juce::Slider& slider,
@@ -2014,18 +2609,24 @@ void AudioPluginAudioProcessorEditor::configureKnobSlider(juce::Slider& slider,
                                                           int textBoxWidth)
 {
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, textBoxWidth, 22);
+    slider.setTextBoxStyle(juce::Slider::TextBoxLeft, false, textBoxWidth, 22);
     slider.setTextValueSuffix(suffix);
     slider.setTextBoxIsEditable(false);
     slider.setScrollWheelEnabled(false);
     slider.setMouseDragSensitivity(220);
     slider.setRotaryParameters(juce::MathConstants<float>::pi * 1.15f, juce::MathConstants<float>::pi * 2.85f, true);
-    slider.setColour(juce::Slider::thumbColourId, textPrimaryColour());
-    slider.setColour(juce::Slider::rotarySliderFillColourId, accentTealColour());
-    slider.setColour(juce::Slider::rotarySliderOutlineColourId, controlBackgroundColour());
+    slider.setColour(juce::Slider::thumbColourId, knobPointerColour());
+    slider.setColour(juce::Slider::rotarySliderFillColourId, knobActiveArcColour());
+    slider.setColour(juce::Slider::rotarySliderOutlineColourId, knobInactiveArcColour());
     slider.setColour(juce::Slider::textBoxTextColourId, textPrimaryColour());
-    slider.setColour(juce::Slider::textBoxBackgroundColourId, panelBackgroundColour());
-    slider.setColour(juce::Slider::textBoxOutlineColourId, controlOutlineColour());
+    slider.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+    slider.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+}
+
+void AudioPluginAudioProcessorEditor::cycleTimeDisplayMode()
+{
+    timeDisplayModeIndex = (timeDisplayModeIndex + 1) % 3;
+    refreshTelemetry();
 }
 
 void AudioPluginAudioProcessorEditor::registerHelpText(juce::Component& component, juce::String text)
@@ -2068,7 +2669,7 @@ void AudioPluginAudioProcessorEditor::setChannelCardVisible(int channel, bool sh
     confidenceValueLabels[index].setVisible(shouldBeVisible);
     polarityValueLabels[index].setVisible(shouldBeVisible);
     channelCorrelationValueLabels[index].setVisible(shouldBeVisible);
-    channelGainLabels[index].setVisible(shouldBeVisible);
+    channelGainLabels[index].setVisible(false);
     channelGainSliders[index].setVisible(shouldBeVisible);
     channelAlignmentButtons[index].setVisible(shouldBeVisible);
     polarityInvertButtons[index].setVisible(shouldBeVisible);
@@ -2081,9 +2682,6 @@ void AudioPluginAudioProcessorEditor::setChannelCardVisible(int channel, bool sh
     }
     if(confidenceBars[index] != nullptr) {
         confidenceBars[index]->setVisible(shouldBeVisible);
-    }
-    if(delayBars[index] != nullptr) {
-        delayBars[index]->setVisible(shouldBeVisible);
     }
 }
 
@@ -2123,6 +2721,29 @@ juce::String AudioPluginAudioProcessorEditor::formatDelayWithFrames(float sample
            + juce::String(frameCount, 2) + " fr @ " + fpsText + " fps";
 }
 
+juce::String AudioPluginAudioProcessorEditor::formatTimeReadout(float samples,
+                                                                float sampleRate,
+                                                                double framesPerSecond,
+                                                                int sampleDecimals) const
+{
+    switch(timeDisplayModeIndex) {
+        case 0:
+            return juce::String(samples, sampleDecimals) + " smp";
+        case 2: {
+            const auto frameCount =
+                sampleRate > 0.0f && framesPerSecond > 0.0
+                    ? (static_cast<double>(samples) / static_cast<double>(sampleRate)) * framesPerSecond
+                    : 0.0;
+            return juce::String(frameCount, 2) + " fr";
+        }
+        case 1:
+        default: {
+            const auto milliseconds = sampleRate > 0.0f ? (1000.0f * samples / sampleRate) : 0.0f;
+            return juce::String(milliseconds, 2) + " ms";
+        }
+    }
+}
+
 double AudioPluginAudioProcessorEditor::getSelectedFramesPerSecond() const
 {
     switch(framesPerSecondBox.getSelectedId()) {
@@ -2147,7 +2768,7 @@ juce::String AudioPluginAudioProcessorEditor::formatMeterLevel(double meterProgr
         return "-inf dBFS";
     }
 
-    const auto decibels = juce::jmap(juce::jlimit(0.0, 1.0, meterProgress), 0.0, 1.0, -60.0, 0.0);
+    const auto decibels = juce::jmap(juce::jlimit(0.0, 1.0, meterProgress), 0.0, 1.0, meterFloorDb, 0.0);
     return juce::String(decibels, 1) + " dBFS";
 }
 
@@ -2155,18 +2776,11 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
 {
     const auto& state = processorRef.getUiState();
     const auto tr = [](const char* text) { return juce::translate(text); };
-    const auto formatSignedDelta = [](float value) {
-        const auto normalizedValue = std::abs(value) < 0.005f ? 0.0f : value;
-        return (normalizedValue >= 0.0f ? "+" : "") + juce::String(normalizedValue, 2);
-    };
     const auto formatCompactMilliseconds = [](float samples, float sampleRate, int decimals = 2) {
         const auto milliseconds = sampleRate > 0.0f ? (1000.0f * samples / sampleRate) : 0.0f;
         return juce::String(milliseconds, decimals) + " ms";
     };
-    const auto formatCompactMeterValue = [this](double meterProgress) {
-        const auto fullText = formatMeterLevel(meterProgress);
-        return fullText.replace(" dBFS", " dB");
-    };
+    const auto formatCompactMeterValue = [this](double meterProgress) { return formatMeterLevel(meterProgress); };
     const auto sampleRate = state.sampleRateHz.load(std::memory_order_relaxed);
     const auto inputChannelCount = state.inputChannelCount.load(std::memory_order_relaxed);
     const auto referenceChannel = state.referenceChannel.load(std::memory_order_relaxed);
@@ -2180,7 +2794,6 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto postCorrelationAvailable = state.postCorrelationAvailable.load(std::memory_order_relaxed);
     const auto phaseAssistModeIndex = state.phaseAssistModeIndex.load(std::memory_order_relaxed);
     const auto adaptiveFirEnabled = state.adaptiveFirEnabled.load(std::memory_order_relaxed);
-    const auto adaptiveFirModeIndex = state.adaptiveFirModeIndex.load(std::memory_order_relaxed);
     const auto adaptiveFirLearning = state.adaptiveFirLearning.load(std::memory_order_relaxed);
     const auto adaptiveFirGateOpen = state.adaptiveFirGateOpen.load(std::memory_order_relaxed);
     const auto adaptiveFirActive = state.adaptiveFirActive.load(std::memory_order_relaxed);
@@ -2198,7 +2811,7 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto mutedColour = accentNeutralColour();
     const auto dimmedColour = textMutedColour();
     const auto goodColour = accentGreenColour();
-    const auto focusColour = accentTealColour();
+    const auto focusColour = listeningTextColour();
     const auto warningColour = accentAmberColour();
     const auto errorColour = accentRedColour();
 
@@ -2210,7 +2823,7 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     auto polarityStateColour = textSecondaryColour();
     auto correlationText = juce::String("--");
     auto weakestPathText = juce::String("--");
-    juce::String adaptiveFirText {tr("Off")};
+    auto weakestPathDetailText = juce::String("--");
 
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
         const auto activeInLayout = channel < inputChannelCount;
@@ -2283,7 +2896,10 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
             inputLevelProgress[static_cast<size_t>(channel)] = 0.0;
             outputLevelProgress[static_cast<size_t>(channel)] = 0.0;
             confidenceProgress[static_cast<size_t>(channel)] = 0.0;
-            delayProgress[static_cast<size_t>(channel)] = 0.0;
+            inputClipIndicators[static_cast<size_t>(channel)] = false;
+            outputClipIndicators[static_cast<size_t>(channel)] = false;
+            inputClipHoldFrames[static_cast<size_t>(channel)] = 0;
+            outputClipHoldFrames[static_cast<size_t>(channel)] = 0;
             channelCorrelationAvailable[index] = false;
             targetChannelCorrelations[index] = 0.0f;
             smoothedChannelCorrelations[index] = 0.0f;
@@ -2296,6 +2912,8 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         const auto confidence = channelState.confidence.load(std::memory_order_relaxed);
         const auto rms = channelState.inputRms.load(std::memory_order_relaxed);
         const auto outputRms = channelState.outputRms.load(std::memory_order_relaxed);
+        const auto inputClipped = channelState.inputClipped.load(std::memory_order_relaxed);
+        const auto outputClipped = channelState.outputClipped.load(std::memory_order_relaxed);
         const auto targetDelay = channelState.targetDelaySamples.load(std::memory_order_relaxed);
         const auto appliedDelay = channelState.appliedDelaySamples.load(std::memory_order_relaxed);
         const auto channelPostCorrelation = channelState.postCorrelation.load(std::memory_order_relaxed);
@@ -2308,6 +2926,18 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         const auto meterInputTarget = levelToMeterProgress(rms);
         const auto meterOutputTarget = levelToMeterProgress(outputRms);
         const auto meterConfidenceTarget = juce::jlimit(0.0, 1.0, static_cast<double>(confidence));
+        if(inputClipped) {
+            inputClipHoldFrames[index] = 18;
+        } else {
+            inputClipHoldFrames[index] = std::max(0, inputClipHoldFrames[index] - 1);
+        }
+        if(outputClipped) {
+            outputClipHoldFrames[index] = 18;
+        } else {
+            outputClipHoldFrames[index] = std::max(0, outputClipHoldFrames[index] - 1);
+        }
+        inputClipIndicators[index] = inputClipHoldFrames[index] > 0;
+        outputClipIndicators[index] = outputClipHoldFrames[index] > 0;
 
         if(! isReferenceChannel && effectiveAlignmentEnabled) {
             ++measuredChannelCount;
@@ -2351,8 +2981,8 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
             lagValueLabels[index].setColour(juce::Label::textColourId, focusColour);
         }
 
-        inputLevelProgress[index] = smoothVisualProgress(inputLevelProgress[index], meterInputTarget, 0.16, 0.045);
-        outputLevelProgress[index] = smoothVisualProgress(outputLevelProgress[index], meterOutputTarget, 0.16, 0.045);
+        inputLevelProgress[index] = smoothVisualProgress(inputLevelProgress[index], meterInputTarget, 0.55, 0.045);
+        outputLevelProgress[index] = smoothVisualProgress(outputLevelProgress[index], meterOutputTarget, 0.55, 0.045);
         confidenceProgress[index] =
             effectiveAlignmentEnabled
                 ? smoothVisualProgress(confidenceProgress[index], meterConfidenceTarget, 0.12, 0.06)
@@ -2368,6 +2998,12 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
                                              juce::dontSendNotification);
         outputLevelValueLabels[index].setText(formatCompactMeterValue(outputLevelProgress[index]),
                                               juce::dontSendNotification);
+        inputLevelValueLabels[index].setColour(
+            juce::Label::textColourId,
+            inputClipIndicators[index] ? meterRedColour() : (activeInLayout ? valueColour : dimmedColour));
+        outputLevelValueLabels[index].setColour(
+            juce::Label::textColourId,
+            outputClipIndicators[index] ? meterRedColour() : (activeInLayout ? valueColour : dimmedColour));
         confidenceValueLabels[index].setText(
             effectiveAlignmentEnabled ? juce::String(static_cast<float>(confidenceProgress[index] * 100.0), 0) + "%"
                                       : tr("--"),
@@ -2450,11 +3086,6 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
             weakestMeasuredCorrelationAvailable = true;
             weakestMeasuredChannel = channel;
         }
-
-        delayProgress[index] =
-            effectiveAlignmentEnabled && maxDelaySamples > 0
-                ? juce::jlimit(0.0, 1.0, static_cast<double>(appliedDelay) / static_cast<double>(maxDelaySamples))
-                : 0.0;
     }
 
     if(measuredChannelCount <= 0) {
@@ -2492,34 +3123,47 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         auto weakestLabel = processorRef.getChannelDisplayName(weakestMeasuredChannel).trim();
         if(weakestLabel.isEmpty()) {
             weakestLabel = tr("Channel") + " " + juce::String(weakestMeasuredChannel + 1);
-        } else if(weakestLabel.length() > 14) {
-            weakestLabel = weakestLabel.substring(0, 14).trimEnd() + "...";
         }
 
-        weakestPathText = weakestLabel + " | " + juce::String(weakestMeasuredCorrelation, 2);
+        weakestPathText = juce::String(weakestMeasuredCorrelation, 2);
+        weakestPathDetailText = weakestLabel;
     }
 
     if(! compensationEnabled) {
         statusLabel.setText(tr("Bypassed"), juce::dontSendNotification);
-        statusColour = mutedColour;
+        statusColour = bypassedTextColour();
+        statusBackgroundColour = bypassedBackgroundColour();
+        statusBorderColour = buttonBorderColour();
     } else if(measuredChannelCount <= 0) {
         statusLabel.setText(tr("Need path"), juce::dontSendNotification);
-        statusColour = errorColour;
+        statusColour = errorTextColour();
+        statusBackgroundColour = errorBackgroundColour();
+        statusBorderColour = errorBorderColour();
     } else if(! analysisPrimed) {
         statusLabel.setText(tr("Listening"), juce::dontSendNotification);
-        statusColour = focusColour;
+        statusColour = listeningTextColour();
+        statusBackgroundColour = listeningBackgroundColour();
+        statusBorderColour = accentTealColour();
     } else if(! anySignal) {
         statusLabel.setText(tr("Need signal"), juce::dontSendNotification);
-        statusColour = errorColour;
+        statusColour = errorTextColour();
+        statusBackgroundColour = errorBackgroundColour();
+        statusBorderColour = errorBorderColour();
     } else if(! anyAcceptedEstimate) {
         statusLabel.setText(tr("Ambiguous"), juce::dontSendNotification);
-        statusColour = warningColour;
+        statusColour = warningTextColour();
+        statusBackgroundColour = warningBackgroundColour();
+        statusBorderColour = warningBorderColour();
     } else if(alignmentError <= 0.5f) {
         statusLabel.setText(tr("Locked"), juce::dontSendNotification);
-        statusColour = goodColour;
+        statusColour = lockedTextColour();
+        statusBackgroundColour = lockedBackgroundColour();
+        statusBorderColour = lockedBorderColour();
     } else {
         statusLabel.setText(tr("Adjusting"), juce::dontSendNotification);
-        statusColour = focusColour;
+        statusColour = listeningTextColour();
+        statusBackgroundColour = listeningBackgroundColour();
+        statusBorderColour = accentTealColour();
     }
 
     const auto phaseAssistReadoutAvailable = compensationEnabled && measuredChannelCount > 0
@@ -2557,72 +3201,25 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     }
     phaseAssistComparisonAvailable = phaseAssistReadoutAvailable;
     adaptiveFirComparisonAvailable = adaptiveFirReadoutAvailable;
+    displayedPhaseAssistBeforeCorrelation = phaseAssistReadoutAvailable ? phaseAssistAverageBeforeCorrelation : 0.0f;
+    displayedPhaseAssistAfterCorrelation = phaseAssistReadoutAvailable ? phaseAssistAverageAfterCorrelation : 0.0f;
+    displayedAdaptiveFirBeforeCorrelation = adaptiveFirReadoutAvailable ? adaptiveFirBeforeCorrelation : 0.0f;
+    displayedAdaptiveFirAfterCorrelation = adaptiveFirReadoutAvailable ? adaptiveFirAfterCorrelation : 0.0f;
+    displayedAdaptiveFirSummary = {};
+    displayedPhaseAssistSummary = {};
+    analysisTextThrottleCounter = 0;
 
-    const auto formatStageCorrelationReadout = [&formatSignedDelta](const juce::String& beforeLabel,
-                                                                    const juce::String& afterLabel,
-                                                                    float beforeValue,
-                                                                    float afterValue) {
-        return beforeLabel + " " + juce::String(beforeValue, 2) + " -> " + afterLabel + " "
-               + juce::String(afterValue, 2) + " (" + formatSignedDelta(afterValue - beforeValue) + ")";
-    };
-
-    juce::String nextAdaptiveFirText;
-    juce::String nextPhaseAssistSummary;
-
-    if(! adaptiveFirEnabled) {
-        nextAdaptiveFirText = tr("Off");
-    } else if(! adaptiveFirReadoutAvailable) {
-        nextAdaptiveFirText = tr("Idle");
-    } else if(adaptiveFirModeIndex == 1) {
-        nextAdaptiveFirText = tr("Auto") + " | "
-                              + formatStageCorrelationReadout(tr("Before FIR"),
-                                                              tr("After FIR"),
-                                                              smoothedAdaptiveFirBeforeCorrelation,
-                                                              smoothedAdaptiveFirAfterCorrelation);
-    } else {
-        nextAdaptiveFirText = tr("Hold") + " | "
-                              + formatStageCorrelationReadout(tr("Before FIR"),
-                                                              tr("After FIR"),
-                                                              smoothedAdaptiveFirBeforeCorrelation,
-                                                              smoothedAdaptiveFirAfterCorrelation);
-    }
-
-    if(phaseAssistModeIndex == 0) {
-        nextPhaseAssistSummary = tr("Off");
-    } else if(! analysisPrimed) {
-        nextPhaseAssistSummary = tr("Gathering history");
-    } else if(! phaseAssistReadoutAvailable) {
-        nextPhaseAssistSummary = tr("Need stable signal");
-    } else {
-        const auto modeLabel = phaseAssistModeIndex == 1 ? tr("Broad") : tr("Cascade");
-        nextPhaseAssistSummary = modeLabel + " | "
-                                 + formatStageCorrelationReadout(tr("Before assist"),
-                                                                 tr("After assist"),
-                                                                 smoothedPhaseAssistBeforeCorrelation,
-                                                                 smoothedPhaseAssistAfterCorrelation);
-    }
-
-    const auto shouldRefreshAnalysisText = displayedAdaptiveFirSummary.isEmpty()
-                                           || displayedPhaseAssistSummary.isEmpty()
-                                           || (++analysisTextThrottleCounter >= 6);
-    if(shouldRefreshAnalysisText) {
-        analysisTextThrottleCounter = 0;
-        displayedAdaptiveFirSummary = nextAdaptiveFirText;
-        displayedPhaseAssistSummary = nextPhaseAssistSummary;
-    }
-
-    adaptiveFirText = displayedAdaptiveFirSummary;
-
-    statusLabel.setColour(juce::Label::textColourId, statusColour.brighter(0.8f));
-    addedDelayValueLabel.setText(formatDelayWithFrames(maximumAppliedDelay, sampleRate, framesPerSecond, 2),
+    statusLabel.setColour(juce::Label::textColourId, statusColour);
+    addedDelayValueLabel.setText(formatTimeReadout(maximumAppliedDelay, sampleRate, framesPerSecond, 2),
                                  juce::dontSendNotification);
-    outputSkewValueLabel.setText(formatSamplesAndMilliseconds(alignmentError, sampleRate, 2),
+    outputSkewValueLabel.setText(formatTimeReadout(alignmentError, sampleRate, framesPerSecond, 2),
                                  juce::dontSendNotification);
-    analysisStateValueLabel.setText(displayedPhaseAssistSummary, juce::dontSendNotification);
-    sampleRateValueLabel.setText(adaptiveFirText, juce::dontSendNotification);
+    analysisStateValueLabel.setText({}, juce::dontSendNotification);
+    sampleRateValueLabel.setText({}, juce::dontSendNotification);
     polarityStateValueLabel.setText(polarityStateText, juce::dontSendNotification);
     polarityStateValueLabel.setColour(juce::Label::textColourId, polarityStateColour);
     weakestPathValueLabel.setText(weakestPathText, juce::dontSendNotification);
+    weakestPathDetailLabel.setText(weakestPathDetailText, juce::dontSendNotification);
     correlationValueLabel.setText(correlationText, juce::dontSendNotification);
     correlationValueLabel.setColour(juce::Label::textColourId,
                                     correlationEstimateAvailable ? correlationMeterColour : accentNeutralColour());

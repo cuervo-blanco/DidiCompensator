@@ -40,11 +40,13 @@ private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
 
     void timerCallback() override;
+    void mouseUp(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void configureLabel(juce::Label& label, float fontHeight, bool bold = false);
     void configureValueLabel(juce::Label& label, float fontHeight);
     void configureSlider(juce::Slider& slider, const juce::String& suffix, int textBoxWidth = 72);
     void configureKnobSlider(juce::Slider& slider, const juce::String& suffix, int textBoxWidth = 72);
+    void cycleTimeDisplayMode();
     void refreshPresetChoices();
     void handlePresetSelection(int selectedId);
     void selectPreviousPreset();
@@ -66,6 +68,8 @@ private:
     [[nodiscard]] juce::String formatSamplesAndMilliseconds(float samples, float sampleRate, int decimals = 1) const;
     [[nodiscard]] juce::String
         formatDelayWithFrames(float samples, float sampleRate, double framesPerSecond, int sampleDecimals = 1) const;
+    [[nodiscard]] juce::String
+        formatTimeReadout(float samples, float sampleRate, double framesPerSecond, int sampleDecimals = 1) const;
     [[nodiscard]] double getSelectedFramesPerSecond() const;
     [[nodiscard]] juce::String formatMeterLevel(double meterProgress) const;
 
@@ -122,8 +126,11 @@ private:
     juce::Label polarityStateValueLabel;
     juce::Label weakestPathTitleLabel;
     juce::Label weakestPathValueLabel;
+    juce::Label weakestPathDetailLabel;
     juce::Label correlationTitleLabel;
     juce::Label correlationValueLabel;
+    juce::Viewport controlsViewport;
+    std::unique_ptr<juce::Component> controlsViewportContent;
     juce::Viewport channelViewport;
     std::unique_ptr<juce::Component> channelViewportContent;
 
@@ -146,12 +153,14 @@ private:
     std::array<double, channelDisplayCount> inputLevelProgress {};
     std::array<double, channelDisplayCount> outputLevelProgress {};
     std::array<double, channelDisplayCount> confidenceProgress {};
-    std::array<double, channelDisplayCount> delayProgress {};
+    std::array<bool, channelDisplayCount> inputClipIndicators {};
+    std::array<bool, channelDisplayCount> outputClipIndicators {};
+    std::array<int, channelDisplayCount> inputClipHoldFrames {};
+    std::array<int, channelDisplayCount> outputClipHoldFrames {};
 
     std::array<std::unique_ptr<juce::Component>, channelDisplayCount> inputLevelBars;
     std::array<std::unique_ptr<juce::Component>, channelDisplayCount> outputLevelBars;
     std::array<std::unique_ptr<juce::Component>, channelDisplayCount> confidenceBars;
-    std::array<std::unique_ptr<juce::ProgressBar>, channelDisplayCount> delayBars;
 
     std::unique_ptr<ButtonAttachment> compensationAttachment;
     std::unique_ptr<ComboBoxAttachment> referenceChannelAttachment;
@@ -192,8 +201,8 @@ private:
     bool suppressPresetSelectionCallback {false};
     std::unique_ptr<juce::FileChooser> presetFileChooser;
 
-    juce::Colour statusColour {juce::Colour::fromRGB(22, 225, 86)};
-    juce::Colour correlationMeterColour {juce::Colour::fromRGB(22, 225, 86)};
+    juce::Colour statusColour {juce::Colour::fromRGB(0xBF, 0xE8, 0xC5)};
+    juce::Colour correlationMeterColour {juce::Colour::fromRGB(0x3F, 0xD4, 0x6C)};
     float smoothedCorrelationDisplay {0.0f};
     float targetCorrelationDisplay {0.0f};
     bool correlationSmoothingInitialized {false};
@@ -207,6 +216,10 @@ private:
     float smoothedPhaseAssistAfterCorrelation {0.0f};
     float smoothedAdaptiveFirBeforeCorrelation {0.0f};
     float smoothedAdaptiveFirAfterCorrelation {0.0f};
+    float displayedPhaseAssistBeforeCorrelation {0.0f};
+    float displayedPhaseAssistAfterCorrelation {0.0f};
+    float displayedAdaptiveFirBeforeCorrelation {0.0f};
+    float displayedAdaptiveFirAfterCorrelation {0.0f};
     double smoothedAdaptiveFirLearningProgress {0.0};
     double smoothedAdaptiveFirSettledProgress {0.0};
     bool analysisVisualsInitialized {false};
@@ -216,6 +229,10 @@ private:
     int analysisTextThrottleCounter {0};
     juce::String displayedPhaseAssistSummary;
     juce::String displayedAdaptiveFirSummary;
+    juce::Colour statusBackgroundColour;
+    juce::Colour statusBorderColour;
+    std::unique_ptr<juce::LookAndFeel_V4> editorLookAndFeel;
+    int timeDisplayModeIndex {1};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)
 };
