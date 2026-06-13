@@ -24,6 +24,19 @@ namespace {
     constexpr float clipDetectionThreshold = 0.999f;
     constexpr int clipHoldBlockCount = 24;
 
+    AppearanceMode sanitizeAppearanceMode(int storedValue) noexcept
+    {
+        switch(static_cast<AppearanceMode>(storedValue)) {
+            case AppearanceMode::system:
+                return AppearanceMode::system;
+            case AppearanceMode::light:
+                return AppearanceMode::light;
+            case AppearanceMode::dark:
+            default:
+                return AppearanceMode::dark;
+        }
+    }
+
     float clampAnalysisThresholdDb(float value) noexcept
     {
         return juce::jlimit(minimumAnalysisThresholdDb, 0.0f, value);
@@ -754,6 +767,8 @@ void AudioPluginAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     juce::MemoryOutputStream outputStream {destData, true};
     JsonSerializer::AdditionalState additionalState {};
     getPersistentChannelState(additionalState.channelNames, additionalState.channelAlignmentEnabled);
+    additionalState.appearanceMode = getAppearanceMode();
+    additionalState.hasAppearanceMode = true;
     JsonSerializer::serialize(parameterState, additionalState, outputStream);
 }
 
@@ -779,6 +794,9 @@ void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeIn
     }
 
     applyPersistentChannelState(additionalState.channelNames, additionalState.channelAlignmentEnabled);
+    if(additionalState.hasAppearanceMode) {
+        setAppearanceMode(additionalState.appearanceMode);
+    }
     analysisPipelineDirty.store(true, std::memory_order_relaxed);
     trackingRefreshRequested.store(true, std::memory_order_relaxed);
 }
@@ -806,6 +824,18 @@ juce::String AudioPluginAudioProcessor::getChannelDisplayName(int channel) const
 
     const auto& name = channelDisplayNames[static_cast<size_t>(channel)];
     return name.isNotEmpty() ? name : getDefaultChannelName(channel);
+}
+
+AppearanceMode AudioPluginAudioProcessor::getAppearanceMode() const noexcept
+{
+    return sanitizeAppearanceMode(appearanceModeState.load(std::memory_order_relaxed));
+}
+
+void AudioPluginAudioProcessor::setAppearanceMode(AppearanceMode mode) noexcept
+{
+    appearanceModeState.store(static_cast<int>(sanitizeAppearanceMode(static_cast<int>(mode))),
+                              std::memory_order_relaxed);
+    updateHostDisplay();
 }
 
 void AudioPluginAudioProcessor::setChannelDisplayName(int channel, const juce::String& name)
@@ -877,6 +907,8 @@ void AudioPluginAudioProcessor::resetToDefaultState()
         channelDisplayNames[static_cast<size_t>(channel)] = getDefaultChannelName(channel);
         channelAlignmentEnabledStates[static_cast<size_t>(channel)].store(true, std::memory_order_relaxed);
     }
+
+    setAppearanceMode(AppearanceMode::dark);
 
     delayEstimator.clear();
     delayEstimator.invalidateTracking();

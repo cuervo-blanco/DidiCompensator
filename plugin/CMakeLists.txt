@@ -4,6 +4,12 @@ project(AudioPlugin VERSION ${DidiCompensate_VERSION})
 
 set(INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include/DidiCompensate")
 set(DIDICOMPENSATE_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo/DidiCompensate_Logo_001.png")
+set(DIDICOMPENSATE_USER_GUIDE "${CMAKE_CURRENT_SOURCE_DIR}/../docs/UserGuide.html")
+
+juce_add_binary_data(DidiCompensateGuideData
+    SOURCES
+        ${DIDICOMPENSATE_USER_GUIDE}
+)
 
 set(DIDICOMPENSATE_PLUGIN_FORMATS Standalone VST3)
 set(DIDICOMPENSATE_PLATFORM_ARGS)
@@ -43,6 +49,7 @@ target_sources(${PROJECT_NAME}
     PRIVATE
         ${INCLUDE_DIR}/PluginProcessor.h
         ${INCLUDE_DIR}/PluginEditor.h
+        ${INCLUDE_DIR}/AppearanceMode.h
         ${INCLUDE_DIR}/JsonSerializer.h
         ${INCLUDE_DIR}/core/Utils.h
         ${INCLUDE_DIR}/core/DelayHistory.h
@@ -76,6 +83,7 @@ target_link_libraries(${PROJECT_NAME}
         juce::juce_audio_basics
         juce::juce_core
         juce::juce_dsp
+        DidiCompensateGuideData
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags

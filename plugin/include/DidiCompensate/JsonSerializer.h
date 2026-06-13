@@ -1,5 +1,7 @@
 #pragma once
 
+#include "DidiCompensate/AppearanceMode.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -20,6 +22,8 @@ public:
     struct AdditionalState {
         std::array<juce::String, maximumSerializedChannels> channelNames;
         std::array<bool, maximumSerializedChannels> channelAlignmentEnabled;
+        AppearanceMode appearanceMode {AppearanceMode::dark};
+        bool hasAppearanceMode {false};
     };
 
     static void serialize(const juce::AudioProcessorValueTreeState& parameters,

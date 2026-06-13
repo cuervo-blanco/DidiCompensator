@@ -16,8 +16,6 @@ juce::JUCEApplicationBase* juce_CreateApplication();
 
 namespace didi_compensate::standalone {
 namespace {
-    const auto standaloneBackgroundColour = juce::Colour::fromRGB(20, 23, 26);
-
     enum class LanguageOption { englishUs, spanishPr, frenchCa };
 
     struct LanguageChoice {
@@ -28,12 +26,38 @@ namespace {
     };
 
     constexpr auto languageMenuBaseId = 100;
+    constexpr auto appearanceMenuBaseId = 150;
+    constexpr auto windowSizeMenuBaseId = 200;
     #if ! JUCE_MAC
     constexpr auto minimumOptionsButtonWidth = 72;
     #endif
     constexpr auto settingsButtonWidth = 116;
     constexpr auto settingsStorageKey = "standaloneLanguage";
+    constexpr auto appearanceStorageKey = "standaloneAppearance";
     constexpr int standaloneMaximumChannelCount = AudioPluginAudioProcessor::maximumSupportedChannelCount;
+    constexpr auto pluginStateStorageKey = "filterState";
+
+    struct WindowSizeChoice {
+        int menuId;
+        const char* label;
+        int width;
+        int height;
+    };
+
+    struct AppearanceChoice {
+        AppearanceMode mode;
+        const char* storageCode;
+        const char* displayName;
+    };
+
+    constexpr std::array windowSizeChoices {
+        WindowSizeChoice {windowSizeMenuBaseId + 0, "75%  (825 x 488)", 825, 488},
+        WindowSizeChoice {windowSizeMenuBaseId + 1, "90%  (990 x 585)", 990, 585},
+        WindowSizeChoice {windowSizeMenuBaseId + 2, "100% (1100 x 650)", 1100, 650},
+        WindowSizeChoice {windowSizeMenuBaseId + 3, "125% (1375 x 813)", 1375, 813},
+        WindowSizeChoice {windowSizeMenuBaseId + 4, "150% (1650 x 975)", 1650, 975},
+        WindowSizeChoice {windowSizeMenuBaseId + 5, "200% (2200 x 1300)", 2200, 1300},
+    };
 
     constexpr auto spanishPrTranslations = R"translations(
 language: Spanish (Puerto Rico)
@@ -42,7 +66,15 @@ countries: pr
 "Options" = "Opciones"
 "File" = "Archivo"
 "Audio" = "Audio"
+"Window" = "Ventana"
+"Help" = "Ayuda"
+"Resize" = "Redimensionar"
+"Appearance" = "Apariencia"
+"System" = "Sistema"
+"Dark" = "Oscuro"
+"Light" = "Claro"
 "Language" = "Idioma"
+"Open user guide" = "Abrir guia del usuario"
 "Audio Settings..." = "Ajustes de audio..."
 "Audio Settings" = "Ajustes de audio"
 "Audio/MIDI Settings..." = "Ajustes de audio/MIDI..."
@@ -236,7 +268,15 @@ countries: ca
 "Options" = "Options"
 "File" = "Fichier"
 "Audio" = "Audio"
+"Window" = "Fenetre"
+"Help" = "Aide"
+"Resize" = "Redimensionner"
+"Appearance" = "Apparence"
+"System" = "Systeme"
+"Dark" = "Sombre"
+"Light" = "Clair"
 "Language" = "Langue"
+"Open user guide" = "Ouvrir le guide utilisateur"
 "Audio Settings..." = "Réglages audio..."
 "Audio Settings" = "Réglages audio"
 "Audio/MIDI Settings..." = "Réglages audio/MIDI..."
@@ -429,6 +469,12 @@ countries: ca
         LanguageChoice {LanguageOption::frenchCa, "fr-CA", "Français (Canada)", frenchCaTranslations},
     };
 
+    constexpr std::array appearanceChoices {
+        AppearanceChoice {AppearanceMode::system, "system", "System"},
+        AppearanceChoice {AppearanceMode::dark, "dark", "Dark"},
+        AppearanceChoice {AppearanceMode::light, "light", "Light"},
+    };
+
     const LanguageChoice& getLanguageChoice(LanguageOption option) noexcept
     {
         for(const auto& choice : languageChoices) {
@@ -462,11 +508,82 @@ countries: ca
         return languageMenuBaseId;
     }
 
+    int menuIdForAppearance(AppearanceMode mode) noexcept
+    {
+        for(size_t index = 0; index < appearanceChoices.size(); ++index) {
+            if(appearanceChoices[index].mode == mode) {
+                return appearanceMenuBaseId + static_cast<int>(index);
+            }
+        }
+
+        return appearanceMenuBaseId;
+    }
+
     LanguageOption languageForMenuId(int menuId) noexcept
     {
         const auto index = juce::jlimit(0, static_cast<int>(languageChoices.size()) - 1, menuId - languageMenuBaseId);
         return languageChoices[static_cast<size_t>(index)].option;
     }
+
+    AppearanceMode appearanceForMenuId(int menuId) noexcept
+    {
+        const auto index =
+            juce::jlimit(0, static_cast<int>(appearanceChoices.size()) - 1, menuId - appearanceMenuBaseId);
+        return appearanceChoices[static_cast<size_t>(index)].mode;
+    }
+
+    AppearanceMode parseAppearanceCode(const juce::String& code) noexcept
+    {
+        for(const auto& choice : appearanceChoices) {
+            if(code.equalsIgnoreCase(choice.storageCode)) {
+                return choice.mode;
+            }
+        }
+
+        return AppearanceMode::dark;
+    }
+
+    const AppearanceChoice& getAppearanceChoice(AppearanceMode mode) noexcept
+    {
+        for(const auto& choice : appearanceChoices) {
+            if(choice.mode == mode) {
+                return choice;
+            }
+        }
+
+        return appearanceChoices[1];
+    }
+
+    bool standaloneUsesDarkAppearance() noexcept
+    {
+        switch(AudioPluginAudioProcessorEditor::getGlobalAppearanceMode()) {
+            case AppearanceMode::system:
+                return juce::Desktop::getInstance().isDarkModeActive();
+            case AppearanceMode::light:
+                return false;
+            case AppearanceMode::dark:
+            default:
+                return true;
+        }
+    }
+
+    juce::Colour standaloneBackgroundColour() noexcept
+    {
+        return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x12, 0x15, 0x17)
+                                              : juce::Colour::fromRGB(0xF4, 0xF6, 0xF6);
+    }
+
+    class StandaloneLookAndFeel final : public juce::LookAndFeel_V4
+    {
+    public:
+        StandaloneLookAndFeel()
+        {
+            setColour(juce::PopupMenu::backgroundColourId, juce::Colour::fromRGB(0x15, 0x19, 0x1B));
+            setColour(juce::PopupMenu::textColourId, juce::Colour::fromRGB(0xE1, 0xE5, 0xE5));
+            setColour(juce::PopupMenu::highlightedBackgroundColourId, juce::Colour::fromRGB(0x34, 0x30, 0x4A));
+            setColour(juce::PopupMenu::highlightedTextColourId, juce::Colour::fromRGB(0xF0, 0xF5, 0xF5));
+        }
+    };
 
     void applyLanguage(LanguageOption option)
     {
@@ -527,7 +644,7 @@ countries: ca
 
         void paint(juce::Graphics& g) override
         {
-            g.fillAll(standaloneBackgroundColour);
+            g.fillAll(standaloneBackgroundColour());
         }
 
         void resized() override
@@ -593,6 +710,8 @@ countries: ca
                                   bool takeOwnershipOfSettings,
                                   LanguageOption language,
                                   std::function<void(LanguageOption)> onLanguageSelectedIn,
+                                  AppearanceMode appearance,
+                                  std::function<void(AppearanceMode)> onAppearanceSelectedIn,
                                   const juce::String& preferredDefaultDeviceName = {},
                                   const juce::AudioDeviceManager::AudioDeviceSetup* preferredSetupOptions = nullptr,
                                   const juce::Array<PluginInOuts>& constrainToConfiguration = {},
@@ -603,8 +722,13 @@ countries: ca
                                        | juce::DocumentWindow::maximiseButton),
               optionsButton(TRANS("Options")),
               currentLanguage(language),
-              onLanguageSelected(std::move(onLanguageSelectedIn))
+              onLanguageSelected(std::move(onLanguageSelectedIn)),
+              currentAppearance(appearance),
+              onAppearanceSelected(std::move(onAppearanceSelectedIn))
         {
+            const auto hasSavedPluginState =
+                settingsToUse != nullptr && settingsToUse->containsKey(pluginStateStorageKey);
+            setLookAndFeel(&standaloneLookAndFeel);
             setConstrainer(&decoratorConstrainer);
     #if JUCE_MAC
             setUsingNativeTitleBar(true);
@@ -620,6 +744,7 @@ countries: ca
             optionsButton.setTriggeredOnMouseDown(true);
     #endif
 
+            AudioPluginAudioProcessorEditor::setGlobalAppearanceMode(currentAppearance);
             pluginHolder = std::make_unique<juce::StandalonePluginHolder>(settingsToUse,
                                                                           takeOwnershipOfSettings,
                                                                           preferredDefaultDeviceName,
@@ -627,7 +752,17 @@ countries: ca
                                                                           constrainToConfiguration,
                                                                           autoOpenMidiDevices);
 
+            if(! hasSavedPluginState) {
+                if(auto* processor = dynamic_cast<AudioPluginAudioProcessor*>(getAudioProcessor())) {
+                    processor->setAppearanceMode(currentAppearance);
+                }
+            } else if(auto* processor = dynamic_cast<AudioPluginAudioProcessor*>(getAudioProcessor())) {
+                currentAppearance = processor->getAppearanceMode();
+                AudioPluginAudioProcessorEditor::setGlobalAppearanceMode(currentAppearance);
+            }
+
             updateContent();
+            setBackgroundColour(standaloneBackgroundColour());
 
             const auto windowBounds = [this]() -> juce::Rectangle<int> {
                 const auto width = getWidth();
@@ -663,10 +798,12 @@ countries: ca
             if(auto* processor = getAudioProcessor()) {
                 if(auto* editor = processor->getActiveEditor()) {
     #if JUCE_MAC
+                    juce::ignoreUnused(editor);
                     setResizable(true, false);
-                    setResizeLimits(editor->getWidth(), editor->getHeight(), 2200, 1600);
+                    setResizeLimits(825, 488, 2200, 1300);
     #else
                     setResizable(editor->isResizable(), false);
+                    setResizeLimits(825, 488, 2200, 1300);
     #endif
                 }
             }
@@ -682,6 +819,7 @@ countries: ca
             pluginHolder->stopPlaying();
             clearContentComponent();
             pluginHolder = nullptr;
+            setLookAndFeel(nullptr);
         }
 
         juce::AudioProcessor* getAudioProcessor() const noexcept
@@ -706,7 +844,7 @@ countries: ca
 
             options.content.setOwned(content.release());
             options.dialogTitle = TRANS("Audio Settings");
-            options.dialogBackgroundColour = standaloneBackgroundColour;
+            options.dialogBackgroundColour = standaloneBackgroundColour();
             options.escapeKeyTriggersCloseButton = true;
             options.useNativeTitleBar = true;
             options.resizable = false;
@@ -721,6 +859,23 @@ countries: ca
         void setLanguage(LanguageOption language)
         {
             currentLanguage = language;
+        }
+
+        void setAppearanceMode(AppearanceMode appearance)
+        {
+            currentAppearance = appearance;
+            if(auto* processor = dynamic_cast<AudioPluginAudioProcessor*>(getAudioProcessor())) {
+                processor->setAppearanceMode(appearance);
+            }
+
+            AudioPluginAudioProcessorEditor::setGlobalAppearanceMode(appearance);
+            if(auto* editor = dynamic_cast<AudioPluginAudioProcessorEditor*>(getAudioProcessor()->getActiveEditor())) {
+                editor->refreshAppearance();
+            }
+            setBackgroundColour(standaloneBackgroundColour());
+            menuItemsChanged();
+            resized();
+            repaint();
         }
 
         void refreshTranslations()
@@ -749,6 +904,9 @@ countries: ca
             }
 
             pluginHolder->createPlugin();
+            if(auto* processor = dynamic_cast<AudioPluginAudioProcessor*>(getAudioProcessor())) {
+                processor->setAppearanceMode(currentAppearance);
+            }
             updateContent();
             pluginHolder->startPlaying();
         }
@@ -777,7 +935,10 @@ countries: ca
         }
 
     private:
-        enum MenuCommandIds { menuAudioSettings = 1 };
+        enum MenuCommandIds {
+            menuAudioSettings = 1,
+            menuOpenUserGuide,
+        };
 
         class MainContentComponent final : public juce::Component,
                                            private juce::Value::Listener,
@@ -841,6 +1002,27 @@ countries: ca
                 }
 
                 return nullptr;
+            }
+
+            juce::Rectangle<int> getEditorBounds() const
+            {
+                if(editor != nullptr) {
+                    return editor->getBounds();
+                }
+
+                return {};
+            }
+
+            void setEditorSize(int width, int height)
+            {
+                if(editor == nullptr) {
+                    return;
+                }
+
+                auto newBounds = editor->getBounds();
+                newBounds.setSize(width, height);
+                editor->setBoundsConstrained(newBounds);
+                handleMovedOrResized();
             }
 
             juce::BorderSize<int> computeBorder() const
@@ -1013,9 +1195,35 @@ countries: ca
 
         void updateContent()
         {
+            if(getContentComponent() != nullptr) {
+                decoratorConstrainer.setMainContentComponent(nullptr);
+                clearContentComponent();
+            }
+
             auto* content = new MainContentComponent(*this);
             decoratorConstrainer.setMainContentComponent(content);
             setContentOwned(content, true);
+        }
+
+        MainContentComponent* getMainContentComponent() const noexcept
+        {
+            return dynamic_cast<MainContentComponent*>(getContentComponent());
+        }
+
+        juce::Rectangle<int> getCurrentEditorBounds() const
+        {
+            if(auto* content = getMainContentComponent()) {
+                return content->getEditorBounds();
+            }
+
+            return {};
+        }
+
+        void applyWindowSize(int width, int height)
+        {
+            if(auto* content = getMainContentComponent()) {
+                content->setEditorSize(width, height);
+            }
         }
 
         void buttonClicked(juce::Button*) override
@@ -1026,18 +1234,19 @@ countries: ca
 
         juce::StringArray getMenuBarNames() override
         {
-            return {TRANS("Audio"), TRANS("Language")};
+            return {TRANS("Audio"), TRANS("Window"), TRANS("Help"), TRANS("Language")};
         }
 
         juce::PopupMenu getMenuForIndex(int topLevelMenuIndex, const juce::String&) override
         {
             switch(topLevelMenuIndex) {
-                case 0: {
-                    juce::PopupMenu menu;
-                    menu.addItem(menuAudioSettings, TRANS("Audio Settings..."));
-                    return menu;
-                }
+                case 0:
+                    return createAudioMenu();
                 case 1:
+                    return createWindowMenu();
+                case 2:
+                    return createHelpMenu();
+                case 3:
                     return createLanguageMenu();
                 default:
                     return {};
@@ -1061,16 +1270,95 @@ countries: ca
             return languageMenu;
         }
 
-        juce::PopupMenu createOptionsMenu() const
+        juce::PopupMenu createAudioMenu() const
         {
             juce::PopupMenu menu;
             menu.addItem(menuAudioSettings, TRANS("Audio Settings..."));
+            return menu;
+        }
+
+        juce::PopupMenu createWindowSizeMenu() const
+        {
+            juce::PopupMenu windowMenu;
+            const auto currentBounds = getCurrentEditorBounds();
+
+            for(const auto& choice : windowSizeChoices) {
+                const auto isSelected =
+                    currentBounds.getWidth() == choice.width && currentBounds.getHeight() == choice.height;
+                windowMenu.addItem(choice.menuId, choice.label, true, isSelected);
+            }
+
+            return windowMenu;
+        }
+
+        juce::PopupMenu createAppearanceMenu() const
+        {
+            juce::PopupMenu appearanceMenu;
+            const auto selectedAppearance = [&]() {
+                if(auto* processor = dynamic_cast<AudioPluginAudioProcessor*>(getAudioProcessor())) {
+                    return processor->getAppearanceMode();
+                }
+
+                return currentAppearance;
+            }();
+
+            for(const auto& choice : appearanceChoices) {
+                appearanceMenu.addItem(menuIdForAppearance(choice.mode),
+                                       TRANS(choice.displayName),
+                                       true,
+                                       selectedAppearance == choice.mode);
+            }
+
+            return appearanceMenu;
+        }
+
+        juce::PopupMenu createWindowMenu() const
+        {
+            juce::PopupMenu windowMenu;
+            windowMenu.addSubMenu(TRANS("Resize"), createWindowSizeMenu());
+            windowMenu.addSubMenu(TRANS("Appearance"), createAppearanceMenu());
+            return windowMenu;
+        }
+
+        juce::PopupMenu createHelpMenu() const
+        {
+            juce::PopupMenu helpMenu;
+            helpMenu.addItem(menuOpenUserGuide, TRANS("Open user guide"));
+            return helpMenu;
+        }
+
+        juce::PopupMenu createOptionsMenu() const
+        {
+            juce::PopupMenu menu;
+            menu.addSubMenu(TRANS("Audio"), createAudioMenu());
+            menu.addSubMenu(TRANS("Window"), createWindowMenu());
+            menu.addSubMenu(TRANS("Help"), createHelpMenu());
             menu.addSubMenu(TRANS("Language"), createLanguageMenu());
             return menu;
         }
 
         void handleMenuResult(int result)
         {
+            if(result >= appearanceMenuBaseId
+               && result < appearanceMenuBaseId + static_cast<int>(appearanceChoices.size())) {
+                const auto selectedAppearance = appearanceForMenuId(result);
+                if(selectedAppearance != currentAppearance && onAppearanceSelected) {
+                    onAppearanceSelected(selectedAppearance);
+                }
+                return;
+            }
+
+            if(result >= windowSizeMenuBaseId
+               && result < windowSizeMenuBaseId + static_cast<int>(windowSizeChoices.size())) {
+                for(const auto& choice : windowSizeChoices) {
+                    if(choice.menuId == result) {
+                        applyWindowSize(choice.width, choice.height);
+                        break;
+                    }
+                }
+                return;
+            }
+
             if(result >= languageMenuBaseId && result < languageMenuBaseId + static_cast<int>(languageChoices.size())) {
                 const auto selectedLanguage = languageForMenuId(result);
                 if(selectedLanguage != currentLanguage) {
@@ -1086,6 +1374,9 @@ countries: ca
                 case menuAudioSettings:
                     showAudioSettingsDialog();
                     break;
+                case menuOpenUserGuide:
+                    AudioPluginAudioProcessorEditor::openUserGuide();
+                    break;
                 default:
                     break;
             }
@@ -1099,9 +1390,12 @@ countries: ca
         }
 
         juce::TextButton optionsButton;
+        StandaloneLookAndFeel standaloneLookAndFeel;
         DecoratorConstrainer decoratorConstrainer;
         LanguageOption currentLanguage;
         std::function<void(LanguageOption)> onLanguageSelected;
+        AppearanceMode currentAppearance;
+        std::function<void(AppearanceMode)> onAppearanceSelected;
         std::unique_ptr<juce::StandalonePluginHolder> pluginHolder;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LocalisedStandaloneWindow)
@@ -1145,7 +1439,9 @@ countries: ca
         void initialise(const juce::String&) override
         {
             currentLanguage = getSavedLanguage();
+            currentAppearance = getSavedAppearance();
             applyLanguage(currentLanguage);
+            AudioPluginAudioProcessorEditor::setGlobalAppearanceMode(currentAppearance);
 
             mainWindow.reset(createWindow());
     #if JUCE_MAC
@@ -1186,11 +1482,13 @@ countries: ca
         {
             return new LocalisedStandaloneWindow(
                 getApplicationName(),
-                standaloneBackgroundColour,
+                standaloneBackgroundColour(),
                 appProperties.getUserSettings(),
                 false,
                 currentLanguage,
                 [this](LanguageOption selectedLanguage) { setLanguage(selectedLanguage); },
+                currentAppearance,
+                [this](AppearanceMode selectedAppearance) { setAppearance(selectedAppearance); },
                 {},
                 nullptr,
                 getPreferredChannelConfigurations());
@@ -1204,6 +1502,16 @@ countries: ca
             }
 
             return LanguageOption::englishUs;
+        }
+
+        AppearanceMode getSavedAppearance()
+        {
+            if(auto* settings = appProperties.getUserSettings()) {
+                return parseAppearanceCode(
+                    settings->getValue(appearanceStorageKey, getAppearanceChoice(AppearanceMode::dark).storageCode));
+            }
+
+            return AppearanceMode::dark;
         }
 
         void setLanguage(LanguageOption language)
@@ -1224,10 +1532,28 @@ countries: ca
             appProperties.saveIfNeeded();
         }
 
+        void setAppearance(AppearanceMode appearance)
+        {
+            currentAppearance = appearance;
+
+            if(auto* settings = appProperties.getUserSettings()) {
+                settings->setValue(appearanceStorageKey, getAppearanceChoice(appearance).storageCode);
+            }
+
+            AudioPluginAudioProcessorEditor::setGlobalAppearanceMode(appearance);
+
+            if(mainWindow != nullptr) {
+                mainWindow->setAppearanceMode(appearance);
+            }
+
+            appProperties.saveIfNeeded();
+        }
+
         const juce::String appName {juce::CharPointer_UTF8(JucePlugin_Name)};
         juce::ApplicationProperties appProperties;
         std::unique_ptr<LocalisedStandaloneWindow> mainWindow;
         LanguageOption currentLanguage = LanguageOption::englishUs;
+        AppearanceMode currentAppearance = AppearanceMode::dark;
     };
 } // namespace
 } // namespace didi_compensate::standalone

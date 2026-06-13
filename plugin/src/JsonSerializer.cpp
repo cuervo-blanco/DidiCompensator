@@ -8,7 +8,7 @@
 
 namespace didi_compensate {
 namespace {
-    constexpr int currentStateVersion = 6;
+    constexpr int currentStateVersion = 7;
     constexpr int thresholdStoredAsDbSinceStateVersion = 4;
     constexpr int adaptiveFirModeStoredAsOffAutoHoldSinceStateVersion = 4;
     constexpr int maximumSerializedChannels = JsonSerializer::maximumSerializedChannels;
@@ -28,6 +28,7 @@ namespace {
     constexpr auto adaptiveFirTapCountId = "adaptiveFirTapCount";
     constexpr auto adaptiveFirMixId = "adaptiveFirMix";
     constexpr auto adaptiveFirIntensityId = "adaptiveFirIntensity";
+    constexpr auto appearanceModeId = "appearanceMode";
     constexpr auto stateVersionId = "stateVersion";
     constexpr auto channelAlignmentEnabledPrefix = "channelAlignmentEnabled";
     constexpr auto channelNamePrefix = "channelName";
@@ -62,6 +63,32 @@ namespace {
     juce::String getChannelNameId(int channel)
     {
         return channelNamePrefix + juce::String(channel + 1);
+    }
+
+    juce::String appearanceModeToStorageCode(AppearanceMode mode)
+    {
+        switch(mode) {
+            case AppearanceMode::system:
+                return "system";
+            case AppearanceMode::light:
+                return "light";
+            case AppearanceMode::dark:
+            default:
+                return "dark";
+        }
+    }
+
+    AppearanceMode parseAppearanceMode(const juce::String& value) noexcept
+    {
+        if(value.equalsIgnoreCase("system")) {
+            return AppearanceMode::system;
+        }
+
+        if(value.equalsIgnoreCase("light")) {
+            return AppearanceMode::light;
+        }
+
+        return AppearanceMode::dark;
     }
 
     struct SerializablePluginState {
@@ -169,6 +196,7 @@ namespace {
             serializedState->setProperty(getChannelNameId(channel),
                                          additionalState.channelNames[static_cast<size_t>(channel)]);
         }
+        serializedState->setProperty(appearanceModeId, appearanceModeToStorageCode(additionalState.appearanceMode));
         return juce::var(serializedState.get());
     }
 
@@ -233,6 +261,9 @@ namespace {
             additionalState.channelNames[static_cast<size_t>(channel)] =
                 readPropertyOrDefault(object, getChannelNameId(channel), juce::String {}).toString();
         }
+        additionalState.hasAppearanceMode = object->hasProperty(appearanceModeId);
+        additionalState.appearanceMode =
+            parseAppearanceMode(readPropertyOrDefault(object, appearanceModeId, "dark").toString());
         return juce::Result::ok();
     }
 

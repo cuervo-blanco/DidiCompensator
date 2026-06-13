@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DidiCompensate/AppearanceMode.h"
 #include "core/DelayHistory.h"
 #include "core/RingBuffer.h"
 #include "dsp/AdaptiveFirFilter.h"
@@ -127,6 +128,8 @@ public:
     const UiState& getUiState() const noexcept;
     [[nodiscard]] static juce::String getDefaultChannelName(int channel);
     [[nodiscard]] juce::String getChannelDisplayName(int channel) const;
+    [[nodiscard]] AppearanceMode getAppearanceMode() const noexcept;
+    void setAppearanceMode(AppearanceMode mode) noexcept;
     void setChannelDisplayName(int channel, const juce::String& name);
     [[nodiscard]] bool isChannelAlignmentEnabled(int channel) const noexcept;
     void setChannelAlignmentEnabled(int channel, bool enabled) noexcept;
@@ -180,6 +183,7 @@ private:
     std::array<int, maximumSupportedChannelCount> outputClipHoldBlocks {};
     std::array<std::atomic<bool>, maximumSupportedChannelCount> channelAlignmentEnabledStates {};
     std::array<juce::String, maximumSupportedChannelCount> channelDisplayNames;
+    std::atomic<int> appearanceModeState {static_cast<int>(AppearanceMode::dark)};
 
     std::atomic<float>* compensationEnabledParameter {nullptr};
     std::atomic<float>* referenceChannelParameter {nullptr};

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "DidiCompensate/AppearanceMode.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -23,6 +25,11 @@ class AudioPluginAudioProcessorEditor : public juce::AudioProcessorEditor, priva
 public:
     explicit AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor&);
     ~AudioPluginAudioProcessorEditor() override;
+
+    static void setGlobalAppearanceMode(AppearanceMode mode) noexcept;
+    [[nodiscard]] static AppearanceMode getGlobalAppearanceMode() noexcept;
+    static void openUserGuide();
+    void refreshAppearance();
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -58,6 +65,10 @@ private:
     void setPresetDisplayName(const juce::String& displayName);
     void registerHelpText(juce::Component& component, juce::String text);
     void updateHelpText();
+    void applyAppearance();
+    void syncAppearanceFromProcessor(bool force = false);
+    void toggleAppearanceMode();
+    void updateAppearanceToggleState();
     void refreshTelemetry();
     void applyTranslations();
     void refreshChannelSelectorChoices();
@@ -82,6 +93,7 @@ private:
     juce::ComboBox presetBox;
     juce::TextButton presetPreviousButton;
     juce::TextButton presetNextButton;
+    juce::ToggleButton appearanceToggleButton;
 
     juce::Label controlsHeaderLabel;
     juce::ToggleButton compensationToggle;
@@ -200,6 +212,8 @@ private:
     int currentPresetSelectionId {1};
     bool suppressPresetSelectionCallback {false};
     std::unique_ptr<juce::FileChooser> presetFileChooser;
+    AppearanceMode lastAppliedAppearanceMode {AppearanceMode::dark};
+    bool lastResolvedDarkAppearance {true};
 
     juce::Colour statusColour {juce::Colour::fromRGB(0xBF, 0xE8, 0xC5)};
     juce::Colour correlationMeterColour {juce::Colour::fromRGB(0x3F, 0xD4, 0x6C)};

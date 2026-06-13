@@ -1038,6 +1038,7 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     sourcePlugin.adaptiveFirTapCountParameter->store(2.0f, std::memory_order_relaxed);
     sourcePlugin.adaptiveFirMixParameter->store(0.62f, std::memory_order_relaxed);
     sourcePlugin.adaptiveFirIntensityParameter->store(0.81f, std::memory_order_relaxed);
+    sourcePlugin.setAppearanceMode(didi_compensate::AppearanceMode::light);
     sourcePlugin.channelPostGainParameters[0]->store(3.5f, std::memory_order_relaxed);
     sourcePlugin.channelPostGainParameters[1]->store(-4.0f, std::memory_order_relaxed);
     sourcePlugin.channelPostGainParameters[5]->store(1.5f, std::memory_order_relaxed);
@@ -1069,6 +1070,7 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirTapCountIndex"));
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirMix"));
     CHECK(parsedState.getDynamicObject()->hasProperty("adaptiveFirIntensity"));
+    CHECK(parsedState.getDynamicObject()->hasProperty("appearanceMode"));
     CHECK(parsedState.getDynamicObject()->hasProperty("channel1PostGainDb"));
     CHECK(parsedState.getDynamicObject()->hasProperty("channel2PostGainDb"));
     CHECK(parsedState.getDynamicObject()->hasProperty("channel6PostGainDb"));
@@ -1109,6 +1111,7 @@ TEST_CASE("plugin state round-trips through JSON serialization")
           == doctest::Approx(0.62f).epsilon(EPS));
     CHECK(restoredPlugin.adaptiveFirIntensityParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.81f).epsilon(EPS));
+    CHECK(restoredPlugin.getAppearanceMode() == didi_compensate::AppearanceMode::light);
     CHECK(restoredPlugin.channelPostGainParameters[0]->load(std::memory_order_relaxed)
           == doctest::Approx(3.5f).epsilon(EPS));
     CHECK(restoredPlugin.channelPostGainParameters[1]->load(std::memory_order_relaxed)
@@ -2586,8 +2589,9 @@ TEST_CASE("createEditor constructs the dashboard safely")
     auto editor = std::unique_ptr<didi_compensate::AudioPluginAudioProcessorEditor>(
         dynamic_cast<didi_compensate::AudioPluginAudioProcessorEditor*>(plugin.createEditor()));
     REQUIRE(editor != nullptr);
-    CHECK(editor->getWidth() == 1280);
-    CHECK(editor->getHeight() == 824);
+    CHECK(editor->getWidth() == 1100);
+    CHECK(editor->getHeight() == 650);
+    CHECK(editor->findChildWithID("appearance-toggle") != nullptr);
     CHECK_FALSE(editor->isChannelAreaVerticallyScrollable());
 }
 
@@ -2607,8 +2611,9 @@ TEST_CASE("createEditor keeps the fixed multichannel dashboard for quad layouts"
     auto editor = std::unique_ptr<didi_compensate::AudioPluginAudioProcessorEditor>(
         dynamic_cast<didi_compensate::AudioPluginAudioProcessorEditor*>(plugin.createEditor()));
     REQUIRE(editor != nullptr);
-    CHECK(editor->getWidth() == 1280);
-    CHECK(editor->getHeight() == 824);
+    CHECK(editor->getWidth() == 1100);
+    CHECK(editor->getHeight() == 650);
+    CHECK(editor->findChildWithID("appearance-toggle") != nullptr);
     CHECK(editor->isChannelAreaVerticallyScrollable());
 }
 
@@ -2628,8 +2633,9 @@ TEST_CASE("createEditor keeps the channel area scrollable for eight-channel layo
     auto editor = std::unique_ptr<didi_compensate::AudioPluginAudioProcessorEditor>(
         dynamic_cast<didi_compensate::AudioPluginAudioProcessorEditor*>(plugin.createEditor()));
     REQUIRE(editor != nullptr);
-    CHECK(editor->getWidth() == 1280);
-    CHECK(editor->getHeight() == 824);
+    CHECK(editor->getWidth() == 1100);
+    CHECK(editor->getHeight() == 650);
+    CHECK(editor->findChildWithID("appearance-toggle") != nullptr);
     CHECK(editor->isChannelAreaVerticallyScrollable());
 }
 } //namespace
