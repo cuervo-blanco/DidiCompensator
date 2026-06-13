@@ -21,6 +21,8 @@ namespace {
     constexpr float maximumDelayStepPerBlockFactor = 0.33f;
     constexpr float minimumAnalysisThresholdDb = -96.0f;
     constexpr float defaultAnalysisThresholdDb = -34.0f;
+    constexpr float clipDetectionThreshold = 0.999f;
+    constexpr int clipHoldBlockCount = 24;
 
     float clampAnalysisThresholdDb(float value) noexcept
     {
@@ -57,6 +59,16 @@ namespace {
     float parsePercentText(const juce::String& text) noexcept
     {
         return juce::jlimit(0.0f, 1.0f, text.upToFirstOccurrenceOf("%", false, false).trim().getFloatValue() / 100.0f);
+    }
+
+    void updateClipIndicatorHold(int& holdCounter, bool clipped) noexcept
+    {
+        if(clipped) {
+            holdCounter = clipHoldBlockCount;
+            return;
+        }
+
+        holdCounter = std::max(0, holdCounter - 1);
     }
 
     int getAnalysisWindowFromIndex(int optionIndex)
@@ -438,7 +450,12 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     const auto safeChannels = std::min(inputChannelCount, buffer.getNumChannels());
     for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
         const auto inputRms = channel < safeChannels ? buffer.getRMSLevel(channel, 0, buffer.getNumSamples()) : 0.0f;
+        const auto inputPeak = channel < safeChannels ? buffer.getMagnitude(channel, 0, buffer.getNumSamples()) : 0.0f;
+        const auto inputClipped = channel < safeChannels && inputPeak >= clipDetectionThreshold;
+        updateClipIndicatorHold(inputClipHoldBlocks[static_cast<size_t>(channel)], inputClipped);
         uiState.channels[static_cast<size_t>(channel)].inputRms.store(inputRms, std::memory_order_relaxed);
+        uiState.channels[static_cast<size_t>(channel)].inputClipped.store(
+            inputClipHoldBlocks[static_cast<size_t>(channel)] > 0, std::memory_order_relaxed);
     }
 
     delayEstimator.pushBuffer(&buffer);
@@ -557,7 +574,13 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
             const auto outputRms =
                 channel < activeDelayChannels ? buffer.getRMSLevel(channel, 0, buffer.getNumSamples()) : 0.0f;
+            const auto outputPeak =
+                channel < activeDelayChannels ? buffer.getMagnitude(channel, 0, buffer.getNumSamples()) : 0.0f;
+            const auto outputClipped = channel < activeDelayChannels && outputPeak >= clipDetectionThreshold;
+            updateClipIndicatorHold(outputClipHoldBlocks[static_cast<size_t>(channel)], outputClipped);
             uiState.channels[static_cast<size_t>(channel)].outputRms.store(outputRms, std::memory_order_relaxed);
+            uiState.channels[static_cast<size_t>(channel)].outputClipped.store(
+                outputClipHoldBlocks[static_cast<size_t>(channel)] > 0, std::memory_order_relaxed);
         }
         publishUiState(false);
         return;
@@ -706,7 +729,12 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     uiState.postCorrelationAvailable.store(postCorrelationValid, std::memory_order_relaxed);
     for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
         const auto outputRms = channel < safeChannels ? buffer.getRMSLevel(channel, 0, buffer.getNumSamples()) : 0.0f;
+        const auto outputPeak = channel < safeChannels ? buffer.getMagnitude(channel, 0, buffer.getNumSamples()) : 0.0f;
+        const auto outputClipped = channel < safeChannels && outputPeak >= clipDetectionThreshold;
+        updateClipIndicatorHold(outputClipHoldBlocks[static_cast<size_t>(channel)], outputClipped);
         uiState.channels[static_cast<size_t>(channel)].outputRms.store(outputRms, std::memory_order_relaxed);
+        uiState.channels[static_cast<size_t>(channel)].outputClipped.store(
+            outputClipHoldBlocks[static_cast<size_t>(channel)] > 0, std::memory_order_relaxed);
     }
     publishUiState(true);
 }
@@ -1072,6 +1100,8 @@ void AudioPluginAudioProcessor::resetUiState() noexcept
         channelState.analysisEnabled.store(false, std::memory_order_relaxed);
         channelState.estimateAccepted.store(false, std::memory_order_relaxed);
         channelState.postCorrelationAvailable.store(false, std::memory_order_relaxed);
+        channelState.inputClipped.store(false, std::memory_order_relaxed);
+        channelState.outputClipped.store(false, std::memory_order_relaxed);
         channelState.polarityInvertEnabled.store(false, std::memory_order_relaxed);
         channelState.channelAlignmentEnabled.store(true, std::memory_order_relaxed);
         channelState.potentialPolarityInversion.store(false, std::memory_order_relaxed);
@@ -1198,6 +1228,8 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
             channelState.estimateAccepted.store(false, std::memory_order_relaxed);
             channelState.postCorrelation.store(0.0f, std::memory_order_relaxed);
             channelState.postCorrelationAvailable.store(false, std::memory_order_relaxed);
+            channelState.inputClipped.store(false, std::memory_order_relaxed);
+            channelState.outputClipped.store(false, std::memory_order_relaxed);
             channelState.polarityInvertEnabled.store(false, std::memory_order_relaxed);
             channelState.channelAlignmentEnabled.store(false, std::memory_order_relaxed);
             channelState.potentialPolarityInversion.store(false, std::memory_order_relaxed);

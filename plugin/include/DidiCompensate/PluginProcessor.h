@@ -46,6 +46,8 @@ public:
         std::atomic<bool> analysisEnabled {false};
         std::atomic<bool> estimateAccepted {false};
         std::atomic<bool> postCorrelationAvailable {false};
+        std::atomic<bool> inputClipped {false};
+        std::atomic<bool> outputClipped {false};
         std::atomic<bool> polarityInvertEnabled {false};
         std::atomic<bool> channelAlignmentEnabled {true};
         std::atomic<bool> potentialPolarityInversion {false};
@@ -174,6 +176,8 @@ private:
     int inputChannelCount {0};
     std::atomic<bool> analysisPipelineDirty {true};
     std::atomic<bool> trackingRefreshRequested {false};
+    std::array<int, maximumSupportedChannelCount> inputClipHoldBlocks {};
+    std::array<int, maximumSupportedChannelCount> outputClipHoldBlocks {};
     std::array<std::atomic<bool>, maximumSupportedChannelCount> channelAlignmentEnabledStates {};
     std::array<juce::String, maximumSupportedChannelCount> channelDisplayNames;
 
