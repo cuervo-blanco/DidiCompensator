@@ -3,11 +3,15 @@ cmake_minimum_required(VERSION 3.22)
 project(AudioPlugin VERSION ${DidiCompensate_VERSION})
 
 set(INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include/DidiCompensate")
-set(DIDICOMPENSATE_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo/DidiCompensate_Logo_001.png")
+set(DIDICOMPENSATE_HEADER_LOGO_LIGHT "${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo/DidiCompensate_Logo_002.png")
+set(DIDICOMPENSATE_HEADER_LOGO_DARK "${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo/DidiCompensate_Logo_002_dark_mode.png")
+set(DIDICOMPENSATE_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo/DidiCompensate_Logo_003_rounded.png")
 set(DIDICOMPENSATE_USER_GUIDE "${CMAKE_CURRENT_SOURCE_DIR}/../docs/UserGuide.html")
 
 juce_add_binary_data(DidiCompensateGuideData
     SOURCES
+        ${DIDICOMPENSATE_HEADER_LOGO_LIGHT}
+        ${DIDICOMPENSATE_HEADER_LOGO_DARK}
         ${DIDICOMPENSATE_USER_GUIDE}
 )
 

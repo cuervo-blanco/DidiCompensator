@@ -90,9 +90,13 @@ namespace {
     {
         return disabledTextColour();
     }
+    juce::Colour accentPurpleColour()
+    {
+        return useDarkAppearance() ? juce::Colour::fromRGB(0x68, 0x2F, 0xB1) : juce::Colour::fromRGB(0x7C, 0x63, 0xFF);
+    }
     juce::Colour accentTealColour()
     {
-        return useDarkAppearance() ? juce::Colour::fromRGB(0x5A, 0x54, 0x76) : juce::Colour::fromRGB(0x7C, 0x63, 0xFF);
+        return accentPurpleColour();
     }
     juce::Colour accentGreenColour()
     {
@@ -128,7 +132,7 @@ namespace {
     }
     juce::Colour buttonActiveBackgroundColour()
     {
-        return useDarkAppearance() ? juce::Colour::fromRGB(0x34, 0x30, 0x4A) : juce::Colour::fromRGB(0x6E, 0x58, 0xF4);
+        return useDarkAppearance() ? accentPurpleColour() : juce::Colour::fromRGB(0x6E, 0x58, 0xF4);
     }
     juce::Colour buttonActiveTextColour()
     {
@@ -144,7 +148,24 @@ namespace {
     }
     juce::Colour fieldFocusedBorderColour()
     {
-        return useDarkAppearance() ? juce::Colour::fromRGB(0x4A, 0x46, 0x63) : juce::Colour::fromRGB(0x87, 0x73, 0xFF);
+        return useDarkAppearance() ? accentPurpleColour() : juce::Colour::fromRGB(0x87, 0x73, 0xFF);
+    }
+
+    const juce::Image& getLightHeaderLogoImage()
+    {
+        static const auto logoImage = juce::ImageCache::getFromMemory(BinaryData::DidiCompensate_Logo_002_png,
+                                                                      BinaryData::DidiCompensate_Logo_002_pngSize);
+        return logoImage;
+    }
+    const juce::Image& getDarkHeaderLogoImage()
+    {
+        static const auto logoImage = juce::ImageCache::getFromMemory(
+            BinaryData::DidiCompensate_Logo_002_dark_mode_png, BinaryData::DidiCompensate_Logo_002_dark_mode_pngSize);
+        return logoImage;
+    }
+    const juce::Image& getHeaderLogoImage()
+    {
+        return useDarkAppearance() ? getDarkHeaderLogoImage() : getLightHeaderLogoImage();
     }
     juce::Colour placeholderTextColour()
     {
@@ -2320,13 +2341,28 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
                static_cast<float>(headerBounds.getBottom()),
                1.0f);
 
-    g.setColour(raisedSectionColour());
-    g.fillRect(logoBounds);
-    g.setColour(controlOutlineColour().withAlpha(0.55f));
-    g.drawRect(logoBounds, 1);
-    g.setColour(textPrimaryColour());
-    g.setFont(24.0f);
-    g.drawText("DC", logoBounds, juce::Justification::centred, false);
+    const auto headerLogoImage = getHeaderLogoImage();
+    const auto darkModeLogoBackground = logoBounds.toFloat();
+
+    if(useDarkAppearance()) {
+        g.setColour(buttonActiveBackgroundColour());
+        g.fillRoundedRectangle(darkModeLogoBackground, 8.0f);
+    }
+
+    if(headerLogoImage.isValid()) {
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        g.drawImageWithin(headerLogoImage,
+                          logoBounds.getX(),
+                          logoBounds.getY(),
+                          logoBounds.getWidth(),
+                          logoBounds.getHeight(),
+                          juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize,
+                          false);
+    } else {
+        g.setColour(useDarkAppearance() ? raisedSectionColour() : textPrimaryColour());
+        g.setFont(24.0f);
+        g.drawText("DC", logoBounds, juce::Justification::centred, false);
+    }
 
     g.setColour(controlOutlineColour().withAlpha(0.22f));
     for(size_t index = 1; index < overviewTopMetricBounds.size(); ++index) {
@@ -2546,8 +2582,8 @@ void AudioPluginAudioProcessorEditor::resized()
     channelViewport.setBounds(channelSectionBounds);
 
     auto headerArea = headerBounds.reduced(16, 12);
-    auto logoLane = headerArea.removeFromLeft(52);
-    logoBounds = juce::Rectangle<int>(logoLane.getX(), logoLane.getCentreY() - 20, 40, 40);
+    auto logoLane = headerArea.removeFromLeft(64);
+    logoBounds = juce::Rectangle<int>(logoLane.getCentreX() - 26, logoLane.getCentreY() - 26, 52, 52);
     headerArea.removeFromLeft(12);
     auto titleArea = headerArea.removeFromLeft(std::min(424, headerArea.getWidth()));
     titleLabel.setBounds(titleArea.removeFromTop(30));
