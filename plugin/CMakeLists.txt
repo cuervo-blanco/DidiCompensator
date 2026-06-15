@@ -64,8 +64,15 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/dsp/CrossCorrelator.h
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditorAppearance.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditorSetup.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditorPresets.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditorLayout.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditorTelemetry.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/JsonSerializer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/StandaloneApp.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/PluginEditorInternal.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/PluginEditorInternal.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/Utils.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/RingBuffer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/AnalysisBuffer.cpp
