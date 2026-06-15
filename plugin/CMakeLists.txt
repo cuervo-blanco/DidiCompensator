@@ -55,6 +55,8 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/PluginEditor.h
         ${INCLUDE_DIR}/AppearanceMode.h
         ${INCLUDE_DIR}/JsonSerializer.h
+        ${INCLUDE_DIR}/editor/EditorAnalysisPanelComponent.h
+        ${INCLUDE_DIR}/editor/EditorHeaderComponent.h
         ${INCLUDE_DIR}/core/Utils.h
         ${INCLUDE_DIR}/core/DelayHistory.h
         ${INCLUDE_DIR}/core/RingBuffer.h
@@ -71,6 +73,8 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditorTelemetry.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/JsonSerializer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/StandaloneApp.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/EditorAnalysisPanelComponent.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/EditorHeaderComponent.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/PluginEditorInternal.h
         ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/PluginEditorInternal.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/Utils.cpp

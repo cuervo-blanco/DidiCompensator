@@ -87,13 +87,14 @@ void AudioPluginAudioProcessorEditor::initialiseEditorFrame()
 
 void AudioPluginAudioProcessorEditor::initialiseViewports()
 {
-    controlsViewportContent = std::make_unique<ControlsViewportContent>();
-    controlsViewport.setViewedComponent(controlsViewportContent.get(), false);
+    controlsViewport.setComponentID("controls-viewport");
+    controlsViewport.setViewedComponent(&analysisSection, false);
     configureViewport(controlsViewport);
     addAndMakeVisible(controlsViewport);
-    controlsViewportContent->addMouseListener(this, true);
+    analysisSection.addMouseListener(this, true);
 
     channelViewportContent = std::make_unique<ChannelViewportContent>(*this);
+    channelViewport.setComponentID("channel-viewport");
     channelViewport.setViewedComponent(channelViewportContent.get(), false);
     configureViewport(channelViewport);
     addAndMakeVisible(channelViewport);
@@ -102,189 +103,165 @@ void AudioPluginAudioProcessorEditor::initialiseViewports()
 
 void AudioPluginAudioProcessorEditor::initialiseHeaderComponents()
 {
-    titleLabel.setText("DidiCompensate", juce::dontSendNotification);
-    configureLabel(titleLabel, titleFontHeight, true);
+    auto& header = headerSection;
 
-    subtitleLabel.setText("GCC-PHAT multichannel alignment dashboard", juce::dontSendNotification);
-    configureLabel(subtitleLabel, subtitleFontHeight);
-    subtitleLabel.setColour(juce::Label::textColourId, textSecondaryColour());
+    header.titleLabel.setText("DidiCompensate", juce::dontSendNotification);
+    configureLabel(header.titleLabel, titleFontHeight, true);
 
-    presetHeaderLabel.setText({}, juce::dontSendNotification);
-    configureLabel(presetHeaderLabel, 12.0f, true);
-    presetHeaderLabel.setJustificationType(juce::Justification::centredLeft);
-    presetHeaderLabel.setVisible(false);
+    header.subtitleLabel.setText("GCC-PHAT multichannel alignment dashboard", juce::dontSendNotification);
+    configureLabel(header.subtitleLabel, subtitleFontHeight);
+    header.subtitleLabel.setColour(juce::Label::textColourId, textSecondaryColour());
 
-    presetBox.onChange = [this] { handlePresetSelection(presetBox.getSelectedId()); };
-    presetBox.setTextWhenNothingSelected(TRANS("Default"));
-    configureChoiceBox(presetBox);
+    header.presetHeaderLabel.setText({}, juce::dontSendNotification);
+    configureLabel(header.presetHeaderLabel, 12.0f, true);
+    header.presetHeaderLabel.setJustificationType(juce::Justification::centredLeft);
+    header.presetHeaderLabel.setVisible(false);
 
-    presetPreviousButton.setButtonText("<");
-    presetPreviousButton.onClick = [this] { selectPreviousPreset(); };
-    presetPreviousButton.setEnabled(false);
-    presetPreviousButton.setColour(juce::TextButton::buttonColourId, buttonBackgroundColour());
-    presetPreviousButton.setColour(juce::TextButton::buttonOnColourId, buttonActiveBackgroundColour());
-    presetPreviousButton.setColour(juce::TextButton::textColourOffId, textPrimaryColour());
-    presetPreviousButton.setColour(juce::TextButton::textColourOnId, buttonActiveTextColour());
+    header.presetBox.onChange = [this] { handlePresetSelection(headerSection.presetBox.getSelectedId()); };
+    header.presetBox.setTextWhenNothingSelected(TRANS("Default"));
+    configureChoiceBox(header.presetBox);
 
-    presetNextButton.setButtonText(">");
-    presetNextButton.onClick = [this] { selectNextPreset(); };
-    presetNextButton.setEnabled(false);
-    presetNextButton.setColour(juce::TextButton::buttonColourId, buttonBackgroundColour());
-    presetNextButton.setColour(juce::TextButton::buttonOnColourId, buttonActiveBackgroundColour());
-    presetNextButton.setColour(juce::TextButton::textColourOffId, textPrimaryColour());
-    presetNextButton.setColour(juce::TextButton::textColourOnId, buttonActiveTextColour());
+    header.presetPreviousButton.setButtonText("<");
+    header.presetPreviousButton.onClick = [this] { selectPreviousPreset(); };
+    header.presetPreviousButton.setEnabled(false);
+    header.presetPreviousButton.setColour(juce::TextButton::buttonColourId, buttonBackgroundColour());
+    header.presetPreviousButton.setColour(juce::TextButton::buttonOnColourId, buttonActiveBackgroundColour());
+    header.presetPreviousButton.setColour(juce::TextButton::textColourOffId, textPrimaryColour());
+    header.presetPreviousButton.setColour(juce::TextButton::textColourOnId, buttonActiveTextColour());
 
-    appearanceToggleButton.setComponentID("appearance-toggle");
-    appearanceToggleButton.setToggleState(resolveAppearanceMode(lastAppliedAppearanceMode) == ResolvedAppearance::light,
-                                          juce::dontSendNotification);
-    appearanceToggleButton.onClick = [this] { toggleAppearanceMode(); };
+    header.presetNextButton.setButtonText(">");
+    header.presetNextButton.onClick = [this] { selectNextPreset(); };
+    header.presetNextButton.setEnabled(false);
+    header.presetNextButton.setColour(juce::TextButton::buttonColourId, buttonBackgroundColour());
+    header.presetNextButton.setColour(juce::TextButton::buttonOnColourId, buttonActiveBackgroundColour());
+    header.presetNextButton.setColour(juce::TextButton::textColourOffId, textPrimaryColour());
+    header.presetNextButton.setColour(juce::TextButton::textColourOnId, buttonActiveTextColour());
 
-    addAndMakeVisible(titleLabel);
-    addAndMakeVisible(subtitleLabel);
-    addAndMakeVisible(presetBox);
-    addAndMakeVisible(presetPreviousButton);
-    addAndMakeVisible(presetNextButton);
-    addAndMakeVisible(appearanceToggleButton);
+    header.appearanceToggleButton.setComponentID("appearance-toggle");
+    header.appearanceToggleButton.setToggleState(
+        resolveAppearanceMode(lastAppliedAppearanceMode) == ResolvedAppearance::light, juce::dontSendNotification);
+    header.appearanceToggleButton.onClick = [this] { toggleAppearanceMode(); };
+
+    addAndMakeVisible(header);
 }
 
 void AudioPluginAudioProcessorEditor::initialiseControlComponents()
 {
-    auto& controlsContainer = *controlsViewportContent;
+    auto& analysis = analysisSection;
 
-    controlsHeaderLabel.setText("Analysis", juce::dontSendNotification);
-    configureLabel(controlsHeaderLabel, sectionHeaderFontHeight, true);
+    analysis.controlsHeaderLabel.setText("Analysis", juce::dontSendNotification);
+    configureLabel(analysis.controlsHeaderLabel, sectionHeaderFontHeight, true);
 
-    compensationToggle.setButtonText("Enable compensation");
-    compensationToggle.setColour(juce::ToggleButton::textColourId, textPrimaryColour());
+    analysis.compensationToggle.setButtonText("Enable compensation");
+    analysis.compensationToggle.setColour(juce::ToggleButton::textColourId, textPrimaryColour());
 
-    referenceChannelLabel.setText("Reference channel", juce::dontSendNotification);
-    configureLabel(referenceChannelLabel, fieldLabelFontHeight, true);
+    analysis.referenceChannelLabel.setText("Reference channel", juce::dontSendNotification);
+    configureLabel(analysis.referenceChannelLabel, fieldLabelFontHeight, true);
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
-        referenceChannelBox.addItem(processorRef.getChannelDisplayName(channel), channel + 1);
+        analysis.referenceChannelBox.addItem(processorRef.getChannelDisplayName(channel), channel + 1);
     }
-    configureChoiceBox(referenceChannelBox);
+    configureChoiceBox(analysis.referenceChannelBox);
 
-    phaseAssistLabel.setText("Phase assist", juce::dontSendNotification);
-    configureLabel(phaseAssistLabel, fieldLabelFontHeight, true);
-    phaseAssistBox.addItem("Off", 1);
-    phaseAssistBox.addItem("Broad", 2);
-    phaseAssistBox.addItem("Cascade", 3);
-    configureChoiceBox(phaseAssistBox);
+    analysis.phaseAssistLabel.setText("Phase assist", juce::dontSendNotification);
+    configureLabel(analysis.phaseAssistLabel, fieldLabelFontHeight, true);
+    analysis.phaseAssistBox.addItem("Off", 1);
+    analysis.phaseAssistBox.addItem("Broad", 2);
+    analysis.phaseAssistBox.addItem("Cascade", 3);
+    configureChoiceBox(analysis.phaseAssistBox);
 
-    adaptiveFirModeLabel.setText("Adaptive mode", juce::dontSendNotification);
-    configureLabel(adaptiveFirModeLabel, fieldLabelFontHeight, true);
-    adaptiveFirModeBox.addItem("Off", 1);
-    adaptiveFirModeBox.addItem("Auto", 2);
-    adaptiveFirModeBox.addItem("Hold", 3);
-    configureChoiceBox(adaptiveFirModeBox);
+    analysis.adaptiveFirModeLabel.setText("Adaptive mode", juce::dontSendNotification);
+    configureLabel(analysis.adaptiveFirModeLabel, fieldLabelFontHeight, true);
+    analysis.adaptiveFirModeBox.addItem("Off", 1);
+    analysis.adaptiveFirModeBox.addItem("Auto", 2);
+    analysis.adaptiveFirModeBox.addItem("Hold", 3);
+    configureChoiceBox(analysis.adaptiveFirModeBox);
 
-    analysisWindowLabel.setText("Analysis window", juce::dontSendNotification);
-    configureLabel(analysisWindowLabel, fieldLabelFontHeight, true);
-    analysisWindowBox.addItem("512 samples", 1);
-    analysisWindowBox.addItem("1024 samples", 2);
-    analysisWindowBox.addItem("2048 samples", 3);
-    analysisWindowBox.addItem("4096 samples", 4);
-    configureChoiceBox(analysisWindowBox);
+    analysis.analysisWindowLabel.setText("Analysis window", juce::dontSendNotification);
+    configureLabel(analysis.analysisWindowLabel, fieldLabelFontHeight, true);
+    analysis.analysisWindowBox.addItem("512 samples", 1);
+    analysis.analysisWindowBox.addItem("1024 samples", 2);
+    analysis.analysisWindowBox.addItem("2048 samples", 3);
+    analysis.analysisWindowBox.addItem("4096 samples", 4);
+    configureChoiceBox(analysis.analysisWindowBox);
 
-    adaptiveFirTapsLabel.setText("Adaptive taps", juce::dontSendNotification);
-    configureLabel(adaptiveFirTapsLabel, fieldLabelFontHeight, true);
-    adaptiveFirTapsBox.addItem("24 taps", 1);
-    adaptiveFirTapsBox.addItem("48 taps", 2);
-    adaptiveFirTapsBox.addItem("96 taps", 3);
-    adaptiveFirTapsBox.addItem("192 taps", 4);
-    configureChoiceBox(adaptiveFirTapsBox);
+    analysis.adaptiveFirTapsLabel.setText("Adaptive taps", juce::dontSendNotification);
+    configureLabel(analysis.adaptiveFirTapsLabel, fieldLabelFontHeight, true);
+    analysis.adaptiveFirTapsBox.addItem("24 taps", 1);
+    analysis.adaptiveFirTapsBox.addItem("48 taps", 2);
+    analysis.adaptiveFirTapsBox.addItem("96 taps", 3);
+    analysis.adaptiveFirTapsBox.addItem("192 taps", 4);
+    configureChoiceBox(analysis.adaptiveFirTapsBox);
 
-    framesPerSecondLabel.setText("Frame rate", juce::dontSendNotification);
-    configureLabel(framesPerSecondLabel, fieldLabelFontHeight, true);
-    framesPerSecondBox.addItem("23.976 fps", 1);
-    framesPerSecondBox.addItem("24 fps", 2);
-    framesPerSecondBox.addItem("25 fps", 3);
-    framesPerSecondBox.addItem("29.97 fps", 4);
-    framesPerSecondBox.addItem("30 fps", 5);
-    configureChoiceBox(framesPerSecondBox);
+    analysis.framesPerSecondLabel.setText("Frame rate", juce::dontSendNotification);
+    configureLabel(analysis.framesPerSecondLabel, fieldLabelFontHeight, true);
+    analysis.framesPerSecondBox.addItem("23.976 fps", 1);
+    analysis.framesPerSecondBox.addItem("24 fps", 2);
+    analysis.framesPerSecondBox.addItem("25 fps", 3);
+    analysis.framesPerSecondBox.addItem("29.97 fps", 4);
+    analysis.framesPerSecondBox.addItem("30 fps", 5);
+    configureChoiceBox(analysis.framesPerSecondBox);
 
-    analysisThresholdLabel.setText("Signal threshold", juce::dontSendNotification);
-    configureLabel(analysisThresholdLabel, fieldLabelFontHeight, true);
-    configureKnobSlider(analysisThresholdSlider, {}, 96);
-    analysisThresholdSlider.textFromValueFunction = [](double value) { return juce::String(value, 1) + " dBFS"; };
-    analysisThresholdSlider.valueFromTextFunction = [](const juce::String& text) {
+    analysis.analysisThresholdLabel.setText("Signal threshold", juce::dontSendNotification);
+    configureLabel(analysis.analysisThresholdLabel, fieldLabelFontHeight, true);
+    configureKnobSlider(analysis.analysisThresholdSlider, {}, 96);
+    analysis.analysisThresholdSlider.textFromValueFunction = [](double value) {
+        return juce::String(value, 1) + " dBFS";
+    };
+    analysis.analysisThresholdSlider.valueFromTextFunction = [](const juce::String& text) {
         return text.upToFirstOccurrenceOf("dBFS", false, false).trim().getDoubleValue();
     };
 
-    minimumConfidenceLabel.setText("Confidence floor", juce::dontSendNotification);
-    configureLabel(minimumConfidenceLabel, fieldLabelFontHeight, true);
-    configureKnobSlider(minimumConfidenceSlider, {}, 84);
-    minimumConfidenceSlider.textFromValueFunction = [](double value) { return juce::String(value * 100.0, 0) + "%"; };
-    minimumConfidenceSlider.valueFromTextFunction = [](const juce::String& text) {
-        return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
-    };
-    minimumConfidenceGuideLabel.setText({}, juce::dontSendNotification);
-    configureValueLabel(minimumConfidenceGuideLabel, 11.5f);
-    minimumConfidenceGuideLabel.setJustificationType(juce::Justification::centred);
-    minimumConfidenceGuideLabel.setColour(juce::Label::textColourId, textSecondaryColour());
-    minimumConfidenceGuideLabel.setVisible(false);
-
-    adaptiveFirMixLabel.setText("Adaptive mix", juce::dontSendNotification);
-    configureLabel(adaptiveFirMixLabel, fieldLabelFontHeight, true);
-    configureKnobSlider(adaptiveFirMixSlider, {}, 84);
-    adaptiveFirMixSlider.textFromValueFunction = [](double value) { return juce::String(value * 100.0, 0) + "%"; };
-    adaptiveFirMixSlider.valueFromTextFunction = [](const juce::String& text) {
-        return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
-    };
-
-    adaptiveFirIntensityLabel.setText("Adaptive strength", juce::dontSendNotification);
-    configureLabel(adaptiveFirIntensityLabel, fieldLabelFontHeight, true);
-    configureKnobSlider(adaptiveFirIntensitySlider, {}, 84);
-    adaptiveFirIntensitySlider.textFromValueFunction = [](double value) {
+    analysis.minimumConfidenceLabel.setText("Confidence floor", juce::dontSendNotification);
+    configureLabel(analysis.minimumConfidenceLabel, fieldLabelFontHeight, true);
+    configureKnobSlider(analysis.minimumConfidenceSlider, {}, 84);
+    analysis.minimumConfidenceSlider.textFromValueFunction = [](double value) {
         return juce::String(value * 100.0, 0) + "%";
     };
-    adaptiveFirIntensitySlider.valueFromTextFunction = [](const juce::String& text) {
+    analysis.minimumConfidenceSlider.valueFromTextFunction = [](const juce::String& text) {
+        return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
+    };
+    analysis.minimumConfidenceGuideLabel.setText({}, juce::dontSendNotification);
+    configureValueLabel(analysis.minimumConfidenceGuideLabel, 11.5f);
+    analysis.minimumConfidenceGuideLabel.setJustificationType(juce::Justification::centred);
+    analysis.minimumConfidenceGuideLabel.setColour(juce::Label::textColourId, textSecondaryColour());
+    analysis.minimumConfidenceGuideLabel.setVisible(false);
+
+    analysis.adaptiveFirMixLabel.setText("Adaptive mix", juce::dontSendNotification);
+    configureLabel(analysis.adaptiveFirMixLabel, fieldLabelFontHeight, true);
+    configureKnobSlider(analysis.adaptiveFirMixSlider, {}, 84);
+    analysis.adaptiveFirMixSlider.textFromValueFunction = [](double value) {
+        return juce::String(value * 100.0, 0) + "%";
+    };
+    analysis.adaptiveFirMixSlider.valueFromTextFunction = [](const juce::String& text) {
         return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
     };
 
-    maxRangeLabel.setText("Compensation range", juce::dontSendNotification);
-    configureLabel(maxRangeLabel, fieldLabelFontHeight, true);
-    configureValueLabel(maxRangeValueLabel, 14.0f);
+    analysis.adaptiveFirIntensityLabel.setText("Adaptive strength", juce::dontSendNotification);
+    configureLabel(analysis.adaptiveFirIntensityLabel, fieldLabelFontHeight, true);
+    configureKnobSlider(analysis.adaptiveFirIntensitySlider, {}, 84);
+    analysis.adaptiveFirIntensitySlider.textFromValueFunction = [](double value) {
+        return juce::String(value * 100.0, 0) + "%";
+    };
+    analysis.adaptiveFirIntensitySlider.valueFromTextFunction = [](const juce::String& text) {
+        return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
+    };
 
-    helpHeaderLabel.setText("Quick guide", juce::dontSendNotification);
-    configureLabel(helpHeaderLabel, fieldLabelFontHeight, true);
-    configureValueLabel(helpValueLabel, 12.5f);
-    helpValueLabel.setJustificationType(juce::Justification::topLeft);
+    analysis.maxRangeLabel.setText("Compensation range", juce::dontSendNotification);
+    configureLabel(analysis.maxRangeLabel, fieldLabelFontHeight, true);
+    configureValueLabel(analysis.maxRangeValueLabel, 14.0f);
 
-    openUserGuideButton.setButtonText("Open user guide " + juce::String(juce::CharPointer_UTF8(externalLinkSymbol)));
-    openUserGuideButton.setColour(juce::TextButton::buttonColourId, buttonBackgroundColour());
-    openUserGuideButton.setColour(juce::TextButton::buttonOnColourId, buttonActiveBackgroundColour());
-    openUserGuideButton.setColour(juce::TextButton::textColourOffId, textPrimaryColour());
-    openUserGuideButton.setColour(juce::TextButton::textColourOnId, buttonActiveTextColour());
-    openUserGuideButton.onClick = [] { openUserGuide(); };
+    analysis.helpHeaderLabel.setText("Quick guide", juce::dontSendNotification);
+    configureLabel(analysis.helpHeaderLabel, fieldLabelFontHeight, true);
+    configureValueLabel(analysis.helpValueLabel, 12.5f);
+    analysis.helpValueLabel.setJustificationType(juce::Justification::topLeft);
 
-    controlsContainer.addAndMakeVisible(controlsHeaderLabel);
-    controlsContainer.addAndMakeVisible(compensationToggle);
-    controlsContainer.addAndMakeVisible(referenceChannelLabel);
-    controlsContainer.addAndMakeVisible(referenceChannelBox);
-    controlsContainer.addAndMakeVisible(phaseAssistLabel);
-    controlsContainer.addAndMakeVisible(phaseAssistBox);
-    controlsContainer.addAndMakeVisible(adaptiveFirModeLabel);
-    controlsContainer.addAndMakeVisible(adaptiveFirModeBox);
-    controlsContainer.addAndMakeVisible(analysisWindowLabel);
-    controlsContainer.addAndMakeVisible(analysisWindowBox);
-    controlsContainer.addAndMakeVisible(adaptiveFirTapsLabel);
-    controlsContainer.addAndMakeVisible(adaptiveFirTapsBox);
-    controlsContainer.addAndMakeVisible(framesPerSecondLabel);
-    controlsContainer.addAndMakeVisible(framesPerSecondBox);
-    controlsContainer.addAndMakeVisible(analysisThresholdLabel);
-    controlsContainer.addAndMakeVisible(analysisThresholdSlider);
-    controlsContainer.addAndMakeVisible(minimumConfidenceLabel);
-    controlsContainer.addAndMakeVisible(minimumConfidenceSlider);
-    controlsContainer.addAndMakeVisible(adaptiveFirMixLabel);
-    controlsContainer.addAndMakeVisible(adaptiveFirMixSlider);
-    controlsContainer.addAndMakeVisible(adaptiveFirIntensityLabel);
-    controlsContainer.addAndMakeVisible(adaptiveFirIntensitySlider);
-    controlsContainer.addAndMakeVisible(maxRangeLabel);
-    controlsContainer.addAndMakeVisible(maxRangeValueLabel);
-    controlsContainer.addAndMakeVisible(helpHeaderLabel);
-    controlsContainer.addAndMakeVisible(helpValueLabel);
-    controlsContainer.addAndMakeVisible(openUserGuideButton);
+    analysis.openUserGuideButton.setButtonText("Open user guide "
+                                               + juce::String(juce::CharPointer_UTF8(externalLinkSymbol)));
+    analysis.openUserGuideButton.setColour(juce::TextButton::buttonColourId, buttonBackgroundColour());
+    analysis.openUserGuideButton.setColour(juce::TextButton::buttonOnColourId, buttonActiveBackgroundColour());
+    analysis.openUserGuideButton.setColour(juce::TextButton::textColourOffId, textPrimaryColour());
+    analysis.openUserGuideButton.setColour(juce::TextButton::textColourOnId, buttonActiveTextColour());
+    analysis.openUserGuideButton.onClick = [] { openUserGuide(); };
 }
 
 void AudioPluginAudioProcessorEditor::initialiseOverviewComponents()
@@ -545,26 +522,30 @@ void AudioPluginAudioProcessorEditor::initialiseChannelComponents(juce::AudioPro
 
 void AudioPluginAudioProcessorEditor::initialiseHelpEntries()
 {
+    auto& header = headerSection;
+    auto& analysis = analysisSection;
+
     const auto addSharedHelp = [this](const juce::String& text, auto&... components) {
         (registerHelpText(components, text), ...);
     };
 
-    addSharedHelp("help.compensation", compensationToggle, statusLabel);
-    addSharedHelp("help.default", presetBox, presetPreviousButton, presetNextButton);
-    addSharedHelp("help.appearance", appearanceToggleButton);
+    addSharedHelp("help.compensation", analysis.compensationToggle, statusLabel);
+    addSharedHelp("help.default", header.presetBox, header.presetPreviousButton, header.presetNextButton);
+    addSharedHelp("help.appearance", header.appearanceToggleButton);
     addSharedHelp("help.phaseAssist.status", analysisStateTitleLabel, analysisStateValueLabel);
-    addSharedHelp("help.phaseAssist", phaseAssistLabel, phaseAssistBox);
-    addSharedHelp("help.referenceChannel", referenceChannelLabel, referenceChannelBox);
-    addSharedHelp("help.adaptiveFir.mode", adaptiveFirModeLabel, adaptiveFirModeBox);
-    addSharedHelp("help.analysisWindow", analysisWindowLabel, analysisWindowBox);
-    addSharedHelp("help.adaptiveFir.taps", adaptiveFirTapsLabel, adaptiveFirTapsBox);
-    addSharedHelp("help.frameRate", framesPerSecondLabel, framesPerSecondBox);
-    addSharedHelp("help.threshold", analysisThresholdLabel, analysisThresholdSlider);
-    addSharedHelp("help.confidenceFloor", minimumConfidenceLabel, minimumConfidenceSlider);
-    addSharedHelp("help.adaptiveFir.mix", adaptiveFirMixLabel, adaptiveFirMixSlider);
-    addSharedHelp("help.adaptiveFir.intensity", adaptiveFirIntensityLabel, adaptiveFirIntensitySlider);
-    addSharedHelp("help.range", maxRangeLabel, maxRangeValueLabel);
-    addSharedHelp("help.default", openUserGuideButton);
+    addSharedHelp("help.phaseAssist", analysis.phaseAssistLabel, analysis.phaseAssistBox);
+    addSharedHelp("help.referenceChannel", analysis.referenceChannelLabel, analysis.referenceChannelBox);
+    addSharedHelp("help.adaptiveFir.mode", analysis.adaptiveFirModeLabel, analysis.adaptiveFirModeBox);
+    addSharedHelp("help.analysisWindow", analysis.analysisWindowLabel, analysis.analysisWindowBox);
+    addSharedHelp("help.adaptiveFir.taps", analysis.adaptiveFirTapsLabel, analysis.adaptiveFirTapsBox);
+    addSharedHelp("help.frameRate", analysis.framesPerSecondLabel, analysis.framesPerSecondBox);
+    addSharedHelp("help.threshold", analysis.analysisThresholdLabel, analysis.analysisThresholdSlider);
+    addSharedHelp("help.confidenceFloor", analysis.minimumConfidenceLabel, analysis.minimumConfidenceSlider);
+    addSharedHelp("help.adaptiveFir.mix", analysis.adaptiveFirMixLabel, analysis.adaptiveFirMixSlider);
+    addSharedHelp(
+        "help.adaptiveFir.intensity", analysis.adaptiveFirIntensityLabel, analysis.adaptiveFirIntensitySlider);
+    addSharedHelp("help.range", analysis.maxRangeLabel, analysis.maxRangeValueLabel);
+    addSharedHelp("help.default", analysis.openUserGuideButton);
     addSharedHelp("help.compensation", statusTitleLabel);
     addSharedHelp("help.addedDelay", addedDelayTitleLabel, addedDelayValueLabel);
     addSharedHelp("help.outputSkew", outputSkewTitleLabel, outputSkewValueLabel);
@@ -581,28 +562,35 @@ void AudioPluginAudioProcessorEditor::initialiseHelpEntries()
                   correlationTitleLabel);
 
     currentHelpText = getDefaultHelpText();
-    helpValueLabel.setText(currentHelpText, juce::dontSendNotification);
+    analysis.helpValueLabel.setText(currentHelpText, juce::dontSendNotification);
 }
 
 void AudioPluginAudioProcessorEditor::createParameterAttachments(juce::AudioProcessorValueTreeState& parameters)
 {
-    compensationAttachment = std::make_unique<ButtonAttachment>(parameters, "compensationEnabled", compensationToggle);
+    auto& analysis = analysisSection;
+
+    compensationAttachment =
+        std::make_unique<ButtonAttachment>(parameters, "compensationEnabled", analysis.compensationToggle);
     referenceChannelAttachment =
-        std::make_unique<ComboBoxAttachment>(parameters, "referenceChannel", referenceChannelBox);
-    phaseAssistAttachment = std::make_unique<ComboBoxAttachment>(parameters, "phaseAssistMode", phaseAssistBox);
-    adaptiveFirModeAttachment = std::make_unique<ComboBoxAttachment>(parameters, "adaptiveFirMode", adaptiveFirModeBox);
+        std::make_unique<ComboBoxAttachment>(parameters, "referenceChannel", analysis.referenceChannelBox);
+    phaseAssistAttachment =
+        std::make_unique<ComboBoxAttachment>(parameters, "phaseAssistMode", analysis.phaseAssistBox);
+    adaptiveFirModeAttachment =
+        std::make_unique<ComboBoxAttachment>(parameters, "adaptiveFirMode", analysis.adaptiveFirModeBox);
     analysisWindowAttachment =
-        std::make_unique<ComboBoxAttachment>(parameters, "analysisWindowSize", analysisWindowBox);
+        std::make_unique<ComboBoxAttachment>(parameters, "analysisWindowSize", analysis.analysisWindowBox);
     adaptiveFirTapsAttachment =
-        std::make_unique<ComboBoxAttachment>(parameters, "adaptiveFirTapCount", adaptiveFirTapsBox);
-    framesPerSecondAttachment = std::make_unique<ComboBoxAttachment>(parameters, "framesPerSecond", framesPerSecondBox);
+        std::make_unique<ComboBoxAttachment>(parameters, "adaptiveFirTapCount", analysis.adaptiveFirTapsBox);
+    framesPerSecondAttachment =
+        std::make_unique<ComboBoxAttachment>(parameters, "framesPerSecond", analysis.framesPerSecondBox);
     analysisThresholdAttachment =
-        std::make_unique<SliderAttachment>(parameters, "analysisThreshold", analysisThresholdSlider);
+        std::make_unique<SliderAttachment>(parameters, "analysisThreshold", analysis.analysisThresholdSlider);
     minimumConfidenceAttachment =
-        std::make_unique<SliderAttachment>(parameters, "minimumConfidence", minimumConfidenceSlider);
-    adaptiveFirMixAttachment = std::make_unique<SliderAttachment>(parameters, "adaptiveFirMix", adaptiveFirMixSlider);
+        std::make_unique<SliderAttachment>(parameters, "minimumConfidence", analysis.minimumConfidenceSlider);
+    adaptiveFirMixAttachment =
+        std::make_unique<SliderAttachment>(parameters, "adaptiveFirMix", analysis.adaptiveFirMixSlider);
     adaptiveFirIntensityAttachment =
-        std::make_unique<SliderAttachment>(parameters, "adaptiveFirIntensity", adaptiveFirIntensitySlider);
+        std::make_unique<SliderAttachment>(parameters, "adaptiveFirIntensity", analysis.adaptiveFirIntensitySlider);
 }
 
 } // namespace didi_compensate

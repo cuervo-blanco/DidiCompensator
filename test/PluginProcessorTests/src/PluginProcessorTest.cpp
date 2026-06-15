@@ -211,6 +211,25 @@ std::vector<float> createDeterministicNoiseFromSeed(int totalSamples, uint32_t s
     return signal;
 }
 
+juce::Component* findDescendantById(juce::Component& root, const juce::String& componentId)
+{
+    if(root.getComponentID() == componentId) {
+        return &root;
+    }
+
+    for(auto* child : root.getChildren()) {
+        if(child == nullptr) {
+            continue;
+        }
+
+        if(auto* match = findDescendantById(*child, componentId)) {
+            return match;
+        }
+    }
+
+    return nullptr;
+}
+
 std::vector<float> createDelayedSignal(const std::vector<float>& sourceSignal, int delaySamples)
 {
     std::vector<float> delayedSignal(sourceSignal.size(), 0.0f);
@@ -2591,7 +2610,10 @@ TEST_CASE("createEditor constructs the dashboard safely")
     REQUIRE(editor != nullptr);
     CHECK(editor->getWidth() == 1100);
     CHECK(editor->getHeight() == 650);
-    CHECK(editor->findChildWithID("appearance-toggle") != nullptr);
+    CHECK(findDescendantById(*editor, "editor-header") != nullptr);
+    CHECK(findDescendantById(*editor, "controls-viewport") != nullptr);
+    CHECK(findDescendantById(*editor, "analysis-panel") != nullptr);
+    CHECK(findDescendantById(*editor, "appearance-toggle") != nullptr);
     CHECK_FALSE(editor->isChannelAreaVerticallyScrollable());
 }
 
@@ -2613,7 +2635,8 @@ TEST_CASE("createEditor keeps the fixed multichannel dashboard for quad layouts"
     REQUIRE(editor != nullptr);
     CHECK(editor->getWidth() == 1100);
     CHECK(editor->getHeight() == 650);
-    CHECK(editor->findChildWithID("appearance-toggle") != nullptr);
+    CHECK(findDescendantById(*editor, "editor-header") != nullptr);
+    CHECK(findDescendantById(*editor, "appearance-toggle") != nullptr);
     CHECK(editor->isChannelAreaVerticallyScrollable());
 }
 
@@ -2635,7 +2658,8 @@ TEST_CASE("createEditor keeps the channel area scrollable for eight-channel layo
     REQUIRE(editor != nullptr);
     CHECK(editor->getWidth() == 1100);
     CHECK(editor->getHeight() == 650);
-    CHECK(editor->findChildWithID("appearance-toggle") != nullptr);
+    CHECK(findDescendantById(*editor, "editor-header") != nullptr);
+    CHECK(findDescendantById(*editor, "appearance-toggle") != nullptr);
     CHECK(editor->isChannelAreaVerticallyScrollable());
 }
 } //namespace

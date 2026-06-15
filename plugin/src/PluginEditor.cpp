@@ -57,9 +57,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
 
 AudioPluginAudioProcessorEditor::~AudioPluginAudioProcessorEditor()
 {
-    if(controlsViewportContent != nullptr) {
-        controlsViewportContent->removeMouseListener(this);
-    }
+    analysisSection.removeMouseListener(this);
 
     if(channelViewportContent != nullptr) {
         channelViewportContent->removeMouseListener(this);

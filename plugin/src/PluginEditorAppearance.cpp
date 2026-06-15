@@ -28,19 +28,23 @@ void AudioPluginAudioProcessorEditor::syncAppearanceFromProcessor(bool force)
 
 void AudioPluginAudioProcessorEditor::toggleAppearanceMode()
 {
-    const auto targetMode = appearanceToggleButton.getToggleState() ? AppearanceMode::light : AppearanceMode::dark;
+    const auto targetMode =
+        headerSection.appearanceToggleButton.getToggleState() ? AppearanceMode::light : AppearanceMode::dark;
     processorRef.setAppearanceMode(targetMode);
     syncAppearanceFromProcessor(true);
 }
 
 void AudioPluginAudioProcessorEditor::updateAppearanceToggleState()
 {
-    appearanceToggleButton.setToggleState(resolveAppearanceMode(lastAppliedAppearanceMode) == ResolvedAppearance::light,
-                                          juce::dontSendNotification);
+    headerSection.appearanceToggleButton.setToggleState(
+        resolveAppearanceMode(lastAppliedAppearanceMode) == ResolvedAppearance::light, juce::dontSendNotification);
 }
 
 void AudioPluginAudioProcessorEditor::applyAppearance()
 {
+    auto& header = headerSection;
+    auto& analysis = analysisSection;
+
     setLookAndFeel(nullptr);
     editorLookAndFeel = std::make_unique<EditorLookAndFeel>();
     setLookAndFeel(editorLookAndFeel.get());
@@ -93,24 +97,24 @@ void AudioPluginAudioProcessorEditor::applyAppearance()
     styleViewport(controlsViewport);
     styleViewport(channelViewport);
 
-    stylePrimaryLabel(titleLabel);
-    styleSecondaryLabel(subtitleLabel);
+    stylePrimaryLabel(header.titleLabel);
+    styleSecondaryLabel(header.subtitleLabel);
     stylePrimaryLabel(statusLabel);
-    stylePrimaryLabel(controlsHeaderLabel);
-    stylePrimaryLabel(referenceChannelLabel);
-    stylePrimaryLabel(phaseAssistLabel);
-    stylePrimaryLabel(adaptiveFirModeLabel);
-    stylePrimaryLabel(analysisWindowLabel);
-    stylePrimaryLabel(adaptiveFirTapsLabel);
-    stylePrimaryLabel(framesPerSecondLabel);
-    stylePrimaryLabel(analysisThresholdLabel);
-    stylePrimaryLabel(minimumConfidenceLabel);
-    styleSecondaryLabel(minimumConfidenceGuideLabel);
-    stylePrimaryLabel(adaptiveFirMixLabel);
-    stylePrimaryLabel(adaptiveFirIntensityLabel);
-    stylePrimaryLabel(maxRangeLabel);
-    stylePrimaryLabel(helpHeaderLabel);
-    styleSecondaryLabel(helpValueLabel);
+    stylePrimaryLabel(analysis.controlsHeaderLabel);
+    stylePrimaryLabel(analysis.referenceChannelLabel);
+    stylePrimaryLabel(analysis.phaseAssistLabel);
+    stylePrimaryLabel(analysis.adaptiveFirModeLabel);
+    stylePrimaryLabel(analysis.analysisWindowLabel);
+    stylePrimaryLabel(analysis.adaptiveFirTapsLabel);
+    stylePrimaryLabel(analysis.framesPerSecondLabel);
+    stylePrimaryLabel(analysis.analysisThresholdLabel);
+    stylePrimaryLabel(analysis.minimumConfidenceLabel);
+    styleSecondaryLabel(analysis.minimumConfidenceGuideLabel);
+    stylePrimaryLabel(analysis.adaptiveFirMixLabel);
+    stylePrimaryLabel(analysis.adaptiveFirIntensityLabel);
+    stylePrimaryLabel(analysis.maxRangeLabel);
+    stylePrimaryLabel(analysis.helpHeaderLabel);
+    styleSecondaryLabel(analysis.helpValueLabel);
     stylePrimaryLabel(statusTitleLabel);
     stylePrimaryLabel(addedDelayTitleLabel);
     stylePrimaryLabel(outputSkewTitleLabel);
@@ -121,27 +125,27 @@ void AudioPluginAudioProcessorEditor::applyAppearance()
     stylePrimaryLabel(weakestPathValueLabel);
     styleSecondaryLabel(weakestPathDetailLabel);
     stylePrimaryLabel(correlationTitleLabel);
-    stylePrimaryLabel(maxRangeValueLabel);
+    stylePrimaryLabel(analysis.maxRangeValueLabel);
 
-    compensationToggle.setColour(juce::ToggleButton::textColourId, textPrimaryColour());
-    appearanceToggleButton.setColour(juce::ToggleButton::textColourId, textPrimaryColour());
+    analysis.compensationToggle.setColour(juce::ToggleButton::textColourId, textPrimaryColour());
+    header.appearanceToggleButton.setColour(juce::ToggleButton::textColourId, textPrimaryColour());
 
-    styleChoiceBox(presetBox);
-    styleChoiceBox(referenceChannelBox);
-    styleChoiceBox(phaseAssistBox);
-    styleChoiceBox(adaptiveFirModeBox);
-    styleChoiceBox(analysisWindowBox);
-    styleChoiceBox(adaptiveFirTapsBox);
-    styleChoiceBox(framesPerSecondBox);
+    styleChoiceBox(header.presetBox);
+    styleChoiceBox(analysis.referenceChannelBox);
+    styleChoiceBox(analysis.phaseAssistBox);
+    styleChoiceBox(analysis.adaptiveFirModeBox);
+    styleChoiceBox(analysis.analysisWindowBox);
+    styleChoiceBox(analysis.adaptiveFirTapsBox);
+    styleChoiceBox(analysis.framesPerSecondBox);
 
-    styleTextButton(presetPreviousButton);
-    styleTextButton(presetNextButton);
-    styleTextButton(openUserGuideButton);
+    styleTextButton(header.presetPreviousButton);
+    styleTextButton(header.presetNextButton);
+    styleTextButton(analysis.openUserGuideButton);
 
-    styleTransparentKnob(analysisThresholdSlider);
-    styleTransparentKnob(minimumConfidenceSlider);
-    styleTransparentKnob(adaptiveFirMixSlider);
-    styleTransparentKnob(adaptiveFirIntensitySlider);
+    styleTransparentKnob(analysis.analysisThresholdSlider);
+    styleTransparentKnob(analysis.minimumConfidenceSlider);
+    styleTransparentKnob(analysis.adaptiveFirMixSlider);
+    styleTransparentKnob(analysis.adaptiveFirIntensitySlider);
 
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
         styleFieldKnob(channelGainSliders[static_cast<size_t>(channel)]);
@@ -159,9 +163,7 @@ void AudioPluginAudioProcessorEditor::applyAppearance()
     updateHelpText();
     repaint();
 
-    if(controlsViewportContent != nullptr) {
-        controlsViewportContent->repaint();
-    }
+    analysisSection.repaint();
 
     if(channelViewportContent != nullptr) {
         channelViewportContent->repaint();
@@ -180,28 +182,31 @@ void AudioPluginAudioProcessorEditor::refreshTranslatedStrings()
 
 void AudioPluginAudioProcessorEditor::applyTranslations()
 {
-    titleLabel.setText("DidiCompensate", juce::dontSendNotification);
-    subtitleLabel.setText(TRANS("GCC-PHAT multichannel alignment dashboard"), juce::dontSendNotification);
-    presetHeaderLabel.setText({}, juce::dontSendNotification);
-    presetBox.setTextWhenNothingSelected(TRANS("Default"));
+    auto& header = headerSection;
+    auto& analysis = analysisSection;
+
+    header.titleLabel.setText("DidiCompensate", juce::dontSendNotification);
+    header.subtitleLabel.setText(TRANS("GCC-PHAT multichannel alignment dashboard"), juce::dontSendNotification);
+    header.presetHeaderLabel.setText({}, juce::dontSendNotification);
+    header.presetBox.setTextWhenNothingSelected(TRANS("Default"));
     refreshPresetChoices();
-    controlsHeaderLabel.setText(TRANS("Analysis"), juce::dontSendNotification);
-    compensationToggle.setButtonText(TRANS("Enable compensation"));
-    referenceChannelLabel.setText(TRANS("Reference channel"), juce::dontSendNotification);
-    phaseAssistLabel.setText(TRANS("Phase assist"), juce::dontSendNotification);
-    adaptiveFirModeLabel.setText(TRANS("Adaptive mode"), juce::dontSendNotification);
-    analysisWindowLabel.setText(TRANS("Analysis window"), juce::dontSendNotification);
-    adaptiveFirTapsLabel.setText(TRANS("Adaptive taps"), juce::dontSendNotification);
-    framesPerSecondLabel.setText(TRANS("Frame rate"), juce::dontSendNotification);
-    analysisThresholdLabel.setText(TRANS("Signal threshold"), juce::dontSendNotification);
-    minimumConfidenceLabel.setText(TRANS("Confidence floor"), juce::dontSendNotification);
-    minimumConfidenceGuideLabel.setText({}, juce::dontSendNotification);
-    adaptiveFirMixLabel.setText(TRANS("Adaptive mix"), juce::dontSendNotification);
-    adaptiveFirIntensityLabel.setText(TRANS("Adaptive strength"), juce::dontSendNotification);
-    maxRangeLabel.setText(TRANS("Compensation range"), juce::dontSendNotification);
-    helpHeaderLabel.setText(TRANS("Quick guide"), juce::dontSendNotification);
-    openUserGuideButton.setButtonText(TRANS("Open user guide") + " "
-                                      + juce::String(juce::CharPointer_UTF8(externalLinkSymbol)));
+    analysis.controlsHeaderLabel.setText(TRANS("Analysis"), juce::dontSendNotification);
+    analysis.compensationToggle.setButtonText(TRANS("Enable compensation"));
+    analysis.referenceChannelLabel.setText(TRANS("Reference channel"), juce::dontSendNotification);
+    analysis.phaseAssistLabel.setText(TRANS("Phase assist"), juce::dontSendNotification);
+    analysis.adaptiveFirModeLabel.setText(TRANS("Adaptive mode"), juce::dontSendNotification);
+    analysis.analysisWindowLabel.setText(TRANS("Analysis window"), juce::dontSendNotification);
+    analysis.adaptiveFirTapsLabel.setText(TRANS("Adaptive taps"), juce::dontSendNotification);
+    analysis.framesPerSecondLabel.setText(TRANS("Frame rate"), juce::dontSendNotification);
+    analysis.analysisThresholdLabel.setText(TRANS("Signal threshold"), juce::dontSendNotification);
+    analysis.minimumConfidenceLabel.setText(TRANS("Confidence floor"), juce::dontSendNotification);
+    analysis.minimumConfidenceGuideLabel.setText({}, juce::dontSendNotification);
+    analysis.adaptiveFirMixLabel.setText(TRANS("Adaptive mix"), juce::dontSendNotification);
+    analysis.adaptiveFirIntensityLabel.setText(TRANS("Adaptive strength"), juce::dontSendNotification);
+    analysis.maxRangeLabel.setText(TRANS("Compensation range"), juce::dontSendNotification);
+    analysis.helpHeaderLabel.setText(TRANS("Quick guide"), juce::dontSendNotification);
+    analysis.openUserGuideButton.setButtonText(TRANS("Open user guide") + " "
+                                               + juce::String(juce::CharPointer_UTF8(externalLinkSymbol)));
     overviewHeaderLabel.setText({}, juce::dontSendNotification);
     statusTitleLabel.setText(TRANS("Status"), juce::dontSendNotification);
     addedDelayTitleLabel.setText(TRANS("Added delay"), juce::dontSendNotification);
@@ -213,25 +218,25 @@ void AudioPluginAudioProcessorEditor::applyTranslations()
     correlationTitleLabel.setText(TRANS("Overall correlation (post)"), juce::dontSendNotification);
 
     refreshChannelSelectorChoices();
-    phaseAssistBox.changeItemText(1, TRANS("Off"));
-    phaseAssistBox.changeItemText(2, TRANS("Broad"));
-    phaseAssistBox.changeItemText(3, TRANS("Cascade"));
-    adaptiveFirModeBox.changeItemText(1, TRANS("Off"));
-    adaptiveFirModeBox.changeItemText(2, TRANS("Auto"));
-    adaptiveFirModeBox.changeItemText(3, TRANS("Hold"));
-    analysisWindowBox.changeItemText(1, "512 " + juce::translate("samples"));
-    analysisWindowBox.changeItemText(2, "1024 " + juce::translate("samples"));
-    analysisWindowBox.changeItemText(3, "2048 " + juce::translate("samples"));
-    analysisWindowBox.changeItemText(4, "4096 " + juce::translate("samples"));
-    adaptiveFirTapsBox.changeItemText(1, "24 " + juce::translate("taps"));
-    adaptiveFirTapsBox.changeItemText(2, "48 " + juce::translate("taps"));
-    adaptiveFirTapsBox.changeItemText(3, "96 " + juce::translate("taps"));
-    adaptiveFirTapsBox.changeItemText(4, "192 " + juce::translate("taps"));
-    framesPerSecondBox.changeItemText(1, "23.976 " + juce::translate("fps"));
-    framesPerSecondBox.changeItemText(2, "24 " + juce::translate("fps"));
-    framesPerSecondBox.changeItemText(3, "25 " + juce::translate("fps"));
-    framesPerSecondBox.changeItemText(4, "29.97 " + juce::translate("fps"));
-    framesPerSecondBox.changeItemText(5, "30 " + juce::translate("fps"));
+    analysis.phaseAssistBox.changeItemText(1, TRANS("Off"));
+    analysis.phaseAssistBox.changeItemText(2, TRANS("Broad"));
+    analysis.phaseAssistBox.changeItemText(3, TRANS("Cascade"));
+    analysis.adaptiveFirModeBox.changeItemText(1, TRANS("Off"));
+    analysis.adaptiveFirModeBox.changeItemText(2, TRANS("Auto"));
+    analysis.adaptiveFirModeBox.changeItemText(3, TRANS("Hold"));
+    analysis.analysisWindowBox.changeItemText(1, "512 " + juce::translate("samples"));
+    analysis.analysisWindowBox.changeItemText(2, "1024 " + juce::translate("samples"));
+    analysis.analysisWindowBox.changeItemText(3, "2048 " + juce::translate("samples"));
+    analysis.analysisWindowBox.changeItemText(4, "4096 " + juce::translate("samples"));
+    analysis.adaptiveFirTapsBox.changeItemText(1, "24 " + juce::translate("taps"));
+    analysis.adaptiveFirTapsBox.changeItemText(2, "48 " + juce::translate("taps"));
+    analysis.adaptiveFirTapsBox.changeItemText(3, "96 " + juce::translate("taps"));
+    analysis.adaptiveFirTapsBox.changeItemText(4, "192 " + juce::translate("taps"));
+    analysis.framesPerSecondBox.changeItemText(1, "23.976 " + juce::translate("fps"));
+    analysis.framesPerSecondBox.changeItemText(2, "24 " + juce::translate("fps"));
+    analysis.framesPerSecondBox.changeItemText(3, "25 " + juce::translate("fps"));
+    analysis.framesPerSecondBox.changeItemText(4, "29.97 " + juce::translate("fps"));
+    analysis.framesPerSecondBox.changeItemText(5, "30 " + juce::translate("fps"));
 
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
         channelAlignmentButtons[static_cast<size_t>(channel)].setButtonText(TRANS("Align"));
@@ -242,14 +247,14 @@ void AudioPluginAudioProcessorEditor::applyTranslations()
 
     if(currentHelpText.isEmpty() || currentHelpText == getDefaultHelpText()) {
         currentHelpText = getDefaultHelpText();
-        helpValueLabel.setText(currentHelpText, juce::dontSendNotification);
+        analysis.helpValueLabel.setText(currentHelpText, juce::dontSendNotification);
     }
 }
 
 void AudioPluginAudioProcessorEditor::refreshChannelSelectorChoices()
 {
     for(int channel = 0; channel < channelDisplayCount; ++channel) {
-        referenceChannelBox.changeItemText(channel + 1, processorRef.getChannelDisplayName(channel));
+        analysisSection.referenceChannelBox.changeItemText(channel + 1, processorRef.getChannelDisplayName(channel));
     }
 }
 

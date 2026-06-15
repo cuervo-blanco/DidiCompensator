@@ -9,9 +9,10 @@ using namespace plugin_editor;
 
 void AudioPluginAudioProcessorEditor::refreshPresetChoices()
 {
+    auto& header = headerSection;
     suppressPresetSelectionCallback = true;
-    presetBox.clear(juce::dontSendNotification);
-    presetBox.addItem(TRANS("Default"), presetDefaultItemId);
+    header.presetBox.clear(juce::dontSendNotification);
+    header.presetBox.addItem(TRANS("Default"), presetDefaultItemId);
 
     for(size_t index = 0; index < recentPresetFiles.size(); ++index) {
         auto presetName = recentPresetFiles[index].getFileNameWithoutExtension();
@@ -19,13 +20,13 @@ void AudioPluginAudioProcessorEditor::refreshPresetChoices()
             presetName = TRANS("Untitled");
         }
 
-        presetBox.addItem(presetName, presetRecentItemBaseId + static_cast<int>(index));
+        header.presetBox.addItem(presetName, presetRecentItemBaseId + static_cast<int>(index));
     }
 
-    presetBox.addSeparator();
-    presetBox.addItem(TRANS("Load preset..."), presetLoadItemId);
-    presetBox.addItem(TRANS("Save preset..."), presetSaveItemId);
-    presetBox.addItem(TRANS("Reset to default state"), presetResetItemId);
+    header.presetBox.addSeparator();
+    header.presetBox.addItem(TRANS("Load preset..."), presetLoadItemId);
+    header.presetBox.addItem(TRANS("Save preset..."), presetSaveItemId);
+    header.presetBox.addItem(TRANS("Reset to default state"), presetResetItemId);
 
     const auto recentPresetLimit = presetRecentItemBaseId + static_cast<int>(recentPresetFiles.size());
     if(currentPresetSelectionId != presetDefaultItemId
@@ -33,12 +34,12 @@ void AudioPluginAudioProcessorEditor::refreshPresetChoices()
         currentPresetSelectionId = presetDefaultItemId;
     }
 
-    presetBox.setSelectedId(currentPresetSelectionId, juce::dontSendNotification);
+    header.presetBox.setSelectedId(currentPresetSelectionId, juce::dontSendNotification);
     suppressPresetSelectionCallback = false;
 
     const auto presetEntryCount = 1 + static_cast<int>(recentPresetFiles.size());
-    presetPreviousButton.setEnabled(presetEntryCount > 1);
-    presetNextButton.setEnabled(presetEntryCount > 1);
+    header.presetPreviousButton.setEnabled(presetEntryCount > 1);
+    header.presetNextButton.setEnabled(presetEntryCount > 1);
 }
 
 void AudioPluginAudioProcessorEditor::handlePresetSelection(int selectedId)
@@ -48,13 +49,13 @@ void AudioPluginAudioProcessorEditor::handlePresetSelection(int selectedId)
     }
 
     if(selectedId == presetLoadItemId) {
-        presetBox.setSelectedId(currentPresetSelectionId, juce::dontSendNotification);
+        headerSection.presetBox.setSelectedId(currentPresetSelectionId, juce::dontSendNotification);
         loadStateFromFile();
         return;
     }
 
     if(selectedId == presetSaveItemId) {
-        presetBox.setSelectedId(currentPresetSelectionId, juce::dontSendNotification);
+        headerSection.presetBox.setSelectedId(currentPresetSelectionId, juce::dontSendNotification);
         saveCurrentStateToFile();
         return;
     }

@@ -742,11 +742,6 @@ void ChannelViewportContent::paint(juce::Graphics& g)
     owner.paintChannelArea(g);
 }
 
-ControlsViewportContent::ControlsViewportContent()
-{
-    setOpaque(false);
-}
-
 VerticalMeterComponent::VerticalMeterComponent(double& progressIn, Style styleIn, const bool* clipActiveIn)
     : progress(progressIn), style(styleIn), clipActive(clipActiveIn)
 {

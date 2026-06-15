@@ -153,12 +153,6 @@ namespace plugin_editor {
         AudioPluginAudioProcessorEditor& owner;
     };
 
-    class ControlsViewportContent final : public juce::Component
-    {
-    public:
-        ControlsViewportContent();
-    };
-
     class VerticalMeterComponent final : public juce::Component
     {
     public:

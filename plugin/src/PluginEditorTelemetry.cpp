@@ -42,7 +42,7 @@ void AudioPluginAudioProcessorEditor::mouseUp(const juce::MouseEvent& event)
 void AudioPluginAudioProcessorEditor::mouseWheelMove(const juce::MouseEvent& event,
                                                      const juce::MouseWheelDetails& wheel)
 {
-    if(controlsViewportContent == nullptr || channelViewportContent == nullptr) {
+    if(channelViewportContent == nullptr) {
         return;
     }
 
@@ -51,7 +51,7 @@ void AudioPluginAudioProcessorEditor::mouseWheelMove(const juce::MouseEvent& eve
         return;
     }
 
-    if(eventComponent == controlsViewportContent.get() || controlsViewportContent->isParentOf(eventComponent)) {
+    if(eventComponent == &analysisSection || analysisSection.isParentOf(eventComponent)) {
         controlsViewport.useMouseWheelMoveIfNeeded(event, wheel);
         return;
     }
@@ -132,7 +132,7 @@ void AudioPluginAudioProcessorEditor::updateHelpText()
 
     if(helpText != currentHelpText) {
         currentHelpText = helpText;
-        helpValueLabel.setText(currentHelpText, juce::dontSendNotification);
+        analysisSection.helpValueLabel.setText(currentHelpText, juce::dontSendNotification);
     }
 }
 
@@ -184,7 +184,7 @@ juce::String AudioPluginAudioProcessorEditor::formatTimeReadout(float samples,
 
 double AudioPluginAudioProcessorEditor::getSelectedFramesPerSecond() const
 {
-    switch(framesPerSecondBox.getSelectedId()) {
+    switch(analysisSection.framesPerSecondBox.getSelectedId()) {
         case 1:
             return 23.976;
         case 2:
@@ -254,8 +254,9 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     const auto errorColour = accentRedColour();
 
     const auto confidenceFloorColour = getConfidenceFloorColour(minimumConfidence);
-    minimumConfidenceSlider.setColour(juce::Slider::trackColourId, confidenceFloorColour);
-    minimumConfidenceSlider.setColour(juce::Slider::thumbColourId, confidenceFloorColour.brighter(0.35f));
+    analysisSection.minimumConfidenceSlider.setColour(juce::Slider::trackColourId, confidenceFloorColour);
+    analysisSection.minimumConfidenceSlider.setColour(juce::Slider::thumbColourId,
+                                                      confidenceFloorColour.brighter(0.35f));
 
     juce::String polarityStateText {tr("Waiting for estimate")};
     auto polarityStateColour = textSecondaryColour();
@@ -267,7 +268,7 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
         const auto activeInLayout = channel < inputChannelCount;
         const auto storedAlignmentEnabled = processorRef.isChannelAlignmentEnabled(channel);
         const auto allowSelection = activeInLayout && (storedAlignmentEnabled || channel == referenceChannel);
-        referenceChannelBox.setItemEnabled(channel + 1, allowSelection);
+        analysisSection.referenceChannelBox.setItemEnabled(channel + 1, allowSelection);
     }
 
     correlationEstimateAvailable = postCorrelationAvailable;
@@ -661,8 +662,8 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     correlationValueLabel.setText(correlationText, juce::dontSendNotification);
     correlationValueLabel.setColour(juce::Label::textColourId,
                                     correlationEstimateAvailable ? correlationMeterColour : accentNeutralColour());
-    maxRangeValueLabel.setText(formatSamplesAndMilliseconds(static_cast<float>(maxDelaySamples), sampleRate, 0),
-                               juce::dontSendNotification);
+    analysisSection.maxRangeValueLabel.setText(
+        formatSamplesAndMilliseconds(static_cast<float>(maxDelaySamples), sampleRate, 0), juce::dontSendNotification);
 
     repaint();
 }

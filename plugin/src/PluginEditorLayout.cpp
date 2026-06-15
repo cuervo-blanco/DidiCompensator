@@ -280,22 +280,7 @@ void AudioPluginAudioProcessorEditor::resized()
     auto logoLane = headerArea.removeFromLeft(64);
     logoBounds = juce::Rectangle<int>(logoLane.getCentreX() - 26, logoLane.getCentreY() - 26, 52, 52);
     headerArea.removeFromLeft(12);
-    auto titleArea = headerArea.removeFromLeft(std::min(424, headerArea.getWidth()));
-    titleLabel.setBounds(titleArea.removeFromTop(30));
-    subtitleLabel.setBounds(titleArea.removeFromTop(18));
-
-    presetAreaBounds = headerArea;
-    auto presetInner = presetAreaBounds.reduced(0, 4);
-    presetHeaderLabel.setBounds({});
-    auto presetRow = juce::Rectangle<int>(presetInner.getRight() - 368, presetInner.getCentreY() - 14, 368, 28)
-                         .withTrimmedLeft(std::max(0, 368 - presetInner.getWidth()));
-    appearanceToggleButton.setBounds(presetRow.removeFromRight(64));
-    presetRow.removeFromRight(8);
-    presetNextButton.setBounds(presetRow.removeFromRight(28));
-    presetRow.removeFromRight(6);
-    presetPreviousButton.setBounds(presetRow.removeFromRight(28));
-    presetRow.removeFromRight(6);
-    presetBox.setBounds(presetRow);
+    headerSection.setBounds(headerArea);
 
     const auto visibleChannelCount = getVisibleChannelCount();
 
@@ -308,51 +293,9 @@ void AudioPluginAudioProcessorEditor::resized()
 
     const auto controlsViewportWidth =
         std::max(1, controlsViewport.getWidth() - controlsViewport.getScrollBarThickness() - 2);
-    auto controlsBounds = juce::Rectangle<int>(0, 0, controlsViewportWidth, 700).reduced(4, 2);
-    const auto layoutStackedRow = [&controlsBounds](juce::Label& label, juce::Component& component, int controlHeight) {
-        auto row = controlsBounds.removeFromTop(42);
-        label.setBounds(row.removeFromTop(16));
-        row.removeFromTop(4);
-        component.setBounds(row.removeFromTop(controlHeight));
-        controlsBounds.removeFromTop(4);
-    };
-    const auto layoutInlineRow =
-        [&controlsBounds](juce::Label& label, juce::Component& component, int controlWidth, int rowHeight = 46) {
-            auto row = controlsBounds.removeFromTop(rowHeight);
-            auto controlBounds = row.removeFromRight(std::min(controlWidth, row.getWidth()));
-            row.removeFromRight(8);
-            label.setBounds(row);
-            component.setBounds(controlBounds);
-            controlsBounds.removeFromTop(4);
-        };
-
-    controlsHeaderLabel.setBounds(controlsBounds.removeFromTop(26));
-    controlsBounds.removeFromTop(8);
-    compensationToggle.setBounds(controlsBounds.removeFromTop(24));
-    controlsBounds.removeFromTop(8);
-    layoutStackedRow(referenceChannelLabel, referenceChannelBox, 28);
-    layoutStackedRow(analysisWindowLabel, analysisWindowBox, 28);
-    layoutStackedRow(maxRangeLabel, maxRangeValueLabel, 26);
-    layoutInlineRow(analysisThresholdLabel, analysisThresholdSlider, 182, 46);
-    layoutInlineRow(minimumConfidenceLabel, minimumConfidenceSlider, 182, 46);
-    minimumConfidenceGuideLabel.setBounds({});
-    layoutInlineRow(framesPerSecondLabel, framesPerSecondBox, 168, 28);
-    layoutInlineRow(phaseAssistLabel, phaseAssistBox, 168, 28);
-    layoutInlineRow(adaptiveFirModeLabel, adaptiveFirModeBox, 168, 28);
-    layoutInlineRow(adaptiveFirTapsLabel, adaptiveFirTapsBox, 168, 28);
-    layoutInlineRow(adaptiveFirMixLabel, adaptiveFirMixSlider, 182, 46);
-    layoutInlineRow(adaptiveFirIntensityLabel, adaptiveFirIntensitySlider, 182, 46);
-    controlsBounds.removeFromTop(4);
-    helpHeaderLabel.setBounds(controlsBounds.removeFromTop(16));
-    controlsBounds.removeFromTop(4);
-    helpValueLabel.setBounds(controlsBounds.removeFromTop(94));
-    controlsBounds.removeFromTop(6);
-    openUserGuideButton.setBounds(controlsBounds.removeFromTop(30));
-
-    const auto controlsContentHeight = std::max(controlsViewport.getHeight(), openUserGuideButton.getBottom() + 8);
-    if(controlsViewportContent != nullptr) {
-        controlsViewportContent->setBounds(0, 0, controlsViewportWidth, controlsContentHeight);
-    }
+    const auto controlsContentHeight =
+        std::max(controlsViewport.getHeight(), analysisSection.getPreferredContentHeight());
+    analysisSection.setBounds(0, 0, controlsViewportWidth, controlsContentHeight);
 
     auto overviewBounds = overviewCardBounds.reduced(16, 14);
     overviewHeaderLabel.setBounds({});
