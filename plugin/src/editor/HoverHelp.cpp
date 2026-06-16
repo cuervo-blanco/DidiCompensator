@@ -1,0 +1,44 @@
+#include "DidiCompensate/editor/HoverHelp.h"
+
+#include "EditorSupport.h"
+
+namespace didi_compensate::editor {
+using namespace plugin_editor;
+
+void HoverHelp::registerTarget(juce::Component& component, juce::String key)
+{
+    entries.emplace_back(&component, std::move(key));
+}
+
+void HoverHelp::resetToDefault()
+{
+    currentText = getDefaultHelpText();
+}
+
+bool HoverHelp::refreshDisplayedText()
+{
+    const auto nextText = resolveCurrentText();
+    if(nextText == currentText) {
+        return false;
+    }
+
+    currentText = nextText;
+    return true;
+}
+
+const juce::String& HoverHelp::displayedText() const noexcept
+{
+    return currentText;
+}
+
+juce::String HoverHelp::resolveCurrentText() const
+{
+    for(auto it = entries.rbegin(); it != entries.rend(); ++it) {
+        if(it->first != nullptr && it->first->isShowing() && it->first->isMouseOver(true)) {
+            return translateHelpKey(it->second);
+        }
+    }
+
+    return getDefaultHelpText();
+}
+} // namespace didi_compensate::editor

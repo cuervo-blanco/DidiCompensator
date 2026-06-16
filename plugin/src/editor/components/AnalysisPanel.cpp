@@ -1,0 +1,406 @@
+#include "DidiCompensate/editor/components/AnalysisPanel.h"
+
+#include "DidiCompensate/editor/EditorTheme.h"
+
+#include <algorithm>
+
+namespace didi_compensate::editor::components {
+using namespace plugin_editor;
+
+namespace {
+    void configureLabel(juce::Label& label, float fontHeight, bool bold = false)
+    {
+        auto font = label.getFont().withHeight(fontHeight);
+        label.setFont(bold ? font.boldened() : font);
+        label.setJustificationType(juce::Justification::centredLeft);
+    }
+
+    void configureChoiceBox(juce::ComboBox& box)
+    {
+        box.setColour(juce::ComboBox::backgroundColourId, fieldBackgroundColour());
+        box.setColour(juce::ComboBox::outlineColourId, fieldBorderColour());
+        box.setColour(juce::ComboBox::focusedOutlineColourId, fieldFocusedBorderColour());
+        box.setColour(juce::ComboBox::textColourId, textPrimaryColour());
+        box.setColour(juce::ComboBox::arrowColourId, textSecondaryColour());
+    }
+
+    void configureKnobSlider(juce::Slider& slider, int textBoxWidth)
+    {
+        slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        slider.setTextBoxStyle(juce::Slider::TextBoxLeft, false, textBoxWidth, 22);
+        slider.setTextBoxIsEditable(false);
+        slider.setScrollWheelEnabled(false);
+        slider.setMouseDragSensitivity(220);
+        slider.setRotaryParameters(
+            juce::MathConstants<float>::pi * 1.15f, juce::MathConstants<float>::pi * 2.85f, true);
+        slider.setColour(juce::Slider::thumbColourId, knobPointerColour());
+        slider.setColour(juce::Slider::rotarySliderFillColourId, knobActiveArcColour());
+        slider.setColour(juce::Slider::rotarySliderOutlineColourId, knobInactiveArcColour());
+        slider.setColour(juce::Slider::textBoxTextColourId, textPrimaryColour());
+        slider.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+        slider.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    }
+
+    void setPrimaryLabelColour(juce::Label& label)
+    {
+        label.setColour(juce::Label::textColourId, textPrimaryColour());
+    }
+
+    void setSecondaryLabelColour(juce::Label& label)
+    {
+        label.setColour(juce::Label::textColourId, textSecondaryColour());
+    }
+
+    void styleTextButton(juce::TextButton& button)
+    {
+        button.setColour(juce::TextButton::buttonColourId, buttonBackgroundColour());
+        button.setColour(juce::TextButton::buttonOnColourId, buttonActiveBackgroundColour());
+        button.setColour(juce::TextButton::textColourOffId, textPrimaryColour());
+        button.setColour(juce::TextButton::textColourOnId, buttonActiveTextColour());
+    }
+} // namespace
+
+AnalysisPanel::AnalysisPanel()
+{
+    setComponentID("analysis-panel");
+    setOpaque(false);
+
+    addAndMakeVisible(controlsHeaderLabel);
+    addAndMakeVisible(compensationToggle);
+    addAndMakeVisible(referenceChannelLabel);
+    addAndMakeVisible(referenceChannelBox);
+    addAndMakeVisible(phaseAssistLabel);
+    addAndMakeVisible(phaseAssistBox);
+    addAndMakeVisible(adaptiveFirModeLabel);
+    addAndMakeVisible(adaptiveFirModeBox);
+    addAndMakeVisible(analysisWindowLabel);
+    addAndMakeVisible(analysisWindowBox);
+    addAndMakeVisible(adaptiveFirTapsLabel);
+    addAndMakeVisible(adaptiveFirTapsBox);
+    addAndMakeVisible(framesPerSecondLabel);
+    addAndMakeVisible(framesPerSecondBox);
+    addAndMakeVisible(analysisThresholdLabel);
+    addAndMakeVisible(analysisThresholdSlider);
+    addAndMakeVisible(minimumConfidenceLabel);
+    addAndMakeVisible(minimumConfidenceSlider);
+    addAndMakeVisible(adaptiveFirMixLabel);
+    addAndMakeVisible(adaptiveFirMixSlider);
+    addAndMakeVisible(adaptiveFirIntensityLabel);
+    addAndMakeVisible(adaptiveFirIntensitySlider);
+    addAndMakeVisible(maxRangeLabel);
+    addAndMakeVisible(maxRangeValueLabel);
+    addAndMakeVisible(helpHeaderLabel);
+    addAndMakeVisible(helpValueLabel);
+    addAndMakeVisible(openUserGuideButton);
+
+    configureLabel(controlsHeaderLabel, sectionHeaderFontHeight, true);
+    configureLabel(referenceChannelLabel, fieldLabelFontHeight, true);
+    configureLabel(phaseAssistLabel, fieldLabelFontHeight, true);
+    configureLabel(adaptiveFirModeLabel, fieldLabelFontHeight, true);
+    configureLabel(analysisWindowLabel, fieldLabelFontHeight, true);
+    configureLabel(adaptiveFirTapsLabel, fieldLabelFontHeight, true);
+    configureLabel(framesPerSecondLabel, fieldLabelFontHeight, true);
+    configureLabel(analysisThresholdLabel, fieldLabelFontHeight, true);
+    configureLabel(minimumConfidenceLabel, fieldLabelFontHeight, true);
+    configureLabel(adaptiveFirMixLabel, fieldLabelFontHeight, true);
+    configureLabel(adaptiveFirIntensityLabel, fieldLabelFontHeight, true);
+    configureLabel(maxRangeLabel, fieldLabelFontHeight, true);
+    configureLabel(helpHeaderLabel, fieldLabelFontHeight, true);
+    configureLabel(maxRangeValueLabel, 14.0f);
+    configureLabel(helpValueLabel, 12.5f);
+    helpValueLabel.setJustificationType(juce::Justification::topLeft);
+
+    for(int channel = 0; channel < 8; ++channel) {
+        referenceChannelBox.addItem({}, channel + 1);
+    }
+    phaseAssistBox.addItem({}, 1);
+    phaseAssistBox.addItem({}, 2);
+    phaseAssistBox.addItem({}, 3);
+    adaptiveFirModeBox.addItem({}, 1);
+    adaptiveFirModeBox.addItem({}, 2);
+    adaptiveFirModeBox.addItem({}, 3);
+    analysisWindowBox.addItem({}, 1);
+    analysisWindowBox.addItem({}, 2);
+    analysisWindowBox.addItem({}, 3);
+    analysisWindowBox.addItem({}, 4);
+    adaptiveFirTapsBox.addItem({}, 1);
+    adaptiveFirTapsBox.addItem({}, 2);
+    adaptiveFirTapsBox.addItem({}, 3);
+    adaptiveFirTapsBox.addItem({}, 4);
+    framesPerSecondBox.addItem({}, 1);
+    framesPerSecondBox.addItem({}, 2);
+    framesPerSecondBox.addItem({}, 3);
+    framesPerSecondBox.addItem({}, 4);
+    framesPerSecondBox.addItem({}, 5);
+
+    configureChoiceBox(referenceChannelBox);
+    configureChoiceBox(phaseAssistBox);
+    configureChoiceBox(adaptiveFirModeBox);
+    configureChoiceBox(analysisWindowBox);
+    configureChoiceBox(adaptiveFirTapsBox);
+    configureChoiceBox(framesPerSecondBox);
+
+    configureKnobSlider(analysisThresholdSlider, 96);
+    analysisThresholdSlider.textFromValueFunction = [](double value) { return juce::String(value, 1) + " dBFS"; };
+    analysisThresholdSlider.valueFromTextFunction = [](const juce::String& text) {
+        return text.upToFirstOccurrenceOf("dBFS", false, false).trim().getDoubleValue();
+    };
+
+    configureKnobSlider(minimumConfidenceSlider, 84);
+    minimumConfidenceSlider.textFromValueFunction = [](double value) { return juce::String(value * 100.0, 0) + "%"; };
+    minimumConfidenceSlider.valueFromTextFunction = [](const juce::String& text) {
+        return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
+    };
+
+    configureKnobSlider(adaptiveFirMixSlider, 84);
+    adaptiveFirMixSlider.textFromValueFunction = [](double value) { return juce::String(value * 100.0, 0) + "%"; };
+    adaptiveFirMixSlider.valueFromTextFunction = [](const juce::String& text) {
+        return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
+    };
+
+    configureKnobSlider(adaptiveFirIntensitySlider, 84);
+    adaptiveFirIntensitySlider.textFromValueFunction = [](double value) {
+        return juce::String(value * 100.0, 0) + "%";
+    };
+    adaptiveFirIntensitySlider.valueFromTextFunction = [](const juce::String& text) {
+        return text.upToFirstOccurrenceOf("%", false, false).trim().getDoubleValue() / 100.0;
+    };
+
+    compensationToggle.setColour(juce::ToggleButton::textColourId, textPrimaryColour());
+    refreshStaticText();
+    applyTheme();
+}
+
+void AnalysisPanel::applyTheme()
+{
+    setPrimaryLabelColour(controlsHeaderLabel);
+    setPrimaryLabelColour(referenceChannelLabel);
+    setPrimaryLabelColour(phaseAssistLabel);
+    setPrimaryLabelColour(adaptiveFirModeLabel);
+    setPrimaryLabelColour(analysisWindowLabel);
+    setPrimaryLabelColour(adaptiveFirTapsLabel);
+    setPrimaryLabelColour(framesPerSecondLabel);
+    setPrimaryLabelColour(analysisThresholdLabel);
+    setPrimaryLabelColour(minimumConfidenceLabel);
+    setPrimaryLabelColour(adaptiveFirMixLabel);
+    setPrimaryLabelColour(adaptiveFirIntensityLabel);
+    setPrimaryLabelColour(maxRangeLabel);
+    setPrimaryLabelColour(helpHeaderLabel);
+    setPrimaryLabelColour(maxRangeValueLabel);
+    setSecondaryLabelColour(helpValueLabel);
+    compensationToggle.setColour(juce::ToggleButton::textColourId, textPrimaryColour());
+    configureChoiceBox(referenceChannelBox);
+    configureChoiceBox(phaseAssistBox);
+    configureChoiceBox(adaptiveFirModeBox);
+    configureChoiceBox(analysisWindowBox);
+    configureChoiceBox(adaptiveFirTapsBox);
+    configureChoiceBox(framesPerSecondBox);
+    configureKnobSlider(analysisThresholdSlider, 96);
+    configureKnobSlider(minimumConfidenceSlider, 84);
+    configureKnobSlider(adaptiveFirMixSlider, 84);
+    configureKnobSlider(adaptiveFirIntensitySlider, 84);
+    styleTextButton(openUserGuideButton);
+}
+
+void AnalysisPanel::refreshStaticText()
+{
+    controlsHeaderLabel.setText(TRANS("Analysis"), juce::dontSendNotification);
+    compensationToggle.setButtonText(TRANS("Enable compensation"));
+    referenceChannelLabel.setText(TRANS("Reference channel"), juce::dontSendNotification);
+    phaseAssistLabel.setText(TRANS("Phase assist"), juce::dontSendNotification);
+    adaptiveFirModeLabel.setText(TRANS("Adaptive mode"), juce::dontSendNotification);
+    analysisWindowLabel.setText(TRANS("Analysis window"), juce::dontSendNotification);
+    adaptiveFirTapsLabel.setText(TRANS("Adaptive taps"), juce::dontSendNotification);
+    framesPerSecondLabel.setText(TRANS("Frame rate"), juce::dontSendNotification);
+    analysisThresholdLabel.setText(TRANS("Signal threshold"), juce::dontSendNotification);
+    minimumConfidenceLabel.setText(TRANS("Confidence floor"), juce::dontSendNotification);
+    adaptiveFirMixLabel.setText(TRANS("Adaptive mix"), juce::dontSendNotification);
+    adaptiveFirIntensityLabel.setText(TRANS("Adaptive strength"), juce::dontSendNotification);
+    maxRangeLabel.setText(TRANS("Compensation range"), juce::dontSendNotification);
+    helpHeaderLabel.setText(TRANS("Quick guide"), juce::dontSendNotification);
+    openUserGuideButton.setButtonText(TRANS("Open user guide") + " "
+                                      + juce::String(juce::CharPointer_UTF8(externalLinkSymbol)));
+
+    phaseAssistBox.changeItemText(1, TRANS("Off"));
+    phaseAssistBox.changeItemText(2, TRANS("Broad"));
+    phaseAssistBox.changeItemText(3, TRANS("Cascade"));
+    adaptiveFirModeBox.changeItemText(1, TRANS("Off"));
+    adaptiveFirModeBox.changeItemText(2, TRANS("Auto"));
+    adaptiveFirModeBox.changeItemText(3, TRANS("Hold"));
+    analysisWindowBox.changeItemText(1, "512 " + juce::translate("samples"));
+    analysisWindowBox.changeItemText(2, "1024 " + juce::translate("samples"));
+    analysisWindowBox.changeItemText(3, "2048 " + juce::translate("samples"));
+    analysisWindowBox.changeItemText(4, "4096 " + juce::translate("samples"));
+    adaptiveFirTapsBox.changeItemText(1, "24 " + juce::translate("taps"));
+    adaptiveFirTapsBox.changeItemText(2, "48 " + juce::translate("taps"));
+    adaptiveFirTapsBox.changeItemText(3, "96 " + juce::translate("taps"));
+    adaptiveFirTapsBox.changeItemText(4, "192 " + juce::translate("taps"));
+    framesPerSecondBox.changeItemText(1, "23.976 " + juce::translate("fps"));
+    framesPerSecondBox.changeItemText(2, "24 " + juce::translate("fps"));
+    framesPerSecondBox.changeItemText(3, "25 " + juce::translate("fps"));
+    framesPerSecondBox.changeItemText(4, "29.97 " + juce::translate("fps"));
+    framesPerSecondBox.changeItemText(5, "30 " + juce::translate("fps"));
+}
+
+void AnalysisPanel::setHelpText(const juce::String& text)
+{
+    helpValueLabel.setText(text, juce::dontSendNotification);
+}
+
+void AnalysisPanel::setMaxRangeText(const juce::String& text)
+{
+    maxRangeValueLabel.setText(text, juce::dontSendNotification);
+}
+
+void AnalysisPanel::setReferenceChannelName(int itemId, const juce::String& name)
+{
+    referenceChannelBox.changeItemText(itemId, name);
+}
+
+void AnalysisPanel::setReferenceChannelEnabled(int itemId, bool enabled)
+{
+    referenceChannelBox.setItemEnabled(itemId, enabled);
+}
+
+void AnalysisPanel::setMinimumConfidenceAccent(juce::Colour colour)
+{
+    minimumConfidenceSlider.setColour(juce::Slider::trackColourId, colour);
+    minimumConfidenceSlider.setColour(juce::Slider::thumbColourId, colour.brighter(0.35f));
+}
+
+void AnalysisPanel::setOpenUserGuideHandler(std::function<void()> handler)
+{
+    openUserGuideButton.onClick = [callback = std::move(handler)]() {
+        if(callback) {
+            callback();
+        }
+    };
+}
+
+int AnalysisPanel::selectedFramesPerSecondId() const noexcept
+{
+    return framesPerSecondBox.getSelectedId();
+}
+
+void AnalysisPanel::registerHelpTargets(const HelpRegistrar& registerHelp)
+{
+    registerHelp(compensationToggle, "help.compensation");
+    registerHelp(referenceChannelLabel, "help.referenceChannel");
+    registerHelp(referenceChannelBox, "help.referenceChannel");
+    registerHelp(phaseAssistLabel, "help.phaseAssist");
+    registerHelp(phaseAssistBox, "help.phaseAssist");
+    registerHelp(adaptiveFirModeLabel, "help.adaptiveFir.mode");
+    registerHelp(adaptiveFirModeBox, "help.adaptiveFir.mode");
+    registerHelp(analysisWindowLabel, "help.analysisWindow");
+    registerHelp(analysisWindowBox, "help.analysisWindow");
+    registerHelp(adaptiveFirTapsLabel, "help.adaptiveFir.taps");
+    registerHelp(adaptiveFirTapsBox, "help.adaptiveFir.taps");
+    registerHelp(framesPerSecondLabel, "help.frameRate");
+    registerHelp(framesPerSecondBox, "help.frameRate");
+    registerHelp(analysisThresholdLabel, "help.threshold");
+    registerHelp(analysisThresholdSlider, "help.threshold");
+    registerHelp(minimumConfidenceLabel, "help.confidenceFloor");
+    registerHelp(minimumConfidenceSlider, "help.confidenceFloor");
+    registerHelp(adaptiveFirMixLabel, "help.adaptiveFir.mix");
+    registerHelp(adaptiveFirMixSlider, "help.adaptiveFir.mix");
+    registerHelp(adaptiveFirIntensityLabel, "help.adaptiveFir.intensity");
+    registerHelp(adaptiveFirIntensitySlider, "help.adaptiveFir.intensity");
+    registerHelp(maxRangeLabel, "help.range");
+    registerHelp(maxRangeValueLabel, "help.range");
+    registerHelp(openUserGuideButton, "help.default");
+}
+
+juce::ToggleButton& AnalysisPanel::compensationToggleControl() noexcept
+{
+    return compensationToggle;
+}
+juce::ComboBox& AnalysisPanel::referenceChannelControl() noexcept
+{
+    return referenceChannelBox;
+}
+juce::ComboBox& AnalysisPanel::phaseAssistControl() noexcept
+{
+    return phaseAssistBox;
+}
+juce::ComboBox& AnalysisPanel::adaptiveFirModeControl() noexcept
+{
+    return adaptiveFirModeBox;
+}
+juce::ComboBox& AnalysisPanel::analysisWindowControl() noexcept
+{
+    return analysisWindowBox;
+}
+juce::ComboBox& AnalysisPanel::adaptiveFirTapsControl() noexcept
+{
+    return adaptiveFirTapsBox;
+}
+juce::ComboBox& AnalysisPanel::framesPerSecondControl() noexcept
+{
+    return framesPerSecondBox;
+}
+juce::Slider& AnalysisPanel::analysisThresholdControl() noexcept
+{
+    return analysisThresholdSlider;
+}
+juce::Slider& AnalysisPanel::minimumConfidenceControl() noexcept
+{
+    return minimumConfidenceSlider;
+}
+juce::Slider& AnalysisPanel::adaptiveFirMixControl() noexcept
+{
+    return adaptiveFirMixSlider;
+}
+juce::Slider& AnalysisPanel::adaptiveFirIntensityControl() noexcept
+{
+    return adaptiveFirIntensitySlider;
+}
+
+void AnalysisPanel::resized()
+{
+    auto controlsBounds = getLocalBounds().reduced(4, 2);
+    const auto layoutStackedRow = [&controlsBounds](juce::Label& label, juce::Component& component, int controlHeight) {
+        auto row = controlsBounds.removeFromTop(42);
+        label.setBounds(row.removeFromTop(16));
+        row.removeFromTop(4);
+        component.setBounds(row.removeFromTop(controlHeight));
+        controlsBounds.removeFromTop(4);
+    };
+    const auto layoutInlineRow =
+        [&controlsBounds](juce::Label& label, juce::Component& component, int controlWidth, int rowHeight = 46) {
+            auto row = controlsBounds.removeFromTop(rowHeight);
+            auto controlBounds = row.removeFromRight(std::min(controlWidth, row.getWidth()));
+            row.removeFromRight(8);
+            label.setBounds(row);
+            component.setBounds(controlBounds);
+            controlsBounds.removeFromTop(4);
+        };
+
+    controlsHeaderLabel.setBounds(controlsBounds.removeFromTop(26));
+    controlsBounds.removeFromTop(8);
+    compensationToggle.setBounds(controlsBounds.removeFromTop(24));
+    controlsBounds.removeFromTop(8);
+    layoutStackedRow(referenceChannelLabel, referenceChannelBox, 28);
+    layoutStackedRow(analysisWindowLabel, analysisWindowBox, 28);
+    layoutStackedRow(maxRangeLabel, maxRangeValueLabel, 26);
+    layoutInlineRow(analysisThresholdLabel, analysisThresholdSlider, 182, 46);
+    layoutInlineRow(minimumConfidenceLabel, minimumConfidenceSlider, 182, 46);
+    minimumConfidenceGuideLabel.setBounds({});
+    layoutInlineRow(framesPerSecondLabel, framesPerSecondBox, 168, 28);
+    layoutInlineRow(phaseAssistLabel, phaseAssistBox, 168, 28);
+    layoutInlineRow(adaptiveFirModeLabel, adaptiveFirModeBox, 168, 28);
+    layoutInlineRow(adaptiveFirTapsLabel, adaptiveFirTapsBox, 168, 28);
+    layoutInlineRow(adaptiveFirMixLabel, adaptiveFirMixSlider, 182, 46);
+    layoutInlineRow(adaptiveFirIntensityLabel, adaptiveFirIntensitySlider, 182, 46);
+    controlsBounds.removeFromTop(4);
+    helpHeaderLabel.setBounds(controlsBounds.removeFromTop(16));
+    controlsBounds.removeFromTop(4);
+    helpValueLabel.setBounds(controlsBounds.removeFromTop(94));
+    controlsBounds.removeFromTop(6);
+    openUserGuideButton.setBounds(controlsBounds.removeFromTop(30));
+}
+
+int AnalysisPanel::getPreferredContentHeight() const noexcept
+{
+    return std::max(minimumContentHeight, openUserGuideButton.getBottom() + 8);
+}
+} // namespace didi_compensate::editor::components

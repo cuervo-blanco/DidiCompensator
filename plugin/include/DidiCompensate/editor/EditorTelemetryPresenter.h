@@ -1,0 +1,60 @@
+#pragma once
+
+#include "DidiCompensate/PluginProcessor.h"
+#include "DidiCompensate/editor/components/ChannelRow.h"
+#include "DidiCompensate/editor/components/OverviewPanel.h"
+
+#include <array>
+
+namespace didi_compensate::editor {
+struct TelemetryPresentation {
+    std::array<components::ChannelRowState, AudioPluginAudioProcessor::maximumSupportedChannelCount> channelRows;
+    std::array<bool, AudioPluginAudioProcessor::maximumSupportedChannelCount> referenceChannelSelectable {};
+    components::OverviewPanelState overview;
+    juce::String maxRangeText;
+    juce::Colour confidenceFloorColour;
+};
+
+class EditorTelemetryPresenter final
+{
+public:
+    [[nodiscard]] TelemetryPresentation
+        build(const AudioPluginAudioProcessor& processor, double framesPerSecond, int timeDisplayModeIndex);
+
+private:
+    [[nodiscard]] juce::String formatSamplesAndMilliseconds(float samples, float sampleRate, int decimals = 1) const;
+    [[nodiscard]] juce::String formatTimeReadout(float samples,
+                                                 float sampleRate,
+                                                 double framesPerSecond,
+                                                 int timeDisplayModeIndex,
+                                                 int sampleDecimals = 1) const;
+    [[nodiscard]] juce::String formatMeterLevel(double meterProgress) const;
+    [[nodiscard]] double levelToMeterProgress(float rms) const noexcept;
+    [[nodiscard]] double smoothVisualProgress(double currentValue,
+                                              double targetValue,
+                                              double riseSmoothing,
+                                              double fallSmoothing) const noexcept;
+
+    std::array<double, AudioPluginAudioProcessor::maximumSupportedChannelCount> inputLevelProgress {};
+    std::array<double, AudioPluginAudioProcessor::maximumSupportedChannelCount> outputLevelProgress {};
+    std::array<double, AudioPluginAudioProcessor::maximumSupportedChannelCount> confidenceProgress {};
+    std::array<bool, AudioPluginAudioProcessor::maximumSupportedChannelCount> inputClipIndicators {};
+    std::array<bool, AudioPluginAudioProcessor::maximumSupportedChannelCount> outputClipIndicators {};
+    std::array<int, AudioPluginAudioProcessor::maximumSupportedChannelCount> inputClipHoldFrames {};
+    std::array<int, AudioPluginAudioProcessor::maximumSupportedChannelCount> outputClipHoldFrames {};
+    float smoothedCorrelationDisplay {0.0f};
+    bool correlationSmoothingInitialized {false};
+    std::array<juce::Colour, AudioPluginAudioProcessor::maximumSupportedChannelCount> channelCorrelationColours {};
+    std::array<float, AudioPluginAudioProcessor::maximumSupportedChannelCount> smoothedChannelCorrelations {};
+    std::array<float, AudioPluginAudioProcessor::maximumSupportedChannelCount> targetChannelCorrelations {};
+    std::array<bool, AudioPluginAudioProcessor::maximumSupportedChannelCount> channelCorrelationSmoothingInitialized {};
+    std::array<bool, AudioPluginAudioProcessor::maximumSupportedChannelCount> channelCorrelationAvailable {};
+    float smoothedPhaseAssistBeforeCorrelation {0.0f};
+    float smoothedPhaseAssistAfterCorrelation {0.0f};
+    float smoothedAdaptiveFirBeforeCorrelation {0.0f};
+    float smoothedAdaptiveFirAfterCorrelation {0.0f};
+    double smoothedAdaptiveFirLearningProgress {0.0};
+    double smoothedAdaptiveFirSettledProgress {0.0};
+    bool analysisVisualsInitialized {false};
+};
+} // namespace didi_compensate::editor

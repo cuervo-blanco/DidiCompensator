@@ -55,8 +55,17 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/PluginEditor.h
         ${INCLUDE_DIR}/AppearanceMode.h
         ${INCLUDE_DIR}/JsonSerializer.h
-        ${INCLUDE_DIR}/editor/EditorAnalysisPanelComponent.h
-        ${INCLUDE_DIR}/editor/EditorHeaderComponent.h
+        ${INCLUDE_DIR}/editor/components/AnalysisPanel.h
+        ${INCLUDE_DIR}/editor/components/ChannelRow.h
+        ${INCLUDE_DIR}/editor/components/ChannelTable.h
+        ${INCLUDE_DIR}/editor/EditorDrawing.h
+        ${INCLUDE_DIR}/editor/components/Header.h
+        ${INCLUDE_DIR}/editor/components/OverviewPanel.h
+        ${INCLUDE_DIR}/editor/EditorTelemetryPresenter.h
+        ${INCLUDE_DIR}/editor/HoverHelp.h
+        ${INCLUDE_DIR}/editor/ParameterBindings.h
+        ${INCLUDE_DIR}/editor/PresetManager.h
+        ${INCLUDE_DIR}/editor/EditorTheme.h
         ${INCLUDE_DIR}/core/Utils.h
         ${INCLUDE_DIR}/core/DelayHistory.h
         ${INCLUDE_DIR}/core/RingBuffer.h
@@ -66,17 +75,21 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/dsp/CrossCorrelator.h
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditorAppearance.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditorSetup.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditorPresets.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditorLayout.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditorTelemetry.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/JsonSerializer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/StandaloneApp.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/EditorAnalysisPanelComponent.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/EditorHeaderComponent.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/PluginEditorInternal.h
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/PluginEditorInternal.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/components/AnalysisPanel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/components/ChannelRow.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/components/ChannelTable.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/EditorDrawing.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/components/Header.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/components/OverviewPanel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/EditorTelemetryPresenter.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/HoverHelp.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/ParameterBindings.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/PresetManager.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/EditorTheme.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/EditorSupport.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/EditorSupport.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/Utils.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/RingBuffer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/AnalysisBuffer.cpp
