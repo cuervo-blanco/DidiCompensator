@@ -111,27 +111,27 @@ AnalysisPanel::AnalysisPanel()
     helpValueLabel.setJustificationType(juce::Justification::topLeft);
 
     for(int channel = 0; channel < 8; ++channel) {
-        referenceChannelBox.addItem({}, channel + 1);
+        referenceChannelBox.addItem(TRANS("Channel") + " " + juce::String(channel + 1), channel + 1);
     }
-    phaseAssistBox.addItem({}, 1);
-    phaseAssistBox.addItem({}, 2);
-    phaseAssistBox.addItem({}, 3);
-    adaptiveFirModeBox.addItem({}, 1);
-    adaptiveFirModeBox.addItem({}, 2);
-    adaptiveFirModeBox.addItem({}, 3);
-    analysisWindowBox.addItem({}, 1);
-    analysisWindowBox.addItem({}, 2);
-    analysisWindowBox.addItem({}, 3);
-    analysisWindowBox.addItem({}, 4);
-    adaptiveFirTapsBox.addItem({}, 1);
-    adaptiveFirTapsBox.addItem({}, 2);
-    adaptiveFirTapsBox.addItem({}, 3);
-    adaptiveFirTapsBox.addItem({}, 4);
-    framesPerSecondBox.addItem({}, 1);
-    framesPerSecondBox.addItem({}, 2);
-    framesPerSecondBox.addItem({}, 3);
-    framesPerSecondBox.addItem({}, 4);
-    framesPerSecondBox.addItem({}, 5);
+    phaseAssistBox.addItem(TRANS("Off"), 1);
+    phaseAssistBox.addItem(TRANS("Broad"), 2);
+    phaseAssistBox.addItem(TRANS("Cascade"), 3);
+    adaptiveFirModeBox.addItem(TRANS("Off"), 1);
+    adaptiveFirModeBox.addItem(TRANS("Auto"), 2);
+    adaptiveFirModeBox.addItem(TRANS("Hold"), 3);
+    analysisWindowBox.addItem("512 " + juce::translate("samples"), 1);
+    analysisWindowBox.addItem("1024 " + juce::translate("samples"), 2);
+    analysisWindowBox.addItem("2048 " + juce::translate("samples"), 3);
+    analysisWindowBox.addItem("4096 " + juce::translate("samples"), 4);
+    adaptiveFirTapsBox.addItem("24 " + juce::translate("taps"), 1);
+    adaptiveFirTapsBox.addItem("48 " + juce::translate("taps"), 2);
+    adaptiveFirTapsBox.addItem("96 " + juce::translate("taps"), 3);
+    adaptiveFirTapsBox.addItem("192 " + juce::translate("taps"), 4);
+    framesPerSecondBox.addItem("23.976 " + juce::translate("fps"), 1);
+    framesPerSecondBox.addItem("24 " + juce::translate("fps"), 2);
+    framesPerSecondBox.addItem("25 " + juce::translate("fps"), 3);
+    framesPerSecondBox.addItem("29.97 " + juce::translate("fps"), 4);
+    framesPerSecondBox.addItem("30 " + juce::translate("fps"), 5);
 
     configureChoiceBox(referenceChannelBox);
     configureChoiceBox(phaseAssistBox);
@@ -377,7 +377,7 @@ void AnalysisPanel::resized()
 
     controlsHeaderLabel.setBounds(controlsBounds.removeFromTop(26));
     controlsBounds.removeFromTop(8);
-    compensationToggle.setBounds(controlsBounds.removeFromTop(24));
+    compensationToggle.setBounds(controlsBounds.removeFromTop(28));
     controlsBounds.removeFromTop(8);
     layoutStackedRow(referenceChannelLabel, referenceChannelBox, 28);
     layoutStackedRow(analysisWindowLabel, analysisWindowBox, 28);

@@ -4,6 +4,43 @@
 #include <cmath>
 
 namespace didi_compensate::plugin_editor {
+namespace {
+    constexpr auto appearanceToggleComponentId = "appearance-toggle";
+
+    void drawMoonIcon(juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour colour, juce::Colour cutoutColour)
+    {
+        const auto diameter = std::min(bounds.getWidth(), bounds.getHeight()) * 0.72f;
+        const auto x = bounds.getCentreX() - (diameter * 0.5f);
+        const auto y = bounds.getCentreY() - (diameter * 0.5f);
+        const auto offset = diameter * 0.22f;
+
+        g.setColour(colour);
+        g.fillEllipse(x, y, diameter, diameter);
+        g.setColour(cutoutColour);
+        g.fillEllipse(x + offset, y - (diameter * 0.04f), diameter, diameter);
+    }
+
+    void drawSunIcon(juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour colour)
+    {
+        const auto radius = std::min(bounds.getWidth(), bounds.getHeight()) * 0.18f;
+        const auto centre = bounds.getCentre();
+        const auto rayInner = radius + 1.0f;
+        const auto rayOuter = radius + 4.0f;
+
+        g.setColour(colour);
+        g.fillEllipse(centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f);
+
+        for(int rayIndex = 0; rayIndex < 8; ++rayIndex) {
+            const auto angle = juce::MathConstants<float>::twoPi * static_cast<float>(rayIndex) / 8.0f;
+            const auto startX = centre.x + std::cos(angle) * rayInner;
+            const auto startY = centre.y + std::sin(angle) * rayInner;
+            const auto endX = centre.x + std::cos(angle) * rayOuter;
+            const auto endY = centre.y + std::sin(angle) * rayOuter;
+            g.drawLine(startX, startY, endX, endY, 1.2f);
+        }
+    }
+} // namespace
+
 void drawComparisonLane(juce::Graphics& g,
                         juce::Rectangle<int> bounds,
                         float beforeValue,
@@ -378,12 +415,68 @@ void EditorLookAndFeel::drawToggleButton(juce::Graphics& g,
                                          bool shouldDrawButtonAsHighlighted,
                                          bool shouldDrawButtonAsDown)
 {
-    auto bounds = button.getLocalBounds().toFloat();
-    const auto textArea = bounds.removeFromRight(std::max(60.0f, bounds.getWidth() * 0.28f));
-    const auto switchHeight = juce::jlimit(18.0f, 24.0f, bounds.getHeight() - 4.0f);
+    auto bounds = button.getLocalBounds().toFloat().reduced(0.5f);
+
+    if(button.getComponentID() == appearanceToggleComponentId) {
+        auto switchBounds = bounds.reduced(1.0f, 2.0f);
+        auto fill = button.getToggleState() ? buttonActiveBackgroundColour() : buttonBackgroundColour();
+        auto border = button.getToggleState() ? fieldFocusedBorderColour() : buttonBorderColour();
+        auto knob = button.getToggleState() ? buttonActiveTextColour() : textPrimaryColour();
+
+        if(! button.isEnabled()) {
+            fill = fill.interpolatedWith(disabledTextColour(), 0.55f);
+            border = border.interpolatedWith(disabledTextColour(), 0.45f);
+            knob = disabledTextColour();
+        } else if(shouldDrawButtonAsDown) {
+            fill = fill.darker(0.14f);
+        } else if(shouldDrawButtonAsHighlighted) {
+            fill = fill.brighter(0.08f);
+        }
+
+        const auto radius = switchBounds.getHeight() * 0.5f;
+        g.setColour(fill);
+        g.fillRoundedRectangle(switchBounds, radius);
+        g.setColour(border);
+        g.drawRoundedRectangle(switchBounds, radius, 1.0f);
+
+        const auto iconAreaWidth = switchBounds.getWidth() * 0.5f;
+        auto moonBounds =
+            juce::Rectangle<float>(switchBounds.getX(), switchBounds.getY(), iconAreaWidth, switchBounds.getHeight())
+                .reduced(6.0f, 4.0f);
+        auto sunBounds =
+            juce::Rectangle<float>(
+                switchBounds.getX() + iconAreaWidth, switchBounds.getY(), iconAreaWidth, switchBounds.getHeight())
+                .reduced(6.0f, 4.0f);
+        drawMoonIcon(g, moonBounds, textSecondaryColour().withAlpha(0.70f), fill);
+        drawSunIcon(g, sunBounds, textSecondaryColour().withAlpha(0.70f));
+
+        auto knobBounds = switchBounds.reduced(1.5f);
+        const auto knobSize = knobBounds.getHeight();
+        knobBounds.setX(button.getToggleState() ? knobBounds.getRight() - knobSize : knobBounds.getX());
+        knobBounds.setWidth(knobSize);
+        g.setColour(knob);
+        g.fillEllipse(knobBounds);
+
+        auto knobIconBounds = knobBounds.reduced(knobBounds.getWidth() * 0.18f, knobBounds.getHeight() * 0.18f);
+        const auto knobIconColour =
+            button.getToggleState() ? buttonActiveBackgroundColour().brighter(0.18f) : appBackgroundColour();
+        if(button.getToggleState()) {
+            drawSunIcon(g, knobIconBounds, knobIconColour);
+        } else {
+            drawMoonIcon(g, knobIconBounds, knobIconColour, knob);
+        }
+        return;
+    }
+
+    auto switchArea = bounds;
+    switchArea.setWidth(std::min(46.0f, bounds.getWidth()));
+    auto textArea = bounds;
+    textArea.removeFromLeft(switchArea.getWidth() + 8.0f);
+
+    const auto switchHeight = juce::jlimit(18.0f, 24.0f, switchArea.getHeight() - 4.0f);
     const auto switchWidth = switchHeight * 1.9f;
-    auto switchBounds =
-        juce::Rectangle<float>(bounds.getX(), bounds.getCentreY() - (switchHeight * 0.5f), switchWidth, switchHeight);
+    auto switchBounds = juce::Rectangle<float>(
+        switchArea.getX(), switchArea.getCentreY() - (switchHeight * 0.5f), switchWidth, switchHeight);
 
     auto backgroundColour = button.getToggleState() ? buttonActiveBackgroundColour() : buttonBackgroundColour();
     auto borderColour = button.getToggleState() ? buttonActiveBackgroundColour() : buttonBorderColour();
@@ -412,8 +505,8 @@ void EditorLookAndFeel::drawToggleButton(juce::Graphics& g,
     g.fillEllipse(knobBounds);
 
     g.setColour(button.isEnabled() ? textPrimaryColour() : disabledTextColour());
-    g.setFont(button.getHeight() * 0.5f);
-    g.drawText(button.getButtonText(), textArea.toNearestInt(), juce::Justification::centredRight, false);
+    g.setFont(juce::FontOptions(std::max(12.5f, button.getHeight() * 0.5f)));
+    g.drawText(button.getButtonText(), textArea.toNearestInt(), juce::Justification::centredLeft, false);
 }
 
 void EditorLookAndFeel::drawPopupMenuBackground(juce::Graphics& g, int width, int height)
@@ -509,6 +602,16 @@ void EditorLookAndFeel::drawComboBox(juce::Graphics& g,
     g.strokePath(arrow, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
+juce::Label* EditorLookAndFeel::createComboBoxTextBox(juce::ComboBox&)
+{
+    auto* label = new juce::Label({}, {});
+    label->setColour(juce::Label::textColourId, textPrimaryColour());
+    label->setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
+    label->setColour(juce::Label::outlineColourId, juce::Colours::transparentBlack);
+    label->setColour(juce::Label::outlineWhenEditingColourId, juce::Colours::transparentBlack);
+    return label;
+}
+
 juce::Font EditorLookAndFeel::getComboBoxFont(juce::ComboBox&)
 {
     return juce::FontOptions(14.0f);
@@ -528,5 +631,8 @@ void EditorLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& l
 {
     label.setBounds(box.getLocalBounds().reduced(10, 0).withTrimmedRight(22));
     label.setFont(getComboBoxFont(box));
+    label.setColour(juce::Label::textColourId, box.findColour(juce::ComboBox::textColourId));
+    label.setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
+    label.setColour(juce::Label::outlineColourId, juce::Colours::transparentBlack);
 }
 } // namespace didi_compensate::plugin_editor

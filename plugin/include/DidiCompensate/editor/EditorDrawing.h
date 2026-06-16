@@ -147,6 +147,7 @@ public:
                       int buttonW,
                       int buttonH,
                       juce::ComboBox& box) override;
+    juce::Label* createComboBoxTextBox(juce::ComboBox& box) override;
     [[nodiscard]] juce::Font getComboBoxFont(juce::ComboBox&) override;
     void drawComboBoxTextWhenNothingSelected(juce::Graphics& g, juce::ComboBox& box, juce::Label&) override;
     void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override;
