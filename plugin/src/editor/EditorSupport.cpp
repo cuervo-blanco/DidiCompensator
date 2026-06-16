@@ -6,24 +6,24 @@
 #include <cmath>
 
 namespace didi_compensate::plugin_editor {
-juce::String getInvertChannelPolarityParameterId(int channel)
+auto getInvertChannelPolarityParameterId(int channel) -> juce::String
 {
     return "invertChannel" + juce::String(channel + 1) + "Polarity";
 }
 
-juce::String getChannelPostGainParameterId(int channel)
+auto getChannelPostGainParameterId(int channel) -> juce::String
 {
     return "channel" + juce::String(channel + 1) + "PostGainDb";
 }
 
-juce::String getDefaultHelpText()
+auto getDefaultHelpText() -> juce::String
 {
     return juce::translate(
         "Hover any control or readout to see what it means. Lower output skew is better, while added delay "
         "shows the latency introduced to align the paths.");
 }
 
-juce::String translateHelpKey(const juce::String& key)
+auto translateHelpKey(const juce::String& key) -> juce::String
 {
     if(key == "help.default") {
         return getDefaultHelpText();
@@ -175,7 +175,7 @@ juce::String translateHelpKey(const juce::String& key)
     return juce::translate(key);
 }
 
-juce::File createBundledUserGuideFile()
+auto createBundledUserGuideFile() -> juce::File
 {
     auto destination =
         juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("DidiCompensateUserGuide.html");

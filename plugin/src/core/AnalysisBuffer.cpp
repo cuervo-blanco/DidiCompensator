@@ -50,7 +50,7 @@ void AnalysisBuffer::pushBuffer(juce::AudioBuffer<float>* source)
     blocksWritten = std::min(blocksWritten + 1, numBlocks);
 }
 
-juce::AudioBuffer<float> AnalysisBuffer::copyLinearBuffer(int sourceChannel) const
+auto AnalysisBuffer::copyLinearBuffer(int sourceChannel) const -> juce::AudioBuffer<float>
 {
     juce::AudioBuffer<float> linearBuffer;
     linearBuffer.setSize(1, dataBuffer.getNumSamples());

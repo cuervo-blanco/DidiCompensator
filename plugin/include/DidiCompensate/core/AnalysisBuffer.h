@@ -20,12 +20,12 @@ public:
     void clear();
     void pushBuffer(juce::AudioBuffer<float>* source);
 
-    [[nodiscard]] juce::AudioBuffer<float> copyLinearBuffer(int sourceChannel) const;
-    [[nodiscard]] int getNumSamples() const noexcept
+    [[nodiscard]] auto copyLinearBuffer(int sourceChannel) const -> juce::AudioBuffer<float>;
+    [[nodiscard]] auto getNumSamples() const noexcept -> int
     {
         return dataBuffer.getNumSamples();
     }
-    [[nodiscard]] bool isPrimed() const noexcept
+    [[nodiscard]] auto isPrimed() const noexcept -> bool
     {
         return blocksWritten >= numBlocks;
     }

@@ -19,11 +19,11 @@ public:
     void refreshStaticText();
     void registerHelpTargets(const ChannelRow::HelpRegistrar& registerHelp);
     void setVisibleChannelCount(int count);
-    [[nodiscard]] bool isVerticallyScrollable() const noexcept;
+    [[nodiscard]] auto isVerticallyScrollable() const noexcept -> bool;
     void useMouseWheelMoveIfNeeded(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel);
 
-    [[nodiscard]] ChannelRow& rowAt(int channel);
-    [[nodiscard]] const ChannelRow& rowAt(int channel) const;
+    [[nodiscard]] auto rowAt(int channel) -> ChannelRow&;
+    [[nodiscard]] auto rowAt(int channel) const -> const ChannelRow&;
 
     void resized() override;
     void paint(juce::Graphics& g) override;

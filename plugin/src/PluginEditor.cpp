@@ -24,7 +24,7 @@ void AudioPluginAudioProcessorEditor::setGlobalAppearanceMode(AppearanceMode mod
     setCurrentAppearanceMode(mode);
 }
 
-AppearanceMode AudioPluginAudioProcessorEditor::getGlobalAppearanceMode() noexcept
+auto AudioPluginAudioProcessorEditor::getGlobalAppearanceMode() noexcept -> AppearanceMode
 {
     return getCurrentAppearanceMode();
 }
@@ -425,14 +425,14 @@ void AudioPluginAudioProcessorEditor::refreshTranslatedStrings()
     repaint();
 }
 
-juce::PopupMenu AudioPluginAudioProcessorEditor::createPresetMenu() const
+auto AudioPluginAudioProcessorEditor::createPresetMenu() const -> juce::PopupMenu
 {
     juce::PopupMenu menu;
     presetManager.populateMenu(menu);
     return menu;
 }
 
-bool AudioPluginAudioProcessorEditor::isPresetMenuItemId(int selectedId) const noexcept
+auto AudioPluginAudioProcessorEditor::isPresetMenuItemId(int selectedId) const noexcept -> bool
 {
     return presetManager.isMenuSelectionId(selectedId);
 }
@@ -490,7 +490,7 @@ void AudioPluginAudioProcessorEditor::refreshUiAfterStateChange(bool shouldResiz
     repaint();
 }
 
-bool AudioPluginAudioProcessorEditor::isPolarityToggleVisibleForChannel(int channel) const noexcept
+auto AudioPluginAudioProcessorEditor::isPolarityToggleVisibleForChannel(int channel) const noexcept -> bool
 {
     if(channel < 0 || channel >= channelDisplayCount) {
         return false;
@@ -500,7 +500,7 @@ bool AudioPluginAudioProcessorEditor::isPolarityToggleVisibleForChannel(int chan
     return row.isVisible() && row.polarityButton().isVisible();
 }
 
-bool AudioPluginAudioProcessorEditor::isPolarityToggleEnabledForChannel(int channel) const noexcept
+auto AudioPluginAudioProcessorEditor::isPolarityToggleEnabledForChannel(int channel) const noexcept -> bool
 {
     if(channel < 0 || channel >= channelDisplayCount) {
         return false;
@@ -509,7 +509,7 @@ bool AudioPluginAudioProcessorEditor::isPolarityToggleEnabledForChannel(int chan
     return channelTableSection.rowAt(channel).polarityButton().isEnabled();
 }
 
-bool AudioPluginAudioProcessorEditor::isChannelAreaVerticallyScrollable() const noexcept
+auto AudioPluginAudioProcessorEditor::isChannelAreaVerticallyScrollable() const noexcept -> bool
 {
     return channelTableSection.isVerticallyScrollable();
 }
@@ -693,7 +693,7 @@ void AudioPluginAudioProcessorEditor::refreshHelpText()
     }
 }
 
-int AudioPluginAudioProcessorEditor::getVisibleChannelCount() const
+auto AudioPluginAudioProcessorEditor::getVisibleChannelCount() const -> int
 {
     const auto activeChannelCount = processorRef.getUiState().inputChannelCount.load(std::memory_order_relaxed);
     if(activeChannelCount <= 0) {
@@ -703,7 +703,7 @@ int AudioPluginAudioProcessorEditor::getVisibleChannelCount() const
     return juce::jlimit(2, channelDisplayCount, activeChannelCount);
 }
 
-double AudioPluginAudioProcessorEditor::getSelectedFramesPerSecond() const
+auto AudioPluginAudioProcessorEditor::getSelectedFramesPerSecond() const -> double
 {
     switch(analysisSection.selectedFramesPerSecondId()) {
         case 1:

@@ -12,7 +12,7 @@
 
 #if JucePlugin_Build_Standalone && JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP
 
-juce::JUCEApplicationBase* juce_CreateApplication();
+auto juce_CreateApplication() -> juce::JUCEApplicationBase*;
 
 namespace didi_compensate::standalone {
 namespace {
@@ -477,7 +477,7 @@ countries: ca
         AppearanceChoice {AppearanceMode::light, "light", "Light"},
     };
 
-    const LanguageChoice& getLanguageChoice(LanguageOption option) noexcept
+    auto getLanguageChoice(LanguageOption option) noexcept -> const LanguageChoice&
     {
         for(const auto& choice : languageChoices) {
             if(choice.option == option) {
@@ -488,7 +488,7 @@ countries: ca
         return languageChoices.front();
     }
 
-    LanguageOption parseLanguageCode(const juce::String& code) noexcept
+    auto parseLanguageCode(const juce::String& code) noexcept -> LanguageOption
     {
         for(const auto& choice : languageChoices) {
             if(code.equalsIgnoreCase(choice.code)) {
@@ -499,7 +499,7 @@ countries: ca
         return LanguageOption::englishUs;
     }
 
-    int menuIdForLanguage(LanguageOption option) noexcept
+    auto menuIdForLanguage(LanguageOption option) noexcept -> int
     {
         for(size_t index = 0; index < languageChoices.size(); ++index) {
             if(languageChoices[index].option == option) {
@@ -510,7 +510,7 @@ countries: ca
         return languageMenuBaseId;
     }
 
-    int menuIdForAppearance(AppearanceMode mode) noexcept
+    auto menuIdForAppearance(AppearanceMode mode) noexcept -> int
     {
         for(size_t index = 0; index < appearanceChoices.size(); ++index) {
             if(appearanceChoices[index].mode == mode) {
@@ -521,20 +521,20 @@ countries: ca
         return appearanceMenuBaseId;
     }
 
-    LanguageOption languageForMenuId(int menuId) noexcept
+    auto languageForMenuId(int menuId) noexcept -> LanguageOption
     {
         const auto index = juce::jlimit(0, static_cast<int>(languageChoices.size()) - 1, menuId - languageMenuBaseId);
         return languageChoices[static_cast<size_t>(index)].option;
     }
 
-    AppearanceMode appearanceForMenuId(int menuId) noexcept
+    auto appearanceForMenuId(int menuId) noexcept -> AppearanceMode
     {
         const auto index =
             juce::jlimit(0, static_cast<int>(appearanceChoices.size()) - 1, menuId - appearanceMenuBaseId);
         return appearanceChoices[static_cast<size_t>(index)].mode;
     }
 
-    AppearanceMode parseAppearanceCode(const juce::String& code) noexcept
+    auto parseAppearanceCode(const juce::String& code) noexcept -> AppearanceMode
     {
         for(const auto& choice : appearanceChoices) {
             if(code.equalsIgnoreCase(choice.storageCode)) {
@@ -545,7 +545,7 @@ countries: ca
         return AppearanceMode::dark;
     }
 
-    const AppearanceChoice& getAppearanceChoice(AppearanceMode mode) noexcept
+    auto getAppearanceChoice(AppearanceMode mode) noexcept -> const AppearanceChoice&
     {
         for(const auto& choice : appearanceChoices) {
             if(choice.mode == mode) {
@@ -556,7 +556,7 @@ countries: ca
         return appearanceChoices[1];
     }
 
-    bool standaloneUsesDarkAppearance() noexcept
+    auto standaloneUsesDarkAppearance() noexcept -> bool
     {
         switch(AudioPluginAudioProcessorEditor::getGlobalAppearanceMode()) {
             case AppearanceMode::system:
@@ -569,108 +569,108 @@ countries: ca
         }
     }
 
-    juce::Colour standaloneBackgroundColour() noexcept
+    auto standaloneBackgroundColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x12, 0x15, 0x17)
                                               : juce::Colour::fromRGB(0xF4, 0xF6, 0xF6);
     }
 
-    juce::Colour standalonePanelBackgroundColour() noexcept
+    auto standalonePanelBackgroundColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x15, 0x19, 0x1B)
                                               : juce::Colour::fromRGB(0xEB, 0xEE, 0xEE);
     }
 
-    juce::Colour standaloneSurfaceBackgroundColour() noexcept
+    auto standaloneSurfaceBackgroundColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x20, 0x26, 0x2A)
                                               : juce::Colour::fromRGB(0xE1, 0xE5, 0xE5);
     }
 
-    juce::Colour standaloneRaisedSectionColour() noexcept
+    auto standaloneRaisedSectionColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x2E, 0x36, 0x3A)
                                               : juce::Colour::fromRGB(0xCD, 0xD3, 0xD5);
     }
 
-    juce::Colour standaloneControlOutlineColour() noexcept
+    auto standaloneControlOutlineColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x42, 0x4B, 0x50)
                                               : juce::Colour::fromRGB(0x97, 0xA0, 0xA5);
     }
 
-    juce::Colour standaloneTextPrimaryColour() noexcept
+    auto standaloneTextPrimaryColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0xE1, 0xE5, 0xE5)
                                               : juce::Colour::fromRGB(0x12, 0x15, 0x17);
     }
 
-    juce::Colour standaloneTextSecondaryColour() noexcept
+    auto standaloneTextSecondaryColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0xAE, 0xB6, 0xB8)
                                               : juce::Colour::fromRGB(0x47, 0x50, 0x55);
     }
 
-    juce::Colour standaloneDisabledTextColour() noexcept
+    auto standaloneDisabledTextColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x62, 0x6B, 0x70)
                                               : juce::Colour::fromRGB(0x90, 0x97, 0x9B);
     }
 
-    juce::Colour standaloneButtonBackgroundColour() noexcept
+    auto standaloneButtonBackgroundColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x25, 0x2C, 0x30)
                                               : juce::Colour::fromRGB(0xF5, 0xF7, 0xF7);
     }
 
-    juce::Colour standaloneButtonBorderColour() noexcept
+    auto standaloneButtonBorderColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x3A, 0x44, 0x49)
                                               : juce::Colour::fromRGB(0xA0, 0xA9, 0xAE);
     }
 
-    juce::Colour standaloneButtonHoverColour() noexcept
+    auto standaloneButtonHoverColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x30, 0x39, 0x3E)
                                               : juce::Colour::fromRGB(0xE8, 0xEC, 0xEC);
     }
 
-    juce::Colour standaloneButtonPressedColour() noexcept
+    auto standaloneButtonPressedColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x10, 0x14, 0x15)
                                               : juce::Colour::fromRGB(0xD7, 0xDD, 0xDE);
     }
 
-    juce::Colour standaloneButtonActiveBackgroundColour() noexcept
+    auto standaloneButtonActiveBackgroundColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x68, 0x2F, 0xB1)
                                               : juce::Colour::fromRGB(0x6E, 0x58, 0xF4);
     }
 
-    juce::Colour standaloneButtonActiveTextColour() noexcept
+    auto standaloneButtonActiveTextColour() noexcept -> juce::Colour
     {
         return juce::Colour::fromRGB(0xF0, 0xF5, 0xF5);
     }
 
-    juce::Colour standaloneFieldBackgroundColour() noexcept
+    auto standaloneFieldBackgroundColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x1B, 0x20, 0x23)
                                               : juce::Colour::fromRGB(0xFA, 0xFA, 0xFA);
     }
 
-    juce::Colour standaloneFieldBorderColour() noexcept
+    auto standaloneFieldBorderColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x35, 0x40, 0x45)
                                               : juce::Colour::fromRGB(0x94, 0x9D, 0xA2);
     }
 
-    juce::Colour standaloneFieldFocusedBorderColour() noexcept
+    auto standaloneFieldFocusedBorderColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x68, 0x2F, 0xB1)
                                               : juce::Colour::fromRGB(0x87, 0x73, 0xFF);
     }
 
-    juce::Colour standalonePlaceholderTextColour() noexcept
+    auto standalonePlaceholderTextColour() noexcept -> juce::Colour
     {
         return standaloneUsesDarkAppearance() ? juce::Colour::fromRGB(0x73, 0x7D, 0x82)
                                               : juce::Colour::fromRGB(0x7A, 0x84, 0x8A);
@@ -946,7 +946,7 @@ countries: ca
             g.strokePath(arrow, juce::PathStrokeType(1.7f));
         }
 
-        juce::Font getComboBoxFont(juce::ComboBox&) override
+        auto getComboBoxFont(juce::ComboBox&) -> juce::Font override
         {
             return juce::FontOptions(13.0f);
         }
@@ -980,7 +980,7 @@ countries: ca
         juce::LocalisedStrings::setCurrentMappings(new juce::LocalisedStrings(choice.translations, false));
     }
 
-    juce::Array<juce::StandalonePluginHolder::PluginInOuts> getPreferredChannelConfigurations()
+    auto getPreferredChannelConfigurations() -> juce::Array<juce::StandalonePluginHolder::PluginInOuts>
     {
         juce::Array<juce::StandalonePluginHolder::PluginInOuts> channels;
 
@@ -1234,11 +1234,11 @@ countries: ca
             setLookAndFeel(nullptr);
         }
 
-        juce::AudioProcessor* getAudioProcessor() const noexcept
+        auto getAudioProcessor() const noexcept -> juce::AudioProcessor*
         {
             return pluginHolder->processor.get();
         }
-        juce::StandalonePluginHolder* getPluginHolder() const noexcept
+        auto getPluginHolder() const noexcept -> juce::StandalonePluginHolder*
         {
             return pluginHolder.get();
         }
@@ -1364,7 +1364,7 @@ countries: ca
     #endif
         }
 
-        juce::MenuBarModel* getMenuBarModel() noexcept
+        auto getMenuBarModel() noexcept -> juce::MenuBarModel*
         {
             return this;
         }
@@ -1430,7 +1430,7 @@ countries: ca
                 handleResized();
             }
 
-            juce::ComponentBoundsConstrainer* getEditorConstrainer() const
+            auto getEditorConstrainer() const -> juce::ComponentBoundsConstrainer*
             {
                 if(auto* activeEditor = editor.get()) {
                     return activeEditor->getConstrainer();
@@ -1439,7 +1439,7 @@ countries: ca
                 return nullptr;
             }
 
-            juce::Rectangle<int> getEditorBounds() const
+            auto getEditorBounds() const -> juce::Rectangle<int>
             {
                 if(editor != nullptr) {
                     return editor->getBounds();
@@ -1460,7 +1460,7 @@ countries: ca
                 handleMovedOrResized();
             }
 
-            juce::BorderSize<int> computeBorder() const
+            auto computeBorder() const -> juce::BorderSize<int>
             {
                 const auto nativeFrame = [this]() -> juce::BorderSize<int> {
                     if(auto* peer = owner.getPeer()) {
@@ -1587,7 +1587,7 @@ countries: ca
                 handleMovedOrResized();
             }
 
-            juce::Rectangle<int> getSizeToContainEditor() const
+            auto getSizeToContainEditor() const -> juce::Rectangle<int>
             {
                 if(editor != nullptr) {
                     return getLocalArea(editor.get(), editor->getLocalBounds());
@@ -1609,12 +1609,12 @@ countries: ca
         class DecoratorConstrainer final : public juce::BorderedComponentBoundsConstrainer
         {
         public:
-            juce::ComponentBoundsConstrainer* getWrappedConstrainer() const override
+            auto getWrappedConstrainer() const -> juce::ComponentBoundsConstrainer* override
             {
                 return contentComponent != nullptr ? contentComponent->getEditorConstrainer() : nullptr;
             }
 
-            juce::BorderSize<int> getAdditionalBorder() const override
+            auto getAdditionalBorder() const -> juce::BorderSize<int> override
             {
                 return contentComponent != nullptr ? contentComponent->computeBorder() : juce::BorderSize<int> {};
             }
@@ -1640,12 +1640,12 @@ countries: ca
             setContentOwned(content, true);
         }
 
-        MainContentComponent* getMainContentComponent() const noexcept
+        auto getMainContentComponent() const noexcept -> MainContentComponent*
         {
             return dynamic_cast<MainContentComponent*>(getContentComponent());
         }
 
-        juce::Rectangle<int> getCurrentEditorBounds() const
+        auto getCurrentEditorBounds() const -> juce::Rectangle<int>
         {
             if(auto* content = getMainContentComponent()) {
                 return content->getEditorBounds();
@@ -1661,7 +1661,7 @@ countries: ca
             }
         }
 
-        AudioPluginAudioProcessorEditor* getDashboardEditor() const noexcept
+        auto getDashboardEditor() const noexcept -> AudioPluginAudioProcessorEditor*
         {
             if(auto* processor = getAudioProcessor()) {
                 return dynamic_cast<AudioPluginAudioProcessorEditor*>(processor->getActiveEditor());
@@ -1676,12 +1676,12 @@ countries: ca
                                               juce::ModalCallbackFunction::forComponent(menuCallback, this));
         }
 
-        juce::StringArray getMenuBarNames() override
+        auto getMenuBarNames() -> juce::StringArray override
         {
             return {TRANS("Audio"), TRANS("Window"), TRANS("Help")};
         }
 
-        juce::PopupMenu getMenuForIndex(int topLevelMenuIndex, const juce::String&) override
+        auto getMenuForIndex(int topLevelMenuIndex, const juce::String&) -> juce::PopupMenu override
         {
             switch(topLevelMenuIndex) {
                 case 0:
@@ -1700,7 +1700,7 @@ countries: ca
             handleMenuResult(menuItemID);
         }
 
-        juce::PopupMenu createLanguageMenu() const
+        auto createLanguageMenu() const -> juce::PopupMenu
         {
             juce::PopupMenu languageMenu;
 
@@ -1712,7 +1712,7 @@ countries: ca
             return languageMenu;
         }
 
-        juce::PopupMenu createAudioMenu() const
+        auto createAudioMenu() const -> juce::PopupMenu
         {
             juce::PopupMenu menu;
             menu.addItem(menuAudioSettings, TRANS("Audio Settings..."));
@@ -1723,7 +1723,7 @@ countries: ca
             return menu;
         }
 
-        juce::PopupMenu createPresetMenu() const
+        auto createPresetMenu() const -> juce::PopupMenu
         {
             if(auto* editor = getDashboardEditor()) {
                 return editor->createPresetMenu();
@@ -1732,7 +1732,7 @@ countries: ca
             return {};
         }
 
-        juce::PopupMenu createWindowSizeMenu() const
+        auto createWindowSizeMenu() const -> juce::PopupMenu
         {
             juce::PopupMenu windowMenu;
             const auto currentBounds = getCurrentEditorBounds();
@@ -1746,7 +1746,7 @@ countries: ca
             return windowMenu;
         }
 
-        juce::PopupMenu createAppearanceMenu() const
+        auto createAppearanceMenu() const -> juce::PopupMenu
         {
             juce::PopupMenu appearanceMenu;
             const auto selectedAppearance = [&]() {
@@ -1767,7 +1767,7 @@ countries: ca
             return appearanceMenu;
         }
 
-        juce::PopupMenu createWindowMenu() const
+        auto createWindowMenu() const -> juce::PopupMenu
         {
             juce::PopupMenu windowMenu;
             windowMenu.addSubMenu(TRANS("Resize"), createWindowSizeMenu());
@@ -1776,14 +1776,14 @@ countries: ca
             return windowMenu;
         }
 
-        juce::PopupMenu createHelpMenu() const
+        auto createHelpMenu() const -> juce::PopupMenu
         {
             juce::PopupMenu helpMenu;
             helpMenu.addItem(menuOpenUserGuide, TRANS("Open user guide"));
             return helpMenu;
         }
 
-        juce::PopupMenu createOptionsMenu() const
+        auto createOptionsMenu() const -> juce::PopupMenu
         {
             juce::PopupMenu menu;
             menu.addSubMenu(TRANS("Options"), createAudioMenu());
@@ -1881,17 +1881,17 @@ countries: ca
             appProperties.setStorageParameters(options);
         }
 
-        const juce::String getApplicationName() override
+        auto getApplicationName() -> const juce::String override
         {
             return appName;
         }
 
-        const juce::String getApplicationVersion() override
+        auto getApplicationVersion() -> const juce::String override
         {
             return JucePlugin_VersionString;
         }
 
-        bool moreThanOneInstanceAllowed() override
+        auto moreThanOneInstanceAllowed() -> bool override
         {
             return true;
         }
@@ -1940,7 +1940,7 @@ countries: ca
         }
 
     private:
-        LocalisedStandaloneWindow* createWindow()
+        auto createWindow() -> LocalisedStandaloneWindow*
         {
             return new LocalisedStandaloneWindow(
                 getApplicationName(),
@@ -1956,7 +1956,7 @@ countries: ca
                 getPreferredChannelConfigurations());
         }
 
-        LanguageOption getSavedLanguage()
+        auto getSavedLanguage() -> LanguageOption
         {
             if(auto* settings = appProperties.getUserSettings()) {
                 return parseLanguageCode(
@@ -1966,7 +1966,7 @@ countries: ca
             return LanguageOption::englishUs;
         }
 
-        AppearanceMode getSavedAppearance()
+        auto getSavedAppearance() -> AppearanceMode
         {
             if(auto* settings = appProperties.getUserSettings()) {
                 return parseAppearanceCode(
@@ -2020,7 +2020,7 @@ countries: ca
 } // namespace
 } // namespace didi_compensate::standalone
 
-juce::JUCEApplicationBase* juce_CreateApplication()
+auto juce_CreateApplication() -> juce::JUCEApplicationBase*
 {
     return new didi_compensate::standalone::LocalisedStandaloneApplication();
 }

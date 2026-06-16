@@ -33,39 +33,39 @@ namespace {
     constexpr auto channelAlignmentEnabledPrefix = "channelAlignmentEnabled";
     constexpr auto channelNamePrefix = "channelName";
 
-    float clampAnalysisThresholdDb(float value) noexcept
+    auto clampAnalysisThresholdDb(float value) noexcept -> float
     {
         return juce::jlimit(minimumAnalysisThresholdDb, 0.0f, value);
     }
 
-    float legacyAnalysisThresholdGainToDb(float legacyGain) noexcept
+    auto legacyAnalysisThresholdGainToDb(float legacyGain) noexcept -> float
     {
         const auto minimumGain = juce::Decibels::decibelsToGain(minimumAnalysisThresholdDb);
         const auto clampedGain = std::max(minimumGain, legacyGain);
         return clampAnalysisThresholdDb(juce::Decibels::gainToDecibels(clampedGain, minimumAnalysisThresholdDb));
     }
 
-    juce::String getInvertChannelPolarityId(int channel)
+    auto getInvertChannelPolarityId(int channel) -> juce::String
     {
         return "invertChannel" + juce::String(channel + 1) + "Polarity";
     }
 
-    juce::String getChannelPostGainId(int channel)
+    auto getChannelPostGainId(int channel) -> juce::String
     {
         return "channel" + juce::String(channel + 1) + "PostGainDb";
     }
 
-    juce::String getChannelAlignmentEnabledId(int channel)
+    auto getChannelAlignmentEnabledId(int channel) -> juce::String
     {
         return channelAlignmentEnabledPrefix + juce::String(channel + 1);
     }
 
-    juce::String getChannelNameId(int channel)
+    auto getChannelNameId(int channel) -> juce::String
     {
         return channelNamePrefix + juce::String(channel + 1);
     }
 
-    juce::String appearanceModeToStorageCode(AppearanceMode mode)
+    auto appearanceModeToStorageCode(AppearanceMode mode) -> juce::String
     {
         switch(mode) {
             case AppearanceMode::system:
@@ -78,7 +78,7 @@ namespace {
         }
     }
 
-    AppearanceMode parseAppearanceMode(const juce::String& value) noexcept
+    auto parseAppearanceMode(const juce::String& value) noexcept -> AppearanceMode
     {
         if(value.equalsIgnoreCase("system")) {
             return AppearanceMode::system;
@@ -111,7 +111,7 @@ namespace {
         float adaptiveFirIntensity {0.35f};
     };
 
-    int migrateLegacyAdaptiveFirModeIndex(bool legacyEnabled, int legacyModeIndex) noexcept
+    auto migrateLegacyAdaptiveFirModeIndex(bool legacyEnabled, int legacyModeIndex) noexcept -> int
     {
         if(! legacyEnabled) {
             return 0;
@@ -120,9 +120,9 @@ namespace {
         return legacyModeIndex <= 0 ? 1 : 2;
     }
 
-    float readFloatParameter(const juce::AudioProcessorValueTreeState& parameters,
-                             juce::StringRef parameterId,
-                             float fallbackValue)
+    auto readFloatParameter(const juce::AudioProcessorValueTreeState& parameters,
+                            juce::StringRef parameterId,
+                            float fallbackValue) -> float
     {
         if(auto* parameter = parameters.getRawParameterValue(parameterId)) {
             return parameter->load(std::memory_order_relaxed);
@@ -131,7 +131,7 @@ namespace {
         return fallbackValue;
     }
 
-    SerializablePluginState createSerializableState(const juce::AudioProcessorValueTreeState& parameters)
+    auto createSerializableState(const juce::AudioProcessorValueTreeState& parameters) -> SerializablePluginState
     {
         SerializablePluginState state;
         state.compensationEnabled = readFloatParameter(parameters, compensationEnabledId, 1.0f) >= 0.5f;
@@ -155,9 +155,9 @@ namespace {
         return state;
     }
 
-    juce::var readPropertyOrDefault(const juce::DynamicObject* object,
-                                    const juce::Identifier& propertyName,
-                                    juce::var fallbackValue)
+    auto readPropertyOrDefault(const juce::DynamicObject* object,
+                               const juce::Identifier& propertyName,
+                               juce::var fallbackValue) -> juce::var
     {
         if(object != nullptr && object->hasProperty(propertyName)) {
             return object->getProperty(propertyName);
@@ -166,8 +166,8 @@ namespace {
         return fallbackValue;
     }
 
-    juce::var createSerializedVar(const SerializablePluginState& state,
-                                  const JsonSerializer::AdditionalState& additionalState)
+    auto createSerializedVar(const SerializablePluginState& state,
+                             const JsonSerializer::AdditionalState& additionalState) -> juce::var
     {
         auto serializedState = juce::DynamicObject::Ptr(new juce::DynamicObject());
         serializedState->setProperty(stateVersionId, currentStateVersion);
@@ -200,9 +200,9 @@ namespace {
         return juce::var(serializedState.get());
     }
 
-    juce::Result parseSerializableState(const juce::var& parsedResult,
-                                        SerializablePluginState& state,
-                                        JsonSerializer::AdditionalState& additionalState)
+    auto parseSerializableState(const juce::var& parsedResult,
+                                SerializablePluginState& state,
+                                JsonSerializer::AdditionalState& additionalState) -> juce::Result
     {
         const auto* object = parsedResult.getDynamicObject();
         if(object == nullptr) {
@@ -267,9 +267,9 @@ namespace {
         return juce::Result::ok();
     }
 
-    juce::Result applyParameterValueIfPresent(juce::AudioProcessorValueTreeState& parameters,
-                                              juce::StringRef parameterId,
-                                              float plainValue)
+    auto applyParameterValueIfPresent(juce::AudioProcessorValueTreeState& parameters,
+                                      juce::StringRef parameterId,
+                                      float plainValue) -> juce::Result
     {
         auto* parameter = parameters.getParameter(parameterId);
         if(parameter == nullptr) {
@@ -280,7 +280,8 @@ namespace {
         return juce::Result::ok();
     }
 
-    juce::Result applyState(juce::AudioProcessorValueTreeState& parameters, const SerializablePluginState& state)
+    auto applyState(juce::AudioProcessorValueTreeState& parameters, const SerializablePluginState& state)
+        -> juce::Result
     {
         if(state.pluginName != JucePlugin_Name) {
             return juce::Result::fail("State belongs to a different plugin");
@@ -339,9 +340,9 @@ void JsonSerializer::serialize(const juce::AudioProcessorValueTreeState& paramet
         juce::JSON::FormatOptions {}.withSpacing(juce::JSON::Spacing::multiLine).withMaxDecimalPlaces(4));
 }
 
-juce::Result JsonSerializer::deserialize(juce::InputStream& input,
-                                         juce::AudioProcessorValueTreeState& parameters,
-                                         AdditionalState& additionalState)
+auto JsonSerializer::deserialize(juce::InputStream& input,
+                                 juce::AudioProcessorValueTreeState& parameters,
+                                 AdditionalState& additionalState) -> juce::Result
 {
     juce::var parsedResult;
     const auto parseResult = juce::JSON::parse(input.readEntireStreamAsString(), parsedResult);

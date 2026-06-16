@@ -37,8 +37,8 @@ void drawCorrelationMeter(juce::Graphics& g,
                           juce::Colour markerColour);
 
 template <size_t Count>
-std::array<juce::Rectangle<int>, Count> splitHorizontalByWeights(juce::Rectangle<int> bounds,
-                                                                 const std::array<int, Count>& weights)
+auto splitHorizontalByWeights(juce::Rectangle<int> bounds, const std::array<int, Count>& weights)
+    -> std::array<juce::Rectangle<int>, Count>
 {
     std::array<juce::Rectangle<int>, Count> result {};
 
@@ -147,8 +147,8 @@ public:
                       int buttonW,
                       int buttonH,
                       juce::ComboBox& box) override;
-    juce::Label* createComboBoxTextBox(juce::ComboBox& box) override;
-    [[nodiscard]] juce::Font getComboBoxFont(juce::ComboBox&) override;
+    auto createComboBoxTextBox(juce::ComboBox& box) -> juce::Label* override;
+    [[nodiscard]] auto getComboBoxFont(juce::ComboBox&) -> juce::Font override;
     void drawComboBoxTextWhenNothingSelected(juce::Graphics& g, juce::ComboBox& box, juce::Label&) override;
     void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override;
 };

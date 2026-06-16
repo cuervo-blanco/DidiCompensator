@@ -29,9 +29,9 @@ public:
     static void serialize(const juce::AudioProcessorValueTreeState& parameters,
                           const AdditionalState& additionalState,
                           juce::OutputStream& output);
-    static juce::Result deserialize(juce::InputStream& input,
-                                    juce::AudioProcessorValueTreeState& parameters,
-                                    AdditionalState& additionalState);
+    static auto deserialize(juce::InputStream& input,
+                            juce::AudioProcessorValueTreeState& parameters,
+                            AdditionalState& additionalState) -> juce::Result;
 };
 
 } // namespace didi_compensate

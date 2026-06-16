@@ -22,15 +22,15 @@ public:
     void setAppearanceToggleHandler(std::function<void(bool)> handler);
     void setAppearanceToggleState(bool shouldUseLightMode,
                                   juce::NotificationType notification = juce::dontSendNotification);
-    [[nodiscard]] bool appearanceToggleState() const noexcept;
+    [[nodiscard]] auto appearanceToggleState() const noexcept -> bool;
     void setPresetSelection(int selectedId, juce::NotificationType notification = juce::dontSendNotification);
-    [[nodiscard]] int selectedPresetId() const noexcept;
+    [[nodiscard]] auto selectedPresetId() const noexcept -> int;
     void setPresetNavigationEnabled(bool enabled);
     void registerHelpTargets(const HelpRegistrar& registerHelp);
 
-    juce::ComboBox& presetSelector() noexcept;
-    juce::TextButton& previousPresetButton() noexcept;
-    juce::TextButton& nextPresetButton() noexcept;
+    auto presetSelector() noexcept -> juce::ComboBox&;
+    auto previousPresetButton() noexcept -> juce::TextButton&;
+    auto nextPresetButton() noexcept -> juce::TextButton&;
 
     void resized() override;
 

@@ -19,7 +19,7 @@ namespace {
     constexpr float pendingLagToleranceSamples = 10.0f;
     constexpr int releaseAfterLowSignalBlocks = 16;
 
-    int getRequiredJumpConfirmations(float jumpMagnitudeSamples)
+    auto getRequiredJumpConfirmations(float jumpMagnitudeSamples) -> int
     {
         if(jumpMagnitudeSamples <= immediateJumpThresholdSamples) {
             return 1;
@@ -152,12 +152,12 @@ void CrossCorrelator::invalidateTracking()
     resetTrackingState();
 }
 
-juce::Array<bool>* CrossCorrelator::getActiveChannelsForAnalysis()
+auto CrossCorrelator::getActiveChannelsForAnalysis() -> juce::Array<bool>*
 {
     return &activeChannelsForAnalysis;
 }
 
-int CrossCorrelator::clampReferenceChannel() const
+auto CrossCorrelator::clampReferenceChannel() const -> int
 {
     const auto loadedValue = referenceChannelParameter != nullptr
                                  ? static_cast<int>(referenceChannelParameter->load(std::memory_order_relaxed))
@@ -176,7 +176,7 @@ int CrossCorrelator::clampReferenceChannel() const
     return clampedChannel;
 }
 
-float CrossCorrelator::getCurrentAnalysisThreshold() const
+auto CrossCorrelator::getCurrentAnalysisThreshold() const -> float
 {
     const auto thresholdDb = analysisThresholdParameter != nullptr
                                  ? analysisThresholdParameter->load(std::memory_order_relaxed)
@@ -184,13 +184,13 @@ float CrossCorrelator::getCurrentAnalysisThreshold() const
     return juce::Decibels::decibelsToGain(juce::jlimit(minimumAnalysisThresholdDb, 0.0f, thresholdDb));
 }
 
-float CrossCorrelator::getCurrentMinimumConfidence() const
+auto CrossCorrelator::getCurrentMinimumConfidence() const -> float
 {
     return minimumConfidenceParameter != nullptr ? minimumConfidenceParameter->load(std::memory_order_relaxed)
                                                  : defaultMinimumConfidence;
 }
 
-float CrossCorrelator::calculateRms(const float* samples, int numSamples) const
+auto CrossCorrelator::calculateRms(const float* samples, int numSamples) const -> float
 {
     if(samples == nullptr || numSamples <= 0) {
         return 0.0f;
@@ -205,7 +205,7 @@ float CrossCorrelator::calculateRms(const float* samples, int numSamples) const
     return static_cast<float>(std::sqrt(sumSquares / static_cast<double>(numSamples)));
 }
 
-float CrossCorrelator::sampleFromLinearBuffer(const float* samples, int numSamples, double sampleIndex) const
+auto CrossCorrelator::sampleFromLinearBuffer(const float* samples, int numSamples, double sampleIndex) const -> float
 {
     if(samples == nullptr || numSamples <= 0 || sampleIndex < 0.0
        || sampleIndex > static_cast<double>(numSamples - 1)) {
@@ -224,10 +224,10 @@ float CrossCorrelator::sampleFromLinearBuffer(const float* samples, int numSampl
     return juce::jmap(fraction, firstSample, samples[nextIndex]);
 }
 
-float CrossCorrelator::calculateAlignedCorrelation(const float* referenceSamples,
-                                                   const float* targetSamples,
-                                                   int numSamples,
-                                                   float lagSamples) const
+auto CrossCorrelator::calculateAlignedCorrelation(const float* referenceSamples,
+                                                  const float* targetSamples,
+                                                  int numSamples,
+                                                  float lagSamples) const -> float
 {
     if(referenceSamples == nullptr || targetSamples == nullptr || numSamples <= 1) {
         return 0.0f;
@@ -260,7 +260,7 @@ float CrossCorrelator::calculateAlignedCorrelation(const float* referenceSamples
     return juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
 }
 
-float CrossCorrelator::estimateSubSampleOffset(const std::vector<float>& correlationCurve, int peakIndex) const
+auto CrossCorrelator::estimateSubSampleOffset(const std::vector<float>& correlationCurve, int peakIndex) const -> float
 {
     if(peakIndex <= 0 || peakIndex >= static_cast<int>(correlationCurve.size()) - 1) {
         return 0.0f;
@@ -315,7 +315,8 @@ void CrossCorrelator::clearPendingLagState(int channel)
     pendingRepeatCountByChannel.set(channel, 0);
 }
 
-CrossCorrelator::LagEstimate CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate& rawEstimate)
+auto CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate& rawEstimate)
+    -> CrossCorrelator::LagEstimate
 {
     if(targetChannel < 0 || targetChannel >= inputChannelCount) {
         return rawEstimate;
@@ -366,7 +367,7 @@ CrossCorrelator::LagEstimate CrossCorrelator::stabilizeLagEstimate(int targetCha
     return rawEstimate;
 }
 
-CrossCorrelator::LagEstimate CrossCorrelator::estimateLagFromDominantPhase() const
+auto CrossCorrelator::estimateLagFromDominantPhase() const -> CrossCorrelator::LagEstimate
 {
     const auto maxPositiveBin = fftSize / 2;
     if(maxPositiveBin <= 1 || maxDelayInSamples <= 0) {
@@ -413,7 +414,7 @@ CrossCorrelator::LagEstimate CrossCorrelator::estimateLagFromDominantPhase() con
             confidence >= static_cast<double>(getCurrentMinimumConfidence())};
 }
 
-CrossCorrelator::LagEstimate CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel)
+auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel) -> CrossCorrelator::LagEstimate
 {
     if(referenceChannel == targetChannel || analysisWindowSize <= 0 || fftSize <= 0) {
         return {};
@@ -664,7 +665,7 @@ CrossCorrelator::LagEstimate CrossCorrelator::estimateLagGccPhat(int referenceCh
     return tonalEstimate.valid ? tonalEstimate : gccEstimate;
 }
 
-float CrossCorrelator::estimateLagForChannel(int referenceChannel, int targetChannel, float* confidence)
+auto CrossCorrelator::estimateLagForChannel(int referenceChannel, int targetChannel, float* confidence) -> float
 {
     const auto estimate = estimateLagGccPhat(referenceChannel, targetChannel);
     if(confidence != nullptr) {
@@ -673,7 +674,7 @@ float CrossCorrelator::estimateLagForChannel(int referenceChannel, int targetCha
     return estimate.lagSamples;
 }
 
-CrossCorrelator::ChannelAnalysisState CrossCorrelator::getChannelAnalysisState(int channel) const
+auto CrossCorrelator::getChannelAnalysisState(int channel) const -> CrossCorrelator::ChannelAnalysisState
 {
     if(channel < 0 || channel >= inputChannelCount) {
         return {};
@@ -690,7 +691,7 @@ CrossCorrelator::ChannelAnalysisState CrossCorrelator::getChannelAnalysisState(i
             potentialPolarityInversionByChannel.getUnchecked(channel)};
 }
 
-bool CrossCorrelator::isAnalysisPrimed() const noexcept
+auto CrossCorrelator::isAnalysisPrimed() const noexcept -> bool
 {
     return analysisBuffer.isPrimed();
 }

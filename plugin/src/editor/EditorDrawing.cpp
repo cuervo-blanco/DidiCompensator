@@ -602,7 +602,7 @@ void EditorLookAndFeel::drawComboBox(juce::Graphics& g,
     g.strokePath(arrow, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
-juce::Label* EditorLookAndFeel::createComboBoxTextBox(juce::ComboBox&)
+auto EditorLookAndFeel::createComboBoxTextBox(juce::ComboBox&) -> juce::Label*
 {
     auto* label = new juce::Label({}, {});
     label->setColour(juce::Label::textColourId, textPrimaryColour());
@@ -612,7 +612,7 @@ juce::Label* EditorLookAndFeel::createComboBoxTextBox(juce::ComboBox&)
     return label;
 }
 
-juce::Font EditorLookAndFeel::getComboBoxFont(juce::ComboBox&)
+auto EditorLookAndFeel::getComboBoxFont(juce::ComboBox&) -> juce::Font
 {
     return juce::FontOptions(14.0f);
 }

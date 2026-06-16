@@ -6,7 +6,6 @@ Checks: "*,
         -fuchsia-*,
         -google-*,
         -llvm*,
-        -modernize-use-trailing-return-type,
         -zircon-*,
         -readability-else-after-return,
         -readability-static-accessed-through-instance,
@@ -57,5 +56,4 @@ CheckOptions:
     value: ''
   - key: readability-identifier-naming.ProtectedMemberSuffix
     value: ''
-
 

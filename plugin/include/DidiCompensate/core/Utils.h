@@ -7,7 +7,7 @@
 * @brief Computes ⌈log₂(x)⌉ (the exponent of the smallest power of two ≥ x).
 **/
 namespace didi_compensate::core {
-inline uint32_t log2Ceil(uint32_t x)
+inline auto log2Ceil(uint32_t x) -> uint32_t
 {
     if(x <= 1) {
         return 0;
@@ -18,7 +18,7 @@ inline uint32_t log2Ceil(uint32_t x)
 /**
 * @brief Returns the smallest power of two ≥ x.
 **/
-inline uint32_t nextPowerOfTwo(uint32_t x)
+inline auto nextPowerOfTwo(uint32_t x) -> uint32_t
 {
     if(x == 0) {
         return 1;
@@ -29,11 +29,11 @@ inline uint32_t nextPowerOfTwo(uint32_t x)
     return 1u << log2Ceil(x);
 }
 
-static inline bool isPow2(uint32_t x)
+static inline auto isPow2(uint32_t x) -> bool
 {
     return x && ((x & (x - 1)) == 0);
 }
-static inline uint32_t nextPow2(uint32_t x)
+static inline auto nextPow2(uint32_t x) -> uint32_t
 {
     if(x <= 1) {
         return 1;
@@ -46,14 +46,14 @@ static inline uint32_t nextPow2(uint32_t x)
     x |= x >> 16;
     return x + 1;
 }
-static inline uint32_t ceilDiv(uint32_t a, uint32_t b)
+static inline auto ceilDiv(uint32_t a, uint32_t b) -> uint32_t
 {
     return (a + b - 1) / b;
 }
-static inline uint32_t roundUpToMultiple(uint32_t x, uint32_t m)
+static inline auto roundUpToMultiple(uint32_t x, uint32_t m) -> uint32_t
 {
     return ceilDiv(x, m) * m;
 }
 
-uint32_t chooseRingSize_pow2Blocks(uint32_t need, uint32_t block);
+auto chooseRingSize_pow2Blocks(uint32_t need, uint32_t block) -> uint32_t;
 } // namespace didi_compensate::core

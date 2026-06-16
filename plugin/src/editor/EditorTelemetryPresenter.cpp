@@ -8,17 +8,18 @@
 namespace didi_compensate::editor {
 using namespace plugin_editor;
 
-juce::String EditorTelemetryPresenter::formatSamplesAndMilliseconds(float samples, float sampleRate, int decimals) const
+auto EditorTelemetryPresenter::formatSamplesAndMilliseconds(float samples, float sampleRate, int decimals) const
+    -> juce::String
 {
     const auto milliseconds = sampleRate > 0.0f ? (1000.0f * samples / sampleRate) : 0.0f;
     return juce::String(samples, decimals) + " smp | " + juce::String(milliseconds, 2) + " ms";
 }
 
-juce::String EditorTelemetryPresenter::formatTimeReadout(float samples,
-                                                         float sampleRate,
-                                                         double framesPerSecond,
-                                                         int timeDisplayModeIndex,
-                                                         int sampleDecimals) const
+auto EditorTelemetryPresenter::formatTimeReadout(float samples,
+                                                 float sampleRate,
+                                                 double framesPerSecond,
+                                                 int timeDisplayModeIndex,
+                                                 int sampleDecimals) const -> juce::String
 {
     switch(timeDisplayModeIndex) {
         case 0:
@@ -38,7 +39,7 @@ juce::String EditorTelemetryPresenter::formatTimeReadout(float samples,
     }
 }
 
-juce::String EditorTelemetryPresenter::formatMeterLevel(double meterProgress) const
+auto EditorTelemetryPresenter::formatMeterLevel(double meterProgress) const -> juce::String
 {
     if(meterProgress <= 0.001) {
         return "-inf dBFS";
@@ -48,7 +49,7 @@ juce::String EditorTelemetryPresenter::formatMeterLevel(double meterProgress) co
     return juce::String(decibels, 1) + " dBFS";
 }
 
-double EditorTelemetryPresenter::levelToMeterProgress(float rms) const noexcept
+auto EditorTelemetryPresenter::levelToMeterProgress(float rms) const noexcept -> double
 {
     const auto safeRms = std::max(rms, 1.0e-6f);
     const auto decibels =
@@ -56,10 +57,10 @@ double EditorTelemetryPresenter::levelToMeterProgress(float rms) const noexcept
     return juce::jmap(decibels, meterFloorDb, 0.0, 0.0, 1.0);
 }
 
-double EditorTelemetryPresenter::smoothVisualProgress(double currentValue,
-                                                      double targetValue,
-                                                      double riseSmoothing,
-                                                      double fallSmoothing) const noexcept
+auto EditorTelemetryPresenter::smoothVisualProgress(double currentValue,
+                                                    double targetValue,
+                                                    double riseSmoothing,
+                                                    double fallSmoothing) const noexcept -> double
 {
     const auto smoothing = targetValue >= currentValue ? riseSmoothing : fallSmoothing;
     const auto nextValue = currentValue + (smoothing * (targetValue - currentValue));
@@ -71,9 +72,9 @@ double EditorTelemetryPresenter::smoothVisualProgress(double currentValue,
     return juce::jlimit(0.0, 1.0, nextValue);
 }
 
-TelemetryPresentation EditorTelemetryPresenter::build(const AudioPluginAudioProcessor& processor,
-                                                      double framesPerSecond,
-                                                      int timeDisplayModeIndex)
+auto EditorTelemetryPresenter::build(const AudioPluginAudioProcessor& processor,
+                                     double framesPerSecond,
+                                     int timeDisplayModeIndex) -> TelemetryPresentation
 {
     TelemetryPresentation result;
     const auto& state = processor.getUiState();

@@ -9,37 +9,37 @@ namespace {
     constexpr float deviationActivityThreshold = 0.01f;
     constexpr float energyEpsilon = 1.0e-5f;
 
-    int clampTapCount(int requestedTapCount) noexcept
+    auto clampTapCount(int requestedTapCount) noexcept -> int
     {
         return juce::jlimit(AdaptiveFirFilter::defaultTapCount, AdaptiveFirFilter::maximumTapCount, requestedTapCount);
     }
 
-    int getRequiredStableBlocks(float aggression) noexcept
+    auto getRequiredStableBlocks(float aggression) noexcept -> int
     {
         return juce::roundToInt(juce::jmap(juce::jlimit(0.0f, 1.0f, aggression), 0.0f, 1.0f, 16.0f, 6.0f));
     }
 
-    float getCoefficientSmoothingAmount(float aggression) noexcept
+    auto getCoefficientSmoothingAmount(float aggression) noexcept -> float
     {
         return juce::jmap(juce::jlimit(0.0f, 1.0f, aggression), 0.0f, 1.0f, 0.08f, 0.18f);
     }
 
-    float getNormalizedStepSize(float aggression) noexcept
+    auto getNormalizedStepSize(float aggression) noexcept -> float
     {
         return juce::jmap(juce::jlimit(0.0f, 1.0f, aggression), 0.0f, 1.0f, 0.0015f, 0.0085f);
     }
 
-    float getLeakageAmount(float aggression) noexcept
+    auto getLeakageAmount(float aggression) noexcept -> float
     {
         return juce::jmap(juce::jlimit(0.0f, 1.0f, aggression), 0.0f, 1.0f, 0.00045f, 0.00008f);
     }
 
-    float getMaxDeviationNorm(float aggression) noexcept
+    auto getMaxDeviationNorm(float aggression) noexcept -> float
     {
         return juce::jmap(juce::jlimit(0.0f, 1.0f, aggression), 0.0f, 1.0f, 0.45f, 1.35f);
     }
 
-    float getErrorClamp(float aggression) noexcept
+    auto getErrorClamp(float aggression) noexcept -> float
     {
         return juce::jmap(juce::jlimit(0.0f, 1.0f, aggression), 0.0f, 1.0f, 0.20f, 0.60f);
     }
@@ -176,27 +176,27 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
     smoothedAfterCorrelation += telemetrySmoothing * (afterCorrelation - smoothedAfterCorrelation);
 }
 
-bool AdaptiveFirFilter::isActive() const noexcept
+auto AdaptiveFirFilter::isActive() const noexcept -> bool
 {
     return smoothedWetDry > 1.0e-3f && calculateDeviationNorm(appliedCoefficients) >= deviationActivityThreshold;
 }
 
-bool AdaptiveFirFilter::isLearning() const noexcept
+auto AdaptiveFirFilter::isLearning() const noexcept -> bool
 {
     return learning;
 }
 
-bool AdaptiveFirFilter::isGateOpen() const noexcept
+auto AdaptiveFirFilter::isGateOpen() const noexcept -> bool
 {
     return gateOpen;
 }
 
-int AdaptiveFirFilter::getTapCount() const noexcept
+auto AdaptiveFirFilter::getTapCount() const noexcept -> int
 {
     return activeTapCount;
 }
 
-float AdaptiveFirFilter::getLearningProgress() const noexcept
+auto AdaptiveFirFilter::getLearningProgress() const noexcept -> float
 {
     return juce::jlimit(0.0f,
                         1.0f,
@@ -204,28 +204,28 @@ float AdaptiveFirFilter::getLearningProgress() const noexcept
                             / static_cast<float>(std::max(1, currentRequiredStableBlocks)));
 }
 
-float AdaptiveFirFilter::getSettledProgress() const noexcept
+auto AdaptiveFirFilter::getSettledProgress() const noexcept -> float
 {
     const auto normalizedGap = juce::jlimit(0.0f, 1.0f, calculateCoefficientGapNorm() / currentMaxDeviationNorm);
     return 1.0f - normalizedGap;
 }
 
-float AdaptiveFirFilter::getStrength() const noexcept
+auto AdaptiveFirFilter::getStrength() const noexcept -> float
 {
     return juce::jlimit(0.0f, 1.0f, calculateDeviationNorm(appliedCoefficients) / currentMaxDeviationNorm);
 }
 
-float AdaptiveFirFilter::getMovement() const noexcept
+auto AdaptiveFirFilter::getMovement() const noexcept -> float
 {
     return juce::jlimit(0.0f, 1.0f, calculateCoefficientGapNorm() / currentMaxDeviationNorm);
 }
 
-float AdaptiveFirFilter::getBeforeCorrelation() const noexcept
+auto AdaptiveFirFilter::getBeforeCorrelation() const noexcept -> float
 {
     return smoothedBeforeCorrelation;
 }
 
-float AdaptiveFirFilter::getAfterCorrelation() const noexcept
+auto AdaptiveFirFilter::getAfterCorrelation() const noexcept -> float
 {
     return smoothedAfterCorrelation;
 }
@@ -344,7 +344,7 @@ void AdaptiveFirFilter::constrainCoefficientDeviation(std::vector<float>& coeffi
     }
 }
 
-float AdaptiveFirFilter::calculateDeviationNorm(const std::vector<float>& coefficients) const noexcept
+auto AdaptiveFirFilter::calculateDeviationNorm(const std::vector<float>& coefficients) const noexcept -> float
 {
     auto deviationNormSquared = 0.0f;
     for(int tap = 0; tap < activeTapCount; ++tap) {
@@ -356,7 +356,7 @@ float AdaptiveFirFilter::calculateDeviationNorm(const std::vector<float>& coeffi
     return std::sqrt(deviationNormSquared);
 }
 
-float AdaptiveFirFilter::calculateCoefficientGapNorm() const noexcept
+auto AdaptiveFirFilter::calculateCoefficientGapNorm() const noexcept -> float
 {
     auto gapNormSquared = 0.0f;
     for(int tap = 0; tap < activeTapCount; ++tap) {
@@ -367,9 +367,9 @@ float AdaptiveFirFilter::calculateCoefficientGapNorm() const noexcept
     return std::sqrt(gapNormSquared);
 }
 
-float AdaptiveFirFilter::calculateCorrelation(const float* referenceSamples,
-                                              const float* measuredSamples,
-                                              int numSamples) const noexcept
+auto AdaptiveFirFilter::calculateCorrelation(const float* referenceSamples,
+                                             const float* measuredSamples,
+                                             int numSamples) const noexcept -> float
 {
     if(referenceSamples == nullptr || measuredSamples == nullptr || numSamples <= 0) {
         return 0.0f;

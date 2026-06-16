@@ -98,40 +98,40 @@ public:
     AudioPluginAudioProcessor();
     ~AudioPluginAudioProcessor() override;
 
-    const juce::String getName() const override;
-    bool acceptsMidi() const override;
-    bool producesMidi() const override;
-    bool isMidiEffect() const override;
-    double getTailLengthSeconds() const override;
+    auto getName() const -> const juce::String override;
+    auto acceptsMidi() const -> bool override;
+    auto producesMidi() const -> bool override;
+    auto isMidiEffect() const -> bool override;
+    auto getTailLengthSeconds() const -> double override;
 
-    int getNumPrograms() override;
-    int getCurrentProgram() override;
+    auto getNumPrograms() -> int override;
+    auto getCurrentProgram() -> int override;
     void setCurrentProgram(int index) override;
-    const juce::String getProgramName(int index) override;
+    auto getProgramName(int index) -> const juce::String override;
     void changeProgramName(int index, const juce::String& newName) override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
 
-    bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
+    auto isBusesLayoutSupported(const BusesLayout& layouts) const -> bool override;
 
     using juce::AudioProcessor::processBlock;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
-    bool hasEditor() const override;
-    juce::AudioProcessorEditor* createEditor() override;
+    auto hasEditor() const -> bool override;
+    auto createEditor() -> juce::AudioProcessorEditor* override;
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
-    juce::AudioProcessorValueTreeState& getValueTreeState() noexcept;
-    const UiState& getUiState() const noexcept;
-    [[nodiscard]] static juce::String getDefaultChannelName(int channel);
-    [[nodiscard]] juce::String getChannelDisplayName(int channel) const;
-    [[nodiscard]] AppearanceMode getAppearanceMode() const noexcept;
+    auto getValueTreeState() noexcept -> juce::AudioProcessorValueTreeState&;
+    auto getUiState() const noexcept -> const UiState&;
+    [[nodiscard]] static auto getDefaultChannelName(int channel) -> juce::String;
+    [[nodiscard]] auto getChannelDisplayName(int channel) const -> juce::String;
+    [[nodiscard]] auto getAppearanceMode() const noexcept -> AppearanceMode;
     void setAppearanceMode(AppearanceMode mode) noexcept;
     void setChannelDisplayName(int channel, const juce::String& name);
-    [[nodiscard]] bool isChannelAlignmentEnabled(int channel) const noexcept;
+    [[nodiscard]] auto isChannelAlignmentEnabled(int channel) const noexcept -> bool;
     void setChannelAlignmentEnabled(int channel, bool enabled) noexcept;
     void getPersistentChannelState(std::array<juce::String, maximumSupportedChannelCount>& channelNamesOut,
                                    std::array<bool, maximumSupportedChannelCount>& channelAlignmentEnabledOut) const;
@@ -145,25 +145,25 @@ public:
 #else
 private:
 #endif
-    [[nodiscard]] float calculateZeroLagCorrelation(const juce::AudioBuffer<float>& buffer,
-                                                    int firstChannel,
-                                                    int secondChannel,
-                                                    bool* valid = nullptr) const noexcept;
-    [[nodiscard]] float
-        stepAppliedDelayTowardTarget(float currentDelay, float targetDelay, int blockLength) const noexcept;
+    [[nodiscard]] auto calculateZeroLagCorrelation(const juce::AudioBuffer<float>& buffer,
+                                                   int firstChannel,
+                                                   int secondChannel,
+                                                   bool* valid = nullptr) const noexcept -> float;
+    [[nodiscard]] auto
+        stepAppliedDelayTowardTarget(float currentDelay, float targetDelay, int blockLength) const noexcept -> float;
     void configureAnalysisPipeline(double sampleRate, int samplesPerBlock, int channelCount, bool forceRebuild);
-    [[nodiscard]] int getSelectedAnalysisWindowSamples() const noexcept;
-    [[nodiscard]] int getSelectedReferenceChannel() const noexcept;
-    [[nodiscard]] int getSelectedFocusChannel(int referenceChannel) const noexcept;
-    [[nodiscard]] bool isChannelPolarityInverted(int channel) const noexcept;
-    [[nodiscard]] float getChannelPostGainLinear(int channel) const noexcept;
-    [[nodiscard]] bool isChannelAvailableForAlignment(int channel) const noexcept;
+    [[nodiscard]] auto getSelectedAnalysisWindowSamples() const noexcept -> int;
+    [[nodiscard]] auto getSelectedReferenceChannel() const noexcept -> int;
+    [[nodiscard]] auto getSelectedFocusChannel(int referenceChannel) const noexcept -> int;
+    [[nodiscard]] auto isChannelPolarityInverted(int channel) const noexcept -> bool;
+    [[nodiscard]] auto getChannelPostGainLinear(int channel) const noexcept -> float;
+    [[nodiscard]] auto isChannelAvailableForAlignment(int channel) const noexcept -> bool;
     void publishUiState(bool compensationEnabled) noexcept;
     void resetUiState() noexcept;
     void parameterChanged(const juce::String& parameterID, float newValue) override;
 
     juce::AudioProcessorValueTreeState parameterState;
-    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    static auto createParameterLayout() -> juce::AudioProcessorValueTreeState::ParameterLayout;
 
     core::DelayHistory delayHistory;
     core::RingBuffer delayLine;

@@ -32,19 +32,19 @@ public:
     ~AudioPluginAudioProcessorEditor() override;
 
     static void setGlobalAppearanceMode(AppearanceMode mode) noexcept;
-    [[nodiscard]] static AppearanceMode getGlobalAppearanceMode() noexcept;
+    [[nodiscard]] static auto getGlobalAppearanceMode() noexcept -> AppearanceMode;
     static void openUserGuide();
     void refreshAppearance();
 
     void paint(juce::Graphics&) override;
     void resized() override;
     void refreshTranslatedStrings();
-    [[nodiscard]] juce::PopupMenu createPresetMenu() const;
-    [[nodiscard]] bool isPresetMenuItemId(int selectedId) const noexcept;
+    [[nodiscard]] auto createPresetMenu() const -> juce::PopupMenu;
+    [[nodiscard]] auto isPresetMenuItemId(int selectedId) const noexcept -> bool;
     void handlePresetMenuSelection(int selectedId);
-    [[nodiscard]] bool isPolarityToggleVisibleForChannel(int channel) const noexcept;
-    [[nodiscard]] bool isPolarityToggleEnabledForChannel(int channel) const noexcept;
-    [[nodiscard]] bool isChannelAreaVerticallyScrollable() const noexcept;
+    [[nodiscard]] auto isPolarityToggleVisibleForChannel(int channel) const noexcept -> bool;
+    [[nodiscard]] auto isPolarityToggleEnabledForChannel(int channel) const noexcept -> bool;
+    [[nodiscard]] auto isChannelAreaVerticallyScrollable() const noexcept -> bool;
 
 private:
     static constexpr int channelDisplayCount = 8;
@@ -81,8 +81,8 @@ private:
     void refreshReferenceChannelChoices();
     void refreshChannelTitleLabels();
     void refreshUiAfterStateChange(bool shouldResizeEditor);
-    [[nodiscard]] int getVisibleChannelCount() const;
-    [[nodiscard]] double getSelectedFramesPerSecond() const;
+    [[nodiscard]] auto getVisibleChannelCount() const -> int;
+    [[nodiscard]] auto getSelectedFramesPerSecond() const -> double;
 
     AudioPluginAudioProcessor& processorRef;
 

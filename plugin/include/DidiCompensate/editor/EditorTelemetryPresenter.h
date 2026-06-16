@@ -18,22 +18,24 @@ struct TelemetryPresentation {
 class EditorTelemetryPresenter final
 {
 public:
-    [[nodiscard]] TelemetryPresentation
-        build(const AudioPluginAudioProcessor& processor, double framesPerSecond, int timeDisplayModeIndex);
+    [[nodiscard]] auto build(const AudioPluginAudioProcessor& processor,
+                             double framesPerSecond,
+                             int timeDisplayModeIndex) -> TelemetryPresentation;
 
 private:
-    [[nodiscard]] juce::String formatSamplesAndMilliseconds(float samples, float sampleRate, int decimals = 1) const;
-    [[nodiscard]] juce::String formatTimeReadout(float samples,
-                                                 float sampleRate,
-                                                 double framesPerSecond,
-                                                 int timeDisplayModeIndex,
-                                                 int sampleDecimals = 1) const;
-    [[nodiscard]] juce::String formatMeterLevel(double meterProgress) const;
-    [[nodiscard]] double levelToMeterProgress(float rms) const noexcept;
-    [[nodiscard]] double smoothVisualProgress(double currentValue,
-                                              double targetValue,
-                                              double riseSmoothing,
-                                              double fallSmoothing) const noexcept;
+    [[nodiscard]] auto formatSamplesAndMilliseconds(float samples, float sampleRate, int decimals = 1) const
+        -> juce::String;
+    [[nodiscard]] auto formatTimeReadout(float samples,
+                                         float sampleRate,
+                                         double framesPerSecond,
+                                         int timeDisplayModeIndex,
+                                         int sampleDecimals = 1) const -> juce::String;
+    [[nodiscard]] auto formatMeterLevel(double meterProgress) const -> juce::String;
+    [[nodiscard]] auto levelToMeterProgress(float rms) const noexcept -> double;
+    [[nodiscard]] auto smoothVisualProgress(double currentValue,
+                                            double targetValue,
+                                            double riseSmoothing,
+                                            double fallSmoothing) const noexcept -> double;
 
     std::array<double, AudioPluginAudioProcessor::maximumSupportedChannelCount> inputLevelProgress {};
     std::array<double, AudioPluginAudioProcessor::maximumSupportedChannelCount> outputLevelProgress {};

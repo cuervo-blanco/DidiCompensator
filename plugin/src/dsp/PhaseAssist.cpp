@@ -53,7 +53,7 @@ void PhaseAssist::AllPassSection::setPhaseLag(float phaseLagRadians,
     active = true;
 }
 
-float PhaseAssist::AllPassSection::processSample(float input) noexcept
+auto PhaseAssist::AllPassSection::processSample(float input) noexcept -> float
 {
     if(! active) {
         return input;
@@ -88,9 +88,9 @@ void PhaseAssist::reset()
     }
 }
 
-float PhaseAssist::calculateCorrelation(const float* referenceSamples,
-                                        const float* measuredSamples,
-                                        int numSamples) const noexcept
+auto PhaseAssist::calculateCorrelation(const float* referenceSamples,
+                                       const float* measuredSamples,
+                                       int numSamples) const noexcept -> float
 {
     if(referenceSamples == nullptr || measuredSamples == nullptr || numSamples <= 0) {
         return -1.0f;
@@ -115,11 +115,11 @@ float PhaseAssist::calculateCorrelation(const float* referenceSamples,
     return juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
 }
 
-float PhaseAssist::evaluateCandidate(const float* referenceSamples,
-                                     const float* measuredSamples,
-                                     int numSamples,
-                                     const std::array<float, 2>& phaseLagsRad,
-                                     Mode mode) const
+auto PhaseAssist::evaluateCandidate(const float* referenceSamples,
+                                    const float* measuredSamples,
+                                    int numSamples,
+                                    const std::array<float, 2>& phaseLagsRad,
+                                    Mode mode) const -> float
 {
     if(referenceSamples == nullptr || measuredSamples == nullptr || numSamples <= 0) {
         return -1.0f;
@@ -145,10 +145,10 @@ float PhaseAssist::evaluateCandidate(const float* referenceSamples,
     return calculateCorrelation(referenceSamples, measuredProcessed.data(), numSamples);
 }
 
-PhaseAssist::SearchResult PhaseAssist::findBestConfiguration(const float* referenceSamples,
-                                                             const float* measuredSamples,
-                                                             int numSamples,
-                                                             Mode mode) const
+auto PhaseAssist::findBestConfiguration(const float* referenceSamples,
+                                        const float* measuredSamples,
+                                        int numSamples,
+                                        Mode mode) const -> PhaseAssist::SearchResult
 {
     SearchResult bestResult;
     const auto baseScore = calculateCorrelation(referenceSamples, measuredSamples, numSamples);
@@ -268,12 +268,12 @@ void PhaseAssist::processBlock(juce::AudioBuffer<float>& buffer,
     smoothedAfterCorrelation += coefficientSmoothing * (afterCorrelation - smoothedAfterCorrelation);
 }
 
-bool PhaseAssist::isActive() const noexcept
+auto PhaseAssist::isActive() const noexcept -> bool
 {
     return targetSectionActive[0] || targetSectionActive[1];
 }
 
-float PhaseAssist::getStrength() const noexcept
+auto PhaseAssist::getStrength() const noexcept -> float
 {
     constexpr auto broadMaximumPhaseLag = 0.20f;
     constexpr auto cascadeMaximumPhaseLag = 0.12f;
@@ -288,17 +288,17 @@ float PhaseAssist::getStrength() const noexcept
     return targetSectionActive[0] ? lowBandStrength : 0.0f;
 }
 
-float PhaseAssist::getImprovement() const noexcept
+auto PhaseAssist::getImprovement() const noexcept -> float
 {
     return std::max(0.0f, smoothedImprovement);
 }
 
-float PhaseAssist::getBeforeCorrelation() const noexcept
+auto PhaseAssist::getBeforeCorrelation() const noexcept -> float
 {
     return smoothedBeforeCorrelation;
 }
 
-float PhaseAssist::getAfterCorrelation() const noexcept
+auto PhaseAssist::getAfterCorrelation() const noexcept -> float
 {
     return smoothedAfterCorrelation;
 }

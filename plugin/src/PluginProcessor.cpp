@@ -24,7 +24,7 @@ namespace {
     constexpr float clipDetectionThreshold = 0.999f;
     constexpr int clipHoldBlockCount = 24;
 
-    AppearanceMode sanitizeAppearanceMode(int storedValue) noexcept
+    auto sanitizeAppearanceMode(int storedValue) noexcept -> AppearanceMode
     {
         switch(static_cast<AppearanceMode>(storedValue)) {
             case AppearanceMode::system:
@@ -37,39 +37,39 @@ namespace {
         }
     }
 
-    float clampAnalysisThresholdDb(float value) noexcept
+    auto clampAnalysisThresholdDb(float value) noexcept -> float
     {
         return juce::jlimit(minimumAnalysisThresholdDb, 0.0f, value);
     }
 
-    float analysisThresholdDbToGain(float value) noexcept
+    auto analysisThresholdDbToGain(float value) noexcept -> float
     {
         return juce::Decibels::decibelsToGain(clampAnalysisThresholdDb(value));
     }
 
-    float legacyAnalysisThresholdGainToDb(float legacyGain) noexcept
+    auto legacyAnalysisThresholdGainToDb(float legacyGain) noexcept -> float
     {
         const auto minimumGain = juce::Decibels::decibelsToGain(minimumAnalysisThresholdDb);
         const auto clampedGain = std::max(minimumGain, legacyGain);
         return clampAnalysisThresholdDb(juce::Decibels::gainToDecibels(clampedGain, minimumAnalysisThresholdDb));
     }
 
-    juce::String formatThresholdText(float value, int) noexcept
+    auto formatThresholdText(float value, int) noexcept -> juce::String
     {
         return juce::String(clampAnalysisThresholdDb(value), 1) + " dBFS";
     }
 
-    float parseThresholdText(const juce::String& text) noexcept
+    auto parseThresholdText(const juce::String& text) noexcept -> float
     {
         return clampAnalysisThresholdDb(text.upToFirstOccurrenceOf("dBFS", false, false).trim().getFloatValue());
     }
 
-    juce::String formatPercentText(float value, int) noexcept
+    auto formatPercentText(float value, int) noexcept -> juce::String
     {
         return juce::String(juce::jlimit(0.0f, 1.0f, value) * 100.0f, 0) + "%";
     }
 
-    float parsePercentText(const juce::String& text) noexcept
+    auto parsePercentText(const juce::String& text) noexcept -> float
     {
         return juce::jlimit(0.0f, 1.0f, text.upToFirstOccurrenceOf("%", false, false).trim().getFloatValue() / 100.0f);
     }
@@ -84,13 +84,13 @@ namespace {
         holdCounter = std::max(0, holdCounter - 1);
     }
 
-    int getAnalysisWindowFromIndex(int optionIndex)
+    auto getAnalysisWindowFromIndex(int optionIndex) -> int
     {
         const auto clampedIndex = juce::jlimit(0, static_cast<int>(analysisWindowOptions.size()) - 1, optionIndex);
         return analysisWindowOptions[static_cast<size_t>(clampedIndex)];
     }
 
-    juce::StringArray createAnalysisWindowChoices()
+    auto createAnalysisWindowChoices() -> juce::StringArray
     {
         juce::StringArray labels;
         for(const auto windowSize : analysisWindowOptions) {
@@ -100,7 +100,7 @@ namespace {
         return labels;
     }
 
-    juce::StringArray createFramesPerSecondChoices()
+    auto createFramesPerSecondChoices() -> juce::StringArray
     {
         juce::StringArray labels;
         labels.add("23.976 fps");
@@ -111,12 +111,12 @@ namespace {
         return labels;
     }
 
-    juce::StringArray createPhaseAssistChoices()
+    auto createPhaseAssistChoices() -> juce::StringArray
     {
         return {"Off", "Broad", "Cascade"};
     }
 
-    juce::StringArray createChannelChoices()
+    auto createChannelChoices() -> juce::StringArray
     {
         juce::StringArray labels;
         for(int channel = 0; channel < AudioPluginAudioProcessor::maximumSupportedChannelCount; ++channel) {
@@ -126,12 +126,12 @@ namespace {
         return labels;
     }
 
-    juce::StringArray createAdaptiveFirModeChoices()
+    auto createAdaptiveFirModeChoices() -> juce::StringArray
     {
         return {"Off", "Auto", "Hold"};
     }
 
-    juce::StringArray createAdaptiveFirTapChoices()
+    auto createAdaptiveFirTapChoices() -> juce::StringArray
     {
         juce::StringArray labels;
         for(const auto tapCount : adaptiveFirTapOptions) {
@@ -141,23 +141,23 @@ namespace {
         return labels;
     }
 
-    int getAdaptiveFirTapCountFromIndex(int optionIndex)
+    auto getAdaptiveFirTapCountFromIndex(int optionIndex) -> int
     {
         const auto clampedIndex = juce::jlimit(0, static_cast<int>(adaptiveFirTapOptions.size()) - 1, optionIndex);
         return adaptiveFirTapOptions[static_cast<size_t>(clampedIndex)];
     }
 
-    juce::String getInvertChannelPolarityParameterId(int channel)
+    auto getInvertChannelPolarityParameterId(int channel) -> juce::String
     {
         return "invertChannel" + juce::String(channel + 1) + "Polarity";
     }
 
-    juce::String getChannelPostGainParameterId(int channel)
+    auto getChannelPostGainParameterId(int channel) -> juce::String
     {
         return "channel" + juce::String(channel + 1) + "PostGainDb";
     }
 
-    int migrateLegacyAdaptiveFirModeIndex(bool legacyEnabled, int legacyModeIndex) noexcept
+    auto migrateLegacyAdaptiveFirModeIndex(bool legacyEnabled, int legacyModeIndex) noexcept -> int
     {
         if(! legacyEnabled) {
             return 0;
@@ -166,7 +166,8 @@ namespace {
         return legacyModeIndex <= 0 ? 1 : 2;
     }
 
-    int clampChannelSelection(const std::atomic<float>* parameter, int channelCount, int fallbackChannel) noexcept
+    auto clampChannelSelection(const std::atomic<float>* parameter, int channelCount, int fallbackChannel) noexcept
+        -> int
     {
         if(channelCount <= 0) {
             return 0;
@@ -216,10 +217,10 @@ namespace {
     }
 } // namespace
 
-float AudioPluginAudioProcessor::calculateZeroLagCorrelation(const juce::AudioBuffer<float>& buffer,
-                                                             int firstChannel,
-                                                             int secondChannel,
-                                                             bool* valid) const noexcept
+auto AudioPluginAudioProcessor::calculateZeroLagCorrelation(const juce::AudioBuffer<float>& buffer,
+                                                            int firstChannel,
+                                                            int secondChannel,
+                                                            bool* valid) const noexcept -> float
 {
     if(valid != nullptr) {
         *valid = false;
@@ -262,9 +263,9 @@ float AudioPluginAudioProcessor::calculateZeroLagCorrelation(const juce::AudioBu
     return juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
 }
 
-float AudioPluginAudioProcessor::stepAppliedDelayTowardTarget(float currentDelay,
-                                                              float targetDelay,
-                                                              int blockLength) const noexcept
+auto AudioPluginAudioProcessor::stepAppliedDelayTowardTarget(float currentDelay,
+                                                             float targetDelay,
+                                                             int blockLength) const noexcept -> float
 {
     const auto maxStep = std::max(4.0f, static_cast<float>(std::max(1, blockLength)) * maximumDelayStepPerBlockFactor);
     const auto delta = targetDelay - currentDelay;
@@ -320,12 +321,12 @@ AudioPluginAudioProcessor::~AudioPluginAudioProcessor()
     delayLine.deallocate();
 }
 
-const juce::String AudioPluginAudioProcessor::getName() const
+auto AudioPluginAudioProcessor::getName() const -> const juce::String
 {
     return JucePlugin_Name;
 }
 
-bool AudioPluginAudioProcessor::acceptsMidi() const
+auto AudioPluginAudioProcessor::acceptsMidi() const -> bool
 {
 #if JucePlugin_WantsMidiInput
     return true;
@@ -334,7 +335,7 @@ bool AudioPluginAudioProcessor::acceptsMidi() const
 #endif
 }
 
-bool AudioPluginAudioProcessor::producesMidi() const
+auto AudioPluginAudioProcessor::producesMidi() const -> bool
 {
 #if JucePlugin_ProducesMidiOutput
     return true;
@@ -343,7 +344,7 @@ bool AudioPluginAudioProcessor::producesMidi() const
 #endif
 }
 
-bool AudioPluginAudioProcessor::isMidiEffect() const
+auto AudioPluginAudioProcessor::isMidiEffect() const -> bool
 {
 #if JucePlugin_IsMidiEffect
     return true;
@@ -352,17 +353,17 @@ bool AudioPluginAudioProcessor::isMidiEffect() const
 #endif
 }
 
-double AudioPluginAudioProcessor::getTailLengthSeconds() const
+auto AudioPluginAudioProcessor::getTailLengthSeconds() const -> double
 {
     return 0.0;
 }
 
-int AudioPluginAudioProcessor::getNumPrograms()
+auto AudioPluginAudioProcessor::getNumPrograms() -> int
 {
     return 1;
 }
 
-int AudioPluginAudioProcessor::getCurrentProgram()
+auto AudioPluginAudioProcessor::getCurrentProgram() -> int
 {
     return 0;
 }
@@ -372,7 +373,7 @@ void AudioPluginAudioProcessor::setCurrentProgram(int index)
     juce::ignoreUnused(index);
 }
 
-const juce::String AudioPluginAudioProcessor::getProgramName(int index)
+auto AudioPluginAudioProcessor::getProgramName(int index) -> const juce::String
 {
     juce::ignoreUnused(index);
     return {};
@@ -412,7 +413,7 @@ void AudioPluginAudioProcessor::releaseResources()
     resetUiState();
 }
 
-bool AudioPluginAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
+auto AudioPluginAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const -> bool
 {
 #if JucePlugin_IsMidiEffect
     juce::ignoreUnused(layouts);
@@ -752,12 +753,12 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     publishUiState(true);
 }
 
-bool AudioPluginAudioProcessor::hasEditor() const
+auto AudioPluginAudioProcessor::hasEditor() const -> bool
 {
     return true;
 }
 
-juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor()
+auto AudioPluginAudioProcessor::createEditor() -> juce::AudioProcessorEditor*
 {
     return new didi_compensate::AudioPluginAudioProcessorEditor(*this);
 }
@@ -801,22 +802,22 @@ void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeIn
     trackingRefreshRequested.store(true, std::memory_order_relaxed);
 }
 
-juce::AudioProcessorValueTreeState& AudioPluginAudioProcessor::getValueTreeState() noexcept
+auto AudioPluginAudioProcessor::getValueTreeState() noexcept -> juce::AudioProcessorValueTreeState&
 {
     return parameterState;
 }
 
-const AudioPluginAudioProcessor::UiState& AudioPluginAudioProcessor::getUiState() const noexcept
+auto AudioPluginAudioProcessor::getUiState() const noexcept -> const AudioPluginAudioProcessor::UiState&
 {
     return uiState;
 }
 
-juce::String AudioPluginAudioProcessor::getDefaultChannelName(int channel)
+auto AudioPluginAudioProcessor::getDefaultChannelName(int channel) -> juce::String
 {
     return "Channel " + juce::String(channel + 1);
 }
 
-juce::String AudioPluginAudioProcessor::getChannelDisplayName(int channel) const
+auto AudioPluginAudioProcessor::getChannelDisplayName(int channel) const -> juce::String
 {
     if(channel < 0 || channel >= maximumSupportedChannelCount) {
         return {};
@@ -826,7 +827,7 @@ juce::String AudioPluginAudioProcessor::getChannelDisplayName(int channel) const
     return name.isNotEmpty() ? name : getDefaultChannelName(channel);
 }
 
-AppearanceMode AudioPluginAudioProcessor::getAppearanceMode() const noexcept
+auto AudioPluginAudioProcessor::getAppearanceMode() const noexcept -> AppearanceMode
 {
     return sanitizeAppearanceMode(appearanceModeState.load(std::memory_order_relaxed));
 }
@@ -850,7 +851,7 @@ void AudioPluginAudioProcessor::setChannelDisplayName(int channel, const juce::S
     updateHostDisplay();
 }
 
-bool AudioPluginAudioProcessor::isChannelAlignmentEnabled(int channel) const noexcept
+auto AudioPluginAudioProcessor::isChannelAlignmentEnabled(int channel) const noexcept -> bool
 {
     if(channel < 0 || channel >= maximumSupportedChannelCount) {
         return false;
@@ -991,7 +992,7 @@ void AudioPluginAudioProcessor::configureAnalysisPipeline(double sampleRate,
     delayLine.allocate(inputChannelCount, ringBufferSize);
 }
 
-int AudioPluginAudioProcessor::getSelectedAnalysisWindowSamples() const noexcept
+auto AudioPluginAudioProcessor::getSelectedAnalysisWindowSamples() const noexcept -> int
 {
     const auto optionIndex = analysisWindowParameter != nullptr
                                  ? static_cast<int>(analysisWindowParameter->load(std::memory_order_relaxed))
@@ -999,7 +1000,7 @@ int AudioPluginAudioProcessor::getSelectedAnalysisWindowSamples() const noexcept
     return getAnalysisWindowFromIndex(optionIndex);
 }
 
-int AudioPluginAudioProcessor::getSelectedReferenceChannel() const noexcept
+auto AudioPluginAudioProcessor::getSelectedReferenceChannel() const noexcept -> int
 {
     const auto selectedChannel = clampChannelSelection(referenceChannelParameter, inputChannelCount, 0);
     if(isChannelAvailableForAlignment(selectedChannel)) {
@@ -1015,7 +1016,7 @@ int AudioPluginAudioProcessor::getSelectedReferenceChannel() const noexcept
     return selectedChannel;
 }
 
-int AudioPluginAudioProcessor::getSelectedFocusChannel(int referenceChannel) const noexcept
+auto AudioPluginAudioProcessor::getSelectedFocusChannel(int referenceChannel) const noexcept -> int
 {
     auto fallbackChannel = -1;
     for(int channel = 0; channel < inputChannelCount; ++channel) {
@@ -1059,7 +1060,7 @@ int AudioPluginAudioProcessor::getSelectedFocusChannel(int referenceChannel) con
     return bestChannel;
 }
 
-bool AudioPluginAudioProcessor::isChannelPolarityInverted(int channel) const noexcept
+auto AudioPluginAudioProcessor::isChannelPolarityInverted(int channel) const noexcept -> bool
 {
     if(channel < 0 || channel >= maximumSupportedChannelCount) {
         return false;
@@ -1069,7 +1070,7 @@ bool AudioPluginAudioProcessor::isChannelPolarityInverted(int channel) const noe
            && invertChannelPolarityParameters[static_cast<size_t>(channel)]->load(std::memory_order_relaxed) >= 0.5f;
 }
 
-float AudioPluginAudioProcessor::getChannelPostGainLinear(int channel) const noexcept
+auto AudioPluginAudioProcessor::getChannelPostGainLinear(int channel) const noexcept -> float
 {
     if(channel < 0 || channel >= maximumSupportedChannelCount) {
         return 1.0f;
@@ -1080,7 +1081,7 @@ float AudioPluginAudioProcessor::getChannelPostGainLinear(int channel) const noe
     return juce::Decibels::decibelsToGain(gainDb);
 }
 
-bool AudioPluginAudioProcessor::isChannelAvailableForAlignment(int channel) const noexcept
+auto AudioPluginAudioProcessor::isChannelAvailableForAlignment(int channel) const noexcept -> bool
 {
     return channel >= 0 && channel < inputChannelCount && isChannelAlignmentEnabled(channel);
 }
@@ -1310,7 +1311,7 @@ void AudioPluginAudioProcessor::parameterChanged(const juce::String& parameterID
     }
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::createParameterLayout()
+auto AudioPluginAudioProcessor::createParameterLayout() -> juce::AudioProcessorValueTreeState::ParameterLayout
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
@@ -1383,7 +1384,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
 }
 } // namespace didi_compensate
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+auto JUCE_CALLTYPE createPluginFilter() -> juce::AudioProcessor*
 {
     return new didi_compensate::AudioPluginAudioProcessor();
 }

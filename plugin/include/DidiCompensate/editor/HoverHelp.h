@@ -11,11 +11,11 @@ class HoverHelp final
 public:
     void registerTarget(juce::Component& component, juce::String key);
     void resetToDefault();
-    [[nodiscard]] bool refreshDisplayedText();
-    [[nodiscard]] const juce::String& displayedText() const noexcept;
+    [[nodiscard]] auto refreshDisplayedText() -> bool;
+    [[nodiscard]] auto displayedText() const noexcept -> const juce::String&;
 
 private:
-    [[nodiscard]] juce::String resolveCurrentText() const;
+    [[nodiscard]] auto resolveCurrentText() const -> juce::String;
 
     std::vector<std::pair<juce::Component*, juce::String>> entries;
     juce::String currentText;

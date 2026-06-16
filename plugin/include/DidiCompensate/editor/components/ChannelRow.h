@@ -54,18 +54,18 @@ public:
     void setState(const ChannelRowState& newState);
     void setTitleChangeHandler(TitleChangeHandler handler);
     void registerHelpTargets(const HelpRegistrar& registerHelp);
-    [[nodiscard]] bool isTitleBeingEdited() const noexcept;
+    [[nodiscard]] auto isTitleBeingEdited() const noexcept -> bool;
 
-    juce::Slider& gainSlider() noexcept;
-    const juce::Slider& gainSlider() const noexcept;
-    juce::ToggleButton& alignmentButton() noexcept;
-    const juce::ToggleButton& alignmentButton() const noexcept;
-    juce::TextButton& polarityButton() noexcept;
-    const juce::TextButton& polarityButton() const noexcept;
-    juce::Label& titleLabel() noexcept;
-    const juce::Label& titleLabel() const noexcept;
-    juce::Label& numberLabel() noexcept;
-    const juce::Label& numberLabel() const noexcept;
+    auto gainSlider() noexcept -> juce::Slider&;
+    auto gainSlider() const noexcept -> const juce::Slider&;
+    auto alignmentButton() noexcept -> juce::ToggleButton&;
+    auto alignmentButton() const noexcept -> const juce::ToggleButton&;
+    auto polarityButton() noexcept -> juce::TextButton&;
+    auto polarityButton() const noexcept -> const juce::TextButton&;
+    auto titleLabel() noexcept -> juce::Label&;
+    auto titleLabel() const noexcept -> const juce::Label&;
+    auto numberLabel() noexcept -> juce::Label&;
+    auto numberLabel() const noexcept -> const juce::Label&;
 
     void resized() override;
     void paint(juce::Graphics& g) override;

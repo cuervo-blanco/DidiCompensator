@@ -13,7 +13,7 @@
 namespace {
 const auto EPS = 0.01f;
 
-float legacyThresholdGainToDb(float gain)
+auto legacyThresholdGainToDb(float gain) -> float
 {
     constexpr auto minimumAnalysisThresholdDb = -96.0f;
     const auto minimumGain = juce::Decibels::decibelsToGain(minimumAnalysisThresholdDb);
@@ -145,7 +145,7 @@ void writeSinePair(juce::AudioBuffer<float>& buffer,
     }
 }
 
-int findPeakIndex(const juce::AudioBuffer<float>& buffer, int channel)
+auto findPeakIndex(const juce::AudioBuffer<float>& buffer, int channel) -> int
 {
     auto peakIndex = 0;
     auto peakMagnitude = 0.0f;
@@ -161,7 +161,7 @@ int findPeakIndex(const juce::AudioBuffer<float>& buffer, int channel)
     return peakIndex;
 }
 
-float computeRms(const juce::AudioBuffer<float>& buffer, int channel)
+auto computeRms(const juce::AudioBuffer<float>& buffer, int channel) -> float
 {
     double sumSquares = 0.0;
     for(int sample = 0; sample < buffer.getNumSamples(); ++sample) {
@@ -172,7 +172,7 @@ float computeRms(const juce::AudioBuffer<float>& buffer, int channel)
     return static_cast<float>(std::sqrt(sumSquares / static_cast<double>(buffer.getNumSamples())));
 }
 
-float computeRmsDifference(const juce::AudioBuffer<float>& buffer, int firstChannel, int secondChannel)
+auto computeRmsDifference(const juce::AudioBuffer<float>& buffer, int firstChannel, int secondChannel) -> float
 {
     double sumSquares = 0.0;
     for(int sample = 0; sample < buffer.getNumSamples(); ++sample) {
@@ -183,7 +183,7 @@ float computeRmsDifference(const juce::AudioBuffer<float>& buffer, int firstChan
     return static_cast<float>(std::sqrt(sumSquares / static_cast<double>(buffer.getNumSamples())));
 }
 
-std::vector<float> createDeterministicNoise(int totalSamples)
+auto createDeterministicNoise(int totalSamples) -> std::vector<float>
 {
     std::vector<float> signal(static_cast<size_t>(totalSamples), 0.0f);
     uint32_t state = 0x13579bdfu;
@@ -197,7 +197,7 @@ std::vector<float> createDeterministicNoise(int totalSamples)
     return signal;
 }
 
-std::vector<float> createDeterministicNoiseFromSeed(int totalSamples, uint32_t seed, float amplitude = 0.32f)
+auto createDeterministicNoiseFromSeed(int totalSamples, uint32_t seed, float amplitude = 0.32f) -> std::vector<float>
 {
     std::vector<float> signal(static_cast<size_t>(totalSamples), 0.0f);
     auto state = seed;
@@ -211,7 +211,7 @@ std::vector<float> createDeterministicNoiseFromSeed(int totalSamples, uint32_t s
     return signal;
 }
 
-juce::Component* findDescendantById(juce::Component& root, const juce::String& componentId)
+auto findDescendantById(juce::Component& root, const juce::String& componentId) -> juce::Component*
 {
     if(root.getComponentID() == componentId) {
         return &root;
@@ -230,7 +230,7 @@ juce::Component* findDescendantById(juce::Component& root, const juce::String& c
     return nullptr;
 }
 
-std::vector<float> createDelayedSignal(const std::vector<float>& sourceSignal, int delaySamples)
+auto createDelayedSignal(const std::vector<float>& sourceSignal, int delaySamples) -> std::vector<float>
 {
     std::vector<float> delayedSignal(sourceSignal.size(), 0.0f);
 
@@ -246,7 +246,7 @@ std::vector<float> createDelayedSignal(const std::vector<float>& sourceSignal, i
     return delayedSignal;
 }
 
-std::vector<float> applyFir(const std::vector<float>& sourceSignal, std::initializer_list<float> coefficients)
+auto applyFir(const std::vector<float>& sourceSignal, std::initializer_list<float> coefficients) -> std::vector<float>
 {
     const std::vector<float> coefficientVector(coefficients);
     std::vector<float> filteredSignal(sourceSignal.size(), 0.0f);
@@ -267,7 +267,7 @@ std::vector<float> applyFir(const std::vector<float>& sourceSignal, std::initial
     return filteredSignal;
 }
 
-float makeAllPassCoefficient(float phaseLagRadians, float centerFrequencyHz, double sampleRate)
+auto makeAllPassCoefficient(float phaseLagRadians, float centerFrequencyHz, double sampleRate) -> float
 {
     if(phaseLagRadians < 0.01f || centerFrequencyHz <= 10.0f || sampleRate <= 0.0) {
         return 1.0f;
@@ -283,9 +283,9 @@ float makeAllPassCoefficient(float phaseLagRadians, float centerFrequencyHz, dou
     return juce::jlimit(-0.995f, 0.995f, (1.0f - k) / (1.0f + k));
 }
 
-std::vector<float> applyAllPassSections(const std::vector<float>& sourceSignal,
-                                        std::initializer_list<std::pair<float, float>> sections,
-                                        double sampleRate)
+auto applyAllPassSections(const std::vector<float>& sourceSignal,
+                          std::initializer_list<std::pair<float, float>> sections,
+                          double sampleRate) -> std::vector<float>
 {
     auto outputSignal = sourceSignal;
 
@@ -305,7 +305,7 @@ std::vector<float> applyAllPassSections(const std::vector<float>& sourceSignal,
     return outputSignal;
 }
 
-float sampleSignalAt(const std::vector<float>& signal, double sampleIndex)
+auto sampleSignalAt(const std::vector<float>& signal, double sampleIndex) -> float
 {
     if(signal.empty() || sampleIndex < 0.0 || sampleIndex > static_cast<double>(signal.size() - 1)) {
         return 0.0f;
@@ -317,7 +317,7 @@ float sampleSignalAt(const std::vector<float>& signal, double sampleIndex)
     return juce::jmap(fraction, signal[static_cast<size_t>(baseIndex)], signal[static_cast<size_t>(nextIndex)]);
 }
 
-std::vector<float> normalizePeak(const std::vector<float>& signal, float targetPeak = 0.72f)
+auto normalizePeak(const std::vector<float>& signal, float targetPeak = 0.72f) -> std::vector<float>
 {
     auto peak = 0.0f;
     for(const auto sample : signal) {
@@ -337,7 +337,7 @@ std::vector<float> normalizePeak(const std::vector<float>& signal, float targetP
     return normalizedSignal;
 }
 
-std::vector<float> createSpeechLikeSignal(int totalSamples, double sampleRate)
+auto createSpeechLikeSignal(int totalSamples, double sampleRate) -> std::vector<float>
 {
     auto noise = createDeterministicNoise(totalSamples);
     std::vector<float> signal(static_cast<size_t>(totalSamples), 0.0f);
@@ -364,7 +364,7 @@ std::vector<float> createSpeechLikeSignal(int totalSamples, double sampleRate)
     return normalizePeak(applyFir(signal, {0.74f, 0.20f, 0.06f}));
 }
 
-std::vector<float> createSpeechLikeSignalVariant(int totalSamples, double sampleRate, int variantIndex)
+auto createSpeechLikeSignalVariant(int totalSamples, double sampleRate, int variantIndex) -> std::vector<float>
 {
     const auto clampedVariant = std::max(0, variantIndex);
     auto noise = createDeterministicNoiseFromSeed(
@@ -410,9 +410,9 @@ std::vector<float> createSpeechLikeSignalVariant(int totalSamples, double sample
     return normalizePeak(applyFir(signal, {0.67f, 0.22f, 0.08f, 0.03f}));
 }
 
-std::vector<float> applyRepeatingBlockPattern(const std::vector<float>& sourceSignal,
-                                              int samplesPerBlock,
-                                              std::initializer_list<float> blockGains)
+auto applyRepeatingBlockPattern(const std::vector<float>& sourceSignal,
+                                int samplesPerBlock,
+                                std::initializer_list<float> blockGains) -> std::vector<float>
 {
     auto patternedSignal = sourceSignal;
     const std::vector<float> gains(blockGains);
@@ -429,7 +429,8 @@ std::vector<float> applyRepeatingBlockPattern(const std::vector<float>& sourceSi
     return patternedSignal;
 }
 
-std::vector<float> mixWeightedSignals(std::initializer_list<std::pair<const std::vector<float>*, float>> sources)
+auto mixWeightedSignals(std::initializer_list<std::pair<const std::vector<float>*, float>> sources)
+    -> std::vector<float>
 {
     auto totalSamples = size_t {0};
     for(const auto& [signal, gain] : sources) {
@@ -455,13 +456,13 @@ std::vector<float> mixWeightedSignals(std::initializer_list<std::pair<const std:
     return mixedSignal;
 }
 
-std::vector<float> createDelayCurve(int totalSamples,
-                                    double sampleRate,
-                                    float startDelaySamples,
-                                    float endDelaySamples,
-                                    float modulationDepthSamples,
-                                    double modulationFrequencyHz,
-                                    float stepSamples = 0.0f)
+auto createDelayCurve(int totalSamples,
+                      double sampleRate,
+                      float startDelaySamples,
+                      float endDelaySamples,
+                      float modulationDepthSamples,
+                      double modulationFrequencyHz,
+                      float stepSamples = 0.0f) -> std::vector<float>
 {
     std::vector<float> delayCurve(static_cast<size_t>(totalSamples), startDelaySamples);
     constexpr auto twoPi = juce::MathConstants<double>::twoPi;
@@ -480,7 +481,8 @@ std::vector<float> createDelayCurve(int totalSamples,
     return delayCurve;
 }
 
-std::vector<float> applyVariableDelay(const std::vector<float>& sourceSignal, const std::vector<float>& delayCurve)
+auto applyVariableDelay(const std::vector<float>& sourceSignal, const std::vector<float>& delayCurve)
+    -> std::vector<float>
 {
     std::vector<float> delayedSignal(sourceSignal.size(), 0.0f);
 
@@ -492,11 +494,11 @@ std::vector<float> applyVariableDelay(const std::vector<float>& sourceSignal, co
     return delayedSignal;
 }
 
-std::vector<float> applyGainEnvelope(const std::vector<float>& sourceSignal,
-                                     double sampleRate,
-                                     float baseGain,
-                                     float modulationDepth,
-                                     double modulationFrequencyHz)
+auto applyGainEnvelope(const std::vector<float>& sourceSignal,
+                       double sampleRate,
+                       float baseGain,
+                       float modulationDepth,
+                       double modulationFrequencyHz) -> std::vector<float>
 {
     std::vector<float> gainShapedSignal(sourceSignal.size(), 0.0f);
     constexpr auto twoPi = juce::MathConstants<double>::twoPi;
@@ -511,7 +513,8 @@ std::vector<float> applyGainEnvelope(const std::vector<float>& sourceSignal,
     return gainShapedSignal;
 }
 
-std::vector<float> addReflections(const std::vector<float>& sourceSignal, std::initializer_list<ReflectionTap> taps)
+auto addReflections(const std::vector<float>& sourceSignal, std::initializer_list<ReflectionTap> taps)
+    -> std::vector<float>
 {
     auto reflectedSignal = sourceSignal;
 
@@ -532,7 +535,7 @@ std::vector<float> addReflections(const std::vector<float>& sourceSignal, std::i
     return reflectedSignal;
 }
 
-std::vector<float> mixDeterministicNoise(const std::vector<float>& sourceSignal, float noiseGain)
+auto mixDeterministicNoise(const std::vector<float>& sourceSignal, float noiseGain) -> std::vector<float>
 {
     auto noise = createDeterministicNoise(static_cast<int>(sourceSignal.size()));
     auto mixedSignal = sourceSignal;
@@ -555,7 +558,7 @@ void silenceBlockRange(std::vector<float>& signal, int samplesPerBlock, int star
     }
 }
 
-float computeGainMatchedDifference(const juce::AudioBuffer<float>& buffer, int firstChannel, int secondChannel)
+auto computeGainMatchedDifference(const juce::AudioBuffer<float>& buffer, int firstChannel, int secondChannel) -> float
 {
     double dotProduct = 0.0;
     double referencePower = 0.0;
@@ -589,13 +592,13 @@ struct ProductionScenarioMetrics {
     int evaluatedBlocks {0};
 };
 
-ProductionScenarioMetrics runStereoProductionScenario(didi_compensate::AudioPluginAudioProcessor& plugin,
-                                                      const std::vector<float>& referenceSignal,
-                                                      const std::vector<float>& measuredSignal,
-                                                      double sampleRate,
-                                                      int samplesPerBlock,
-                                                      int evaluationStartBlock,
-                                                      const std::vector<float>* expectedDelayCurve = nullptr)
+auto runStereoProductionScenario(didi_compensate::AudioPluginAudioProcessor& plugin,
+                                 const std::vector<float>& referenceSignal,
+                                 const std::vector<float>& measuredSignal,
+                                 double sampleRate,
+                                 int samplesPerBlock,
+                                 int evaluationStartBlock,
+                                 const std::vector<float>* expectedDelayCurve = nullptr) -> ProductionScenarioMetrics
 {
     constexpr int channelCount = 2;
     plugin.setPlayConfigDetails(channelCount, channelCount, sampleRate, samplesPerBlock);
@@ -697,13 +700,13 @@ struct QuadScenarioMetrics {
     int evaluatedBlocks {0};
 };
 
-QuadScenarioMetrics runQuadProductionScenario(
+auto runQuadProductionScenario(
     didi_compensate::AudioPluginAudioProcessor& plugin,
     const std::array<std::vector<float>, didi_compensate::AudioPluginAudioProcessor::maximumSupportedChannelCount>&
         signals,
     double sampleRate,
     int samplesPerBlock,
-    int evaluationStartBlock)
+    int evaluationStartBlock) -> QuadScenarioMetrics
 {
     juce::AudioProcessor::BusesLayout quadLayout;
     quadLayout.inputBuses.add(juce::AudioChannelSet::quadraphonic());
@@ -781,10 +784,10 @@ QuadScenarioMetrics runQuadProductionScenario(
     return metrics;
 }
 
-std::vector<float> createPhaseSkewedDelayedSignal(const std::vector<float>& referenceSignal,
-                                                  int delaySamples,
-                                                  double sampleRate,
-                                                  std::initializer_list<std::pair<float, float>> sections)
+auto createPhaseSkewedDelayedSignal(const std::vector<float>& referenceSignal,
+                                    int delaySamples,
+                                    double sampleRate,
+                                    std::initializer_list<std::pair<float, float>> sections) -> std::vector<float>
 {
     std::vector<float> delayedSignal(referenceSignal.size(), 0.0f);
 
@@ -2613,6 +2616,7 @@ TEST_CASE("createEditor constructs the dashboard safely")
     CHECK(findDescendantById(*editor, "editor-header") != nullptr);
     CHECK(findDescendantById(*editor, "controls-viewport") != nullptr);
     CHECK(findDescendantById(*editor, "analysis-panel") != nullptr);
+    CHECK(findDescendantById(*editor, "overview-panel") != nullptr);
     CHECK(findDescendantById(*editor, "appearance-toggle") != nullptr);
     CHECK_FALSE(editor->isChannelAreaVerticallyScrollable());
 }

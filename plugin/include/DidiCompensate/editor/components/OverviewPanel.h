@@ -52,23 +52,23 @@ public:
     void resized() override;
     void paint(juce::Graphics& g) override;
 
-    juce::Label& statusTitleLabel() noexcept;
-    juce::Label& statusValueLabel() noexcept;
-    juce::Label& addedDelayTitleLabel() noexcept;
-    juce::Label& addedDelayValueLabel() noexcept;
-    juce::Label& outputSkewTitleLabel() noexcept;
-    juce::Label& outputSkewValueLabel() noexcept;
-    juce::Label& phaseAssistTitleLabel() noexcept;
-    juce::Label& phaseAssistValueLabel() noexcept;
-    juce::Label& adaptiveFirTitleLabel() noexcept;
-    juce::Label& adaptiveFirValueLabel() noexcept;
-    juce::Label& polaritySummaryTitleLabel() noexcept;
-    juce::Label& polaritySummaryValueLabel() noexcept;
-    juce::Label& weakestPathTitleLabel() noexcept;
-    juce::Label& weakestPathValueLabel() noexcept;
-    juce::Label& weakestPathDetailLabel() noexcept;
-    juce::Label& correlationTitleLabel() noexcept;
-    juce::Label& correlationValueLabel() noexcept;
+    auto statusTitleLabel() noexcept -> juce::Label&;
+    auto statusValueLabel() noexcept -> juce::Label&;
+    auto addedDelayTitleLabel() noexcept -> juce::Label&;
+    auto addedDelayValueLabel() noexcept -> juce::Label&;
+    auto outputSkewTitleLabel() noexcept -> juce::Label&;
+    auto outputSkewValueLabel() noexcept -> juce::Label&;
+    auto phaseAssistTitleLabel() noexcept -> juce::Label&;
+    auto phaseAssistValueLabel() noexcept -> juce::Label&;
+    auto adaptiveFirTitleLabel() noexcept -> juce::Label&;
+    auto adaptiveFirValueLabel() noexcept -> juce::Label&;
+    auto polaritySummaryTitleLabel() noexcept -> juce::Label&;
+    auto polaritySummaryValueLabel() noexcept -> juce::Label&;
+    auto weakestPathTitleLabel() noexcept -> juce::Label&;
+    auto weakestPathValueLabel() noexcept -> juce::Label&;
+    auto weakestPathDetailLabel() noexcept -> juce::Label&;
+    auto correlationTitleLabel() noexcept -> juce::Label&;
+    auto correlationValueLabel() noexcept -> juce::Label&;
 
 private:
     juce::Label statusTitle;

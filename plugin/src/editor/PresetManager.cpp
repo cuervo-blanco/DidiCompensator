@@ -35,12 +35,12 @@ void PresetManager::refreshChoices(components::Header& header)
     suppressSelectionCallback = false;
 }
 
-bool PresetManager::shouldIgnoreSelectionCallback() const noexcept
+auto PresetManager::shouldIgnoreSelectionCallback() const noexcept -> bool
 {
     return suppressSelectionCallback;
 }
 
-PresetManager::Action PresetManager::actionForSelection(int selectedId) const
+auto PresetManager::actionForSelection(int selectedId) const -> PresetManager::Action
 {
     if(selectedId == presetLoadItemId) {
         return {.kind = ActionKind::loadFromDisk};
@@ -64,17 +64,17 @@ PresetManager::Action PresetManager::actionForSelection(int selectedId) const
     return {};
 }
 
-PresetManager::Action PresetManager::actionForPrevious() const
+auto PresetManager::actionForPrevious() const -> PresetManager::Action
 {
     return actionForPresetIndex(currentPresetIndex() - 1);
 }
 
-PresetManager::Action PresetManager::actionForNext() const
+auto PresetManager::actionForNext() const -> PresetManager::Action
 {
     return actionForPresetIndex(currentPresetIndex() + 1);
 }
 
-bool PresetManager::isMenuSelectionId(int selectedId) const noexcept
+auto PresetManager::isMenuSelectionId(int selectedId) const noexcept -> bool
 {
     if(selectedId == presetDefaultItemId || selectedId == presetLoadItemId || selectedId == presetSaveItemId
        || selectedId == presetResetItemId) {
@@ -110,7 +110,7 @@ void PresetManager::populateMenu(juce::PopupMenu& menu) const
     menu.addItem(juce::PopupMenu::Item(TRANS("Reset to default state")).setID(presetResetItemId).setEnabled(true));
 }
 
-juce::File PresetManager::suggestedSaveFile() const
+auto PresetManager::suggestedSaveFile() const -> juce::File
 {
     const auto displayName =
         currentPresetDisplayName.isNotEmpty() ? currentPresetDisplayName : juce::String("DidiCompensate");
@@ -120,7 +120,7 @@ juce::File PresetManager::suggestedSaveFile() const
                                                      .withFileExtension("json"));
 }
 
-juce::File PresetManager::initialLoadDirectory() const
+auto PresetManager::initialLoadDirectory() const -> juce::File
 {
     auto initialDirectory = currentPresetFile.getParentDirectory();
     if(! initialDirectory.isDirectory()) {
@@ -152,12 +152,12 @@ void PresetManager::rememberDefaultSelection()
     currentPresetSelectionId = presetDefaultItemId;
 }
 
-int PresetManager::recentPresetLimit() const noexcept
+auto PresetManager::recentPresetLimit() const noexcept -> int
 {
     return presetRecentItemBaseId + static_cast<int>(recentPresetFiles.size());
 }
 
-int PresetManager::currentPresetIndex() const noexcept
+auto PresetManager::currentPresetIndex() const noexcept -> int
 {
     if(currentPresetSelectionId >= presetRecentItemBaseId) {
         return currentPresetSelectionId - presetRecentItemBaseId + 1;
@@ -166,7 +166,7 @@ int PresetManager::currentPresetIndex() const noexcept
     return 0;
 }
 
-PresetManager::Action PresetManager::actionForPresetIndex(int presetIndex) const
+auto PresetManager::actionForPresetIndex(int presetIndex) const -> PresetManager::Action
 {
     const auto presetEntryCount = 1 + static_cast<int>(recentPresetFiles.size());
     if(presetEntryCount <= 1) {

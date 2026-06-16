@@ -15,7 +15,7 @@
 namespace {
 constexpr float eps = 0.01f;
 
-std::vector<float> createDeterministicNoise(int totalSamples)
+auto createDeterministicNoise(int totalSamples) -> std::vector<float>
 {
     std::vector<float> signal(static_cast<size_t>(totalSamples), 0.0f);
     uint32_t state = 0x2468ace1u;
@@ -29,7 +29,8 @@ std::vector<float> createDeterministicNoise(int totalSamples)
     return signal;
 }
 
-std::vector<float> createSineSignal(int totalSamples, double sampleRate, double frequencyHz, float amplitude = 0.7f)
+auto createSineSignal(int totalSamples, double sampleRate, double frequencyHz, float amplitude = 0.7f)
+    -> std::vector<float>
 {
     std::vector<float> signal(static_cast<size_t>(totalSamples), 0.0f);
     constexpr auto twoPi = juce::MathConstants<double>::twoPi;
@@ -42,7 +43,7 @@ std::vector<float> createSineSignal(int totalSamples, double sampleRate, double 
     return signal;
 }
 
-std::vector<float> applyFir(const std::vector<float>& sourceSignal, std::initializer_list<float> coefficients)
+auto applyFir(const std::vector<float>& sourceSignal, std::initializer_list<float> coefficients) -> std::vector<float>
 {
     const std::vector<float> taps(coefficients);
     std::vector<float> filteredSignal(sourceSignal.size(), 0.0f);
@@ -63,7 +64,7 @@ std::vector<float> applyFir(const std::vector<float>& sourceSignal, std::initial
     return filteredSignal;
 }
 
-std::vector<float> applyFir(const std::vector<float>& sourceSignal, const std::vector<float>& taps)
+auto applyFir(const std::vector<float>& sourceSignal, const std::vector<float>& taps) -> std::vector<float>
 {
     std::vector<float> filteredSignal(sourceSignal.size(), 0.0f);
 
@@ -83,7 +84,7 @@ std::vector<float> applyFir(const std::vector<float>& sourceSignal, const std::v
     return filteredSignal;
 }
 
-float makeAllPassCoefficient(float phaseLagRadians, float centerFrequencyHz, double sampleRate)
+auto makeAllPassCoefficient(float phaseLagRadians, float centerFrequencyHz, double sampleRate) -> float
 {
     if(phaseLagRadians < 0.01f || centerFrequencyHz <= 10.0f || sampleRate <= 0.0) {
         return 1.0f;
@@ -99,9 +100,9 @@ float makeAllPassCoefficient(float phaseLagRadians, float centerFrequencyHz, dou
     return juce::jlimit(-0.995f, 0.995f, (1.0f - k) / (1.0f + k));
 }
 
-std::vector<float> applyAllPassSections(const std::vector<float>& sourceSignal,
-                                        std::initializer_list<std::pair<float, float>> sections,
-                                        double sampleRate)
+auto applyAllPassSections(const std::vector<float>& sourceSignal,
+                          std::initializer_list<std::pair<float, float>> sections,
+                          double sampleRate) -> std::vector<float>
 {
     auto outputSignal = sourceSignal;
 
@@ -140,7 +141,7 @@ void writeSignalBlock(juce::AudioBuffer<float>& buffer,
     }
 }
 
-float calculateCorrelation(const juce::AudioBuffer<float>& buffer, int firstChannel, int secondChannel)
+auto calculateCorrelation(const juce::AudioBuffer<float>& buffer, int firstChannel, int secondChannel) -> float
 {
     double crossSum = 0.0;
     double firstPower = 0.0;
@@ -162,7 +163,7 @@ float calculateCorrelation(const juce::AudioBuffer<float>& buffer, int firstChan
     return juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
 }
 
-float calculateRmsDifference(const juce::AudioBuffer<float>& buffer, int firstChannel, int secondChannel)
+auto calculateRmsDifference(const juce::AudioBuffer<float>& buffer, int firstChannel, int secondChannel) -> float
 {
     double sumSquares = 0.0;
     for(int sample = 0; sample < buffer.getNumSamples(); ++sample) {
@@ -173,7 +174,7 @@ float calculateRmsDifference(const juce::AudioBuffer<float>& buffer, int firstCh
     return static_cast<float>(std::sqrt(sumSquares / static_cast<double>(buffer.getNumSamples())));
 }
 
-didi_compensate::dsp::AdaptiveFirFilter::GateState makeStableGate()
+auto makeStableGate() -> didi_compensate::dsp::AdaptiveFirFilter::GateState
 {
     didi_compensate::dsp::AdaptiveFirFilter::GateState gate;
     gate.analysisPrimed = true;

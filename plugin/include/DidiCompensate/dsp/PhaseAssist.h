@@ -30,17 +30,17 @@ public:
                       int measuredChannel,
                       Mode mode,
                       bool allowUpdate);
-    [[nodiscard]] bool isActive() const noexcept;
-    [[nodiscard]] float getStrength() const noexcept;
-    [[nodiscard]] float getImprovement() const noexcept;
-    [[nodiscard]] float getBeforeCorrelation() const noexcept;
-    [[nodiscard]] float getAfterCorrelation() const noexcept;
+    [[nodiscard]] auto isActive() const noexcept -> bool;
+    [[nodiscard]] auto getStrength() const noexcept -> float;
+    [[nodiscard]] auto getImprovement() const noexcept -> float;
+    [[nodiscard]] auto getBeforeCorrelation() const noexcept -> float;
+    [[nodiscard]] auto getAfterCorrelation() const noexcept -> float;
 
 private:
     struct AllPassSection {
         void reset() noexcept;
         void setPhaseLag(float phaseLagRadians, float centerFrequencyHz, double sampleRateHz) noexcept;
-        [[nodiscard]] float processSample(float input) noexcept;
+        [[nodiscard]] auto processSample(float input) noexcept -> float;
 
         float coefficient {1.0f};
         float previousInput {0.0f};
@@ -55,18 +55,18 @@ private:
         bool valid {false};
     };
 
-    [[nodiscard]] SearchResult findBestConfiguration(const float* referenceSamples,
-                                                     const float* measuredSamples,
-                                                     int numSamples,
-                                                     Mode mode) const;
-    [[nodiscard]] float evaluateCandidate(const float* referenceSamples,
-                                          const float* measuredSamples,
-                                          int numSamples,
-                                          const std::array<float, 2>& phaseLagsRad,
-                                          Mode mode) const;
-    [[nodiscard]] float calculateCorrelation(const float* referenceSamples,
+    [[nodiscard]] auto findBestConfiguration(const float* referenceSamples,
                                              const float* measuredSamples,
-                                             int numSamples) const noexcept;
+                                             int numSamples,
+                                             Mode mode) const -> SearchResult;
+    [[nodiscard]] auto evaluateCandidate(const float* referenceSamples,
+                                         const float* measuredSamples,
+                                         int numSamples,
+                                         const std::array<float, 2>& phaseLagsRad,
+                                         Mode mode) const -> float;
+    [[nodiscard]] auto calculateCorrelation(const float* referenceSamples,
+                                            const float* measuredSamples,
+                                            int numSamples) const noexcept -> float;
     void updateTargetsFromSearch(const SearchResult& searchResult, Mode mode, bool allowUpdate) noexcept;
 
     double sampleRateHz {44100.0};

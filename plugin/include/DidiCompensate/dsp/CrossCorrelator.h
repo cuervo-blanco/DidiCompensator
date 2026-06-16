@@ -56,10 +56,11 @@ public:
     void pushBuffer(juce::AudioBuffer<float>* buffer);
     void updateDelayHistory();
     void invalidateTracking();
-    juce::Array<bool>* getActiveChannelsForAnalysis();
-    [[nodiscard]] float estimateLagForChannel(int referenceChannel, int targetChannel, float* confidence = nullptr);
-    [[nodiscard]] ChannelAnalysisState getChannelAnalysisState(int channel) const;
-    [[nodiscard]] bool isAnalysisPrimed() const noexcept;
+    auto getActiveChannelsForAnalysis() -> juce::Array<bool>*;
+    [[nodiscard]] auto estimateLagForChannel(int referenceChannel, int targetChannel, float* confidence = nullptr)
+        -> float;
+    [[nodiscard]] auto getChannelAnalysisState(int channel) const -> ChannelAnalysisState;
+    [[nodiscard]] auto isAnalysisPrimed() const noexcept -> bool;
 
 #ifdef UNIT_TESTING
 public:
@@ -74,19 +75,20 @@ private:
         bool valid {false};
     };
 
-    [[nodiscard]] LagEstimate estimateLagGccPhat(int referenceChannel, int targetChannel);
-    [[nodiscard]] LagEstimate estimateLagFromDominantPhase() const;
-    [[nodiscard]] int clampReferenceChannel() const;
-    [[nodiscard]] float getCurrentAnalysisThreshold() const;
-    [[nodiscard]] float getCurrentMinimumConfidence() const;
-    [[nodiscard]] float calculateRms(const float* samples, int numSamples) const;
-    [[nodiscard]] float sampleFromLinearBuffer(const float* samples, int numSamples, double sampleIndex) const;
-    [[nodiscard]] float calculateAlignedCorrelation(const float* referenceSamples,
-                                                    const float* targetSamples,
-                                                    int numSamples,
-                                                    float lagSamples) const;
-    [[nodiscard]] float estimateSubSampleOffset(const std::vector<float>& correlationCurve, int peakIndex) const;
-    [[nodiscard]] LagEstimate stabilizeLagEstimate(int targetChannel, const LagEstimate& rawEstimate);
+    [[nodiscard]] auto estimateLagGccPhat(int referenceChannel, int targetChannel) -> LagEstimate;
+    [[nodiscard]] auto estimateLagFromDominantPhase() const -> LagEstimate;
+    [[nodiscard]] auto clampReferenceChannel() const -> int;
+    [[nodiscard]] auto getCurrentAnalysisThreshold() const -> float;
+    [[nodiscard]] auto getCurrentMinimumConfidence() const -> float;
+    [[nodiscard]] auto calculateRms(const float* samples, int numSamples) const -> float;
+    [[nodiscard]] auto sampleFromLinearBuffer(const float* samples, int numSamples, double sampleIndex) const -> float;
+    [[nodiscard]] auto calculateAlignedCorrelation(const float* referenceSamples,
+                                                   const float* targetSamples,
+                                                   int numSamples,
+                                                   float lagSamples) const -> float;
+    [[nodiscard]] auto estimateSubSampleOffset(const std::vector<float>& correlationCurve, int peakIndex) const
+        -> float;
+    [[nodiscard]] auto stabilizeLagEstimate(int targetChannel, const LagEstimate& rawEstimate) -> LagEstimate;
     void clearPendingLagState(int channel);
     void resetCoherenceState();
     void resetTrackingState();

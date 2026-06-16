@@ -21,23 +21,23 @@ public:
     void setReferenceChannelEnabled(int itemId, bool enabled);
     void setMinimumConfidenceAccent(juce::Colour colour);
     void setOpenUserGuideHandler(std::function<void()> handler);
-    [[nodiscard]] int selectedFramesPerSecondId() const noexcept;
+    [[nodiscard]] auto selectedFramesPerSecondId() const noexcept -> int;
     void registerHelpTargets(const HelpRegistrar& registerHelp);
 
-    juce::ToggleButton& compensationToggleControl() noexcept;
-    juce::ComboBox& referenceChannelControl() noexcept;
-    juce::ComboBox& phaseAssistControl() noexcept;
-    juce::ComboBox& adaptiveFirModeControl() noexcept;
-    juce::ComboBox& analysisWindowControl() noexcept;
-    juce::ComboBox& adaptiveFirTapsControl() noexcept;
-    juce::ComboBox& framesPerSecondControl() noexcept;
-    juce::Slider& analysisThresholdControl() noexcept;
-    juce::Slider& minimumConfidenceControl() noexcept;
-    juce::Slider& adaptiveFirMixControl() noexcept;
-    juce::Slider& adaptiveFirIntensityControl() noexcept;
+    auto compensationToggleControl() noexcept -> juce::ToggleButton&;
+    auto referenceChannelControl() noexcept -> juce::ComboBox&;
+    auto phaseAssistControl() noexcept -> juce::ComboBox&;
+    auto adaptiveFirModeControl() noexcept -> juce::ComboBox&;
+    auto analysisWindowControl() noexcept -> juce::ComboBox&;
+    auto adaptiveFirTapsControl() noexcept -> juce::ComboBox&;
+    auto framesPerSecondControl() noexcept -> juce::ComboBox&;
+    auto analysisThresholdControl() noexcept -> juce::Slider&;
+    auto minimumConfidenceControl() noexcept -> juce::Slider&;
+    auto adaptiveFirMixControl() noexcept -> juce::Slider&;
+    auto adaptiveFirIntensityControl() noexcept -> juce::Slider&;
 
     void resized() override;
-    [[nodiscard]] int getPreferredContentHeight() const noexcept;
+    [[nodiscard]] auto getPreferredContentHeight() const noexcept -> int;
 
 private:
     juce::Label controlsHeaderLabel;

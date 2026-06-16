@@ -78,7 +78,7 @@ void ChannelTable::setVisibleChannelCount(int count)
     resized();
 }
 
-bool ChannelTable::isVerticallyScrollable() const noexcept
+auto ChannelTable::isVerticallyScrollable() const noexcept -> bool
 {
     return bodyContent != nullptr && bodyContent->getHeight() > bodyViewport.getHeight();
 }
@@ -88,12 +88,12 @@ void ChannelTable::useMouseWheelMoveIfNeeded(const juce::MouseEvent& event, cons
     bodyViewport.useMouseWheelMoveIfNeeded(event, wheel);
 }
 
-ChannelRow& ChannelTable::rowAt(int channel)
+auto ChannelTable::rowAt(int channel) -> ChannelRow&
 {
     return *rows.at(static_cast<size_t>(channel));
 }
 
-const ChannelRow& ChannelTable::rowAt(int channel) const
+auto ChannelTable::rowAt(int channel) const -> const ChannelRow&
 {
     return *rows.at(static_cast<size_t>(channel));
 }

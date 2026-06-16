@@ -297,71 +297,71 @@ void OverviewPanel::paint(juce::Graphics& g)
     }
 }
 
-juce::Label& OverviewPanel::statusTitleLabel() noexcept
+auto OverviewPanel::statusTitleLabel() noexcept -> juce::Label&
 {
     return statusTitle;
 }
-juce::Label& OverviewPanel::statusValueLabel() noexcept
+auto OverviewPanel::statusValueLabel() noexcept -> juce::Label&
 {
     return statusValue;
 }
-juce::Label& OverviewPanel::addedDelayTitleLabel() noexcept
+auto OverviewPanel::addedDelayTitleLabel() noexcept -> juce::Label&
 {
     return addedDelayTitle;
 }
-juce::Label& OverviewPanel::addedDelayValueLabel() noexcept
+auto OverviewPanel::addedDelayValueLabel() noexcept -> juce::Label&
 {
     return addedDelayValue;
 }
-juce::Label& OverviewPanel::outputSkewTitleLabel() noexcept
+auto OverviewPanel::outputSkewTitleLabel() noexcept -> juce::Label&
 {
     return outputSkewTitle;
 }
-juce::Label& OverviewPanel::outputSkewValueLabel() noexcept
+auto OverviewPanel::outputSkewValueLabel() noexcept -> juce::Label&
 {
     return outputSkewValue;
 }
-juce::Label& OverviewPanel::phaseAssistTitleLabel() noexcept
+auto OverviewPanel::phaseAssistTitleLabel() noexcept -> juce::Label&
 {
     return phaseAssistTitle;
 }
-juce::Label& OverviewPanel::phaseAssistValueLabel() noexcept
+auto OverviewPanel::phaseAssistValueLabel() noexcept -> juce::Label&
 {
     return phaseAssistValue;
 }
-juce::Label& OverviewPanel::adaptiveFirTitleLabel() noexcept
+auto OverviewPanel::adaptiveFirTitleLabel() noexcept -> juce::Label&
 {
     return adaptiveFirTitle;
 }
-juce::Label& OverviewPanel::adaptiveFirValueLabel() noexcept
+auto OverviewPanel::adaptiveFirValueLabel() noexcept -> juce::Label&
 {
     return adaptiveFirValue;
 }
-juce::Label& OverviewPanel::polaritySummaryTitleLabel() noexcept
+auto OverviewPanel::polaritySummaryTitleLabel() noexcept -> juce::Label&
 {
     return polaritySummaryTitle;
 }
-juce::Label& OverviewPanel::polaritySummaryValueLabel() noexcept
+auto OverviewPanel::polaritySummaryValueLabel() noexcept -> juce::Label&
 {
     return polaritySummaryValue;
 }
-juce::Label& OverviewPanel::weakestPathTitleLabel() noexcept
+auto OverviewPanel::weakestPathTitleLabel() noexcept -> juce::Label&
 {
     return weakestPathTitle;
 }
-juce::Label& OverviewPanel::weakestPathValueLabel() noexcept
+auto OverviewPanel::weakestPathValueLabel() noexcept -> juce::Label&
 {
     return weakestPathValue;
 }
-juce::Label& OverviewPanel::weakestPathDetailLabel() noexcept
+auto OverviewPanel::weakestPathDetailLabel() noexcept -> juce::Label&
 {
     return weakestPathDetail;
 }
-juce::Label& OverviewPanel::correlationTitleLabel() noexcept
+auto OverviewPanel::correlationTitleLabel() noexcept -> juce::Label&
 {
     return correlationTitle;
 }
-juce::Label& OverviewPanel::correlationValueLabel() noexcept
+auto OverviewPanel::correlationValueLabel() noexcept -> juce::Label&
 {
     return correlationValue;
 }

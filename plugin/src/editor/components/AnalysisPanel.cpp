@@ -277,7 +277,7 @@ void AnalysisPanel::setOpenUserGuideHandler(std::function<void()> handler)
     };
 }
 
-int AnalysisPanel::selectedFramesPerSecondId() const noexcept
+auto AnalysisPanel::selectedFramesPerSecondId() const noexcept -> int
 {
     return framesPerSecondBox.getSelectedId();
 }
@@ -310,47 +310,47 @@ void AnalysisPanel::registerHelpTargets(const HelpRegistrar& registerHelp)
     registerHelp(openUserGuideButton, "help.default");
 }
 
-juce::ToggleButton& AnalysisPanel::compensationToggleControl() noexcept
+auto AnalysisPanel::compensationToggleControl() noexcept -> juce::ToggleButton&
 {
     return compensationToggle;
 }
-juce::ComboBox& AnalysisPanel::referenceChannelControl() noexcept
+auto AnalysisPanel::referenceChannelControl() noexcept -> juce::ComboBox&
 {
     return referenceChannelBox;
 }
-juce::ComboBox& AnalysisPanel::phaseAssistControl() noexcept
+auto AnalysisPanel::phaseAssistControl() noexcept -> juce::ComboBox&
 {
     return phaseAssistBox;
 }
-juce::ComboBox& AnalysisPanel::adaptiveFirModeControl() noexcept
+auto AnalysisPanel::adaptiveFirModeControl() noexcept -> juce::ComboBox&
 {
     return adaptiveFirModeBox;
 }
-juce::ComboBox& AnalysisPanel::analysisWindowControl() noexcept
+auto AnalysisPanel::analysisWindowControl() noexcept -> juce::ComboBox&
 {
     return analysisWindowBox;
 }
-juce::ComboBox& AnalysisPanel::adaptiveFirTapsControl() noexcept
+auto AnalysisPanel::adaptiveFirTapsControl() noexcept -> juce::ComboBox&
 {
     return adaptiveFirTapsBox;
 }
-juce::ComboBox& AnalysisPanel::framesPerSecondControl() noexcept
+auto AnalysisPanel::framesPerSecondControl() noexcept -> juce::ComboBox&
 {
     return framesPerSecondBox;
 }
-juce::Slider& AnalysisPanel::analysisThresholdControl() noexcept
+auto AnalysisPanel::analysisThresholdControl() noexcept -> juce::Slider&
 {
     return analysisThresholdSlider;
 }
-juce::Slider& AnalysisPanel::minimumConfidenceControl() noexcept
+auto AnalysisPanel::minimumConfidenceControl() noexcept -> juce::Slider&
 {
     return minimumConfidenceSlider;
 }
-juce::Slider& AnalysisPanel::adaptiveFirMixControl() noexcept
+auto AnalysisPanel::adaptiveFirMixControl() noexcept -> juce::Slider&
 {
     return adaptiveFirMixSlider;
 }
-juce::Slider& AnalysisPanel::adaptiveFirIntensityControl() noexcept
+auto AnalysisPanel::adaptiveFirIntensityControl() noexcept -> juce::Slider&
 {
     return adaptiveFirIntensitySlider;
 }
@@ -399,7 +399,7 @@ void AnalysisPanel::resized()
     openUserGuideButton.setBounds(controlsBounds.removeFromTop(30));
 }
 
-int AnalysisPanel::getPreferredContentHeight() const noexcept
+auto AnalysisPanel::getPreferredContentHeight() const noexcept -> int
 {
     return std::max(minimumContentHeight, openUserGuideButton.getBottom() + 8);
 }

@@ -52,16 +52,16 @@ public:
                       float aggression,
                       const GateState& gateState);
 
-    [[nodiscard]] bool isActive() const noexcept;
-    [[nodiscard]] bool isLearning() const noexcept;
-    [[nodiscard]] bool isGateOpen() const noexcept;
-    [[nodiscard]] int getTapCount() const noexcept;
-    [[nodiscard]] float getLearningProgress() const noexcept;
-    [[nodiscard]] float getSettledProgress() const noexcept;
-    [[nodiscard]] float getStrength() const noexcept;
-    [[nodiscard]] float getMovement() const noexcept;
-    [[nodiscard]] float getBeforeCorrelation() const noexcept;
-    [[nodiscard]] float getAfterCorrelation() const noexcept;
+    [[nodiscard]] auto isActive() const noexcept -> bool;
+    [[nodiscard]] auto isLearning() const noexcept -> bool;
+    [[nodiscard]] auto isGateOpen() const noexcept -> bool;
+    [[nodiscard]] auto getTapCount() const noexcept -> int;
+    [[nodiscard]] auto getLearningProgress() const noexcept -> float;
+    [[nodiscard]] auto getSettledProgress() const noexcept -> float;
+    [[nodiscard]] auto getStrength() const noexcept -> float;
+    [[nodiscard]] auto getMovement() const noexcept -> float;
+    [[nodiscard]] auto getBeforeCorrelation() const noexcept -> float;
+    [[nodiscard]] auto getAfterCorrelation() const noexcept -> float;
 
 #ifdef UNIT_TESTING
 public:
@@ -75,11 +75,11 @@ private:
                                    int numSamples);
     void smoothAppliedCoefficients();
     void constrainCoefficientDeviation(std::vector<float>& coefficients) const;
-    [[nodiscard]] float calculateDeviationNorm(const std::vector<float>& coefficients) const noexcept;
-    [[nodiscard]] float calculateCoefficientGapNorm() const noexcept;
-    [[nodiscard]] float calculateCorrelation(const float* referenceSamples,
-                                             const float* measuredSamples,
-                                             int numSamples) const noexcept;
+    [[nodiscard]] auto calculateDeviationNorm(const std::vector<float>& coefficients) const noexcept -> float;
+    [[nodiscard]] auto calculateCoefficientGapNorm() const noexcept -> float;
+    [[nodiscard]] auto calculateCorrelation(const float* referenceSamples,
+                                            const float* measuredSamples,
+                                            int numSamples) const noexcept -> float;
     void copyHistoryFromBlock(const std::vector<float>& extendedInput, int numSamples);
 
     double sampleRate {44100.0};

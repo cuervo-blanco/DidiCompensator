@@ -121,7 +121,7 @@ void Header::setAppearanceToggleState(bool shouldUseLightMode, juce::Notificatio
     appearanceToggleButton.setToggleState(shouldUseLightMode, notification);
 }
 
-bool Header::appearanceToggleState() const noexcept
+auto Header::appearanceToggleState() const noexcept -> bool
 {
     return appearanceToggleButton.getToggleState();
 }
@@ -131,7 +131,7 @@ void Header::setPresetSelection(int selectedId, juce::NotificationType notificat
     presetBox.setSelectedId(selectedId, notification);
 }
 
-int Header::selectedPresetId() const noexcept
+auto Header::selectedPresetId() const noexcept -> int
 {
     return presetBox.getSelectedId();
 }
@@ -150,17 +150,17 @@ void Header::registerHelpTargets(const HelpRegistrar& registerHelp)
     registerHelp(appearanceToggleButton, "help.appearance");
 }
 
-juce::ComboBox& Header::presetSelector() noexcept
+auto Header::presetSelector() noexcept -> juce::ComboBox&
 {
     return presetBox;
 }
 
-juce::TextButton& Header::previousPresetButton() noexcept
+auto Header::previousPresetButton() noexcept -> juce::TextButton&
 {
     return presetPreviousButton;
 }
 
-juce::TextButton& Header::nextPresetButton() noexcept
+auto Header::nextPresetButton() noexcept -> juce::TextButton&
 {
     return presetNextButton;
 }

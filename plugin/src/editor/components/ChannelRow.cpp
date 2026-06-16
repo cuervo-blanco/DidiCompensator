@@ -215,48 +215,48 @@ void ChannelRow::registerHelpTargets(const HelpRegistrar& registerHelp)
     registerHelp(polarityInvertButton, "help.channel.invert");
 }
 
-bool ChannelRow::isTitleBeingEdited() const noexcept
+auto ChannelRow::isTitleBeingEdited() const noexcept -> bool
 {
     return channelTitleLabel.isBeingEdited();
 }
 
-juce::Slider& ChannelRow::gainSlider() noexcept
+auto ChannelRow::gainSlider() noexcept -> juce::Slider&
 {
     return channelGainSlider;
 }
-const juce::Slider& ChannelRow::gainSlider() const noexcept
+auto ChannelRow::gainSlider() const noexcept -> const juce::Slider&
 {
     return channelGainSlider;
 }
-juce::ToggleButton& ChannelRow::alignmentButton() noexcept
+auto ChannelRow::alignmentButton() noexcept -> juce::ToggleButton&
 {
     return channelAlignmentButton;
 }
-const juce::ToggleButton& ChannelRow::alignmentButton() const noexcept
+auto ChannelRow::alignmentButton() const noexcept -> const juce::ToggleButton&
 {
     return channelAlignmentButton;
 }
-juce::TextButton& ChannelRow::polarityButton() noexcept
+auto ChannelRow::polarityButton() noexcept -> juce::TextButton&
 {
     return polarityInvertButton;
 }
-const juce::TextButton& ChannelRow::polarityButton() const noexcept
+auto ChannelRow::polarityButton() const noexcept -> const juce::TextButton&
 {
     return polarityInvertButton;
 }
-juce::Label& ChannelRow::titleLabel() noexcept
+auto ChannelRow::titleLabel() noexcept -> juce::Label&
 {
     return channelTitleLabel;
 }
-const juce::Label& ChannelRow::titleLabel() const noexcept
+auto ChannelRow::titleLabel() const noexcept -> const juce::Label&
 {
     return channelTitleLabel;
 }
-juce::Label& ChannelRow::numberLabel() noexcept
+auto ChannelRow::numberLabel() noexcept -> juce::Label&
 {
     return channelNumberLabel;
 }
-const juce::Label& ChannelRow::numberLabel() const noexcept
+auto ChannelRow::numberLabel() const noexcept -> const juce::Label&
 {
     return channelNumberLabel;
 }
