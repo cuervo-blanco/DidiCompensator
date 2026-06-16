@@ -25,9 +25,9 @@ namespace {
         const char* translations;
     };
 
-    constexpr auto languageMenuBaseId = 100;
-    constexpr auto appearanceMenuBaseId = 150;
-    constexpr auto windowSizeMenuBaseId = 200;
+    constexpr auto languageMenuBaseId = 30000;
+    constexpr auto appearanceMenuBaseId = 30100;
+    constexpr auto windowSizeMenuBaseId = 30200;
     #if ! JUCE_MAC
     constexpr auto minimumOptionsButtonWidth = 72;
     #endif
@@ -64,6 +64,7 @@ language: Spanish (Puerto Rico)
 countries: pr
 
 "Options" = "Opciones"
+"Presets" = "Preajustes"
 "File" = "Archivo"
 "Audio" = "Audio"
 "Window" = "Ventana"
@@ -268,6 +269,7 @@ countries: ca
 "Options" = "Options"
 "File" = "Fichier"
 "Audio" = "Audio"
+"Presets" = "Préréglages"
 "Window" = "Fenetre"
 "Help" = "Aide"
 "Resize" = "Redimensionner"
@@ -1369,7 +1371,7 @@ countries: ca
 
     private:
         enum MenuCommandIds {
-            menuAudioSettings = 1,
+            menuAudioSettings = 30300,
             menuOpenUserGuide,
         };
 
@@ -1659,6 +1661,15 @@ countries: ca
             }
         }
 
+        AudioPluginAudioProcessorEditor* getDashboardEditor() const noexcept
+        {
+            if(auto* processor = getAudioProcessor()) {
+                return dynamic_cast<AudioPluginAudioProcessorEditor*>(processor->getActiveEditor());
+            }
+
+            return nullptr;
+        }
+
         void buttonClicked(juce::Button*) override
         {
             createOptionsMenu().showMenuAsync(juce::PopupMenu::Options(),
@@ -1667,7 +1678,7 @@ countries: ca
 
         juce::StringArray getMenuBarNames() override
         {
-            return {TRANS("Audio"), TRANS("Window"), TRANS("Help"), TRANS("Language")};
+            return {TRANS("Audio"), TRANS("Window"), TRANS("Help")};
         }
 
         juce::PopupMenu getMenuForIndex(int topLevelMenuIndex, const juce::String&) override
@@ -1679,8 +1690,6 @@ countries: ca
                     return createWindowMenu();
                 case 2:
                     return createHelpMenu();
-                case 3:
-                    return createLanguageMenu();
                 default:
                     return {};
             }
@@ -1707,7 +1716,20 @@ countries: ca
         {
             juce::PopupMenu menu;
             menu.addItem(menuAudioSettings, TRANS("Audio Settings..."));
+            if(const auto presetMenu = createPresetMenu(); presetMenu.getNumItems() > 0) {
+                menu.addSeparator();
+                menu.addSubMenu(TRANS("Presets"), presetMenu);
+            }
             return menu;
+        }
+
+        juce::PopupMenu createPresetMenu() const
+        {
+            if(auto* editor = getDashboardEditor()) {
+                return editor->createPresetMenu();
+            }
+
+            return {};
         }
 
         juce::PopupMenu createWindowSizeMenu() const
@@ -1750,6 +1772,7 @@ countries: ca
             juce::PopupMenu windowMenu;
             windowMenu.addSubMenu(TRANS("Resize"), createWindowSizeMenu());
             windowMenu.addSubMenu(TRANS("Appearance"), createAppearanceMenu());
+            windowMenu.addSubMenu(TRANS("Language"), createLanguageMenu());
             return windowMenu;
         }
 
@@ -1763,15 +1786,19 @@ countries: ca
         juce::PopupMenu createOptionsMenu() const
         {
             juce::PopupMenu menu;
-            menu.addSubMenu(TRANS("Audio"), createAudioMenu());
+            menu.addSubMenu(TRANS("Options"), createAudioMenu());
             menu.addSubMenu(TRANS("Window"), createWindowMenu());
             menu.addSubMenu(TRANS("Help"), createHelpMenu());
-            menu.addSubMenu(TRANS("Language"), createLanguageMenu());
             return menu;
         }
 
         void handleMenuResult(int result)
         {
+            if(auto* editor = getDashboardEditor(); editor != nullptr && editor->isPresetMenuItemId(result)) {
+                editor->handlePresetMenuSelection(result);
+                return;
+            }
+
             if(result >= appearanceMenuBaseId
                && result < appearanceMenuBaseId + static_cast<int>(appearanceChoices.size())) {
                 const auto selectedAppearance = appearanceForMenuId(result);

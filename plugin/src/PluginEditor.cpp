@@ -425,6 +425,23 @@ void AudioPluginAudioProcessorEditor::refreshTranslatedStrings()
     repaint();
 }
 
+juce::PopupMenu AudioPluginAudioProcessorEditor::createPresetMenu() const
+{
+    juce::PopupMenu menu;
+    presetManager.populateMenu(menu);
+    return menu;
+}
+
+bool AudioPluginAudioProcessorEditor::isPresetMenuItemId(int selectedId) const noexcept
+{
+    return presetManager.isMenuSelectionId(selectedId);
+}
+
+void AudioPluginAudioProcessorEditor::handlePresetMenuSelection(int selectedId)
+{
+    handlePresetSelection(selectedId);
+}
+
 void AudioPluginAudioProcessorEditor::applyTranslations()
 {
     auto& header = headerSection;

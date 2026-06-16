@@ -23,6 +23,8 @@ public:
     [[nodiscard]] Action actionForSelection(int selectedId) const;
     [[nodiscard]] Action actionForPrevious() const;
     [[nodiscard]] Action actionForNext() const;
+    [[nodiscard]] bool isMenuSelectionId(int selectedId) const noexcept;
+    void populateMenu(juce::PopupMenu& menu) const;
     [[nodiscard]] juce::File suggestedSaveFile() const;
     [[nodiscard]] juce::File initialLoadDirectory() const;
     void restoreCurrentSelection(components::Header& header) const;

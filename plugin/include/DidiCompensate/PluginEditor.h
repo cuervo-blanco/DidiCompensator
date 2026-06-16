@@ -39,6 +39,9 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
     void refreshTranslatedStrings();
+    [[nodiscard]] juce::PopupMenu createPresetMenu() const;
+    [[nodiscard]] bool isPresetMenuItemId(int selectedId) const noexcept;
+    void handlePresetMenuSelection(int selectedId);
     [[nodiscard]] bool isPolarityToggleVisibleForChannel(int channel) const noexcept;
     [[nodiscard]] bool isPolarityToggleEnabledForChannel(int channel) const noexcept;
     [[nodiscard]] bool isChannelAreaVerticallyScrollable() const noexcept;

@@ -74,6 +74,42 @@ PresetManager::Action PresetManager::actionForNext() const
     return actionForPresetIndex(currentPresetIndex() + 1);
 }
 
+bool PresetManager::isMenuSelectionId(int selectedId) const noexcept
+{
+    if(selectedId == presetDefaultItemId || selectedId == presetLoadItemId || selectedId == presetSaveItemId
+       || selectedId == presetResetItemId) {
+        return true;
+    }
+
+    return selectedId >= presetRecentItemBaseId && selectedId < recentPresetLimit();
+}
+
+void PresetManager::populateMenu(juce::PopupMenu& menu) const
+{
+    menu.addItem(juce::PopupMenu::Item(TRANS("Default"))
+                     .setID(presetDefaultItemId)
+                     .setEnabled(true)
+                     .setTicked(currentPresetSelectionId == presetDefaultItemId));
+
+    for(size_t index = 0; index < recentPresetFiles.size(); ++index) {
+        auto presetName = recentPresetFiles[index].getFileNameWithoutExtension();
+        if(presetName.isEmpty()) {
+            presetName = TRANS("Untitled");
+        }
+
+        const auto menuItemId = presetRecentItemBaseId + static_cast<int>(index);
+        menu.addItem(juce::PopupMenu::Item(presetName)
+                         .setID(menuItemId)
+                         .setEnabled(true)
+                         .setTicked(currentPresetSelectionId == menuItemId));
+    }
+
+    menu.addSeparator();
+    menu.addItem(juce::PopupMenu::Item(TRANS("Load preset...")).setID(presetLoadItemId).setEnabled(true));
+    menu.addItem(juce::PopupMenu::Item(TRANS("Save preset...")).setID(presetSaveItemId).setEnabled(true));
+    menu.addItem(juce::PopupMenu::Item(TRANS("Reset to default state")).setID(presetResetItemId).setEnabled(true));
+}
+
 juce::File PresetManager::suggestedSaveFile() const
 {
     const auto displayName =
