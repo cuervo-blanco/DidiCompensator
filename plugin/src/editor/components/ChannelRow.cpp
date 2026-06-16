@@ -335,6 +335,11 @@ void ChannelRow::paint(juce::Graphics& g)
 {
     static const std::array<juce::String, 4> levelScaleLabels {
         juce::String("0"), juce::String("-24"), juce::String("-48"), juce::String("-96")};
+    static const std::array<float, 4> levelScalePositions {
+        0.0f,
+        juce::jmap(-24.0f, 0.0f, static_cast<float>(meterFloorDb), 0.0f, 1.0f),
+        juce::jmap(-48.0f, 0.0f, static_cast<float>(meterFloorDb), 0.0f, 1.0f),
+        1.0f};
     static const std::array<juce::String, 3> confidenceScaleLabels {
         juce::String("100"), juce::String("50"), juce::String("0")};
 
@@ -369,22 +374,30 @@ void ChannelRow::paint(juce::Graphics& g)
                          state.correlationAvailable,
                          state.correlationMeterColour);
 
-    const auto drawMeterScale =
-        [&](size_t columnIndex, juce::Component* meterComponent, const auto& labels, juce::Colour colour) {
-            if(meterComponent == nullptr) {
-                return;
-            }
+    const auto getScaleBounds = [&](size_t columnIndex, juce::Component* meterComponent) {
+        if(meterComponent == nullptr) {
+            return juce::Rectangle<int> {};
+        }
 
-            auto scaleBounds = separatorColumns[columnIndex].reduced(4, 6);
-            scaleBounds.removeFromTop(22);
-            scaleBounds.setY(meterComponent->getY());
-            scaleBounds.setHeight(meterComponent->getHeight());
-            scaleBounds.setRight(meterComponent->getX() - 4);
-            drawVerticalScaleLabels(g, scaleBounds, labels, colour.withAlpha(0.86f));
-        };
+        auto scaleBounds = separatorColumns[columnIndex].reduced(4, 6);
+        scaleBounds.removeFromTop(22);
+        scaleBounds.setY(meterComponent->getY());
+        scaleBounds.setHeight(meterComponent->getHeight());
+        scaleBounds.setRight(meterComponent->getX() - 4);
+        return scaleBounds;
+    };
 
-    drawMeterScale(6, inputLevelBar.get(), levelScaleLabels, textSecondaryColour());
-    drawMeterScale(7, outputLevelBar.get(), levelScaleLabels, textSecondaryColour());
-    drawMeterScale(8, confidenceBar.get(), confidenceScaleLabels, textSecondaryColour());
+    drawVerticalScaleLabelsAtPositions(g,
+                                       getScaleBounds(6, inputLevelBar.get()),
+                                       levelScaleLabels,
+                                       levelScalePositions,
+                                       textSecondaryColour().withAlpha(0.86f));
+    drawVerticalScaleLabelsAtPositions(g,
+                                       getScaleBounds(7, outputLevelBar.get()),
+                                       levelScaleLabels,
+                                       levelScalePositions,
+                                       textSecondaryColour().withAlpha(0.86f));
+    drawVerticalScaleLabels(
+        g, getScaleBounds(8, confidenceBar.get()), confidenceScaleLabels, textSecondaryColour().withAlpha(0.86f));
 }
 } // namespace didi_compensate::editor::components

@@ -89,6 +89,34 @@ void drawVerticalScaleLabels(juce::Graphics& g,
     }
 }
 
+template <size_t Count>
+void drawVerticalScaleLabelsAtPositions(juce::Graphics& g,
+                                        juce::Rectangle<int> bounds,
+                                        const std::array<juce::String, Count>& labels,
+                                        const std::array<float, Count>& positions,
+                                        juce::Colour colour)
+{
+    if(bounds.isEmpty()) {
+        return;
+    }
+
+    g.setColour(colour);
+    g.setFont(9.0f);
+
+    for(size_t index = 0; index < Count; ++index) {
+        const auto ratio = juce::jlimit(0.0f, 1.0f, positions[index]);
+        const auto y = juce::roundToInt(bounds.getY() + (bounds.getHeight() * ratio));
+        auto rowBounds = juce::Rectangle<int>(bounds.getX(), y - 6, bounds.getWidth(), 12);
+        if(ratio <= 0.0f) {
+            rowBounds.setY(bounds.getY() - 1);
+        } else if(ratio >= 1.0f) {
+            rowBounds.setY(bounds.getBottom() - rowBounds.getHeight() + 1);
+        }
+
+        g.drawText(labels[index], rowBounds, juce::Justification::centredRight, false);
+    }
+}
+
 class VerticalMeterComponent final : public juce::Component
 {
 public:
