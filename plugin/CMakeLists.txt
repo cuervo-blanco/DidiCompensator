@@ -55,6 +55,11 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/PluginEditor.h
         ${INCLUDE_DIR}/AppearanceMode.h
         ${INCLUDE_DIR}/JsonSerializer.h
+        ${INCLUDE_DIR}/licensing/LicenseTypes.h
+        ${INCLUDE_DIR}/licensing/LicenseService.h
+        ${INCLUDE_DIR}/licensing/LicenseServiceFactory.h
+        ${INCLUDE_DIR}/licensing/UnavailableLicenseService.h
+        ${INCLUDE_DIR}/licensing/CryptlexLicenseService.h
         ${INCLUDE_DIR}/editor/components/AnalysisPanel.h
         ${INCLUDE_DIR}/editor/components/ChannelRow.h
         ${INCLUDE_DIR}/editor/components/ChannelTable.h
@@ -76,6 +81,9 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/JsonSerializer.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/licensing/LicenseServiceFactory.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/licensing/UnavailableLicenseService.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/licensing/CryptlexLicenseService.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/StandaloneApp.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/components/AnalysisPanel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/components/ChannelRow.cpp
@@ -101,6 +109,9 @@ target_sources(${PROJECT_NAME}
 target_include_directories(${PROJECT_NAME}
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
+    PRIVATE
+        ${CMAKE_BINARY_DIR}/generated
+        ${DIDICOMPENSATE_LEXACTIVATOR_DIR}
 )
 
 target_link_libraries(${PROJECT_NAME}
@@ -112,6 +123,7 @@ target_link_libraries(${PROJECT_NAME}
         juce::juce_core
         juce::juce_dsp
         DidiCompensateGuideData
+        ${DIDICOMPENSATE_CRYPTLEX_LINK_LIBS}
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags

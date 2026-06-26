@@ -1,5 +1,6 @@
 enable_testing()
 add_subdirectory(PluginProcessorTests)
+add_subdirectory(LicensingTests)
 add_subdirectory(RingBufferTests)
 add_subdirectory(CrossCorrelatorTests)
 add_subdirectory(ModuleBehaviorTests)
