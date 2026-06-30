@@ -1,7 +1,6 @@
 #pragma once
 
 #include "DidiCompensate/AppearanceMode.h"
-#include "DidiCompensate/licensing/LicenseService.h"
 #include "core/DelayHistory.h"
 #include "core/RingBuffer.h"
 #include "dsp/AdaptiveFirFilter.h"
@@ -13,8 +12,6 @@
 
 #include <array>
 #include <atomic>
-#include <memory>
-#include <mutex>
 
 namespace didi_compensate {
 
@@ -96,13 +93,9 @@ public:
         std::atomic<float> adaptiveFirAfterCorrelation {0.0f};
         std::atomic<bool> analysisPrimed {false};
         std::atomic<bool> postCorrelationAvailable {false};
-        std::atomic<bool> licenseEnforcementEnabled {false};
-        std::atomic<bool> licenseAllowsProcessing {true};
-        std::atomic<int> licenseState {static_cast<int>(licensing::LicenseState::unavailable)};
     };
 
     AudioPluginAudioProcessor();
-    explicit AudioPluginAudioProcessor(std::unique_ptr<licensing::LicenseService> injectedLicenseService);
     ~AudioPluginAudioProcessor() override;
 
     auto getName() const -> const juce::String override;
@@ -133,15 +126,6 @@ public:
 
     auto getValueTreeState() noexcept -> juce::AudioProcessorValueTreeState&;
     auto getUiState() const noexcept -> const UiState&;
-    [[nodiscard]] auto getLicenseSnapshot() const -> licensing::LicenseSnapshot;
-    [[nodiscard]] auto isLicenseProcessingAllowed() const noexcept -> bool;
-    [[nodiscard]] auto isLicenseEnforced() const noexcept -> bool;
-    auto refreshLicenseState() -> licensing::LicenseOperationResult;
-    auto activateLicenseOnline(const juce::String& licenseKey) -> licensing::LicenseOperationResult;
-    auto deactivateLicense() -> licensing::LicenseOperationResult;
-    auto generateOfflineActivationRequest(const juce::String& licenseKey, const juce::File& outputFile)
-        -> licensing::LicenseOperationResult;
-    auto applyOfflineActivationResponse(const juce::File& responseFile) -> licensing::LicenseOperationResult;
     [[nodiscard]] static auto getDefaultChannelName(int channel) -> juce::String;
     [[nodiscard]] auto getChannelDisplayName(int channel) const -> juce::String;
     [[nodiscard]] auto getAppearanceMode() const noexcept -> AppearanceMode;
@@ -174,8 +158,6 @@ private:
     [[nodiscard]] auto isChannelPolarityInverted(int channel) const noexcept -> bool;
     [[nodiscard]] auto getChannelPostGainLinear(int channel) const noexcept -> float;
     [[nodiscard]] auto isChannelAvailableForAlignment(int channel) const noexcept -> bool;
-    void initializeLicensing();
-    void storeLicenseSnapshot(const licensing::LicenseSnapshot& snapshot);
     void publishUiState(bool compensationEnabled) noexcept;
     void resetUiState() noexcept;
     void parameterChanged(const juce::String& parameterID, float newValue) override;
@@ -217,11 +199,6 @@ private:
     std::atomic<float>* adaptiveFirTapCountParameter {nullptr};
     std::atomic<float>* adaptiveFirMixParameter {nullptr};
     std::atomic<float>* adaptiveFirIntensityParameter {nullptr};
-    std::unique_ptr<licensing::LicenseService> licenseService;
-    mutable std::mutex licenseSnapshotMutex;
-    licensing::LicenseSnapshot licenseSnapshot;
-    std::atomic<bool> licenseProcessingAllowed {true};
-    std::atomic<bool> licenseEnforcementActive {false};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
 };

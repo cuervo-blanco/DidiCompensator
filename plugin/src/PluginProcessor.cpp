@@ -2,8 +2,6 @@
 #include "DidiCompensate/PluginProcessor.h"
 #include "DidiCompensate/PluginEditor.h"
 #include "DidiCompensate/core/Utils.h"
-#include "DidiCompensate/licensing/LicenseServiceFactory.h"
-#include "DidiCompensate/licensing/UnavailableLicenseService.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -217,7 +215,6 @@ namespace {
         adaptiveFirModeState.setProperty(
             "value", migrateLegacyAdaptiveFirModeIndex(adaptiveFirEnabled, legacyModeIndex), nullptr);
     }
-
 } // namespace
 
 auto AudioPluginAudioProcessor::calculateZeroLagCorrelation(const juce::AudioBuffer<float>& buffer,
@@ -281,11 +278,6 @@ auto AudioPluginAudioProcessor::stepAppliedDelayTowardTarget(float currentDelay,
 }
 
 AudioPluginAudioProcessor::AudioPluginAudioProcessor()
-    : AudioPluginAudioProcessor(licensing::createDefaultLicenseService())
-{
-}
-
-AudioPluginAudioProcessor::AudioPluginAudioProcessor(std::unique_ptr<licensing::LicenseService> injectedLicenseService)
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
@@ -301,9 +293,7 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor(std::unique_ptr<licensing::
       adaptiveFirModeParameter(parameterState.getRawParameterValue("adaptiveFirMode")),
       adaptiveFirTapCountParameter(parameterState.getRawParameterValue("adaptiveFirTapCount")),
       adaptiveFirMixParameter(parameterState.getRawParameterValue("adaptiveFirMix")),
-      adaptiveFirIntensityParameter(parameterState.getRawParameterValue("adaptiveFirIntensity")),
-      licenseService(injectedLicenseService != nullptr ? std::move(injectedLicenseService)
-                                                       : licensing::createDefaultLicenseService())
+      adaptiveFirIntensityParameter(parameterState.getRawParameterValue("adaptiveFirIntensity"))
 {
     for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
         channelAlignmentEnabledStates[static_cast<size_t>(channel)].store(true, std::memory_order_relaxed);
@@ -320,7 +310,6 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor(std::unique_ptr<licensing::
     parameterState.addParameterListener("analysisWindowSize", this);
     parameterState.addParameterListener("analysisThreshold", this);
     parameterState.addParameterListener("minimumConfidence", this);
-    initializeLicensing();
     resetUiState();
 }
 
@@ -330,101 +319,6 @@ AudioPluginAudioProcessor::~AudioPluginAudioProcessor()
     parameterState.removeParameterListener("analysisThreshold", this);
     parameterState.removeParameterListener("minimumConfidence", this);
     delayLine.deallocate();
-}
-
-void AudioPluginAudioProcessor::initializeLicensing()
-{
-    if(licenseService == nullptr) {
-        licenseService = licensing::createDefaultLicenseService();
-    }
-
-    storeLicenseSnapshot(licenseService->getSnapshot());
-    refreshLicenseState();
-}
-
-void AudioPluginAudioProcessor::storeLicenseSnapshot(const licensing::LicenseSnapshot& snapshot)
-{
-    {
-        const std::scoped_lock lock {licenseSnapshotMutex};
-        licenseSnapshot = snapshot;
-    }
-
-    licenseProcessingAllowed.store(snapshot.allowsProcessing, std::memory_order_relaxed);
-    licenseEnforcementActive.store(snapshot.enforcementEnabled, std::memory_order_relaxed);
-}
-
-auto AudioPluginAudioProcessor::getLicenseSnapshot() const -> licensing::LicenseSnapshot
-{
-    const std::scoped_lock lock {licenseSnapshotMutex};
-    return licenseSnapshot;
-}
-
-auto AudioPluginAudioProcessor::isLicenseProcessingAllowed() const noexcept -> bool
-{
-    return licenseProcessingAllowed.load(std::memory_order_relaxed);
-}
-
-auto AudioPluginAudioProcessor::isLicenseEnforced() const noexcept -> bool
-{
-    return licenseEnforcementActive.load(std::memory_order_relaxed);
-}
-
-auto AudioPluginAudioProcessor::refreshLicenseState() -> licensing::LicenseOperationResult
-{
-    if(licenseService == nullptr) {
-        auto unavailableService =
-            std::make_unique<licensing::UnavailableLicenseService>("No licensing service is available.", false);
-        licenseService = std::move(unavailableService);
-    }
-
-    const auto result = licenseService->refresh();
-    storeLicenseSnapshot(result.snapshot);
-    trackingRefreshRequested.store(true, std::memory_order_relaxed);
-    analysisPipelineDirty.store(true, std::memory_order_relaxed);
-    return result;
-}
-
-auto AudioPluginAudioProcessor::activateLicenseOnline(const juce::String& licenseKey)
-    -> licensing::LicenseOperationResult
-{
-    const auto result =
-        licenseService != nullptr ? licenseService->activateOnline(licenseKey) : licensing::LicenseOperationResult {};
-    storeLicenseSnapshot(result.snapshot);
-    trackingRefreshRequested.store(true, std::memory_order_relaxed);
-    analysisPipelineDirty.store(true, std::memory_order_relaxed);
-    return result;
-}
-
-auto AudioPluginAudioProcessor::deactivateLicense() -> licensing::LicenseOperationResult
-{
-    const auto result =
-        licenseService != nullptr ? licenseService->deactivateCurrentLicense() : licensing::LicenseOperationResult {};
-    storeLicenseSnapshot(result.snapshot);
-    trackingRefreshRequested.store(true, std::memory_order_relaxed);
-    analysisPipelineDirty.store(true, std::memory_order_relaxed);
-    return result;
-}
-
-auto AudioPluginAudioProcessor::generateOfflineActivationRequest(const juce::String& licenseKey,
-                                                                 const juce::File& outputFile)
-    -> licensing::LicenseOperationResult
-{
-    const auto result = licenseService != nullptr
-                            ? licenseService->generateOfflineActivationRequest(licenseKey, outputFile)
-                            : licensing::LicenseOperationResult {};
-    storeLicenseSnapshot(result.snapshot);
-    return result;
-}
-
-auto AudioPluginAudioProcessor::applyOfflineActivationResponse(const juce::File& responseFile)
-    -> licensing::LicenseOperationResult
-{
-    const auto result = licenseService != nullptr ? licenseService->applyOfflineActivationResponse(responseFile)
-                                                  : licensing::LicenseOperationResult {};
-    storeLicenseSnapshot(result.snapshot);
-    trackingRefreshRequested.store(true, std::memory_order_relaxed);
-    analysisPipelineDirty.store(true, std::memory_order_relaxed);
-    return result;
 }
 
 auto AudioPluginAudioProcessor::getName() const -> const juce::String
@@ -492,8 +386,6 @@ void AudioPluginAudioProcessor::changeProgramName(int index, const juce::String&
 
 void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
-    refreshLicenseState();
-
     const auto maxInputChannels = getTotalNumInputChannels();
     const double targetMs = 2.0;
     interpolationSamples = juce::jlimit(16, 256, juce::roundToInt(sampleRate * (targetMs / 1000.0)));
@@ -563,8 +455,6 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
                               expectedBlockSize,
                               totalNumInputChannels,
                               forcePipelineRefresh);
-    const auto compensationEnabled = compensationEnabledParameter == nullptr
-                                     || compensationEnabledParameter->load(std::memory_order_relaxed) >= 0.5f;
 
     // this is here to avoid screaming feedback
     for(auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i) {
@@ -582,44 +472,6 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
             inputClipHoldBlocks[static_cast<size_t>(channel)] > 0, std::memory_order_relaxed);
     }
 
-    if(isLicenseEnforced() && ! isLicenseProcessingAllowed()) {
-        delayEstimator.clear();
-        delayEstimator.invalidateTracking();
-        adaptiveFirFilter.reset();
-        for(auto& phaseAssistStage : phaseAssistStages) {
-            phaseAssistStage.reset();
-        }
-
-        const auto activeDelayChannels = std::min(inputChannelCount, delayHistory.appliedDelaySamples.size());
-        for(int channel = 0; channel < activeDelayChannels; ++channel) {
-            delayHistory.targetDelaySamples.set(channel, 0.0f);
-            delayHistory.appliedDelaySamples.set(channel, 0.0f);
-        }
-
-        uiState.postCorrelation.store(0.0f, std::memory_order_relaxed);
-        uiState.postCorrelationAvailable.store(false, std::memory_order_relaxed);
-        for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
-            uiState.channels[static_cast<size_t>(channel)].postCorrelation.store(0.0f, std::memory_order_relaxed);
-            uiState.channels[static_cast<size_t>(channel)].postCorrelationAvailable.store(false,
-                                                                                          std::memory_order_relaxed);
-        }
-
-        for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
-            const auto outputRms =
-                channel < safeChannels ? buffer.getRMSLevel(channel, 0, buffer.getNumSamples()) : 0.0f;
-            const auto outputPeak =
-                channel < safeChannels ? buffer.getMagnitude(channel, 0, buffer.getNumSamples()) : 0.0f;
-            const auto outputClipped = channel < safeChannels && outputPeak >= clipDetectionThreshold;
-            updateClipIndicatorHold(outputClipHoldBlocks[static_cast<size_t>(channel)], outputClipped);
-            uiState.channels[static_cast<size_t>(channel)].outputRms.store(outputRms, std::memory_order_relaxed);
-            uiState.channels[static_cast<size_t>(channel)].outputClipped.store(
-                outputClipHoldBlocks[static_cast<size_t>(channel)] > 0, std::memory_order_relaxed);
-        }
-
-        publishUiState(false);
-        return;
-    }
-
     delayEstimator.pushBuffer(&buffer);
     delayLine.store(&buffer, 0);
 
@@ -629,6 +481,8 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
 
     delayEstimator.updateDelayHistory();
 
+    const auto compensationEnabled = compensationEnabledParameter == nullptr
+                                     || compensationEnabledParameter->load(std::memory_order_relaxed) >= 0.5f;
     const auto phaseAssistMode = phaseAssistModeParameter != nullptr ? static_cast<dsp::PhaseAssist::Mode>(juce::jlimit(
                                      0, 2, static_cast<int>(phaseAssistModeParameter->load(std::memory_order_relaxed))))
                                                                      : dsp::PhaseAssist::Mode::off;
@@ -1264,9 +1118,6 @@ void AudioPluginAudioProcessor::resetUiState() noexcept
     uiState.adaptiveFirAfterCorrelation.store(0.0f, std::memory_order_relaxed);
     uiState.analysisPrimed.store(false, std::memory_order_relaxed);
     uiState.postCorrelationAvailable.store(false, std::memory_order_relaxed);
-    uiState.licenseEnforcementEnabled.store(false, std::memory_order_relaxed);
-    uiState.licenseAllowsProcessing.store(true, std::memory_order_relaxed);
-    uiState.licenseState.store(static_cast<int>(licensing::LicenseState::unavailable), std::memory_order_relaxed);
 
     for(auto& channelState : uiState.channels) {
         channelState.trackedLagSamples.store(0.0f, std::memory_order_relaxed);
@@ -1295,7 +1146,6 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
 {
     const auto sampleRate = getSampleRate() > 0.0 ? static_cast<float>(getSampleRate()) : 44100.0f;
     const auto referenceChannel = getSelectedReferenceChannel();
-    const auto currentLicenseSnapshot = getLicenseSnapshot();
 
     uiState.sampleRateHz.store(sampleRate, std::memory_order_relaxed);
     uiState.analysisThreshold.store(analysisThresholdParameter != nullptr
@@ -1338,9 +1188,6 @@ void AudioPluginAudioProcessor::publishUiState(bool compensationEnabled) noexcep
     uiState.adaptiveFirAfterCorrelation.store(compensationEnabled ? adaptiveFirFilter.getAfterCorrelation() : 0.0f,
                                               std::memory_order_relaxed);
     uiState.analysisPrimed.store(delayEstimator.isAnalysisPrimed(), std::memory_order_relaxed);
-    uiState.licenseEnforcementEnabled.store(currentLicenseSnapshot.enforcementEnabled, std::memory_order_relaxed);
-    uiState.licenseAllowsProcessing.store(currentLicenseSnapshot.allowsProcessing, std::memory_order_relaxed);
-    uiState.licenseState.store(static_cast<int>(currentLicenseSnapshot.state), std::memory_order_relaxed);
 
     float minimumArrival = std::numeric_limits<float>::max();
     float maximumArrival = std::numeric_limits<float>::lowest();
