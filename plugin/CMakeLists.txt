@@ -36,6 +36,7 @@ endif()
 
 juce_add_plugin(${PROJECT_NAME}
     COMPANY_NAME DidiSounds
+    # Host identity is independent of the renamed display name.
     LV2URI "urn:didisounds:didi-compensate"
     ICON_BIG "${DIDICOMPENSATOR_APP_ICON}"
     ICON_SMALL "${DIDICOMPENSATOR_APP_ICON}"
@@ -55,6 +56,7 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/PluginEditor.h
         ${INCLUDE_DIR}/AppearanceMode.h
         ${INCLUDE_DIR}/JsonSerializer.h
+        ${INCLUDE_DIR}/ProductIdentity.h
         ${INCLUDE_DIR}/editor/components/AnalysisPanel.h
         ${INCLUDE_DIR}/editor/components/ChannelRow.h
         ${INCLUDE_DIR}/editor/components/ChannelTable.h

@@ -1,5 +1,6 @@
 #include "DidiCompensator/PluginEditor.h"
 #include "DidiCompensator/PluginProcessor.h"
+#include "DidiCompensator/ProductIdentity.h"
 
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -1878,6 +1879,14 @@ countries: ca
             options.folderName = "";
     #endif
 
+            auto legacyOptions = options;
+            legacyOptions.applicationName = product_identity::legacyName;
+            const auto settingsFile = options.getDefaultFile();
+            const auto legacyFile = legacyOptions.getDefaultFile();
+            if(! settingsFile.existsAsFile() && legacyFile.existsAsFile()) {
+                settingsFile.getParentDirectory().createDirectory();
+                legacyFile.copyFileTo(settingsFile);
+            }
             appProperties.setStorageParameters(options);
         }
 

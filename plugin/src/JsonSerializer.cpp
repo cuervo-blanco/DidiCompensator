@@ -1,14 +1,17 @@
 #include "DidiCompensator/JsonSerializer.h"
+#include "DidiCompensator/ProductIdentity.h"
 
 #include <juce_core/juce_core.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <limits>
 #include <vector>
 
 namespace didi_compensator {
 namespace {
-    constexpr int currentStateVersion = 7;
+    constexpr int currentStateVersion = 8;
     constexpr int thresholdStoredAsDbSinceStateVersion = 4;
     constexpr int adaptiveFirModeStoredAsOffAutoHoldSinceStateVersion = 4;
     constexpr int maximumSerializedChannels = JsonSerializer::maximumSerializedChannels;
@@ -171,6 +174,7 @@ namespace {
     {
         auto serializedState = juce::DynamicObject::Ptr(new juce::DynamicObject());
         serializedState->setProperty(stateVersionId, currentStateVersion);
+        serializedState->setProperty("productId", product_identity::id);
         serializedState->setProperty("pluginName", state.pluginName);
         serializedState->setProperty("compensationEnabled", state.compensationEnabled);
         serializedState->setProperty("referenceChannel", state.referenceChannel);
@@ -209,11 +213,54 @@ namespace {
             return juce::Result::fail("Failed to parse plugin parameters from JSON");
         }
 
+        for(const auto* name : {"stateVersion",
+                                "referenceChannel",
+                                "focusChannel",
+                                "analysisWindowIndex",
+                                "framesPerSecondIndex",
+                                "phaseAssistModeIndex",
+                                "adaptiveFirModeIndex",
+                                "adaptiveFirTapCountIndex",
+                                "analysisThreshold",
+                                "minimumConfidence",
+                                "adaptiveFirMix",
+                                "adaptiveFirIntensity"}) {
+            if(! object->hasProperty(name))
+                continue;
+            const auto value = object->getProperty(name);
+            const auto number = static_cast<double>(value);
+            if(! (value.isInt() || value.isInt64() || value.isDouble()) || ! std::isfinite(number)
+               || number < std::numeric_limits<int>::min() || number > std::numeric_limits<int>::max()) {
+                return juce::Result::fail("Invalid numeric state property: " + juce::String(name));
+            }
+        }
+        for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
+            const auto property = getChannelPostGainId(channel);
+            if(! object->hasProperty(property))
+                continue;
+            const auto value = object->getProperty(property);
+            if(! (value.isInt() || value.isInt64() || value.isDouble())
+               || ! std::isfinite(static_cast<float>(double(value)))) {
+                return juce::Result::fail("Invalid channel gain");
+            }
+        }
+
+        const auto stateVersion = static_cast<int>(readPropertyOrDefault(object, stateVersionId, 1));
+        if(stateVersion < 1 || stateVersion > currentStateVersion) {
+            return juce::Result::fail("Unsupported state version");
+        }
+        const auto hasProductId = object->hasProperty("productId");
+        const auto pluginName = readPropertyOrDefault(object, "pluginName", JucePlugin_Name).toString();
+        if(hasProductId
+               ? object->getProperty("productId").toString() != product_identity::id
+               : (stateVersion >= 8 || (pluginName != JucePlugin_Name && pluginName != product_identity::legacyName))) {
+            return juce::Result::fail("State belongs to a different plugin");
+        }
+
         state.pluginName = readPropertyOrDefault(object, "pluginName", JucePlugin_Name).toString();
         state.compensationEnabled = static_cast<bool>(readPropertyOrDefault(object, "compensationEnabled", true));
         state.referenceChannel = static_cast<int>(readPropertyOrDefault(object, "referenceChannel", 0));
         state.focusChannel = static_cast<int>(readPropertyOrDefault(object, focusChannelId, 1));
-        const auto stateVersion = static_cast<int>(readPropertyOrDefault(object, stateVersionId, 1));
         const auto storedThreshold =
             static_cast<float>(double(readPropertyOrDefault(object, analysisThresholdId, defaultAnalysisThresholdDb)));
         state.analysisThreshold = stateVersion >= thresholdStoredAsDbSinceStateVersion
@@ -283,10 +330,6 @@ namespace {
     auto applyState(juce::AudioProcessorValueTreeState& parameters, const SerializablePluginState& state)
         -> juce::Result
     {
-        if(state.pluginName != JucePlugin_Name) {
-            return juce::Result::fail("State belongs to a different plugin");
-        }
-
         std::vector<juce::Result> results;
         results.reserve(10 + maximumSerializedChannels);
         results.push_back(
@@ -351,12 +394,17 @@ auto JsonSerializer::deserialize(juce::InputStream& input,
     }
 
     SerializablePluginState parsedState;
-    const auto stateResult = parseSerializableState(parsedResult, parsedState, additionalState);
+    AdditionalState parsedAdditionalState {};
+    const auto stateResult = parseSerializableState(parsedResult, parsedState, parsedAdditionalState);
     if(stateResult.failed()) {
         return stateResult;
     }
 
-    return applyState(parameters, parsedState);
+    const auto result = applyState(parameters, parsedState);
+    if(result.wasOk()) {
+        additionalState = std::move(parsedAdditionalState);
+    }
+    return result;
 }
 
 } // namespace didi_compensator

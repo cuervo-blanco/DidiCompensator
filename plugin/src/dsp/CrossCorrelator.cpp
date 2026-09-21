@@ -48,15 +48,14 @@ void CrossCorrelator::setDelayHistory(core::DelayHistory* history, int newMaxDel
     maxDelayInSamples = std::max(0, newMaxDelayInSamples);
 }
 
-void CrossCorrelator::setAnalysisSize(int newBlockSize, int windowSize, int channelCount)
+void CrossCorrelator::prepare(int maximumWindowSize, int channelCount)
 {
-    blockSize = std::max(1, newBlockSize);
     inputChannelCount = std::max(1, channelCount);
-
-    const auto blockCount = std::max(
-        1, static_cast<int>(core::ceilDiv(static_cast<uint32_t>(windowSize), static_cast<uint32_t>(this->blockSize))));
-    analysisWindowSize = blockCount * this->blockSize;
-    analysisBuffer.initialize(inputChannelCount, this->blockSize, blockCount);
+    preparedChannelCount = inputChannelCount;
+    preparedWindowSize = std::max(1, maximumWindowSize);
+    analysisBuffer.prepare(inputChannelCount, preparedWindowSize);
+    linearAnalysis.setSize(inputChannelCount, preparedWindowSize);
+    correlationCurve.reserve(static_cast<size_t>(2 * preparedWindowSize + 1));
 
     activeChannelsForAnalysis.resize(inputChannelCount);
     committedLagSamples.resize(inputChannelCount);
@@ -74,9 +73,14 @@ void CrossCorrelator::setAnalysisSize(int newBlockSize, int windowSize, int chan
     potentialPolarityInversionByChannel.resize(inputChannelCount);
     trackedLagInitializedByChannel.resize(inputChannelCount);
 
-    fftSize = static_cast<int>(core::nextPowerOfTwo(static_cast<uint32_t>(analysisWindowSize * 2)));
+    fftSize = static_cast<int>(core::nextPowerOfTwo(static_cast<uint32_t>(preparedWindowSize * 2)));
     fftOrder = static_cast<int>(core::log2Ceil(static_cast<uint32_t>(fftSize)));
-    fft = juce::dsp::FFT(fftOrder);
+    fftPlans.clear();
+    fftPlans.resize(static_cast<size_t>(fftOrder + 1));
+    for(int order = 1; order <= fftOrder; ++order) {
+        fftPlans[static_cast<size_t>(order)] = std::make_unique<juce::dsp::FFT>(order);
+    }
+    fft = nullptr;
 
     referenceTimeData.allocate(static_cast<size_t>(fftSize), true);
     targetTimeData.allocate(static_cast<size_t>(fftSize), true);
@@ -91,8 +95,32 @@ void CrossCorrelator::setAnalysisSize(int newBlockSize, int windowSize, int chan
     smoothedCrossPowerByChannel.assign(
         static_cast<size_t>(inputChannelCount),
         std::vector<std::complex<float>>(static_cast<size_t>(fftSize), std::complex<float> {}));
+}
 
-    clear();
+void CrossCorrelator::setAnalysisSize(int newBlockSize, int windowSize, int channelCount)
+{
+    jassert(windowSize > 0 && windowSize <= preparedWindowSize && channelCount > 0
+            && channelCount <= preparedChannelCount);
+    if(windowSize <= 0 || windowSize > preparedWindowSize || channelCount <= 0 || channelCount > preparedChannelCount) {
+        return;
+    }
+    blockSize = std::max(1, newBlockSize);
+    inputChannelCount = channelCount;
+    analysisWindowSize = windowSize;
+    analysisBuffer.setWindowSize(windowSize);
+    fftSize = static_cast<int>(core::nextPowerOfTwo(static_cast<uint32_t>(windowSize * 2)));
+    fftOrder = static_cast<int>(core::log2Ceil(static_cast<uint32_t>(fftSize)));
+    fft = fftPlans[static_cast<size_t>(fftOrder)].get();
+    maxDelayInSamples = std::min(maxDelayInSamples, windowSize - 1);
+    correlationCurve.resize(static_cast<size_t>(2 * maxDelayInSamples + 1));
+    clear(false);
+}
+
+auto CrossCorrelator::getLinearSamples(int channel) noexcept -> const float*
+{
+    auto* samples = linearAnalysis.getWritePointer(channel);
+    analysisBuffer.copyLinearBuffer(channel, samples);
+    return samples;
 }
 
 void CrossCorrelator::setParameters(const std::atomic<float>* newReferenceChannelParameter,
@@ -104,7 +132,7 @@ void CrossCorrelator::setParameters(const std::atomic<float>* newReferenceChanne
     minimumConfidenceParameter = newMinimumConfidenceParameter;
 }
 
-void CrossCorrelator::clear()
+void CrossCorrelator::clear(bool resetDelays)
 {
     analysisBuffer.clear();
     for(int channel = 0; channel < inputChannelCount; ++channel) {
@@ -127,7 +155,7 @@ void CrossCorrelator::clear()
     resetCoherenceState();
     lastReferenceChannel = -1;
 
-    if(delayHistory != nullptr) {
+    if(resetDelays && delayHistory != nullptr) {
         delayHistory->resize(inputChannelCount);
     }
 }
@@ -260,15 +288,15 @@ auto CrossCorrelator::calculateAlignedCorrelation(const float* referenceSamples,
     return juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
 }
 
-auto CrossCorrelator::estimateSubSampleOffset(const std::vector<float>& correlationCurve, int peakIndex) const -> float
+auto CrossCorrelator::estimateSubSampleOffset(const std::vector<float>& curve, int peakIndex) const -> float
 {
-    if(peakIndex <= 0 || peakIndex >= static_cast<int>(correlationCurve.size()) - 1) {
+    if(peakIndex <= 0 || peakIndex >= static_cast<int>(curve.size()) - 1) {
         return 0.0f;
     }
 
-    const auto left = correlationCurve[static_cast<size_t>(peakIndex - 1)];
-    const auto center = correlationCurve[static_cast<size_t>(peakIndex)];
-    const auto right = correlationCurve[static_cast<size_t>(peakIndex + 1)];
+    const auto left = curve[static_cast<size_t>(peakIndex - 1)];
+    const auto center = curve[static_cast<size_t>(peakIndex)];
+    const auto right = curve[static_cast<size_t>(peakIndex + 1)];
 
     const auto denominator = 2.0f * (left - (2.0f * center) + right);
     if(std::abs(denominator) < 1.0e-9f) {
@@ -416,15 +444,12 @@ auto CrossCorrelator::estimateLagFromDominantPhase() const -> CrossCorrelator::L
 
 auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel) -> CrossCorrelator::LagEstimate
 {
-    if(referenceChannel == targetChannel || analysisWindowSize <= 0 || fftSize <= 0) {
+    if(referenceChannel == targetChannel || analysisWindowSize <= 0 || fft == nullptr) {
         return {};
     }
 
-    const auto referenceBuffer = analysisBuffer.copyLinearBuffer(referenceChannel);
-    const auto targetBuffer = analysisBuffer.copyLinearBuffer(targetChannel);
-
-    const auto* referenceSamples = referenceBuffer.getReadPointer(0);
-    const auto* targetSamples = targetBuffer.getReadPointer(0);
+    const auto* referenceSamples = getLinearSamples(referenceChannel);
+    const auto* targetSamples = getLinearSamples(targetChannel);
 
     const auto threshold = getCurrentAnalysisThreshold();
     if(calculateRms(referenceSamples, analysisWindowSize) < threshold
@@ -455,8 +480,8 @@ auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel
         targetTimeData[static_cast<size_t>(sample)] = {targetSamples[sample] * window, 0.0f};
     }
 
-    fft.perform(referenceTimeData.get(), referenceSpectrum.get(), false);
-    fft.perform(targetTimeData.get(), targetSpectrum.get(), false);
+    fft->perform(referenceTimeData.get(), referenceSpectrum.get(), false);
+    fft->perform(targetTimeData.get(), targetSpectrum.get(), false);
 
     double coherenceWeightedSum = 0.0;
     double coherenceWeightTotal = 0.0;
@@ -505,15 +530,12 @@ auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel
     const auto averageCoherence =
         coherenceWeightTotal > 1.0e-9 ? static_cast<float>(coherenceWeightedSum / coherenceWeightTotal) : 0.0f;
 
-    fft.perform(crossSpectrum.get(), correlationSpectrum.get(), true);
-
-    std::vector<float> correlationCurve;
-    correlationCurve.reserve(static_cast<size_t>((2 * maxDelayInSamples) + 1));
+    fft->perform(crossSpectrum.get(), correlationSpectrum.get(), true);
 
     for(int lag = -maxDelayInSamples; lag <= maxDelayInSamples; ++lag) {
         const auto fftIndex = lag >= 0 ? lag : fftSize + lag;
         const auto value = std::abs(correlationSpectrum[static_cast<size_t>(fftIndex)].real());
-        correlationCurve.push_back(value);
+        correlationCurve[static_cast<size_t>(lag + maxDelayInSamples)] = value;
     }
 
     struct CorrelationCandidate {
@@ -708,8 +730,7 @@ void CrossCorrelator::updateDelayHistory()
 
     const auto threshold = getCurrentAnalysisThreshold();
     for(int channel = 0; channel < inputChannelCount; ++channel) {
-        const auto linearBuffer = analysisBuffer.copyLinearBuffer(channel);
-        const auto rms = calculateRms(linearBuffer.getReadPointer(0), analysisWindowSize);
+        const auto rms = calculateRms(getLinearSamples(channel), analysisWindowSize);
         lastRmsByChannel.set(channel, rms);
         lastCoherenceByChannel.set(channel, 0.0f);
         signalDetectedByChannel.set(channel, rms >= threshold);
@@ -755,8 +776,7 @@ void CrossCorrelator::updateDelayHistory()
     belowThresholdHoldBlocksByChannel.set(referenceChannel, 0);
     clearPendingLagState(referenceChannel);
 
-    const auto referenceBuffer = analysisBuffer.copyLinearBuffer(referenceChannel);
-    const auto* referenceSamples = referenceBuffer.getReadPointer(0);
+    const auto* referenceSamples = getLinearSamples(referenceChannel);
     const auto referenceSignalPresent = signalDetectedByChannel.getUnchecked(referenceChannel);
 
     const auto clearMeasuredChannel = [this](int channel) {
@@ -808,9 +828,8 @@ void CrossCorrelator::updateDelayHistory()
             committedLagSamples.set(channel, estimate.lagSamples);
             trackedLagInitializedByChannel.set(channel, true);
 
-            const auto targetBuffer = analysisBuffer.copyLinearBuffer(channel);
             const auto polarityCorrelation = calculateAlignedCorrelation(
-                referenceSamples, targetBuffer.getReadPointer(0), analysisWindowSize, estimate.lagSamples);
+                referenceSamples, getLinearSamples(channel), analysisWindowSize, estimate.lagSamples);
             lastPolarityCorrelationByChannel.set(channel, polarityCorrelation);
             potentialPolarityInversionByChannel.set(channel,
                                                     signalDetectedByChannel.getUnchecked(channel)

@@ -16,18 +16,19 @@ public:
     AnalysisBuffer() = default;
     ~AnalysisBuffer() = default;
 
-    void initialize(int numChannels, int bufferSize, int numBlocks);
+    void prepare(int numChannels, int maximumWindowSamples);
+    void setWindowSize(int windowSamples) noexcept;
     void clear();
     void pushBuffer(juce::AudioBuffer<float>* source);
 
-    [[nodiscard]] auto copyLinearBuffer(int sourceChannel) const -> juce::AudioBuffer<float>;
+    void copyLinearBuffer(int sourceChannel, float* destination) const noexcept;
     [[nodiscard]] auto getNumSamples() const noexcept -> int
     {
-        return dataBuffer.getNumSamples();
+        return windowSize;
     }
     [[nodiscard]] auto isPrimed() const noexcept -> bool
     {
-        return blocksWritten >= numBlocks;
+        return windowSize > 0 && samplesWritten >= windowSize;
     }
 
 #ifdef UNIT_TESTING
@@ -38,8 +39,7 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AnalysisBuffer)
     juce::AudioBuffer<float> dataBuffer;
     int writeIdx {0};
-    int bufferSize {0};
-    int numBlocks {0};
-    int blocksWritten {0};
+    int windowSize {0};
+    int samplesWritten {0};
 };
 } // namespace didi_compensator::core

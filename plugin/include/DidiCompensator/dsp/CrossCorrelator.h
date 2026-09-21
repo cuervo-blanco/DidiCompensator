@@ -44,12 +44,14 @@ public:
     ~CrossCorrelator() = default;
 
     void initialize(double sampleRate);
+    // Allocate buffers and FFT plans before playback; subsequent size changes reuse them.
+    void prepare(int maximumWindowSize, int channelCount);
     void setDelayHistory(core::DelayHistory* history, int maxDelayInSamples);
     void setAnalysisSize(int blockSize, int windowSize, int channelCount);
     void setParameters(const std::atomic<float>* referenceChannelParameter,
                        const std::atomic<float>* analysisThresholdParameter,
                        const std::atomic<float>* minimumConfidenceParameter);
-    void clear();
+    void clear(bool resetDelays = true);
 
     void enableAnalysisForChannel(int channel);
     void disableAnalysisForChannel(int channel);
@@ -86,12 +88,12 @@ private:
                                                    const float* targetSamples,
                                                    int numSamples,
                                                    float lagSamples) const -> float;
-    [[nodiscard]] auto estimateSubSampleOffset(const std::vector<float>& correlationCurve, int peakIndex) const
-        -> float;
+    [[nodiscard]] auto estimateSubSampleOffset(const std::vector<float>& curve, int peakIndex) const -> float;
     [[nodiscard]] auto stabilizeLagEstimate(int targetChannel, const LagEstimate& rawEstimate) -> LagEstimate;
     void clearPendingLagState(int channel);
     void resetCoherenceState();
     void resetTrackingState();
+    auto getLinearSamples(int channel) noexcept -> const float*;
 
     core::DelayHistory* delayHistory {nullptr};
     const std::atomic<float>* referenceChannelParameter {nullptr};
@@ -125,7 +127,12 @@ private:
     juce::Array<bool> potentialPolarityInversionByChannel;
     juce::Array<bool> trackedLagInitializedByChannel;
     core::AnalysisBuffer analysisBuffer;
-    juce::dsp::FFT fft {1};
+    juce::AudioBuffer<float> linearAnalysis;
+    std::vector<std::unique_ptr<juce::dsp::FFT>> fftPlans;
+    juce::dsp::FFT* fft {nullptr};
+    std::vector<float> correlationCurve;
+    int preparedWindowSize {0};
+    int preparedChannelCount {0};
     juce::HeapBlock<juce::dsp::Complex<float>> referenceTimeData, targetTimeData, referenceSpectrum, targetSpectrum,
         crossSpectrum, correlationSpectrum;
     std::vector<std::vector<float>> smoothedReferenceAutoPowerByChannel;

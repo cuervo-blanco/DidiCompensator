@@ -69,6 +69,8 @@ void PhaseAssist::prepare(double newSampleRate, int maximumBlockSize)
 {
     sampleRateHz = newSampleRate > 0.0 ? newSampleRate : 44100.0;
     historyLimitSamples = std::max(256, maximumBlockSize * 4);
+    recentReferenceSamples.reserve(static_cast<size_t>(historyLimitSamples));
+    recentMeasuredSamples.reserve(static_cast<size_t>(historyLimitSamples));
     reset();
 }
 
@@ -125,24 +127,23 @@ auto PhaseAssist::evaluateCandidate(const float* referenceSamples,
         return -1.0f;
     }
 
-    std::vector<float> measuredProcessed(measuredSamples, measuredSamples + numSamples);
+    std::array<AllPassSection, 2> candidateSections;
+    candidateSections[0].setPhaseLag(
+        phaseLagsRad[0], mode == Mode::broad ? broadCenterFrequencyHz : lowCenterFrequencyHz, sampleRateHz);
+    candidateSections[1].setPhaseLag(
+        mode == Mode::cascade ? phaseLagsRad[1] : 0.0f, highCenterFrequencyHz, sampleRateHz);
 
-    auto applySectionChain = [this, mode](std::vector<float>& signal, const std::array<float, 2>& phaseLagRadians) {
-        std::array<AllPassSection, 2> candidateSections;
-        candidateSections[0].setPhaseLag(
-            phaseLagRadians[0], mode == Mode::broad ? broadCenterFrequencyHz : lowCenterFrequencyHz, sampleRateHz);
-        candidateSections[1].setPhaseLag(
-            mode == Mode::cascade ? phaseLagRadians[1] : 0.0f, highCenterFrequencyHz, sampleRateHz);
-
-        for(auto& sample : signal) {
-            sample = candidateSections[0].processSample(sample);
-            sample = candidateSections[1].processSample(sample);
-        }
-    };
-
-    applySectionChain(measuredProcessed, phaseLagsRad);
-
-    return calculateCorrelation(referenceSamples, measuredProcessed.data(), numSamples);
+    double crossSum = 0.0, referencePower = 0.0, measuredPower = 0.0;
+    for(int sample = 0; sample < numSamples; ++sample) {
+        const auto filtered =
+            candidateSections[1].processSample(candidateSections[0].processSample(measuredSamples[sample]));
+        const auto reference = referenceSamples[sample];
+        crossSum += static_cast<double>(reference) * filtered;
+        referencePower += static_cast<double>(reference) * reference;
+        measuredPower += static_cast<double>(filtered) * filtered;
+    }
+    const auto denominator = std::sqrt(referencePower * measuredPower);
+    return denominator <= epsilon ? -1.0f : juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
 }
 
 auto PhaseAssist::findBestConfiguration(const float* referenceSamples,
@@ -232,21 +233,14 @@ void PhaseAssist::processBlock(juce::AudioBuffer<float>& buffer,
     const auto* measuredSamples = buffer.getReadPointer(measuredChannel);
     const auto beforeCorrelation = calculateCorrelation(referenceSamples, measuredSamples, buffer.getNumSamples());
 
-    recentReferenceSamples.insert(
-        recentReferenceSamples.end(), referenceSamples, referenceSamples + buffer.getNumSamples());
-    if(static_cast<int>(recentReferenceSamples.size()) > historyLimitSamples) {
-        recentReferenceSamples.erase(recentReferenceSamples.begin(),
-                                     recentReferenceSamples.begin()
-                                         + (static_cast<int>(recentReferenceSamples.size()) - historyLimitSamples));
-    }
-
-    recentMeasuredSamples.insert(
-        recentMeasuredSamples.end(), measuredSamples, measuredSamples + buffer.getNumSamples());
-    if(static_cast<int>(recentMeasuredSamples.size()) > historyLimitSamples) {
-        recentMeasuredSamples.erase(recentMeasuredSamples.begin(),
-                                    recentMeasuredSamples.begin()
-                                        + (static_cast<int>(recentMeasuredSamples.size()) - historyLimitSamples));
-    }
+    const auto appendHistory = [this](std::vector<float>& history, const float* samples, int count) {
+        const auto kept = std::min(count, historyLimitSamples);
+        const auto removed = std::max(0, static_cast<int>(history.size()) + kept - historyLimitSamples);
+        history.erase(history.begin(), history.begin() + removed);
+        history.insert(history.end(), samples + count - kept, samples + count);
+    };
+    appendHistory(recentReferenceSamples, referenceSamples, buffer.getNumSamples());
+    appendHistory(recentMeasuredSamples, measuredSamples, buffer.getNumSamples());
 
     const auto searchSampleCount =
         static_cast<int>(std::min(recentReferenceSamples.size(), recentMeasuredSamples.size()));

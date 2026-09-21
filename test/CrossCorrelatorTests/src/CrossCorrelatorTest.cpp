@@ -39,6 +39,7 @@ void initializeEstimator(CrossCorrelator& estimator,
                          int analysisWindowSamples = kWindowSize)
 {
     estimator.initialize(kSampleRate);
+    estimator.prepare(analysisWindowSamples, kChannelCount);
     estimator.setDelayHistory(&delayHistory, maximumDelaySamples);
     estimator.setAnalysisSize(kBufferSize, analysisWindowSamples, kChannelCount);
     estimator.setParameters(&referenceChannel, &threshold, &minimumConfidence);

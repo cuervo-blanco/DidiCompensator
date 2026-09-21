@@ -1,0 +1,11 @@
+if(APPLE)
+    add_library(ReliabilityHeapMonitor SHARED src/HeapActivity.cpp)
+else()
+    add_library(ReliabilityHeapMonitor STATIC src/HeapActivity.cpp)
+endif()
+add_executable(ReliabilityTests src/ReliabilityTest.cpp)
+target_link_libraries(ReliabilityTests PRIVATE AudioPlugin doctest::doctest_with_main ReliabilityHeapMonitor)
+target_include_directories(ReliabilityTests PRIVATE ${JUCE_SOURCE_DIR}/modules)
+target_compile_definitions(ReliabilityTests PRIVATE
+    RELIABILITY_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+add_test(NAME ReliabilityTests COMMAND ReliabilityTests)

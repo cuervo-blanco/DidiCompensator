@@ -1,0 +1,22 @@
+{
+  "stateVersion": 7,
+  "pluginName": "DidiCompensate",
+  "compensationEnabled": true,
+  "referenceChannel": 1,
+  "analysisThreshold": -48.0,
+  "minimumConfidence": 0.65,
+  "analysisWindowIndex": 1,
+  "framesPerSecondIndex": 2,
+  "invertChannel1Polarity": true,
+  "channel1PostGainDb": -6.0,
+  "channel2PostGainDb": 3.0,
+  "phaseAssistModeIndex": 2,
+  "adaptiveFirModeIndex": 2,
+  "adaptiveFirTapCountIndex": 3,
+  "adaptiveFirMix": 0.4,
+  "adaptiveFirIntensity": 0.6,
+  "channelName1": "Boom",
+  "channelName2": "Lav",
+  "channelAlignmentEnabled2": false,
+  "appearanceMode": "light"
+}

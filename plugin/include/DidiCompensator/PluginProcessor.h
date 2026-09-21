@@ -152,6 +152,7 @@ private:
     [[nodiscard]] auto
         stepAppliedDelayTowardTarget(float currentDelay, float targetDelay, int blockLength) const noexcept -> float;
     void configureAnalysisPipeline(double sampleRate, int samplesPerBlock, int channelCount, bool forceRebuild);
+    void processAudioBlock(juce::AudioBuffer<float>& buffer);
     [[nodiscard]] auto getSelectedAnalysisWindowSamples() const noexcept -> int;
     [[nodiscard]] auto getSelectedReferenceChannel() const noexcept -> int;
     [[nodiscard]] auto getSelectedFocusChannel(int referenceChannel) const noexcept -> int;

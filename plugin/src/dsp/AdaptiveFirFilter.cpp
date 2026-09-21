@@ -48,6 +48,10 @@ namespace {
 void AdaptiveFirFilter::prepare(double newSampleRate, int newMaximumBlockSize)
 {
     sampleRate = newSampleRate > 0.0 ? newSampleRate : 44100.0;
+    inputHistory.reserve(maximumTapCount - 1);
+    learnedCoefficients.reserve(maximumTapCount);
+    appliedCoefficients.reserve(maximumTapCount);
+    extendedInput.reserve(static_cast<size_t>(std::max(1, newMaximumBlockSize) + maximumTapCount - 1));
     ensureCapacity(newMaximumBlockSize);
     reset();
 }
@@ -91,7 +95,12 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
         return;
     }
 
-    ensureCapacity(numSamples);
+    // Processor splits oversized host callbacks into prepared-size views.
+    if(numSamples > maximumBlockSize) {
+        gateOpen = false;
+        learning = false;
+        return;
+    }
 
     if(referenceChannel < 0 || targetChannel < 0 || referenceChannel >= buffer.getNumChannels()
        || targetChannel >= buffer.getNumChannels() || referenceChannel == targetChannel) {

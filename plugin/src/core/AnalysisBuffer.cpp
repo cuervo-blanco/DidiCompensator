@@ -4,70 +4,63 @@
 
 namespace didi_compensator::core {
 
-void AnalysisBuffer::initialize(int numChannels, int newBufferSize, int newNumBlocks)
+void AnalysisBuffer::prepare(int numChannels, int maximumWindowSamples)
 {
-    const auto newNumSamples = newBufferSize * newNumBlocks;
-    dataBuffer.setSize(numChannels, newNumSamples);
-    dataBuffer.clear();
-    bufferSize = newBufferSize;
-    numBlocks = newNumBlocks;
-    writeIdx = 0;
-    blocksWritten = 0;
+    dataBuffer.setSize(numChannels, maximumWindowSamples);
+    setWindowSize(maximumWindowSamples);
+}
+
+void AnalysisBuffer::setWindowSize(int windowSamples) noexcept
+{
+    jassert(windowSamples > 0 && windowSamples <= dataBuffer.getNumSamples());
+    windowSize = juce::jlimit(0, dataBuffer.getNumSamples(), windowSamples);
+    clear();
 }
 
 void AnalysisBuffer::clear()
 {
     dataBuffer.clear();
     writeIdx = 0;
-    blocksWritten = 0;
+    samplesWritten = 0;
 }
 
 void AnalysisBuffer::pushBuffer(juce::AudioBuffer<float>* source)
 {
     jassert(source != nullptr);
 
-    if(source == nullptr || bufferSize <= 0 || numBlocks <= 0) {
+    if(source == nullptr || windowSize <= 0) {
         return;
     }
 
-    const auto samplesToCopy = std::min(bufferSize, source->getNumSamples());
-    const auto destinationStartSample = writeIdx * bufferSize;
-
-    for(int destChannel = 0; destChannel < source->getNumChannels(); ++destChannel) {
-        const auto* channelData = source->getReadPointer(destChannel);
-
-        dataBuffer.copyFrom(destChannel, destinationStartSample, channelData, samplesToCopy);
-        if(samplesToCopy < bufferSize) {
-            dataBuffer.clear(destChannel, destinationStartSample + samplesToCopy, bufferSize - samplesToCopy);
+    // Store samples, not host blocks: short callbacks must not introduce silence.
+    auto sourceOffset = std::max(0, source->getNumSamples() - windowSize);
+    while(sourceOffset < source->getNumSamples()) {
+        const auto count = std::min(windowSize - writeIdx, source->getNumSamples() - sourceOffset);
+        for(int channel = 0; channel < dataBuffer.getNumChannels(); ++channel) {
+            if(channel < source->getNumChannels()) {
+                dataBuffer.copyFrom(channel, writeIdx, *source, channel, sourceOffset, count);
+            } else {
+                dataBuffer.clear(channel, writeIdx, count);
+            }
         }
+        writeIdx = (writeIdx + count) % windowSize;
+        samplesWritten = std::min(windowSize, samplesWritten + count);
+        sourceOffset += count;
     }
-
-    for(int destChannel = source->getNumChannels(); destChannel < dataBuffer.getNumChannels(); ++destChannel) {
-        dataBuffer.clear(destChannel, destinationStartSample, bufferSize);
-    }
-
-    writeIdx = (writeIdx + 1) % numBlocks;
-    blocksWritten = std::min(blocksWritten + 1, numBlocks);
 }
 
-auto AnalysisBuffer::copyLinearBuffer(int sourceChannel) const -> juce::AudioBuffer<float>
+void AnalysisBuffer::copyLinearBuffer(int sourceChannel, float* destination) const noexcept
 {
-    juce::AudioBuffer<float> linearBuffer;
-    linearBuffer.setSize(1, dataBuffer.getNumSamples());
-    linearBuffer.clear();
-
-    if(bufferSize <= 0 || numBlocks <= 0) {
-        return linearBuffer;
+    if(destination == nullptr || windowSize <= 0) {
+        return;
     }
-
-    for(int block = 0; block < numBlocks; ++block) {
-        const auto sourceBlock = (writeIdx + block) % numBlocks;
-        const auto sourceStartSample = sourceBlock * bufferSize;
-        const auto destinationStartSample = block * bufferSize;
-
-        linearBuffer.copyFrom(0, destinationStartSample, dataBuffer, sourceChannel, sourceStartSample, bufferSize);
+    if(sourceChannel < 0 || sourceChannel >= dataBuffer.getNumChannels()) {
+        std::fill_n(destination, windowSize, 0.0f);
+        return;
     }
-
-    return linearBuffer;
+    const auto* samples = dataBuffer.getReadPointer(sourceChannel);
+    const auto tailSize = windowSize - writeIdx;
+    std::copy_n(samples + writeIdx, tailSize, destination);
+    std::copy_n(samples, writeIdx, destination + tailSize);
 }
 } // namespace didi_compensator::core
