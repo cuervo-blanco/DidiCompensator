@@ -82,7 +82,7 @@ TEST_CASE("FIR readiness uses elapsed audio time and freezes on an unsafe gate")
         }
 }
 
-TEST_CASE("silence releases delay targets after the window plus a time-based hold")
+TEST_CASE("silence withdraws the lock indication without retiming the audio")
 {
     for(double rate : {44100.0, 48000.0, 96000.0})
         for(int size : {64, 128, 512}) {
@@ -99,15 +99,15 @@ TEST_CASE("silence releases delay targets after the window plus a time-based hol
                 engine.process(block, settings);
             }
             REQUIRE(engine.telemetry().channels[0].targetDelaySamples > 6.0f);
-            int silentSamples = 0;
-            do {
+            const auto delay = engine.telemetry().channels[0].targetDelaySamples;
+            for(int silentSamples = 0; silentSamples < rate; silentSamples += size) {
                 block.clear();
                 engine.process(block, settings);
-                silentSamples += size;
-            } while(engine.telemetry().channels[0].targetDelaySamples > 0.1f && silentSamples < rate);
-            const auto expected = 512.0 + rate * 16.0 * 128.0 / 48000.0;
-            CHECK(std::abs(silentSamples - expected)
-                  <= std::max(2 * size, 2 * juce::roundToInt(rate * 128.0 / 48000.0)));
+            }
+            CHECK(std::abs(engine.telemetry().channels[0].targetDelaySamples - delay) < 0.01f);
+            CHECK_FALSE(engine.telemetry().channels[1].signalPresent);
+            CHECK_FALSE(engine.telemetry().channels[1].estimateAccepted);
+            CHECK(engine.telemetry().channels[1].confidence == doctest::Approx(0.0f));
         }
 }
 

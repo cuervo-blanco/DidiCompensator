@@ -17,7 +17,6 @@ namespace {
     constexpr float trackingBlendAmount = 0.35f;
     constexpr float immediateJumpThresholdSamples = 6.0f;
     constexpr float pendingLagToleranceSamples = 10.0f;
-    constexpr int releaseAfterLowSignalBlocks = 16;
 
     auto spectralMagnitude(const std::complex<float>& value) noexcept -> float
     {
@@ -73,12 +72,12 @@ void CrossCorrelator::prepare(int maximumWindowSize, int channelCount)
     pendingRepeatCountByChannel.resize(inputChannelCount);
     pendingDurationByChannel.resize(inputChannelCount);
     samplesSinceEstimateByChannel.resize(inputChannelCount);
-    belowThresholdHoldBlocksByChannel.resize(inputChannelCount);
     signalDetectedByChannel.resize(inputChannelCount);
     acceptedEstimateByChannel.resize(inputChannelCount);
     heldEstimateByChannel.resize(inputChannelCount);
     potentialPolarityInversionByChannel.resize(inputChannelCount);
     trackedLagInitializedByChannel.resize(inputChannelCount);
+    reacquiringByChannel.resize(inputChannelCount);
 
     fftSize = static_cast<int>(core::nextPowerOfTwo(static_cast<uint32_t>(preparedWindowSize * 2)));
     fftOrder = static_cast<int>(core::log2Ceil(static_cast<uint32_t>(fftSize)));
@@ -162,12 +161,12 @@ void CrossCorrelator::clear()
         pendingRepeatCountByChannel.set(channel, 0);
         pendingDurationByChannel.set(channel, 0.0);
         samplesSinceEstimateByChannel.set(channel, 0);
-        belowThresholdHoldBlocksByChannel.set(channel, 0);
         signalDetectedByChannel.set(channel, false);
         acceptedEstimateByChannel.set(channel, false);
         heldEstimateByChannel.set(channel, false);
         potentialPolarityInversionByChannel.set(channel, false);
         trackedLagInitializedByChannel.set(channel, false);
+        reacquiringByChannel.set(channel, false);
     }
     resetCoherenceState();
     lastReferenceChannel = -1;
@@ -273,7 +272,7 @@ auto CrossCorrelator::sampleFromLinearBuffer(const float* samples, int numSample
 auto CrossCorrelator::calculateAlignedCorrelation(const float* referenceSamples,
                                                   const float* targetSamples,
                                                   int numSamples,
-                                                  float lagSamples) const -> float
+                                                  float lagSamples) const -> double
 {
     if(referenceSamples == nullptr || targetSamples == nullptr || numSamples <= 1) {
         return 0.0f;
@@ -284,14 +283,15 @@ auto CrossCorrelator::calculateAlignedCorrelation(const float* referenceSamples,
     double targetPower = 0.0;
     int overlapCount = 0;
 
-    for(int sample = 0; sample < numSamples; ++sample) {
-        const auto targetIndex = static_cast<double>(sample) + static_cast<double>(lagSamples);
-        if(targetIndex < 0.0 || targetIndex > static_cast<double>(numSamples - 1)) {
-            continue;
-        }
-
-        const auto referenceValue = referenceSamples[sample];
-        const auto targetValue = sampleFromLinearBuffer(targetSamples, numSamples, targetIndex);
+    // Match the output stage: delay the earlier waveform, rather than advance
+    // (and interpolate a second time) the already delayed waveform.
+    const auto delay = std::abs(static_cast<double>(lagSamples));
+    for(int sample = static_cast<int>(std::ceil(delay)); sample < numSamples; ++sample) {
+        const auto referenceValue = lagSamples >= 0
+                                        ? sampleFromLinearBuffer(referenceSamples, numSamples, sample - delay)
+                                        : referenceSamples[sample];
+        const auto targetValue =
+            lagSamples < 0 ? sampleFromLinearBuffer(targetSamples, numSamples, sample - delay) : targetSamples[sample];
         crossSum += static_cast<double>(referenceValue) * static_cast<double>(targetValue);
         referencePower += static_cast<double>(referenceValue) * static_cast<double>(referenceValue);
         targetPower += static_cast<double>(targetValue) * static_cast<double>(targetValue);
@@ -303,7 +303,40 @@ auto CrossCorrelator::calculateAlignedCorrelation(const float* referenceSamples,
         return 0.0f;
     }
 
-    return juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
+    return juce::jlimit(-1.0, 1.0, crossSum / denominator);
+}
+
+auto CrossCorrelator::refineMatchingDelay(const float* reference, const float* target, float lag) const -> float
+{
+    const auto* early = lag >= 0 ? reference : target;
+    const auto* late = lag >= 0 ? target : reference;
+    const auto whole = static_cast<int>(std::floor(std::abs(lag)));
+    double aa = 0, ab = 0, bb = 0, ay = 0, by = 0, yy = 0;
+    for(int n = whole + 1; n < analysisWindowSize; ++n) {
+        const double a = early[n - whole], b = early[n - whole - 1], y = late[n];
+        aa += a * a;
+        ab += a * b;
+        bb += b * b;
+        ay += a * y;
+        by += b * y;
+        yy += y * y;
+    }
+    const auto determinant = aa * bb - ab * ab;
+    if(yy <= spectrumEpsilon || determinant <= 1e-8 * aa * bb)
+        return lag;
+
+    // Fit y = gain * ((1-f) * a + f * b). Only a near-exact two-tap
+    // match may override PHAT; do not fit coloration or silence as new timing.
+    const auto aWeight = (ay * bb - by * ab) / determinant;
+    const auto bWeight = (by * aa - ay * ab) / determinant;
+    const auto gain = aWeight + bWeight;
+    if(std::abs(gain) < 1e-9)
+        return lag;
+    const auto fraction = bWeight / gain;
+    const auto residual = yy - aWeight * ay - bWeight * by;
+    if(! std::isfinite(fraction) || fraction < 0 || fraction > 1 || residual > yy * 1e-8)
+        return lag;
+    return std::copysign(std::min(static_cast<float>(maxDelayInSamples), static_cast<float>(whole + fraction)), lag);
 }
 
 auto CrossCorrelator::estimateSubSampleOffset(const std::vector<float>& curve, int peakIndex) const -> float
@@ -343,6 +376,7 @@ void CrossCorrelator::resetTrackingState()
 {
     for(int channel = 0; channel < inputChannelCount; ++channel) {
         trackedLagInitializedByChannel.set(channel, false);
+        reacquiringByChannel.set(channel, false);
         acceptedEstimateByChannel.set(channel, false);
         heldEstimateByChannel.set(channel, false);
         lastConfidenceByChannel.set(channel, 0.0f);
@@ -350,7 +384,6 @@ void CrossCorrelator::resetTrackingState()
         lastPolarityCorrelationByChannel.set(channel, 0.0f);
         potentialPolarityInversionByChannel.set(channel, false);
         committedLagSamples.set(channel, 0.0f);
-        belowThresholdHoldBlocksByChannel.set(channel, 0);
         clearPendingLagState(channel);
     }
 }
@@ -385,7 +418,7 @@ auto CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate&
     const auto previousConfidence = lastConfidenceByChannel.getUnchecked(targetChannel);
     const auto previousCoherence = lastCoherenceByChannel.getUnchecked(targetChannel);
 
-    if(! rawEstimate.valid) {
+    const auto holdPrevious = [&]() -> LagEstimate {
         return {.lagSamples = previousLag,
                 .confidence = std::min(0.99f,
                                        std::max(getCurrentMinimumConfidence(),
@@ -398,9 +431,43 @@ auto CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate&
                     rawEstimate.coherence),
                 .valid = true,
                 .held = true};
+    };
+    if(! rawEstimate.valid)
+        return holdPrevious();
+
+    if(std::abs(rawEstimate.lagSamples - previousLag) < 1.0e-6f) {
+        clearPendingLagState(targetChannel);
+        return rawEstimate;
     }
 
+    // Windowed PHAT peaks can move on consonants even when the overlapping
+    // waveforms still match. Evidence for a new delay must beat a strong old fit.
+    const auto* reference = getLinearSamples(clampReferenceChannel());
+    const auto* target = getLinearSamples(targetChannel);
+    const auto previousMatch =
+        std::abs(calculateAlignedCorrelation(reference, target, analysisWindowSize, previousLag));
+    const auto proposedMatch =
+        std::abs(calculateAlignedCorrelation(reference, target, analysisWindowSize, rawEstimate.lagSamples));
     const auto jumpMagnitude = std::abs(rawEstimate.lagSamples - previousLag);
+    // Peak contrast alone is not proof of common audio. Repeating an unrelated
+    // peak must not eventually pass the large-jump confirmation counter.
+    if(jumpMagnitude > immediateJumpThresholdSamples && proposedMatch < 0.5) {
+        clearPendingLagState(targetChannel);
+        return holdPrevious();
+    }
+    if(previousMatch > 0.95 && proposedMatch + 1.0e-12 < previousMatch) {
+        clearPendingLagState(targetChannel);
+        // This is a fresh validation of the old timing, not an uncertain hold.
+        return {previousLag, rawEstimate.confidence, rawEstimate.coherence, true, false};
+    }
+
+    // After a gap, discard the old local-search bias, not the audio's delay.
+    // A convincing new match can then reacquire without a zero-delay excursion.
+    if(reacquiringByChannel.getUnchecked(targetChannel) && proposedMatch > 0.9) {
+        clearPendingLagState(targetChannel);
+        return rawEstimate;
+    }
+
     if(jumpMagnitude <= immediateJumpThresholdSamples) {
         clearPendingLagState(targetChannel);
         return rawEstimate;
@@ -421,18 +488,7 @@ auto CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate&
     pendingDurationByChannel.set(targetChannel, duration);
 
     if(duration + 1.0e-9 < getRequiredJumpConfirmations(jumpMagnitude) * (128.0 / 48000.0)) {
-        return {.lagSamples = previousLag,
-                .confidence = std::min(0.99f,
-                                       std::max(getCurrentMinimumConfidence(),
-                                                previousConfidence
-                                                    * static_cast<float>(std::pow(
-                                                        holdConfidenceDecay, analysisStepSeconds * 48000.0 / 128.0)))),
-                .coherence = std::max(
-                    previousCoherence
-                        * static_cast<float>(std::pow(holdConfidenceDecay, analysisStepSeconds * 48000.0 / 128.0)),
-                    rawEstimate.coherence),
-                .valid = true,
-                .held = true};
+        return holdPrevious();
     }
 
     clearPendingLagState(targetChannel);
@@ -646,7 +702,8 @@ auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel
     auto selectedCandidate = evaluateCandidate(0, static_cast<int>(correlationCurve.size()) - 1);
 
     if(robustModeEnabled && targetChannel >= 0 && targetChannel < inputChannelCount
-       && trackedLagInitializedByChannel.getUnchecked(targetChannel)) {
+       && trackedLagInitializedByChannel.getUnchecked(targetChannel)
+       && ! reacquiringByChannel.getUnchecked(targetChannel)) {
         const auto previousLag = committedLagSamples.getUnchecked(targetChannel);
         const auto previousConfidence = lastConfidenceByChannel.getUnchecked(targetChannel);
         const auto trackingRadius = juce::jlimit(16, 48, std::max(16, maxDelayInSamples / 64));
@@ -700,6 +757,19 @@ auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel
                                                         static_cast<float>(maxDelayInSamples),
                                                         selectedCandidate.lagSamples);
         }
+    }
+
+    // Do not modulate an exact integer match with a biased fractional PHAT peak.
+    // A genuinely fractional or coloured path keeps its fractional estimate.
+    if(selectedCandidate.valid) {
+        const auto integerLag = static_cast<float>(maxDelayInSamples - selectedCandidate.curveIndex);
+        const auto integerMatch =
+            std::abs(calculateAlignedCorrelation(referenceSamples, targetSamples, analysisWindowSize, integerLag));
+        if(integerMatch >= 1.0 - 1.0e-12)
+            selectedCandidate.lagSamples = integerLag;
+        else
+            selectedCandidate.lagSamples =
+                refineMatchingDelay(referenceSamples, targetSamples, selectedCandidate.lagSamples);
     }
 
     const auto tonalEstimateBase = estimateLagFromDominantPhase();
@@ -835,7 +905,7 @@ auto CrossCorrelator::analyze() -> bool
             lastPolarityCorrelationByChannel.set(channel, 0.0f);
             potentialPolarityInversionByChannel.set(channel, false);
             trackedLagInitializedByChannel.set(channel, false);
-            belowThresholdHoldBlocksByChannel.set(channel, 0);
+            reacquiringByChannel.set(channel, false);
             clearPendingLagState(channel);
         }
         return true;
@@ -855,7 +925,7 @@ auto CrossCorrelator::analyze() -> bool
     lastPolarityCorrelationByChannel.set(referenceChannel, 1.0f);
     potentialPolarityInversionByChannel.set(referenceChannel, false);
     trackedLagInitializedByChannel.set(referenceChannel, false);
-    belowThresholdHoldBlocksByChannel.set(referenceChannel, 0);
+    reacquiringByChannel.set(referenceChannel, false);
     clearPendingLagState(referenceChannel);
 
     const auto* referenceSamples = getLinearSamples(referenceChannel);
@@ -870,7 +940,7 @@ auto CrossCorrelator::analyze() -> bool
         lastPolarityCorrelationByChannel.set(channel, 0.0f);
         potentialPolarityInversionByChannel.set(channel, false);
         trackedLagInitializedByChannel.set(channel, false);
-        belowThresholdHoldBlocksByChannel.set(channel, 0);
+        reacquiringByChannel.set(channel, false);
         clearPendingLagState(channel);
     };
 
@@ -885,24 +955,18 @@ auto CrossCorrelator::analyze() -> bool
         }
 
         if(! referenceSignalPresent || ! signalDetectedByChannel.getUnchecked(channel)) {
-            const auto heldBlocks = belowThresholdHoldBlocksByChannel.getUnchecked(channel) + elapsedSamples;
-            belowThresholdHoldBlocksByChannel.set(channel, heldBlocks);
-
-            if(heldBlocks >= juce::roundToInt(sampleRate * releaseAfterLowSignalBlocks * (128.0 / 48000.0))) {
-                clearMeasuredChannel(channel);
-            } else {
-                acceptedEstimateByChannel.set(channel, false);
-                heldEstimateByChannel.set(channel, false);
-                lastConfidenceByChannel.set(channel, 0.0f);
-                lastCoherenceByChannel.set(channel, 0.0f);
-                lastPolarityCorrelationByChannel.set(channel, 0.0f);
-                potentialPolarityInversionByChannel.set(channel, false);
-                clearPendingLagState(channel);
-            }
+            // Silence is not evidence that the microphones have moved to zero
+            // separation. Keep timing, but withdraw all fresh-lock indicators.
+            reacquiringByChannel.set(channel, true);
+            acceptedEstimateByChannel.set(channel, false);
+            heldEstimateByChannel.set(channel, false);
+            lastConfidenceByChannel.set(channel, 0.0f);
+            lastCoherenceByChannel.set(channel, 0.0f);
+            lastPolarityCorrelationByChannel.set(channel, 0.0f);
+            potentialPolarityInversionByChannel.set(channel, false);
+            clearPendingLagState(channel);
             continue;
         }
-
-        belowThresholdHoldBlocksByChannel.set(channel, 0);
     }
 
     for(int visited = 0; visited < inputChannelCount && remainingEstimates > 0; ++visited) {
@@ -925,10 +989,12 @@ auto CrossCorrelator::analyze() -> bool
         if(estimate.valid) {
             committedLagSamples.set(channel, estimate.lagSamples);
             trackedLagInitializedByChannel.set(channel, true);
+            if(! estimate.held)
+                reacquiringByChannel.set(channel, false);
 
             const auto polarityCorrelation = calculateAlignedCorrelation(
                 referenceSamples, getLinearSamples(channel), analysisWindowSize, estimate.lagSamples);
-            lastPolarityCorrelationByChannel.set(channel, polarityCorrelation);
+            lastPolarityCorrelationByChannel.set(channel, static_cast<float>(polarityCorrelation));
             potentialPolarityInversionByChannel.set(channel,
                                                     signalDetectedByChannel.getUnchecked(channel)
                                                         && polarityCorrelation <= polarityInversionThreshold);

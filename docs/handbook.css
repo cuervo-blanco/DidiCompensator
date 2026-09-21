@@ -1,0 +1,31 @@
+/* Keep narrative pages readable without constraining the source browser. */
+.contents > .textblock {
+  max-width: 100ch;
+  margin-inline: auto;
+  line-height: 1.65;
+}
+
+.textblock h1 {
+  margin-top: 2.2em;
+}
+
+.textblock h2 {
+  margin-top: 1.6em;
+}
+
+.textblock table.markdownTable {
+  width: 100%;
+  margin-block: 1.2em;
+}
+
+.textblock table.markdownTable th,
+.textblock table.markdownTable td {
+  padding: 0.5em 0.65em;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.textblock div.fragment {
+  padding: 0.65em;
+  margin-block: 1.2em;
+}

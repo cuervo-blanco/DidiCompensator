@@ -240,3 +240,28 @@ TEST_CASE("held lag reports real coherence instead of manufacturing a perfect me
     CHECK(held.coherence > 0.3f);
     CHECK(held.coherence <= 0.4f);
 }
+
+TEST_CASE("a repeated strong peak without a waveform match cannot erase known timing")
+{
+    CrossCorrelator estimator;
+    estimator.prepare(1024, 2);
+    estimator.setAnalysisSize(128, 1024, 2);
+    estimator.setConfiguration(0, -80, 0);
+    juce::AudioBuffer<float> audio(2, 1024);
+    juce::Random random(917);
+    for(int ch = 0; ch < 2; ++ch)
+        for(int n = 0; n < 1024; ++n)
+            audio.setSample(ch, n, random.nextFloat() - 0.5f);
+    estimator.pushBuffer(&audio);
+    estimator.committedLagSamples.set(1, 120);
+    estimator.lastConfidenceByChannel.set(1, 0.6f);
+    estimator.trackedLagInitializedByChannel.set(1, true);
+    estimator.analysisStepSeconds = 128.0 / 48000.0;
+    const CrossCorrelator::LagEstimate misleading {0.0f, 0.65f, 0.5f, true, false};
+    for(int attempt = 0; attempt < 20; ++attempt) {
+        const auto result = estimator.stabilizeLagEstimate(1, misleading);
+        CHECK(result.lagSamples == doctest::Approx(120));
+        CHECK(result.held);
+        CHECK(estimator.pendingRepeatCountByChannel[1] == 0);
+    }
+}

@@ -1,4 +1,5 @@
 #include "DidiCompensator/processing/TelemetryCollector.h"
+#include "DidiCompensator/processing/LookaheadBuffer.h"
 #include <limits>
 namespace didi_compensator::processing {
 namespace {
@@ -177,6 +178,7 @@ void TelemetryCollector::finish(const Settings& blockSettings,
     uiState.referenceChannel = referenceChannel;
     uiState.analysisWindowSamples = analysisWindowSize;
     uiState.maxDelaySamples = maxDelaySamples;
+    uiState.lookaheadSamples = lookaheadSamples(blockSettings.lookaheadIndex, sampleRate);
     uiState.compensationEnabled = compensationEnabled;
     uiState.phaseAssistModeIndex = blockSettings.phaseAssistMode;
     const auto adaptiveFirModeIndex = blockSettings.adaptiveFirMode;

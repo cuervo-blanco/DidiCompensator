@@ -26,6 +26,7 @@ private:
     std::unique_ptr<ComboBoxAttachment> phaseAssistAttachment;
     std::unique_ptr<ComboBoxAttachment> adaptiveFirModeAttachment;
     std::unique_ptr<ComboBoxAttachment> analysisWindowAttachment;
+    std::unique_ptr<ComboBoxAttachment> lookaheadAttachment;
     std::unique_ptr<ComboBoxAttachment> adaptiveFirTapsAttachment;
     std::unique_ptr<ComboBoxAttachment> framesPerSecondAttachment;
     std::unique_ptr<SliderAttachment> analysisThresholdAttachment;

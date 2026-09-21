@@ -2281,7 +2281,7 @@ TEST_CASE("short speech gaps keep the last good delay and reacquire when dialogu
     CHECK(delayAfterGap == doctest::Approx(52.0f).epsilon(0.15f));
 }
 
-TEST_CASE("different dominant speakers with light bleed can lock to shared bleed without producing a strong match")
+TEST_CASE("different dominant speakers retain stable bleed timing without becoming a strong match")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
     didi_compensator::testing::ProcessorAccess bypassPlugin;
@@ -2347,10 +2347,13 @@ TEST_CASE("different dominant speakers with light bleed can lock to shared bleed
     CAPTURE(compensatedMetrics.maxAppliedDelayStepSamples);
 
     CHECK(compensatedMetrics.averagePostCorrelation < 0.30f);
-    CHECK(compensatedMetrics.averagePostCorrelation < bypassMetrics.averagePostCorrelation + 0.02f);
-    CHECK(compensatedMetrics.averageGainMatchedDifference > bypassMetrics.averageGainMatchedDifference * 0.80f);
+    // Do not require the old limitation to remain equally bad. Improvement is
+    // welcome, but the different speakers must not trigger unrelated retiming.
+    CHECK(compensatedMetrics.averagePostCorrelation >= bypassMetrics.averagePostCorrelation - 0.02f);
+    CHECK(compensatedMetrics.averageGainMatchedDifference <= bypassMetrics.averageGainMatchedDifference * 1.05f);
+    CHECK(compensatedMetrics.averageAddedDelaySamples == doctest::Approx(56.0f).epsilon(0.1f));
     CHECK(compensatedMetrics.averageResidualSkewSamples < 1.0f);
-    CHECK(compensatedMetrics.maxAppliedDelayStepSamples <= 43.0f);
+    CHECK(compensatedMetrics.maxAppliedDelayStepSamples < 1.0f);
 }
 
 TEST_CASE("shared boom with alternating speakers still supports separate lav alignment")

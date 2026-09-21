@@ -89,7 +89,7 @@ auto EditorTelemetryPresenter::build(const AudioPluginAudioProcessor& processor,
     const auto analysisPrimed = state.analysisPrimed;
     const auto compensationEnabled = state.compensationEnabled;
     const auto alignmentError = state.alignmentErrorSamples;
-    const auto maximumAppliedDelay = state.maximumAppliedDelaySamples;
+    const auto maximumAppliedDelay = state.maximumAppliedDelaySamples + static_cast<float>(state.lookaheadSamples);
     const auto minimumConfidence = state.minimumConfidence;
     const auto maxDelaySamples = state.maxDelaySamples;
     const auto postCorrelation = state.postCorrelation;

@@ -186,6 +186,7 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
       analysisThresholdParameter(parameterState.getRawParameterValue("analysisThreshold")),
       minimumConfidenceParameter(parameterState.getRawParameterValue("minimumConfidence")),
       analysisWindowParameter(parameterState.getRawParameterValue("analysisWindowSize")),
+      lookaheadParameter(parameterState.getRawParameterValue("lookahead")),
       framesPerSecondParameter(parameterState.getRawParameterValue("framesPerSecond")),
       phaseAssistModeParameter(parameterState.getRawParameterValue("phaseAssistMode")),
       adaptiveFirEnabledParameter(parameterState.getRawParameterValue("adaptiveFirEnabled")),
@@ -205,9 +206,13 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
         channelPostGainParameters[static_cast<size_t>(channel)] =
             parameterState.getRawParameterValue(getChannelPostGainParameterId(channel));
     }
+    startTimerHz(20);
 }
 
-AudioPluginAudioProcessor::~AudioPluginAudioProcessor() {}
+AudioPluginAudioProcessor::~AudioPluginAudioProcessor()
+{
+    stopTimer();
+}
 
 auto AudioPluginAudioProcessor::getName() const -> const juce::String
 {
@@ -245,7 +250,8 @@ auto AudioPluginAudioProcessor::getTailLengthSeconds() const -> double
 {
     UiState state;
     (void) publishedTelemetry.tryRead(state);
-    return 0.2 + (2048.0 + dsp::AdaptiveFirFilter::maximumTapCount) / std::max(8000.0f, state.sampleRateHz);
+    return 0.2 + processing::lookaheadMilliseconds.back() / 1000.0
+           + (2048.0 + dsp::AdaptiveFirFilter::maximumTapCount) / std::max(8000.0f, state.sampleRateHz);
 }
 
 auto AudioPluginAudioProcessor::getNumPrograms() -> int
@@ -279,6 +285,7 @@ void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     captureSettings();
     engine.prepare(sampleRate, samplesPerBlock, getTotalNumInputChannels(), blockSettings);
     publishRuntime();
+    setLatencySamples(latencyToReport.load());
 }
 
 void AudioPluginAudioProcessor::releaseResources()
@@ -325,8 +332,30 @@ void AudioPluginAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
 }
 void AudioPluginAudioProcessor::publishRuntime() noexcept
 {
+    latencyToReport.store(engine.telemetry().lookaheadSamples, std::memory_order_relaxed);
     publishedTelemetry.publish(engine.telemetry());
     calibrationResults.publish(engine.calibration());
+}
+
+void AudioPluginAudioProcessor::timerCallback()
+{
+    // Host notification can allocate or call into the wrapper. Never send it
+    // from processBlock, including when a host changes a parameter there.
+    const auto latency = latencyToReport.load(std::memory_order_relaxed);
+    if(latency != getLatencySamples())
+        setLatencySamples(latency);
+}
+
+void AudioPluginAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    juce::ignoreUnused(midi);
+    captureSettings();
+    auto drySettings = blockSettings;
+    drySettings.compensationEnabled = false;
+    drySettings.inverted.fill(false);
+    drySettings.gainDb.fill(0.0f);
+    engine.process(buffer, drySettings, blockCalibrationRequest);
+    publishRuntime();
 }
 
 void AudioPluginAudioProcessor::captureSettings() noexcept
@@ -338,6 +367,7 @@ void AudioPluginAudioProcessor::captureSettings() noexcept
     next.compensationEnabled = compensationEnabledParameter->load() >= 0.5f;
     next.referenceChannel = juce::roundToInt(referenceChannelParameter->load());
     next.analysisWindowIndex = juce::roundToInt(analysisWindowParameter->load());
+    next.lookaheadIndex = juce::roundToInt(lookaheadParameter->load());
     next.analysisThreshold = analysisThresholdParameter->load();
     next.minimumConfidence = minimumConfidenceParameter->load();
     next.phaseAssistMode = juce::roundToInt(phaseAssistModeParameter->load());
@@ -406,6 +436,8 @@ void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeIn
                 auto restoredState = juce::ValueTree::fromXml(*xmlState);
                 migrateLegacyXmlAnalysisThreshold(restoredState);
                 migrateLegacyXmlAdaptiveFirMode(restoredState);
+                if(auto* parameter = parameterState.getParameter("lookahead"))
+                    parameter->setValueNotifyingHost(parameter->getDefaultValue());
                 parameterState.replaceState(restoredState);
                 resetGeneration.fetch_add(1);
                 requestedCalibration.calibration = {};
@@ -622,6 +654,16 @@ auto AudioPluginAudioProcessor::createParameterLayout() -> juce::AudioProcessorV
                                                                  juce::AudioParameterFloatAttributes()
                                                                      .withStringFromValueFunction(formatPercentText)
                                                                      .withValueFromStringFunction(parsePercentText)));
+
+    juce::StringArray lookaheadChoices;
+    for(const auto milliseconds : processing::lookaheadMilliseconds)
+        lookaheadChoices.add(milliseconds == 0 ? "Off" : juce::String(milliseconds) + " ms");
+    params.push_back(
+        std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {"lookahead", 38},
+                                                     "Lookahead",
+                                                     lookaheadChoices,
+                                                     0,
+                                                     juce::AudioParameterChoiceAttributes().withAutomatable(false)));
 
     return {params.begin(), params.end()};
 }

@@ -1,5 +1,6 @@
 #include "DidiCompensator/JsonSerializer.h"
 #include "DidiCompensator/ProductIdentity.h"
+#include "DidiCompensator/processing/LookaheadBuffer.h"
 
 #include <juce_core/juce_core.h>
 
@@ -11,7 +12,7 @@
 
 namespace didi_compensator {
 namespace {
-    constexpr int currentStateVersion = 9;
+    constexpr int currentStateVersion = 10;
     constexpr int thresholdStoredAsDbSinceStateVersion = 4;
     constexpr int adaptiveFirModeStoredAsOffAutoHoldSinceStateVersion = 4;
     constexpr int maximumSerializedChannels = JsonSerializer::maximumSerializedChannels;
@@ -102,6 +103,7 @@ namespace {
         float analysisThreshold {defaultAnalysisThresholdDb};
         float minimumConfidence {0.10f};
         int analysisWindowIndex {3};
+        int lookaheadIndex {0};
         int framesPerSecondIndex {1};
         bool invertMeasuredPolarity {false};
         std::array<bool, maximumSerializedChannels> invertPolarityByChannel {};
@@ -142,6 +144,7 @@ namespace {
         state.analysisThreshold = readFloatParameter(parameters, analysisThresholdId, defaultAnalysisThresholdDb);
         state.minimumConfidence = readFloatParameter(parameters, minimumConfidenceId, 0.10f);
         state.analysisWindowIndex = juce::roundToInt(readFloatParameter(parameters, analysisWindowSizeId, 3.0f));
+        state.lookaheadIndex = juce::roundToInt(readFloatParameter(parameters, "lookahead", 0.0f));
         state.framesPerSecondIndex = juce::roundToInt(readFloatParameter(parameters, framesPerSecondId, 1.0f));
         for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
             state.invertPolarityByChannel[static_cast<size_t>(channel)] =
@@ -181,6 +184,7 @@ namespace {
         serializedState->setProperty("analysisThreshold", state.analysisThreshold);
         serializedState->setProperty("minimumConfidence", state.minimumConfidence);
         serializedState->setProperty("analysisWindowIndex", state.analysisWindowIndex);
+        serializedState->setProperty("lookaheadIndex", state.lookaheadIndex);
         serializedState->setProperty("framesPerSecondIndex", state.framesPerSecondIndex);
         for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
             serializedState->setProperty(getInvertChannelPolarityId(channel),
@@ -234,6 +238,7 @@ namespace {
                                 "referenceChannel",
                                 "focusChannel",
                                 "analysisWindowIndex",
+                                "lookaheadIndex",
                                 "framesPerSecondIndex",
                                 "phaseAssistModeIndex",
                                 "adaptiveFirModeIndex",
@@ -285,6 +290,8 @@ namespace {
                                       : legacyAnalysisThresholdGainToDb(storedThreshold);
         state.minimumConfidence = static_cast<float>(double(readPropertyOrDefault(object, minimumConfidenceId, 0.10)));
         state.analysisWindowIndex = static_cast<int>(readPropertyOrDefault(object, "analysisWindowIndex", 3));
+        state.lookaheadIndex = juce::jlimit(
+            0, processing::maximumLookaheadIndex, static_cast<int>(readPropertyOrDefault(object, "lookaheadIndex", 0)));
         state.framesPerSecondIndex = static_cast<int>(readPropertyOrDefault(object, "framesPerSecondIndex", 1));
         state.invertMeasuredPolarity =
             static_cast<bool>(readPropertyOrDefault(object, invertMeasuredPolarityId, false));
@@ -393,6 +400,8 @@ namespace {
         results.push_back(applyParameterValueIfPresent(parameters, minimumConfidenceId, state.minimumConfidence));
         results.push_back(applyParameterValueIfPresent(
             parameters, analysisWindowSizeId, static_cast<float>(state.analysisWindowIndex)));
+        results.push_back(
+            applyParameterValueIfPresent(parameters, "lookahead", static_cast<float>(state.lookaheadIndex)));
         results.push_back(applyParameterValueIfPresent(
             parameters, framesPerSecondId, static_cast<float>(state.framesPerSecondIndex)));
         for(int channel = 0; channel < maximumSerializedChannels; ++channel) {

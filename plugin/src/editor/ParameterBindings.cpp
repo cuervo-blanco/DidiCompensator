@@ -19,6 +19,8 @@ void ParameterBindings::bind(juce::AudioProcessorValueTreeState& parameters,
         std::make_unique<ComboBoxAttachment>(parameters, "adaptiveFirMode", analysisPanel.adaptiveFirModeControl());
     analysisWindowAttachment =
         std::make_unique<ComboBoxAttachment>(parameters, "analysisWindowSize", analysisPanel.analysisWindowControl());
+    lookaheadAttachment =
+        std::make_unique<ComboBoxAttachment>(parameters, "lookahead", analysisPanel.lookaheadControl());
     adaptiveFirTapsAttachment =
         std::make_unique<ComboBoxAttachment>(parameters, "adaptiveFirTapCount", analysisPanel.adaptiveFirTapsControl());
     framesPerSecondAttachment =

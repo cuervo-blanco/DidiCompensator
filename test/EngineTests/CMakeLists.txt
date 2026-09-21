@@ -1,3 +1,3 @@
-add_executable(EngineTests src/EngineTest.cpp)
+add_executable(EngineTests src/EngineTest.cpp src/LookaheadTest.cpp)
 target_link_libraries(EngineTests PRIVATE DidiAlignment doctest::doctest_with_main)
 add_test(NAME EngineTests COMMAND EngineTests)

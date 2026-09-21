@@ -26,7 +26,7 @@ namespace didi_compensator {
  * Owns host parameters and session persistence, passes coherent settings to
  * AlignmentEngine, and publishes completed telemetry. Live DSP is engine-owned.
  */
-class AudioPluginAudioProcessor : public juce::AudioProcessor
+class AudioPluginAudioProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
     static constexpr int maximumSupportedChannelCount = 8;
@@ -61,6 +61,8 @@ public:
 
     using juce::AudioProcessor::processBlock;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using juce::AudioProcessor::processBlockBypassed;
+    void processBlockBypassed(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     auto hasEditor() const -> bool override;
     auto createEditor() -> juce::AudioProcessorEditor* override;
@@ -88,6 +90,8 @@ private:
     friend struct didi_compensator::testing::ProcessorAccess;
     void captureSettings() noexcept;
     void publishRuntime() noexcept;
+    void timerCallback() override;
+    std::atomic<int> latencyToReport {0};
     juce::AudioProcessorValueTreeState parameterState;
     static auto createParameterLayout() -> juce::AudioProcessorValueTreeState::ParameterLayout;
 
@@ -113,6 +117,7 @@ private:
     std::atomic<float>* analysisThresholdParameter {nullptr};
     std::atomic<float>* minimumConfidenceParameter {nullptr};
     std::atomic<float>* analysisWindowParameter {nullptr};
+    std::atomic<float>* lookaheadParameter {nullptr};
     std::atomic<float>* framesPerSecondParameter {nullptr};
     std::array<std::atomic<float>*, maximumSupportedChannelCount> invertChannelPolarityParameters {};
     std::array<std::atomic<float>*, maximumSupportedChannelCount> channelPostGainParameters {};

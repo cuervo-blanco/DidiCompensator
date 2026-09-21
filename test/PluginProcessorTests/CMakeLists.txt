@@ -6,7 +6,12 @@ project(PluginProcessorTest)
 enable_testing()
 
 add_executable(${PROJECT_NAME}
-    src/PluginProcessorTest.cpp)
+    src/PluginProcessorTest.cpp
+    src/RecordedAudioHostTest.cpp
+    src/LookaheadHostTest.cpp)
+
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+    RECORDED_AUDIO_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../TestFiles/voice-for-audio-recording-test-comparison.wav")
 
 target_include_directories(${PROJECT_NAME}
     PRIVATE

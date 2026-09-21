@@ -6,7 +6,8 @@
 namespace didi_compensator::processing {
 
 // Post-processing gain/polarity and 5 ms linear wet/dry transitions. Raw input
-// is retained before the DSP chain so bypass does not jump between delay taps.
+// is retained after common lookahead but before correction, keeping latency
+// equal on the wet and dry paths.
 class OutputStage
 {
 public:

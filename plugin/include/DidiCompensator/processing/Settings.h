@@ -11,6 +11,7 @@ struct Settings {
     bool compensationEnabled {true};
     int referenceChannel {0};
     int analysisWindowIndex {3};
+    int lookaheadIndex {0};
     float analysisThreshold {-34.0f};
     float minimumConfidence {0.1f};
     int phaseAssistMode {0};

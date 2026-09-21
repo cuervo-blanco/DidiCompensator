@@ -1,5 +1,6 @@
 enable_testing()
 add_subdirectory(EngineTests)
+add_subdirectory(RecordedAudioTests)
 add_subdirectory(PluginProcessorTests)
 add_subdirectory(RingBufferTests)
 add_subdirectory(CrossCorrelatorTests)

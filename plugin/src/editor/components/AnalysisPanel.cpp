@@ -1,6 +1,7 @@
 #include "DidiCompensator/editor/components/AnalysisPanel.h"
 
 #include "DidiCompensator/editor/EditorTheme.h"
+#include "DidiCompensator/processing/LookaheadBuffer.h"
 
 #include <algorithm>
 
@@ -75,6 +76,9 @@ AnalysisPanel::AnalysisPanel()
     addAndMakeVisible(adaptiveFirModeBox);
     addAndMakeVisible(analysisWindowLabel);
     addAndMakeVisible(analysisWindowBox);
+    addAndMakeVisible(lookaheadLabel);
+    addAndMakeVisible(lookaheadBox);
+    lookaheadBox.setComponentID("lookahead-selector");
     addAndMakeVisible(adaptiveFirTapsLabel);
     addAndMakeVisible(adaptiveFirTapsBox);
     addAndMakeVisible(framesPerSecondLabel);
@@ -98,6 +102,7 @@ AnalysisPanel::AnalysisPanel()
     configureLabel(phaseAssistLabel, fieldLabelFontHeight, true);
     configureLabel(adaptiveFirModeLabel, fieldLabelFontHeight, true);
     configureLabel(analysisWindowLabel, fieldLabelFontHeight, true);
+    configureLabel(lookaheadLabel, fieldLabelFontHeight, true);
     configureLabel(adaptiveFirTapsLabel, fieldLabelFontHeight, true);
     configureLabel(framesPerSecondLabel, fieldLabelFontHeight, true);
     configureLabel(analysisThresholdLabel, fieldLabelFontHeight, true);
@@ -123,6 +128,10 @@ AnalysisPanel::AnalysisPanel()
     analysisWindowBox.addItem("1024 " + juce::translate("samples"), 2);
     analysisWindowBox.addItem("2048 " + juce::translate("samples"), 3);
     analysisWindowBox.addItem("4096 " + juce::translate("samples"), 4);
+    for(size_t index = 0; index < processing::lookaheadMilliseconds.size(); ++index) {
+        const auto ms = processing::lookaheadMilliseconds[index];
+        lookaheadBox.addItem(ms == 0 ? TRANS("Off") : juce::String(ms) + " ms", static_cast<int>(index) + 1);
+    }
     adaptiveFirTapsBox.addItem("24 " + juce::translate("taps"), 1);
     adaptiveFirTapsBox.addItem("48 " + juce::translate("taps"), 2);
     adaptiveFirTapsBox.addItem("96 " + juce::translate("taps"), 3);
@@ -137,6 +146,7 @@ AnalysisPanel::AnalysisPanel()
     configureChoiceBox(phaseAssistBox);
     configureChoiceBox(adaptiveFirModeBox);
     configureChoiceBox(analysisWindowBox);
+    configureChoiceBox(lookaheadBox);
     configureChoiceBox(adaptiveFirTapsBox);
     configureChoiceBox(framesPerSecondBox);
 
@@ -179,6 +189,7 @@ void AnalysisPanel::applyTheme()
     setPrimaryLabelColour(phaseAssistLabel);
     setPrimaryLabelColour(adaptiveFirModeLabel);
     setPrimaryLabelColour(analysisWindowLabel);
+    setPrimaryLabelColour(lookaheadLabel);
     setPrimaryLabelColour(adaptiveFirTapsLabel);
     setPrimaryLabelColour(framesPerSecondLabel);
     setPrimaryLabelColour(analysisThresholdLabel);
@@ -194,6 +205,7 @@ void AnalysisPanel::applyTheme()
     configureChoiceBox(phaseAssistBox);
     configureChoiceBox(adaptiveFirModeBox);
     configureChoiceBox(analysisWindowBox);
+    configureChoiceBox(lookaheadBox);
     configureChoiceBox(adaptiveFirTapsBox);
     configureChoiceBox(framesPerSecondBox);
     configureKnobSlider(analysisThresholdSlider, 96);
@@ -211,6 +223,8 @@ void AnalysisPanel::refreshStaticText()
     phaseAssistLabel.setText(TRANS("Phase assist"), juce::dontSendNotification);
     adaptiveFirModeLabel.setText(TRANS("Adaptive mode"), juce::dontSendNotification);
     analysisWindowLabel.setText(TRANS("Analysis window"), juce::dontSendNotification);
+    lookaheadLabel.setText(TRANS("Lookahead"), juce::dontSendNotification);
+    lookaheadBox.changeItemText(1, TRANS("Off"));
     adaptiveFirTapsLabel.setText(TRANS("Adaptive taps"), juce::dontSendNotification);
     framesPerSecondLabel.setText(TRANS("Frame rate"), juce::dontSendNotification);
     analysisThresholdLabel.setText(TRANS("Signal threshold"), juce::dontSendNotification);
@@ -294,6 +308,8 @@ void AnalysisPanel::registerHelpTargets(const HelpRegistrar& registerHelp)
     registerHelp(adaptiveFirModeBox, "help.adaptiveFir.mode");
     registerHelp(analysisWindowLabel, "help.analysisWindow");
     registerHelp(analysisWindowBox, "help.analysisWindow");
+    registerHelp(lookaheadLabel, "help.lookahead");
+    registerHelp(lookaheadBox, "help.lookahead");
     registerHelp(adaptiveFirTapsLabel, "help.adaptiveFir.taps");
     registerHelp(adaptiveFirTapsBox, "help.adaptiveFir.taps");
     registerHelp(framesPerSecondLabel, "help.frameRate");
@@ -330,6 +346,10 @@ auto AnalysisPanel::adaptiveFirModeControl() noexcept -> juce::ComboBox&
 auto AnalysisPanel::analysisWindowControl() noexcept -> juce::ComboBox&
 {
     return analysisWindowBox;
+}
+auto AnalysisPanel::lookaheadControl() noexcept -> juce::ComboBox&
+{
+    return lookaheadBox;
 }
 auto AnalysisPanel::adaptiveFirTapsControl() noexcept -> juce::ComboBox&
 {
@@ -383,6 +403,7 @@ void AnalysisPanel::resized()
     layoutStackedRow(referenceChannelLabel, referenceChannelBox, 28);
     layoutStackedRow(analysisWindowLabel, analysisWindowBox, 28);
     layoutStackedRow(maxRangeLabel, maxRangeValueLabel, 26);
+    layoutInlineRow(lookaheadLabel, lookaheadBox, 168, 28);
     layoutInlineRow(analysisThresholdLabel, analysisThresholdSlider, 182, 46);
     layoutInlineRow(minimumConfidenceLabel, minimumConfidenceSlider, 182, 46);
     minimumConfidenceGuideLabel.setBounds({});

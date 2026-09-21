@@ -7,6 +7,10 @@ namespace {
 language: Spanish (Puerto Rico)
 countries: pr
 
+"Lookahead" = "Anticipación"
+"Delays every output so analysis can react before a transient is heard. Adds latency even when compensation is off. Change between takes; the DAW must update delay compensation. This does not remove plosives or limit peaks." = "Retrasa todas las salidas para que el análisis reaccione antes de escuchar un transitorio. Añade latencia incluso con la compensación apagada. Cámbialo entre tomas; el DAW debe actualizar su compensación de retardo. No elimina las consonantes explosivas ni limita los picos."
+"Lookahead plus the largest alignment delay. This is not total device or DAW latency. Only the common lookahead is reported to the host for delay compensation. Click to cycle between samples, milliseconds, and frames." = "Anticipación más el mayor retardo de alineación. No es la latencia total del dispositivo o del DAW. Solo se informa al DAW del retardo común de anticipación. Haz clic para alternar entre muestras, milisegundos y fotogramas."
+
 "Options" = "Opciones"
 "Presets" = "Preajustes"
 "File" = "Archivo"
@@ -209,6 +213,10 @@ countries: pr
     constexpr auto frenchCaTranslations = R"translations(
 language: French (Canada)
 countries: ca
+
+"Lookahead" = "Anticipation"
+"Delays every output so analysis can react before a transient is heard. Adds latency even when compensation is off. Change between takes; the DAW must update delay compensation. This does not remove plosives or limit peaks." = "Retarde toutes les sorties pour que l'analyse réagisse avant qu'un transitoire soit entendu. Ajoute de la latence même si la compensation est désactivée. Modifiez ce réglage entre les prises; la station audionumérique doit actualiser sa compensation de retard. Ne supprime pas les plosives et ne limite pas les crêtes."
+"Lookahead plus the largest alignment delay. This is not total device or DAW latency. Only the common lookahead is reported to the host for delay compensation. Click to cycle between samples, milliseconds, and frames." = "Anticipation plus le plus grand retard d'alignement. Ce n'est pas la latence totale du périphérique ou de la station audionumérique. Seul le retard commun d'anticipation est signalé à l'hôte. Cliquez pour alterner entre échantillons, millisecondes et images."
 
 "Options" = "Options"
 "File" = "Fichier"

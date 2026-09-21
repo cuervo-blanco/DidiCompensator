@@ -89,7 +89,8 @@ private:
     [[nodiscard]] auto calculateAlignedCorrelation(const float* referenceSamples,
                                                    const float* targetSamples,
                                                    int numSamples,
-                                                   float lagSamples) const -> float;
+                                                   float lagSamples) const -> double;
+    [[nodiscard]] auto refineMatchingDelay(const float* reference, const float* target, float lag) const -> float;
     [[nodiscard]] auto estimateSubSampleOffset(const std::vector<float>& curve, int peakIndex) const -> float;
     [[nodiscard]] auto stabilizeLagEstimate(int targetChannel, const LagEstimate& rawEstimate) -> LagEstimate;
     void clearPendingLagState(int channel);
@@ -125,12 +126,12 @@ private:
     int estimatesLastAnalysis {0};
     int samplesSinceAnalysis {0};
     double analysisStepSeconds {128.0 / 48000.0};
-    juce::Array<int> belowThresholdHoldBlocksByChannel;
     juce::Array<bool> signalDetectedByChannel;
     juce::Array<bool> acceptedEstimateByChannel;
     juce::Array<bool> heldEstimateByChannel;
     juce::Array<bool> potentialPolarityInversionByChannel;
     juce::Array<bool> trackedLagInitializedByChannel;
+    juce::Array<bool> reacquiringByChannel;
     core::AnalysisBuffer analysisBuffer;
     juce::AudioBuffer<float> linearAnalysis;
     std::vector<std::unique_ptr<juce::dsp::FFT>> fftPlans;

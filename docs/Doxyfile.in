@@ -15,8 +15,10 @@ WARN_IF_UNDOCUMENTED   = NO
 WARN_AS_ERROR          = NO
 
 INPUT                  = "@CMAKE_SOURCE_DIR@/docs" \
-                         "@CMAKE_SOURCE_DIR@/plugin/include"
+                         "@CMAKE_SOURCE_DIR@/plugin/include" \
+                         "@CMAKE_SOURCE_DIR@/plugin/src"
 FILE_PATTERNS          = *.h \
+                         *.cpp \
                          *.md
 RECURSIVE              = YES
 EXCLUDE                = "@CMAKE_SOURCE_DIR@/libs"
@@ -25,7 +27,7 @@ EXCLUDE_PATTERNS       = */libs/* \
                          */dist/*
 USE_MDFILE_AS_MAINPAGE = "@CMAKE_SOURCE_DIR@/docs/mainpage.md"
 
-EXTRACT_ALL            = NO
+EXTRACT_ALL            = YES
 EXTRACT_PRIVATE        = NO
 EXTRACT_STATIC         = NO
 EXTRACT_LOCAL_CLASSES  = YES
@@ -48,5 +50,6 @@ FULL_SIDEBAR           = YES
 DISABLE_INDEX          = NO
 HTML_DYNAMIC_MENUS     = YES
 HTML_COLORSTYLE        = LIGHT
+HTML_EXTRA_STYLESHEET  = "@CMAKE_SOURCE_DIR@/docs/handbook.css"
 
 GENERATE_LATEX         = NO

@@ -33,6 +33,10 @@ void AlignmentEngine::prepare(double sampleRate, int samplesPerBlock, int channe
     expectedBlockSize = samplesPerBlock > 0 ? samplesPerBlock : 512;
     delayEstimator.prepare(analysisWindowOptions.back(), maxInputChannels);
     outputStage.prepare(runtimeSampleRate, maxInputChannels, expectedBlockSize);
+    lookahead.prepare(runtimeSampleRate,
+                      maxInputChannels,
+                      expectedBlockSize,
+                      lookaheadSamples(settings.lookaheadIndex, runtimeSampleRate));
     delayHistory.resize(maxInputChannels);
     const double targetMs = 2.0;
     interpolationSamples = juce::jlimit(16, 256, juce::roundToInt(runtimeSampleRate * (targetMs / 1000.0)));
@@ -130,9 +134,7 @@ void AlignmentEngine::processAudioBlock(juce::AudioBuffer<float>& buffer)
 
     const auto safeChannels = std::min(inputChannelCount, buffer.getNumChannels());
     telemetryCollector.captureInput(buffer, inputChannelCount, runtimeSampleRate);
-    outputStage.capture(buffer, blockSettings);
     delayEstimator.pushBuffer(&buffer);
-    delayLine.store(&buffer, 0);
 
     if(std::exchange(trackingRefreshRequested, false)) {
         delayEstimator.invalidateTracking();
@@ -140,6 +142,7 @@ void AlignmentEngine::processAudioBlock(juce::AudioBuffer<float>& buffer)
 
     delayEstimator.setConfiguration(
         getSelectedReferenceChannel(), blockSettings.analysisThreshold, blockSettings.minimumConfidence);
+    const auto previewSamples = lookaheadSamples(blockSettings.lookaheadIndex, runtimeSampleRate);
     if(delayEstimator.analyze()) {
         std::array<dsp::CrossCorrelator::ChannelAnalysisState, maximumSupportedChannelCount> paths {};
         for(int channel = 0; channel < inputChannelCount; ++channel)
@@ -149,6 +152,10 @@ void AlignmentEngine::processAudioBlock(juce::AudioBuffer<float>& buffer)
         for(int channel = 0; channel < inputChannelCount; ++channel)
             delayHistory.targetDelaySamples.set(channel, targets[static_cast<size_t>(channel)]);
     }
+
+    lookahead.process(buffer, previewSamples);
+    outputStage.capture(buffer, blockSettings);
+    delayLine.store(&buffer, 0);
 
     const auto compensationEnabled = blockSettings.compensationEnabled;
     const auto phaseAssistMode = static_cast<dsp::PhaseAssist::Mode>(blockSettings.phaseAssistMode);

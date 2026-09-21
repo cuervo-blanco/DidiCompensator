@@ -55,6 +55,7 @@ struct ProcessorAccess : AudioPluginAudioProcessor {
     using AudioPluginAudioProcessor::minimumConfidenceParameter;
     using AudioPluginAudioProcessor::phaseAssistModeParameter;
     using AudioPluginAudioProcessor::referenceChannelParameter;
+    using AudioPluginAudioProcessor::timerCallback;
 
     decltype(EngineAccess::delayHistory(engine)) delayHistory = EngineAccess::delayHistory(engine);
     decltype(EngineAccess::delayLine(engine)) delayLine = EngineAccess::delayLine(engine);

@@ -1,62 +1,55 @@
-# DidiCompensator Docs
+# DidiCompensator Developer Docs
 
-DidiCompensator is a delay-alignment plugin for lav / boom dialogue tracks.
+Start with the [Developer Handbook](developer-handbook.md). It is an end-to-end
+explanation of the 0.6.2 source: how the build produces the app and plugins, who
+owns runtime state, how audio is processed, how the UI connects, and what tests
+and release checks establish.
 
-This documentation is meant to help with code reading, not to repeat every line
-of implementation detail.
+For a shorter path through the source, use the [Reading Guide](reading-guide.md).
+The Files and Classes views provide code browsing; the handbook explains why
+the pieces connect as they do.
 
-## Start Here
+## Project Map
 
-If you are reading the code for the first time, use this order:
+```text
+DAW wrapper or standalone device holder
+  -> AudioPluginAudioProcessor      host parameters, persistence, publication
+    -> AlignmentEngine             audio-thread state and processing
+      -> CrossCorrelator           delay estimates and tracking
+      -> DelayPlanner/RingBuffer   non-negative fractional delay compensation
+      -> PhaseAssist              per-path all-pass correction
+      -> AdaptiveFirFilter        one learned reference/target pair
+      -> OutputStage              correction blend, manual gain and polarity
+      -> TelemetryCollector       measurements and summaries
 
-1. `didi_compensator::AudioPluginAudioProcessor`
-2. `didi_compensator::dsp::CrossCorrelator`
-3. `didi_compensator::core::RingBuffer`
-4. `didi_compensator::dsp::PhaseAssist`
-5. `didi_compensator::dsp::AdaptiveFirFilter`
-6. `didi_compensator::AudioPluginAudioProcessorEditor`
-7. `didi_compensator::JsonSerializer`
+Published processor snapshots
+  -> EditorTelemetryPresenter
+    -> Header / AnalysisPanel / OverviewPanel / ChannelTable / ChannelRow
+```
 
-For UI terminology, see @ref md_docs_2ui-glossary.
+`DidiAlignment` is the headless processing library. It still uses JUCE audio/DSP
+facilities, but has no editor or AudioProcessor dependency. Standalone menus,
+device settings and application lifetime live separately under `standalone/`.
 
-## Processing Pipeline
+## Focused Notes
 
-At a high level the processor does this:
+| Page                                                  | Use it for                                                                    |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------- |
+| [Processing Architecture](processing-architecture.md) | Ownership, real-time boundaries, state transactions and FIR recall            |
+| [Standalone Shell](standalone-architecture.md)        | Menus, devices, preferences and destruction order                             |
+| [UI Glossary](ui-glossary.md)                         | User-facing terms and controls                                                |
+| [Host Validation](host-validation.md)                 | Lifecycle coverage and the manual DAW checklist                               |
+| [Processing Budget](performance.md)                   | Running and interpreting the callback benchmark                               |
+| [Recorded Results](performance-results.md)            | Measured machine-specific limits and raw evidence                             |
+| [Sanitizer Builds](sanitizers.md)                     | ASan/TSan/UBSan setup and runtime preflight                                   |
+| [Release Readiness](release-readiness.md)             | Wrapper checks, installer payloads and pending protected-release requirements |
 
-1. Collect an analysis window for each active input path.
-2. Estimate relative lag with GCC-PHAT.
-3. Convert the lag estimate into per-channel target delays.
-4. Slew applied delay toward the target through the delay ring buffer.
-5. Optionally run `PhaseAssist` on non-reference channels.
-6. Optionally run `AdaptiveFirFilter` on the current focus channel.
-7. Apply manual polarity inversion.
-8. Publish UI telemetry such as lag, confidence, correlation, skew, and added delay.
+## Scope
 
-## Main Modules
+These are developer docs, not the in-app user guide. The product embeds
+`docs/UserGuide.html`; this website is generated separately with Doxygen.
 
-- `AudioPluginAudioProcessor`: host entry point, DSP orchestration, parameter handling, and published UI state.
-- `CrossCorrelator`: lag estimation, confidence / coherence tracking, low-signal hold and release, and polarity hinting.
-- `RingBuffer`: delay-line storage and interpolated reads for fractional delay.
-- `PhaseAssist`: conservative all-pass phase correction after delay alignment.
-- `AdaptiveFirFilter`: optional post-alignment spectral matching that only learns under stable conditions.
-- `AudioPluginAudioProcessorEditor`: dashboard-style editor for controls and telemetry.
-- `JsonSerializer`: JSON persistence for parameters and compatibility migrations.
-
-## Reliability
-
-Release checks, wrapper validation, installer verification and the pending PACE
-sign-off procedure are in [Release Readiness](release-readiness.md).
-
-The test suite includes production-style cases for:
-
-- fixed delay
-- moving delay
-- level mismatch
-- polarity mismatch
-- reverb-heavy reflections
-- speech gaps
-- quad alignment
-- conservative Phase Assist behavior
-- conservative Adaptive FIR behavior
-
-The most useful entry point for these scenarios is `PluginProcessorTest.cpp`.
+Passing automated tests does not certify every host/device combination. Current
+release artifacts are unprotected Apple Silicon development prereleases. Actual
+DAW performance, clean-machine installation and PACE integration remain separate
+sign-off work.

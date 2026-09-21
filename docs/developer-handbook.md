@@ -1,0 +1,1432 @@
+# Developer Handbook
+
+Source baseline: **0.6.2**, tag `v0.6.2`, commit `5b353fa`, September 21, 2026.
+
+Working-tree update after that baseline: [Lookahead](lookahead.md) adds a
+common preview delay, host-latency notifications and JSON schema version 10.
+The baseline signal-flow and version-9 examples below describe the release
+before that addition; the lookahead note documents the changed boundaries.
+
+This is a guide to reading and changing DidiCompensator. It follows a signal,
+a parameter change, a saved session, and a release through the project. It
+describes the implementation at this baseline, not a proposed architecture.
+When the implementation changes, update the affected explanation alongside it.
+
+Paths below are relative to the repository root. In the generated HTML,
+source references such as @ref AlignmentEngine.cpp open the corresponding code
+page. The **Files** sidebar provides source browsing. Commands assume a shell
+in the repository root unless noted otherwise.
+
+[TOC]
+
+## 1. The Mental Model
+
+DidiCompensator compares related microphone signals and delays earlier arrivals
+to meet later ones. It does not move recorded sound backwards in time, identify
+speakers, remove room reverberation, or make different microphones identical.
+
+There are three distinct parts to the product:
+
+| Part                | Job                                                                   | Principal entry point                                      |
+| ------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Processing library  | Estimate delays, apply correction, measure the result                 | `processing::AlignmentEngine`                              |
+| JUCE plugin adapter | Accept host audio, parameters and session state; publish measurements | `AudioPluginAudioProcessor`                                |
+| User interfaces     | Present controls and measurements; host the standalone audio device   | `AudioPluginAudioProcessorEditor` and `standalone::Window` |
+
+The plugin formats and standalone use the same processor and engine. A different
+window does not imply different DSP. The standalone supplies its own device
+manager; a DAW supplies the plugin's audio buffers and transport environment.
+
+The most important distinction in the code is **requested state versus live
+processing state**. A knob requests a value. At an audio callback boundary,
+the processor captures settings and the engine applies them. The UI reads a
+published measurement frame; it does not inspect or modify the engine's live
+filters. This separation is what allows processing to continue while a preset
+is loaded or an editor is closed.
+
+### What Is Supported Here
+
+- The processor accepts 2 through 8 input channels. Hosted plugin layouts
+  require matching input/output counts; the standalone also permits fewer
+  outputs than inputs for monitoring.
+- Each enabled non-reference path has delay analysis and optional Phase Assist.
+  Adaptive FIR currently operates on **one reference/target pair**, not every
+  channel independently.
+- Every channel has manual polarity and post gain, including the reference.
+- The current release workflow builds **Apple Silicon, macOS 14.0 or newer**.
+  It does not publish Intel, legacy macOS, Windows or Linux builds.
+- Licensing is not active. The release is an unprotected development prerelease,
+  not a PACE-protected or notarized production product.
+
+The CMake files still contain other platform/format branches. Those branches
+are not evidence that the current source has been validated on those systems.
+
+## 2. Finding Your Way Around
+
+```text
+CMakeLists.txt                 language, dependencies, sanitizers, docs
+plugin/CMakeLists.txt          libraries, assets, plugin formats, standalone
+plugin/include/DidiCompensator/
+  PluginProcessor.h           host adapter and session boundary
+  PluginEditor.h              editor composition and event coordination
+  JsonSerializer.h            saved-state boundary
+  ProductIdentity.h           persistent identity, including legacy name
+  core/                       buffers and cross-thread primitives
+  dsp/                        correlator, all-pass assist, adaptive FIR
+  processing/                 engine, settings, delay policy, output, telemetry
+  editor/                     bindings, presentation, theme, presets, help
+    components/               Header, AnalysisPanel, OverviewPanel,
+                              ChannelTable, ChannelRow
+  standalone/                 app shell, menus, device settings, preferences
+plugin/src/                   implementations; mirrors most include paths
+test/                         component, processor, lifecycle, release tests
+cmake/                        dependency/bootstrap and instrumented-build support
+scripts/                      packaging, validation, release evidence
+.github/workflows/            release CI and manual sanitizer CI
+assets/logo/                  source PNG assets
+docs/                         this handbook, focused notes, user guide, evidence
+libs/                         fetched dependencies; not project implementation
+build/                        generated files and compiled outputs
+dist/                         local packaged outputs; not the source of truth
+```
+
+Headers describe the boundary an object exposes; implementations describe its
+policy. Some small policy classes, including `DelayPlanner`, `OutputStage`,
+`Settings`, `AtomicSnapshot` and `ControlTransaction`, are implemented in headers.
+Do not assume a missing `.cpp` means a module is unfinished.
+
+`plugin/src/editor/EditorSupport.h` is an internal editor helper, not another
+public module. `EditorTheme` supplies colors and widget styling; `EditorDrawing`
+supplies drawing routines. There are no longer separate
+`PluginEditorLayout.cpp` / `PluginEditorTelemetry.cpp` implementation fragments.
+The editor composes objects with their own responsibilities instead.
+
+### Names That Must Not Be Renamed Casually
+
+The display name is DidiCompensator. Several older identities deliberately
+remain unchanged so sessions and installations keep recognizing the product.
+
+| Identity                    | Current value or role                                              |
+| --------------------------- | ------------------------------------------------------------------ |
+| Main namespace              | `didi_compensator`                                                 |
+| Plugin CMake target         | `AudioPlugin`; a build-target name, not the displayed product name |
+| JSON product ID             | `com.didisounds.didicompensate`                                    |
+| Accepted old display name   | `DidiCompensate`                                                   |
+| Manufacturer / plugin codes | `DIDI` / `DDCP`                                                    |
+| LV2 URI                     | `urn:didisounds:didi-compensate`                                   |
+| Installer identifier        | `com.didisounds.didicompensate.installer`                          |
+
+`ProductIdentity.h` governs JSON compatibility. The format identifiers in
+`plugin/CMakeLists.txt` govern host recognition. Changing a title is not a reason
+to change either. Parameter IDs are also persistent contracts with DAW sessions
+and automation. A global search-and-replace is unsafe across these boundaries.
+
+## 3. What Happens When You Build
+
+### Configure, Compile, Link, Package
+
+These are separate operations:
+
+1. **Configure:** CMake reads project rules, finds the compiler and dependencies,
+   creates targets, and generates the build system.
+2. **Compile:** the compiler turns each translation unit into object code.
+   On macOS, `.mm` files also permit Objective-C++ platform integration.
+3. **Link:** libraries and object code become test executables, the application,
+   and plugin bundles. A compiler success does not guarantee a linker success.
+4. **Package:** a separate script copies completed bundles into an installer.
+   Packaging neither compiles the source nor installs the package.
+
+The root `CMakeLists.txt` is the version source of truth. It requires CMake 3.22+
+and C++23, disables compiler language extensions, and exports a compile database
+for supporting tools. The small forced include `cmake/juce_cxx23_compat.h` supplies
+`<type_traits>` for JUCE headers that rely on it under Apple Clang C++23. It is
+not an alternative standard library or a change to DSP behavior.
+
+CPM bootstraps dependency handling through `cmake/cpm.cmake`, then fetches
+**JUCE 8.0.13** and **doctest 2.4.11** into `libs/`. On a fresh checkout this needs
+network access. JUCE configures and builds `juceaide`, a helper used to generate
+resources and other build artifacts. Seeing a small build during configuration
+is therefore expected.
+
+### Target Graph
+
+An arrow below means the item on the left uses the item on the right:
+
+```text
+EngineTests, DSP tests -----------> DidiAlignment ---> JUCE audio/DSP/core
+
+AudioPlugin ---------------------> DidiAlignment
+    |----------------------------> DidiCompensatorGuideData
+    |----------------------------> JUCE processor, GUI, audio modules
+    |
+    +-- AudioPlugin_AU            format wrapper + shared code
+    +-- AudioPlugin_VST3          format wrapper + shared code
+    +-- AudioPlugin_AAX           format wrapper + shared code
+    +-- AudioPlugin_Standalone   format/application shell + shared code
+            |
+            +--------------------> DidiStandaloneSupport
+
+Processor/Reliability tests ------> AudioPlugin
+StandaloneTests ------------------> DidiStandaloneSupport
+```
+
+`DidiAlignment` is a static, position-independent processing library. It has no
+editor, `AudioProcessor`, presets, binary assets or licensing dependency. It
+**still uses JUCE** buffers, FFTs and core facilities. It is the reusable engine
+boundary, not yet a separately packaged, JUCE-free SDK.
+
+`AudioPlugin` is JUCE's shared-code target. It contains the host processor,
+editor and serializer, and links the engine and embedded assets. JUCE generates
+the format wrappers around it. For example, a VST3 entry point creates the same
+processor that the standalone uses, but the surrounding host protocol differs.
+
+`DidiStandaloneSupport` is an object library shared by the standalone and shell
+tests. Its compiled objects cover menus, preferences, translations, theme,
+editor hosting and audio settings. `StandaloneApp.cpp` and `standalone/Window.cpp`
+belong only to the standalone target. A plugin does not install the application's
+native menus or open its own audio-device manager.
+
+JUCE module targets contribute source files to consuming targets. You may see
+`juce_core.mm` or `juce_dsp.mm` compiled under more than one target. Do not remove
+these lines merely because their filenames repeat. The generated target graph
+and link commands determine which objects each executable needs.
+
+The shared plugin target uses JUCE's recommended Release link-time optimization
+flags. The engine target does not explicitly enable LTO. This distinction matters
+when diagnosing toolchain/link failures; it is not a separate audio path.
+
+### Assets And Generated Code
+
+`DidiCompensatorGuideData` embeds the light and dark header PNGs plus
+`docs/UserGuide.html` as generated `BinaryData` C++ arrays. The rounded icon PNG
+is passed to JUCE's plugin setup to generate platform icons/resources. Generated
+files live in the build tree, including `JuceLibraryCode`, resource files,
+bundle metadata and the VST3 manifest helper. Change their source inputs, not
+the generated files.
+
+`docs/UserGuide.html` is the **user-facing bundled help**. This developer handbook
+is not bundled into the product. Doxygen generates a separate developer website.
+
+### Normal Local Commands
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel 3
+ctest --test-dir build -C Release --output-on-failure --timeout 240
+```
+
+Python 3.9+ is required because release-tool tests are registered during
+configuration. GUI tests on macOS need a logged-in graphical session; a sandbox
+without Window Server access is not equivalent to that environment.
+
+To reuse already fetched dependencies without requesting them again:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+  -DCPM_JUCE_SOURCE="$PWD/libs/juce" \
+  -DCPM_DOCTEST_SOURCE="$PWD/libs/doctest"
+```
+
+Use a **new build directory** for a clean comparison or different compiler,
+architecture or sanitizer. Reusing an incompatible CMake cache can produce
+misleading results. `cmake --build` uses an existing configuration; it is not a
+replacement for choosing the correct configuration first.
+
+### Outputs And Platform Scope
+
+On the current macOS Release build, look under:
+
+```text
+build/plugin/AudioPlugin_artefacts/Release/
+  Standalone/DidiCompensator.app
+  VST3/DidiCompensator.vst3
+  AU/DidiCompensator.component
+  AAX/DidiCompensator.aaxplugin
+  libDidiCompensator_SharedCode.a
+```
+
+VST2 appears only if a usable external SDK is configured through
+`DIDICOMPENSATOR_VST2_SDK_PATH`. An absent optional SDK is not a failed default
+build. A bad explicitly supplied SDK path is a configuration problem; optional
+does not mean any invalid input is silently accepted. LV2 is added on non-Apple
+Unix builds, not the current macOS release.
+
+The compiled standalone and a DAW's installed plugin are different files.
+Rebuilding one build directory does not prove a DAW loaded that directory's
+bundle. The current plugin definition does not request automatic copy-after-build.
+Installation, rescan and host restart are separate steps when needed.
+
+## 4. Startup, Ownership And Lifetime
+
+### Inside A DAW
+
+JUCE's wrapper creates `AudioPluginAudioProcessor` through `createPluginFilter()`.
+The processor constructs its parameter tree, engine and publication objects.
+The host negotiates buses, restores state, and calls `prepareToPlay()` before
+audio processing. The exact host ordering can vary, so state restoration must
+not depend on an editor existing or on audio having started.
+
+The processor supports matching channel **counts** from 2 to 8. It is not a
+separate stereo plugin plus a separate quad plugin. The wrapper and host still
+have to negotiate a layout both accept. A UI cannot create physical inputs or
+force a DAW track into a different bus layout.
+
+Processing uses floating-point sample buffers. This is an audio effect with no
+MIDI input/output requirement; receiving a MIDI buffer in the JUCE callback
+does not mean the product implements MIDI features. The host's one placeholder
+program is also separate from the editor's JSON preset interface.
+
+The host may create, close and recreate the editor while processing continues.
+The processor owns session state; the editor borrows the processor. Closing the
+editor does not destroy the delay estimate, learned coefficients or parameters.
+
+### Inside The Standalone
+
+```text
+standalone::Application
+  owns ApplicationProperties and Window
+    Window
+      owns StandalonePluginHolder
+        owns processor and device manager
+      owns EditorHost as its content
+        owns processor editor; borrows processor
+      owns AudioSettingsDialog, Theme, MenuModel
+        dialog borrows device manager and mute state
+```
+
+`StandaloneApp.cpp` loads preferences, installs translations, creates the window
+and installs the native macOS menu. `Window` creates JUCE's
+`StandalonePluginHolder`, which connects device callbacks to the processor.
+Preferred layouts are offered from 8 channels down to 2. Device capabilities and
+the active channels selected in settings constrain what can actually run.
+
+The standalone permits more analysis inputs than monitor outputs. That does not
+implement a monitor mixdown: extra input channels can participate in analysis
+without each having a physical output. Check actual device routing rather than
+assuming an eight-input setup produces eight hardware outputs.
+
+Input can also be muted by the holder's feedback-protection setting. Silence in
+standalone therefore requires checking device/channel selection, permissions
+and feedback mute before investigating the DSP. MIDI controls are intentionally
+disabled; this is an audio effect, not a MIDI instrument.
+
+### Teardown Order Is Part Of Correctness
+
+The application detaches its native menu before destroying the window. The
+window closes the audio dialog synchronously, stops playback, detaches its
+resize constrainer, destroys the editor host, then destroys the audio holder.
+Settings and theme objects outlive their users.
+
+`EditorHost` removes its component/value listeners and informs the processor
+with `editorBeingDeleted()` before releasing the editor. File chooser and popup
+callbacks use safe component pointers so a late callback cannot use a destroyed
+window. The dialog must not survive its borrowed device manager.
+
+A declaration's order can also encode lifetime. In the editor, parameter
+attachments are destroyed before the controls they attach to. The look-and-feel
+pointer is detached before its owned object disappears. When moving members
+during a refactor, check destruction order, not just whether the code compiles.
+
+Source: @ref StandaloneApp.cpp, @ref Window.cpp, @ref EditorHost.cpp.
+
+## 5. One Audio Callback, End To End
+
+The host-facing callback is deliberately short:
+
+```text
+PluginProcessor::processBlock
+  captureSettings()        retain the previous snapshot if a restore overlaps
+  engine.process(...)     only this thread touches live engine state
+  publishRuntime()         publish value snapshots, not engine references
+```
+
+`prepareToPlay()` delegates capacity preparation to the engine and publishes
+initial telemetry. `releaseResources()` releases processing state and publishes
+the stopped state. Preparation/release/destruction require processing to have
+stopped; the engine is not a concurrently reconfigurable device manager.
+
+### Preparation Versus Reconfiguration
+
+Preparation reserves the supported analysis capacity (up to 4096), FFT plans,
+delay storage, dry scratch buffers, Phase Assist histories/search scratch and
+FIR storage (up to 192 taps). Delay storage is sized for the channel count and
+prepared callback capacity and rounded to a power of two.
+
+Changing the analysis window during playback selects a logical size within this
+prepared capacity. It refills analysis history but preserves the current applied
+delay while the new estimate settles. It does not call the allocating preparation
+path from every callback. Similar distinctions apply to selecting FIR taps and
+clearing histories inside already reserved storage.
+
+The host's advertised maximum block size is treated as a prepared processing
+capacity, not trusted as an absolute promise. An oversized callback is split
+into borrowed views no larger than that capacity. A zero-sample callback does
+not advance audio-time ramps or histories. Host buffer pointers never escape
+the processing call.
+
+### Processing Order
+
+```text
+raw input ----------------------------------------------------------+
+  |                                                                 |
+  +--> input RMS / clip measurement                                  |
+  +--> rolling analysis history --> lag/confidence/coherence          |
+  |                                  |                              |
+  +--> delay history <--- target plan + bounded delay movement        |
+         |                                                          |
+         +--> fractional delayed audio                              |
+                 |                                                  |
+                 +--> per-path Phase Assist                         |
+                         |                                          |
+                         +--> FIR on one selected pair              |
+                                 |                                  |
+                                 +--> compensation wet/dry <--------+
+                                          |
+                                          +--> post gain / polarity
+                                                    |
+                                                    +--> output RMS,
+                                                         clip, correlation
+```
+
+Analysis uses **raw inputs**, before post gain or manual polarity. This prevents
+the output controls from changing the signal being used to estimate arrivals.
+FIR sees the delay-aligned and phase-assisted signal. Overall post correlation
+sees the final output, including the manual polarity and gain controls.
+
+For each bounded audio slice, the engine applies settings, handles pending reset
+and calibration requests, updates analysis, builds delay targets, moves the
+delay reads, runs optional filters, blends correction and applies output gain.
+It then accumulates elapsed samples and finishes its telemetry frame. When a
+host callback is split, level/correlation measurements describe the most recent
+slice, not a statistical aggregate over the entire oversized callback.
+
+Source: @ref PluginProcessor.cpp and @ref AlignmentEngine.cpp.
+
+## 6. Delay Analysis And Compensation
+
+### The Two Histories
+
+`AnalysisBuffer` retains the latest analysis window for each input. Samples are
+appended in their actual callback lengths, not padded to an assumed block size.
+Once the window is full, the correlator can copy a chronological view for FFT
+analysis. Window size controls how much recent material is considered.
+
+`RingBuffer` retains actual audio for delayed playback. It uses a power-of-two
+capacity and an absolute write position; wrapping uses a mask. Reads outside
+valid history yield silence. This is different storage with a different purpose:
+refilling an analysis window must not require throwing away audible delay history.
+
+### GCC-PHAT In Practical Terms
+
+`CrossCorrelator` estimates each enabled measured path against an effective
+reference. Conceptually, its analysis does the following:
+
+1. Apply window weights and transform recent reference/target samples.
+2. Form the cross spectrum and normalize its magnitude (PHAT).
+3. Weight frequency bins using smoothed coherence information.
+4. Inverse-transform to obtain a score for candidate lags.
+5. Compare peaks within the allowed lag range and refine the selected peak
+   to a fractional-sample position.
+6. Decide whether to accept, confirm, hold or reject the new estimate.
+
+PHAT reduces the influence of overall level and spectral magnitude. Coherence
+weighting reduces trust in frequency regions that do not behave consistently
+between the signals. The reverb-robust weighting is always part of the current
+estimator; there is no separate user-facing robust-mode switch.
+
+This does not mean level is irrelevant. Low signal-to-noise ratio and the RMS
+threshold still affect whether analysis is permitted. Equalizing both inputs'
+RMS would not recover information buried in noise or distinguish which speaker
+produced a shared component. There is no separate analysis-normalize option.
+
+The reference FFT can be shared by paths looking at the same history. Pair work
+is distributed across callbacks; level safety gates still update for every
+path. Stereo retains a nominal 128/48000-second analysis cadence. With eight
+active paths a nominal sweep takes 224/48000 seconds, rounded to callback
+boundaries. This scheduling reduces bursts, not the need for CPU headroom.
+
+### Confidence, Coherence And Polarity Are Different
+
+**Confidence** expresses how convincing the selected lag peak is relative to
+competing peaks. It is not a statistical probability that the actor is correctly
+aligned. The confidence floor controls acceptance of new estimates; it does not
+scale the amount of delay or directly set the post-correlation value.
+
+**Coherence** reflects frequency-domain consistency over recent analyses. It
+helps weighting and FIR safety gates. **Correlation** is a time-domain similarity
+readout. A convincing lag can coexist with modest output correlation if the
+microphones capture substantially different material.
+
+The polarity warning uses aligned signed correlation. It is advisory. Only the
+user's polarity toggle inverts output; the detector does not automatically fix it.
+
+### Why Estimates Do Not Immediately Follow Every Peak
+
+The tracker confirms large lag jumps over repeated observations, favors a
+competitive local solution, and holds an accepted estimate during short unsafe
+sections. Small changes can be accepted more quickly. A pending estimate and
+an applied delay are separate state.
+
+The working-tree speech fix changes the 0.6.2 low-level behavior: a quiet
+passage withdraws lock/confidence indicators without resetting delay to zero.
+Reacquisition relaxes the old local-search bias, while retaining timing until
+new evidence is accepted. Proposed revisions must not worsen a strong fit to
+the overlapping waveforms. See [recorded-audio tests](recorded-audio-tests.md)
+for the failure reproduction and sample-level checks.
+
+Changing confidence or threshold invalidates tracking so the new gate is
+considered during playback. The engine does not require a transport stop/start.
+This does not imply that every change must produce a different lag: the same
+delay may still be the best estimate under both settings.
+
+### Lag Sign And Target Delay
+
+Positive lag means a path arrived **later** than the reference. Negative means
+earlier. The reference defines a zero for estimation, not an output that is
+guaranteed to remain undelayed.
+
+The planner calculates, over enabled paths:
+
+```text
+latestArrival = max(0, trackedLag[each enabled path])
+targetDelay[i] = clamp(latestArrival - trackedLag[i], 0, maximumDelay)
+```
+
+If the selected reference is disabled, the engine uses the first enabled path
+as the effective reference, even with no editor open. Disabled paths are excluded
+from the plan. With every path disabled, correction is dry; manual output controls
+still work.
+
+At 48 kHz, consider a three-channel estimate:
+
+| Channel   | Relative arrival |       Planned delay | Arrival after delay |
+| --------- | ---------------: | ------------------: | ------------------: |
+| Reference |        0 samples | 480 samples / 10 ms |         480 samples |
+| Late mic  |     +480 samples |           0 samples |         480 samples |
+| Early mic |      -96 samples | 576 samples / 12 ms |         480 samples |
+
+That is why applied compensation can appear on the reference. No path is
+advanced into the future. `DelayPlanner` computes targets only; the engine owns
+the history and the currently applied delays.
+
+The search and delay limits depend on the selected window. At 48 kHz:
+
+| Window | History duration | Maximum delay (`window / 2`) |
+| -----: | ---------------: | ---------------------------: |
+|    512 |         10.67 ms |        256 samples / 5.33 ms |
+|   1024 |         21.33 ms |       512 samples / 10.67 ms |
+|   2048 |         42.67 ms |      1024 samples / 21.33 ms |
+|   4096 |         85.33 ms |      2048 samples / 42.67 ms |
+
+These durations change with sample rate. A larger window is not automatically
+an equal amount of output latency. Also, individually detectable positive and
+negative lags can have a total spread exceeding the maximum delay. Clamping can
+then prevent complete alignment across all paths.
+
+The processor reports a conservative nonzero render tail so hosts can drain
+delayed audio/filter history. It does not report these unequal, changing acoustic
+delays as one uniform host-compensatable latency. Device buffering and other DAW
+latency are outside the engine's Added delay measurement.
+
+### Fractional Delay And Moving Delay
+
+A fractional read linearly interpolates neighboring samples. For a position
+`k + f`, the value is `(1-f) * sample[k] + f * sample[k+1]`. This is real
+fractional-sample compensation, not rounding to a whole sample. It is also not
+an ideal band-limited interpolator; its high-frequency response depends on `f`.
+
+When the target changes, the engine limits delay movement and crossfades between
+old and new fixed delay reads. The current bound is 0.33 samples of delay change
+per processed sample. This reduces abrupt switching and avoids simply sweeping
+one tap at unrestricted speed. It cannot guarantee that a large correction
+change is inaudible; two different delayed waveforms can interfere during a fade.
+
+Source: @ref CrossCorrelator.cpp, @ref AnalysisBuffer.cpp, @ref RingBuffer.cpp,
+@ref DelayPlanner.h.
+
+## 7. Phase Assist And Adaptive FIR
+
+Both stages run **after delay alignment** and are optional. Neither is a
+replacement for a valid shared acoustic source.
+
+### Phase Assist Is The All-Pass Controller
+
+Phase Assist searches a small set of all-pass configurations and applies a
+candidate only when its correlation score exceeds the unfiltered score by the
+minimum improvement. It is not a third alternative to all-pass filtering.
+
+| Mode    | Structure                        | Search centers     |
+| ------- | -------------------------------- | ------------------ |
+| Off     | No assist correction             | None               |
+| Broad   | One first-order all-pass section | 1500 Hz            |
+| Cascade | Two first-order sections         | 700 Hz and 2600 Hz |
+
+There is one Phase Assist state per path. Broad tests six small phase-lag
+candidates; Cascade tests a 5-by-5 grid. Searches are spread over about 10.7 ms
+of audio time instead of evaluating a complete cascade grid in every callback.
+All candidates in a search see the **same captured history**, even if the search
+spans callbacks. An unsafe gate cancels unfinished/cached searches.
+
+An all-pass changes phase versus frequency while preserving its steady-state
+magnitude response. The controller smooths correction changes and relaxes toward
+neutral when it cannot justify an improvement. It cannot independently choose
+an arbitrary phase at every frequency or reverse all room reflections. Silence
+or already aligned audio need not produce an audible effect.
+
+### What FIR Learns
+
+The adaptive filter learns coefficients that make its selected measured signal
+more like the reference after the earlier stages. A causal FIR combines the
+present and past measured samples:
+
+```text
+filtered[n] = sum(coefficient[k] * measured[n-k])
+```
+
+The neutral filter is `[1, 0, 0, ...]`: output equals input. This is what
+"passthrough" means here. It does not mean replacing the mic with audio copied
+from the reference; the reference supplies an error signal for learning.
+
+The implementation uses a constrained normalized-LMS-style update. Input energy
+normalizes the update, error magnitude is bounded, leakage pulls coefficients
+toward the neutral filter, and a norm limit prevents unconstrained drift. Learned
+coefficients and the coefficients currently applied to audio are separate arrays,
+with smoothing between them. Mix blends filtered and unfiltered measured audio.
+
+Strength changes learning rate, safety warmup and correction limits. At the
+current extremes, nominal learning rate ranges from 0.0015 to 0.0085 and allowed
+coefficient deviation norm from 0.45 to 1.35, with sample-rate scaling. It is not
+a guaranteed audible-distortion control. If the microphones already match, a
+stronger setting may still do almost nothing.
+
+### Off, Auto And Hold
+
+| Mode | Learning                                        | Application                                                                     |
+| ---- | ----------------------------------------------- | ------------------------------------------------------------------------------- |
+| Off  | No new learning                                 | FIR wet contribution is disabled; calibration need not be discarded             |
+| Auto | Learns while safety conditions remain satisfied | Applies the smoothed correction at the selected mix                             |
+| Hold | No new learning                                 | Keeps a compatible learned correction; applied coefficients may finish settling |
+
+Auto does **not** permanently freeze itself after becoming ready. A readiness
+readout means the safety warmup has been satisfied, not that an optimal sound
+has been proven or that learning is complete. A settling readout describes the
+distance between learned and applied coefficients, not remaining audible error.
+
+Learning requires primed analysis, sufficient RMS level, an accepted non-held
+lag, small remaining delay movement, and adequate confidence, correlation and
+coherence. Current gates include confidence at least `max(0.25, floor + 0.05)`,
+absolute pair correlation at least 0.35, coherence at least 0.30, and delay error
+at most 1.5 samples. Low level, poor confidence or reverb-heavy evidence closes
+the gate immediately. A continuously safe interval is required before reopening
+learning. UI smoothing must never be used to make these audio safety decisions.
+
+### Pair Ownership And Recall
+
+In stereo the pair is the reference and the other channel. With more channels,
+the engine selects a target and retains that pair once calibration is established;
+it does not move learned coefficients between microphones every time their
+scores change. A valid calibration record describes a compatible pair and
+coefficient set; validity alone does not mean meaningful improvement was learned.
+
+Hold suspends an incompatible pair without destroying its calibration. Bypass and
+same-rate restarts preserve it. A different sample rate prevents application in
+Hold; returning to the matching rate can resume it. Auto can learn new calibration.
+Changing taps or choosing Default deliberately resets calibration.
+
+Tap choices are 24, 48, 96 and 192. At 48 kHz, 192 taps cover approximately 4 ms
+of history. More taps permit a longer response and cost more work; they do not
+promise a better result. This is not a linear-phase design with an automatic
+fixed latency of half the tap count. The learned response determines its effect.
+
+### Limits With Different Speakers
+
+Two microphones dominated by different voices can still share enough bleed for
+the estimator to lock to a common component. That is not a clean same-speaker
+match. A high confidence lag is not proof that matching the complete waveforms
+is desirable. Neither all-pass filtering nor one linear FIR can separate two
+independent voices whose mixture changes over time.
+
+The tests intentionally record this limitation. Improving it would require a
+separate source-selection/quality policy or source-separation approach, with
+new acceptance criteria. Raising aggressiveness or confidence indiscriminately
+does not solve the ambiguity.
+
+Source: @ref PhaseAssist.cpp, @ref AdaptiveFirFilter.cpp, @ref AlignmentEngine.cpp.
+
+## 8. Output Controls And Measurement Meaning
+
+### Compensation Bypass Is Not A Full Signal Bypass
+
+`OutputStage` holds a raw input copy and smooths correction enablement and signed
+gain over 5 ms of audio time. Conceptually:
+
+```text
+wet = globalCompensationEnabled && channelAlignmentEnabled
+signedGain = 10^(postGainDb / 20) * (inverted ? -1 : 1)
+output = (raw + wetRamp * (corrected - raw)) * signedGainRamp
+```
+
+Turning compensation or a channel's Align switch off removes that channel's
+correction contribution through the fade. **Manual gain and polarity still
+apply.** Align is not a mute or an all-processing bypass. With unity gain, normal
+polarity and a completed bypass fade, output returns to the raw input.
+
+There is no output limiter. Positive gain can exceed full scale. The peak clip
+indicator and RMS level have different purposes: a short clipped peak need not
+make the RMS meter reach 0 dBFS. During active delay, input and output RMS can
+also differ because a given callback contains different moments of the signal.
+
+### Readouts And Their Measurement Points
+
+| Readout                    | Source and meaning                                                     | Not a promise of                                           |
+| -------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Lag                        | Tracked arrival relative to effective reference                        | Absolute device or system latency                          |
+| Target compensation        | Planner's desired per-path delay                                       | Delay already fully applied                                |
+| Applied compensation       | Current delay after bounded movement                                   | A new independent lag measurement                          |
+| Added delay                | Largest applied delay among enabled paths                              | End-to-end interface/DAW latency                           |
+| Output skew                | Spread of `tracked lag + applied delay` among enabled paths            | Independently remeasured residual delay after every filter |
+| Input/output level         | RMS before/after processing; separate peak clipping check              | True-peak metering or loudness in LUFS                     |
+| Confidence                 | Lag estimate quality score                                             | Probability, volume, or amount of correction               |
+| Polarity warning           | Evidence of negative aligned correlation                               | Automatic inversion                                        |
+| Phase Assist before/after  | Signed stage-local correlation, averaged across enabled measured paths | Median or all-pairs correlation                            |
+| FIR before/after           | Signed correlation of the one selected pair, before/after its wet mix  | Learning readiness or an all-channel average               |
+| Overall correlation (post) | Confidence-weighted measured-to-reference mean after output controls   | Correlation between every possible pair                    |
+| Weakest path               | Lowest available signed post correlation among enabled measured paths  | A source-identification verdict                            |
+
+The stage-local readings precede manual polarity/post gain; the overall reading
+follows them. Their histories and smoothing also differ. Do not expect the
+overall number to equal the FIR "after" number in a multichannel session.
+
+For this code, correlation is a normalized dot product:
+
+```text
+r = sum(reference[n] * measured[n])
+    / sqrt(sum(reference[n]^2) * sum(measured[n]^2))
+```
+
+There is no mean subtraction in this calculation. It ranges from -1 to +1 when
+enough energy is available. `1.000 -> 1.000` means no visible improvement in that
+stage-local similarity measure at the displayed precision, not "100% learned."
+A change from 0.70 to 0.80 is +0.10 correlation units, not a 10 dB improvement.
+Correlation alone is not an audio-quality score.
+
+The main meter uses the available enabled non-reference paths. If all their
+confidence weights are zero it falls back to their arithmetic mean. The
+reference's own 1.0 marker is not counted as an extra success. Phase Assist's
+aggregate currently includes inactive zero-valued stage readings in its enabled
+path average; this can depress its multichannel number. It is not a median.
+
+Frames are a display conversion: `samples / sampleRate * framesPerSecond`.
+They do not change audio processing. Clicking the Added delay or Output skew
+readout cycles the display units; this choice is local editor presentation state.
+
+Source: @ref OutputStage.h, @ref TelemetryCollector.cpp,
+@ref EditorTelemetryPresenter.cpp.
+
+## 9. Parameters, Threads And Real-Time Rules
+
+### The Parameter Contract
+
+The processor's `AudioProcessorValueTreeState` (APVTS) owns host parameters.
+`ParameterBindings` owns the UI attachments that connect those parameters to
+controls. `Settings` is a fixed-size audio-facing value object; it contains no
+widgets, strings, parameter pointers or file handles.
+
+Indices in the following table are zero-based. Channel numbers in parameter IDs
+are one-based. Choice ordering is part of session compatibility.
+
+| Parameter ID             | Plain values / choices         | Default                              |
+| ------------------------ | ------------------------------ | ------------------------------------ |
+| `compensationEnabled`    | Boolean                        | On                                   |
+| `referenceChannel`       | Channel 1 through 8            | Channel 1                            |
+| `analysisThreshold`      | -96 to 0 dBFS, 0.5 dB steps    | -34 dBFS                             |
+| `minimumConfidence`      | 0 to 0.95, 0.01 steps          | 0.10 (10%)                           |
+| `analysisWindowSize`     | 512, 1024, 2048, 4096          | 4096                                 |
+| `framesPerSecond`        | 23.976, 24, 25, 29.97, 30      | 24                                   |
+| `invertChannelNPolarity` | Boolean, N = 1..8              | Off                                  |
+| `channelNPostGainDb`     | -24 to +24 dB, 0.1 dB steps    | 0 dB                                 |
+| `phaseAssistMode`        | Off, Broad, Cascade            | Off                                  |
+| `adaptiveFirMode`        | Off, Auto, Hold                | Off                                  |
+| `adaptiveFirTapCount`    | 24, 48, 96, 192                | 24                                   |
+| `adaptiveFirMix`         | 0 to 1, 0.01 steps             | 0.35 (35%)                           |
+| `adaptiveFirIntensity`   | 0 to 1, 0.01 steps             | 0.35 (35%)                           |
+| `adaptiveFirEnabled`     | Legacy compatibility parameter | Off; current processing follows mode |
+
+The GUI displays percentages while DSP stores fractions. Changing formatting
+must not accidentally change the parameter range, or 35% can become 0.35% or
+100 times the intended amount. Host normalized values are another distinct
+representation: use the parameter's `convertTo0to1()` when notifying the host
+with a plain value.
+
+The signal threshold is **RMS amplitude expressed in dBFS**, not a peak trigger.
+A sine peaking at -18 dBFS has lower RMS than -18 dBFS. At a 0 dBFS RMS threshold,
+ordinary program material will not qualify for new analysis. Previously held
+delay and transitions may remain briefly; threshold is not an immediate mute.
+
+Per-channel Align flags, user channel names, appearance and FIR calibration are
+additional session state, not separate APVTS automation parameters. Frame rate
+is a parameter but affects display only; it is absent from DSP `Settings`.
+
+### Thread Map
+
+| Context                        | May do                                                                                 | Must not do                                                                                 |
+| ------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Audio processing thread        | Capture bounded settings, process prepared storage, publish atomic value frames        | File/network I/O, dialogs, metadata locks, waiting for UI, allocating new pipeline capacity |
+| JUCE message thread            | Own widgets, attachments, timers, menus, dialogs, translation/theme changes            | Read or mutate live engine filters                                                          |
+| Off-audio state/control caller | Save/restore sessions, update metadata, publish requests under the control transaction | Assume the caller owns audio state or that it is necessarily the GUI thread                 |
+| Host lifecycle caller          | Prepare/release when processing has stopped                                            | Destroy or reprepare the engine concurrently with its callback                              |
+
+There is no custom processing worker thread. The engine does not require the
+message loop to make progress. A host may render offline faster than real time;
+learning and ramps depend on processed samples, not wall-clock playback time.
+
+### Crossing Into The Audio Thread
+
+Ordinary host parameter changes are atomic scalar updates. At the next callback,
+the processor captures them into one `Settings` value and uses that value for
+the entire callback, including internal subdivisions. Separate automation events
+are not magically grouped into a single transaction.
+
+Preset restore is different: it changes many values that should become visible
+together. `ControlTransaction` serializes off-audio writers with a recursive
+mutex and marks a sequence odd while the outer transaction is in progress. The
+audio reader checks that sequence before and after capture. If a transaction
+overlaps, it keeps its **previous complete settings** for this callback rather
+than blocking or accepting half a preset.
+
+Default similarly publishes a reset generation. The audio owner consumes the
+request; the UI does not clear live FFT history or coefficient arrays itself.
+Calibration transfers have generations so a stale request cannot replace newer
+learned state. These are ownership mechanisms, not just counters for display.
+
+### Crossing Out Of The Audio Thread
+
+`AtomicSnapshot<T>` publishes trivially copyable frames as atomic 32-bit words
+guarded by a sequence. There is one publisher and potentially multiple readers.
+Readers have a bounded number of attempts (three), and a failed read leaves
+their previous value intact. This is not a seqlock over ordinary non-atomic C++
+memory, which would introduce data races despite the sequence checks.
+
+The processor publishes UI state and calibration separately, with generation
+information so state saving can associate the right results with the requested
+session. `getUiState()` returns a value copy and uses a reader-side mutex to
+protect its cached fallback; it is **not an audio-thread API**. Engine telemetry
+references are valid for the owning processing context only.
+
+State saving can yield/retry until it obtains coherent calibration, or retain
+the pending requested calibration while the audio owner has not consumed it.
+That is permissible off audio, not inside `processBlock()`.
+
+### What Real-Time Safe Means Here
+
+Preparation allocates. Playback reuses reserved capacity and uses bounded
+snapshot operations. Release tests instrument heap activity on the measured
+thread and assert no allocation **or deallocation** during the tested callbacks
+and parameter changes. Other tests exercise concurrency and lifecycle rules.
+
+This is not a claim of zero cost or guaranteed deadlines. FFTs, FIR taps,
+Phase Assist searches and copying atomic frames all consume time. Maximum-load
+measurements still exceed short-buffer budgets in some configurations. Avoiding
+heap allocation removes one source of unpredictability; it does not make the
+remaining work free.
+
+Source: @ref Settings.h, @ref ControlTransaction.h, @ref AtomicSnapshot.h,
+@ref PluginProcessor.cpp.
+
+## 10. Saved State, Presets And Preferences
+
+### Four Different Kinds Of Memory
+
+| Kind                                          | Owner/storage                               | Lifetime                              |
+| --------------------------------------------- | ------------------------------------------- | ------------------------------------- |
+| Audio history and tracking                    | Engine buffers/counters                     | Transient; reset/reprepared as needed |
+| Session controls and FIR calibration          | Processor, serialized JSON                  | DAW session or saved preset           |
+| Recent preset list and display units          | Editor's `PresetManager` and editor members | Current editor lifetime               |
+| Standalone device/window/language preferences | JUCE properties file                        | Application launches on this machine  |
+
+The preset dropdown is not a factory-preset database or the host's program list.
+It offers Default, recently loaded/saved files, and load/save commands. Its arrows
+cycle Default and that in-memory recent list. Closing/recreating the editor
+loses the recent-list navigation state, not the processor's current parameters.
+
+### JSON Schema And Compatibility
+
+`JsonSerializer` writes **state version 9**. It stores stable product identity,
+plain parameter values and choice indices, per-channel controls/names, appearance,
+and compatible learned/applied FIR coefficients. It does not dump the complete
+engine, live audio history, meter smoothing, or every JUCE widget.
+
+A shortened example of the structure (not a complete exported preset):
+
+```json
+{
+  "stateVersion": 9,
+  "productId": "com.didisounds.didicompensate",
+  "pluginName": "DidiCompensator",
+  "referenceChannel": 0,
+  "analysisWindowIndex": 3,
+  "analysisThreshold": -34.0,
+  "minimumConfidence": 0.1,
+  "channel1PostGainDb": 0.0,
+  "channelAlignmentEnabled1": true,
+  "channelName1": "Boom",
+  "appearanceMode": "dark"
+}
+```
+
+Notice that a parameter ID and a JSON property need not have the same spelling:
+`analysisWindowSize` is saved as `analysisWindowIndex`. The serializer owns that
+mapping. Reordering the choice array without migration changes the meaning of
+old indices even if the JSON still parses successfully.
+
+Current compatibility rules include:
+
+- Versions 1 through 9 are supported; future or invalid versions are rejected.
+- Stable `productId` takes precedence over display name. Older states without
+  that ID accept the current or old name; version 8+ requires the stable ID.
+- Thresholds in pre-version-4 state are converted from linear gain to dBFS.
+- Old FIR enabled/mode state is migrated to Off/Auto/Hold semantics.
+- Old measured-only polarity can map to its remembered focus channel when
+  per-channel polarity fields are absent.
+- Legacy XML parameter state has a separate fallback path in the processor.
+- Version 9 adds FIR calibration. An older Hold preset cannot recover coefficients
+  that it never stored.
+
+Numeric data and FIR calibration are validated before applying the preset.
+Calibration checks include finite values, channel/pair bounds, sample rate,
+tap count, array lengths and coefficient norm. Bad calibration rejects the
+**whole preset**, rather than applying its controls and failing halfway through
+the correction. Missing supported fields use migration/default rules.
+
+### Saving And Restoring A Session
+
+```text
+SAVE (off audio)
+  lock session/control boundary
+  read controls + names + appearance
+  obtain coherent live or pending calibration
+  serialize JSON into a replacement MemoryBlock
+  host owns the resulting bytes, or editor writes a .json file
+
+RESTORE (off audio -> next audio callback)
+  begin control transaction
+  parse and validate temporary state; reject before applying if invalid
+  apply parameter values + metadata
+  publish reset/calibration requests with new generations
+  finish transaction
+  audio captures a complete new Settings value and consumes requests
+```
+
+Repeated saves replace the destination; they do not append another JSON object.
+Preset file I/O and native file choosers are kept outside DSP. The processor's
+host restore method returns `void`; invalid data is rejected internally. The
+editor currently does not receive a structured parse result and can remember a
+selected filename even when restoration was rejected. Keep that limitation in
+mind when debugging a preset that appears selected but changes no parameters.
+
+### Standalone Preferences
+
+On macOS, the application settings file is
+`~/Library/Application Support/DidiCompensator.settings`. If it does not yet
+exist but the old `DidiCompensate.settings` does, startup copies the old settings
+to preserve the previous installation's preferences.
+
+`Preferences` preserves the `standaloneLanguage` and `standaloneAppearance` keys.
+The holder stores plugin state under `filterState` and maintains device settings.
+The window stores position keys `windowX` and `windowY`. A remembered plugin
+appearance takes precedence when an existing plugin state is restored.
+
+Do not treat a developer's settings file as a test fixture or overwrite it to
+test a default. Use isolated property sets in tests, as `StandaloneTests` does.
+
+Source: @ref JsonSerializer.cpp, @ref PresetManager.cpp, @ref Preferences.cpp.
+
+## 11. How The Editor Is Composed
+
+### Responsibilities, Not File Splits
+
+| Object                            | Owns or coordinates                                                        |
+| --------------------------------- | -------------------------------------------------------------------------- |
+| `AudioPluginAudioProcessorEditor` | Section composition, outer layout, events, timer, host processor reference |
+| `Header`                          | Product labels, preset selector/arrows, appearance control                 |
+| `AnalysisPanel`                   | Analysis/filter controls and quick help layout                             |
+| `OverviewPanel`                   | Summary readouts and stage comparison rendering                            |
+| `ChannelTable`                    | Column layout, visible row count and channel viewport                      |
+| `ChannelRow`                      | One channel's controls, labels, meters and row drawing                     |
+| `ParameterBindings`               | APVTS attachments and their lifetimes                                      |
+| `EditorTelemetryPresenter`        | Turn processor snapshots into strings, colors and smoothed visual values   |
+| `EditorTheme`                     | Palette, look-and-feel, sizing constants and scoped appearance             |
+| `EditorDrawing`                   | Reusable rendering of meters, comparison bars and other primitives         |
+| `HoverHelp`                       | Help targets and translated contextual explanations                        |
+| `PresetManager`                   | Recent file selection and preset action descriptions                       |
+
+The components are more self-contained than the former editor fragments, but
+not entirely independent libraries. Some expose controls for bindings and
+callbacks, and the presenter still takes the concrete processor. The editor
+also retains asynchronous file chooser orchestration. These are visible
+couplings to evaluate in future refactors, not hidden proof of complete reuse.
+
+### Construction And Updates
+
+The editor creates and configures components, installs help/event handlers,
+then attaches parameters. It refreshes preset choices, translated strings,
+appearance and visible channel names, sets its dimensions, reads telemetry,
+and starts a 30 Hz timer.
+
+The timer handles changes in resolved appearance and channel count, rebuilds
+presentation from a published processor snapshot, refreshes help, and repaints.
+The audio thread does not call `repaint()`, create strings or send GUI messages.
+The presenter computes the weakest path and user-facing statuses without changing
+the engine's acceptance decisions.
+
+### Scrolling And Sizing
+
+The default editor size is 1100 by 650, with limits of 825 by 488 and 2200 by 1300. Resizing is available in plugin and standalone editors; the host still
+controls how a plugin window is embedded. Standalone's Window > Resize menu
+selects predefined dimensions, rather than changing the sample rate or DSP load.
+
+The header and overview remain outside the channel viewport. `ChannelTable`
+scrolls the rows while retaining its heading. The Analysis controls have a
+separate viewport for insufficient height. It is not a single scrollable page.
+Only channels present in the current input layout are visible; unused capacity
+up to eight is not shown as phantom inactive rows.
+
+The dimensions are actual component-layout dimensions, not one uniform zoom
+transform applied to a canvas. Section widths, table columns, row height and
+control minimum sizes all affect what fits. Fix a column alignment problem in
+the shared table/row layout rather than independently nudging each label.
+
+### Smoothing Does Not Change DSP
+
+The presenter smooths level progress with a faster rise than fall (currently
+0.55 / 0.045 per presentation update) and confidence with 0.12 / 0.06. Correlation
+markers use another smoothing rate, and filter comparison markers are smoothed
+separately from their displayed numeric readings. Level text derives from the
+smoothed level; not every number shares the same smoothing path.
+
+These UI coefficients are update-based, unlike the sample-time DSP ramps. A
+busy message thread can change visual motion without changing processed audio.
+Clipping also has an audio-time hold and a visual hold, so an instantaneous peak
+can remain visible between frames. Keep raw measurements and presentation
+smoothing separate when adding tests or changing meter behavior.
+
+### Appearance, Translation And Help
+
+Appearance is stored per processor. Scoped theme selection and instance-owned
+look-and-feel prevent one open plugin editor's light/dark choice from repainting
+another in the wrong palette. System mode resolves the operating system's
+appearance; the sun/moon control reflects that resolved mode. Selecting a mode
+must not recreate or discard the processor.
+
+The standalone has a separate `Theme` for device settings and shell controls.
+Sharing the intended palette does not mean these controls are drawn by the
+plugin's `EditorTheme`. Update and test both when changing application-wide style.
+
+`standalone::Localization` contains English (US), Spanish (Puerto Rico) and
+French (Canada) mappings. JUCE's current translation mapping is process-wide.
+Standalone language selection installs it and refreshes existing labels and
+menus. The plugin editor uses translated strings, but it does not have an
+independent per-instance language preference/menu. Appearance isolation should
+not be mistaken for language isolation.
+
+The Help action extracts embedded `UserGuide.html` to a temporary file and opens
+it in the default browser. It does not navigate to README. Updating that bundled
+guide requires rebuilding the binary-data target and product; regenerating
+Doxygen alone does not change in-app help.
+
+Source: @ref PluginEditor.cpp, @ref ParameterBindings.cpp,
+@ref EditorTelemetryPresenter.cpp, @ref EditorTheme.cpp, @ref EditorDrawing.cpp.
+
+## 12. Testing: What Each Layer Establishes
+
+There are **11 registered CTest suites on macOS** in the working tree (10 in
+the 0.6.2 baseline). A suite is
+not one assertion: each C++ executable contains many doctest cases, and the
+release suites exercise scripts separately.
+
+| Suite                     | What to look for                                                                                     |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `RingBufferTest`          | Capacity/wrapping, delayed and fractional reads, crossfades, channel isolation                       |
+| `CrossCorrelatorTests`    | Lag signs, long range, jump confirmation, held-estimate coherence                                    |
+| `ModuleBehaviorTests`     | Phase/FIR transparency, correction, safety, strength and tap behavior                                |
+| `EngineTests`             | Headless layouts, delay policy, scheduling budgets, snapshot coherence, FIR pair recall              |
+| `RecordedAudioTests`      | Supplied voice recording, exact-copy residuals, long/short delay stability and microphone variants   |
+| `PluginProcessorTest`     | Parameters/state, end-to-end acoustic fixtures, gain/polarity, editor control regressions            |
+| `ReliabilityTests`        | Concurrent restore/metadata, heap guard, variable/oversized blocks, instance/lifecycle/offline cases |
+| `PerformanceSummaryTests` | Correct percentile/deadline classification; invalid evidence must not pass                           |
+| `StandaloneTests`         | Menus/preferences/translations, editor lifetime, dialog teardown and appearance                      |
+| `ReleaseReadinessTests`   | Release tool validation, evidence and failure handling                                               |
+| `ReleasePackagingTests`   | macOS installer-script checks, including invalid/empty inputs                                        |
+
+The executable target names are not always identical to directory names.
+`test/PluginProcessorTests` builds `PluginProcessorTest`, for example.
+
+### Production-Style Audio Fixtures
+
+`PluginProcessorTest.cpp` contains deterministic synthetic lav/boom fixtures:
+known delays, moving delay, microphone coloration, different levels, inverse
+polarity, reflections, speech gaps, quad alignment, separate voices with bleed,
+and a shared boom with alternating speakers. Because the original delay is known,
+the test can check lag error rather than using correlation as its only oracle.
+
+The separate-speaker/bleed case intentionally documents a limited outcome: shared
+bleed can produce a lock without a large post-correlation improvement. A test
+can pass by confirming a limitation accurately; "all tests pass" does not mean
+every acoustic scenario has been solved.
+
+`HostLifecycleTest.cpp` adds simultaneous instances compared against isolated
+renders, offline/live equivalence, repeated initialization, device-rate changes,
+session reopen, tail draining, zero-length and oversized buffers. These are
+host-like sequences through the processor, not proof that every DAW obeys the
+same sequences or supports every bus arrangement.
+
+The version-7 JSON fixture is a representation of the old schema, not a captured
+commercial DAW project. Keep that distinction when describing compatibility
+coverage. Real sessions and recordings remain useful independent fixtures.
+
+### Running Focused Tests
+
+```sh
+ctest --test-dir build -C Release --output-on-failure
+ctest --test-dir build -C Release -R 'EngineTests|ReliabilityTests' --output-on-failure
+build/test/PluginProcessorTests/PluginProcessorTest --test-case='production-style*'
+```
+
+Doctest selection syntax applies when running the executable directly; CTest's
+`-R` selects registered suite names. Use `ctest --test-dir build -N` to inspect
+what this configuration actually registered. The last CTest run log is under
+`build/Testing/Temporary/LastTest.log`.
+
+Tests needing internal access use explicit friends in `test/support`, rather
+than redefining production classes with a `UNIT_TESTING` macro. Conditional
+class definitions across translation units can cause ODR/link failures, notably
+in optimized builds. Prefer public behavioral assertions where possible.
+
+### Heap Guard And Sanitizers
+
+On ordinary macOS builds, `ReliabilityHeapMonitor` is a **test-only** allocation
+interceptor. It records activity on the observed thread; it is not linked into
+the standalone or plugin bundles. A fresh-thread regression checks initialization
+and isolation. Its hooks must not allocate or trigger allocating TLS setup.
+
+ASan checks memory access, TSan checks instrumented concurrent access, and UBSan
+checks undefined operations. They complement the heap guard, not replace it.
+Sanitizer builds disable the local allocation shim because the sanitizer owns
+allocator interception. Do not benchmark or distribute instrumented binaries.
+
+```sh
+cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DDIDICOMPENSATOR_SANITIZER=address
+cmake --build build-asan --parallel 3
+ASAN_OPTIONS=halt_on_error=1 \
+  ctest --test-dir build-asan --output-on-failure --timeout 240
+```
+
+Use separate `thread` or `undefined` builds with the corresponding runtime
+options. Configuration first runs a correct threaded probe and a deliberately
+faulty negative control. A sanitizer that crashes before startup or fails to
+report the known error causes configuration to fail. It is not silently replaced
+with an uninstrumented build.
+
+On the development Mac, older ASan/TSan runtimes failed on macOS 26.5.1 before
+product code ran. The optional pinned runtime backport and isolated toolchain
+are documented in [Sanitizer Builds](sanitizers.md). They do not replace Xcode
+or become a release dependency. Use a maintained compiler/runtime pair when it
+passes both preflight controls. The separate sanitizer workflow is manual-only.
+
+### Performance Is A Different Test
+
+`CallbackBenchmark` is optional and outside CTest. It requires a non-instrumented
+Release build. It measures the full processor callback, including settings and
+publication, not just a convenient inner DSP loop.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+  -DDIDICOMPENSATOR_BUILD_BENCHMARK=ON
+cmake --build build --target CallbackBenchmark --parallel 3
+build/test/PerformanceTests/CallbackBenchmark --csv build/performance-full.csv
+```
+
+The default grid is 44.1/48/96/192 kHz by 16/32/64/128/256 samples, with repeated
+startup, steady and live-reconfiguration phases. Full correction, alignment-only
+and phase-skew fixtures are distinct workloads. Counters verify that locking,
+learning and correction were actually exercised, not merely enabled.
+
+The deadline is `bufferSize / sampleRate`. At 48 kHz, 64 samples give about
+1.33 ms; at 192 kHz they give about 0.33 ms. Wall time includes scheduling delays;
+thread CPU time helps interpret processing cost. Neither justifies discarding
+deadline misses as inconvenient outliers. Do not average percentiles across runs.
+
+The recorded M1 Max envelope still has CPU overruns under maximum eight-channel
+correction at small buffers, and wall misses even in CPU-clean cells. There is
+no certified minimum DAW buffer. Read [Processing Budget](performance.md) and
+[Recorded Results](performance-results.md) before quoting a safe operating scope.
+
+## 13. From Build To Release
+
+### A Local Package Is Not A Rebuild
+
+```sh
+bash scripts/create_macos_installer.sh
+```
+
+With no arguments, this reads the version from root CMake and packages existing
+bundles under `build/plugin/AudioPlugin_artefacts/Release` into
+`dist/DidiCompensator_<version>.pkg`. It does **not** build or check that every
+available bundle was rebuilt from the current source. Merely changing the package
+filename cannot update the code inside it.
+
+The low-level script copies formats it finds and rejects an empty payload.
+For a release candidate, use the stricter release script below, which requires
+the expected formats and verifies versions and payloads.
+
+| Bundle     | Installer destination                                                        |
+| ---------- | ---------------------------------------------------------------------------- |
+| Standalone | `/Applications/DidiCompensator.app`                                          |
+| VST3       | `/Library/Audio/Plug-Ins/VST3/DidiCompensator.vst3`                          |
+| AU         | `/Library/Audio/Plug-Ins/Components/DidiCompensator.component`               |
+| AAX        | `/Library/Application Support/Avid/Audio/Plug-Ins/DidiCompensator.aaxplugin` |
+
+Bundles are marked non-relocatable so installation does not redirect to an old
+copy in Downloads. VST2 is not included by this installer script; the workflow
+can include it separately when its SDK is configured.
+
+### Candidate And Evidence Tools
+
+| Script                          | Responsibility                                                                                                      |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `project_version.sh`            | Read the product version without duplicating it in packaging configuration                                          |
+| `fetch_pluginval.sh`            | Fetch the pinned validator and verify its checksum                                                                  |
+| `release/common.py`             | Inventory bundles, hash trees and run commands with logs                                                            |
+| `release/validate_plugins.py`   | Run pluginval for AU/VST3 and auval for the matching installed AU                                                   |
+| `release/prepare_candidate.py`  | Stage bundles, check versions, package and verify expanded payload; optionally enforce protected-mode prerequisites |
+| `release/assess_performance.py` | Check repeat/fixture/workload coverage and classify timing evidence                                                 |
+| `release/check_readiness.py`    | Require complete, matching manual and automated sign-off evidence                                                   |
+
+Example development candidate, using a new output directory:
+
+```sh
+python3 scripts/release/prepare_candidate.py \
+  --artifact-root build/plugin/AudioPlugin_artefacts/Release \
+  --output-dir build/release-readiness/candidate-doc-example \
+  --mode development
+```
+
+The script stages copies, creates a `.pkg`, expands it without installing it,
+and checks its payload against the staged bundle inventory. `candidate.json`
+records successful evidence and fingerprints. A failed operation must not leave
+a report that claims success.
+
+Wrapper validation must name the **same bytes** that will be packaged. An AU
+must be installed for the system validator and must match the candidate, not
+another old copy. The validation script does not replace a developer's installed
+AU on its own. CI installs into its disposable runner's user plugin directory.
+
+### Current GitHub Workflow
+
+The workflow is `.github/workflows/ci.yaml`:
+
+1. A `v*` tag push triggers it. An ordinary push to `main` does not. Manual
+   dispatch is also available, with release creation off by default.
+2. It uses `macos-14`, explicitly selects **Xcode 16.2**, targets **arm64** and
+   sets the deployment target to **14.0**. It records toolchain details.
+3. It reads CMake's version and requires a pushed version tag to match.
+4. It resolves the optional VST2 SDK, configures, and builds with three jobs.
+5. It runs CTest, then pinned pluginval level 5 on AU/VST3 and Apple's auval.
+6. It retains logs and wrapper evidence, including on failure.
+7. For release requests, it creates a development candidate and verifies that
+   its bundle fingerprints equal the validated build's fingerprints.
+8. It uploads the `.pkg` and archive. A dependent job publishes a GitHub
+   **prerelease** only if that release does not already exist.
+
+The archive contains separate plugin bundles, the installer and evidence. The
+standalone app is delivered through the installer rather than a loose app bundle
+in the archive. The `.pkg` is also a direct downloadable release asset.
+
+Concurrency cancellation is scoped to workflow/ref, so overlapping runs on the
+same ref can cancel an earlier run. This is workflow policy, not evidence that
+someone manually canceled a particular architecture build.
+
+The runner OS, compiler/SDK, CPU architecture, deployment target and plugin
+format are separate choices. A universal binary would require both architecture
+slices; the current release is not universal. Lowering a deployment target alone
+does not prove that the resulting binary works on an older OS.
+
+### Why The 0.6.0 Release Needed Repairs
+
+The first 0.6.0 cloud attempt compiled the product wrappers but failed while
+linking test executables with AppleClang 15: `invalid use of branch fixup`.
+Pinning Xcode 16.2 addressed the toolchain failure without removing tests.
+
+The 0.6.1 run then exposed a different issue: test-only allocation hooks accessed
+C++ thread-local storage whose initialization could itself allocate on macOS 14.
+That re-entered the hook before tests started. The 0.6.2 repair uses a prepared
+pthread key inside interception and keeps C++ TLS access outside the hook.
+
+The 0.6.2 cloud run passed the build, all 10 suites, AU/VST3 wrapper validation
+and installer payload checks, and published development assets. This is evidence
+for those exact artifacts, not proof of PACE authorization or live DAW performance.
+Old failed tags were left intact rather than silently moved.
+
+### Signing, Permissions And Licensing Are Separate
+
+The standalone's microphone usage description is generated through JUCE's
+`MICROPHONE_PERMISSION_ENABLED` / `MICROPHONE_PERMISSION_TEXT` settings. That
+allows the app to explain its input request; it does not grant permission on
+the user's behalf and does not implement a license.
+
+Ad-hoc code signing performed during local/JUCE builds is not Developer ID
+distribution signing. A `.pkg` preserves bundle structure and chooses installation
+locations; it does not by itself solve Gatekeeper, notarization, microphone
+authorization or AAX protection. AAX compilation is not certification that a
+retail Pro Tools installation will accept the bundle.
+
+No PACE runtime integration is present at this baseline. Protected candidate
+mode requires external vendor integration, signing identities and notarization
+configuration. Its adapter contract is repository-owned scaffolding, **not an
+invented PACE API implementation**. It deliberately fails when prerequisites
+are missing. Do not put a mock adapter into release packaging to make it pass.
+
+The detailed protected sequence, private environment variables, and pending
+authorization/host cases are in [Release Readiness](release-readiness.md).
+
+## 14. Making Changes Without Breaking The Boundaries
+
+### Add A Parameter
+
+1. Define a stable ID, plain range, default and host-facing text in the processor.
+2. Add the captured value to `Settings` if DSP needs it. Keep display-only data
+   out of the engine.
+3. Implement its engine behavior without allocating new playback capacity.
+   Decide how it changes histories, ramps, readiness and saved calibration.
+4. Add serialization/default/migration handling. Do not reorder choices silently.
+5. Add the control to its component, bind through `ParameterBindings`, and provide
+   translated labels/help and correct unit formatting.
+6. Test defaults, automation during playback, round-trip and old-state migration,
+   edge values, and the result on audio. A moving knob is not proof of DSP effect.
+
+### Add A Measurement
+
+Start by defining its measurement point, unit, aggregation and availability
+rule. Put raw collection in `TelemetryCollector` or the owning DSP stage. Add
+fixed-size fields to `UiState`, then format/smooth them in the presenter and
+render them in the appropriate component. Test a known signal and silence.
+Do not have the UI compute a second hidden version of the audio algorithm.
+
+### Change An Algorithm
+
+Establish a regression fixture before moving code. Compare known-lag error,
+false locks, reacquisition, output discontinuities and similarity as appropriate.
+Preserve an Off/transparency test. Then run processor and host-lifecycle tests,
+heap checks, sanitizer builds and a separate performance measurement. A better
+average correlation that exceeds the callback deadline is not a production win.
+
+### Use The Engine Without The Plugin
+
+The existing `EngineTests` target demonstrates the dependency boundary. A minimal
+single-threaded caller looks like this after linking `DidiAlignment`:
+
+```cpp
+#include "DidiCompensator/processing/AlignmentEngine.h"
+
+auto main() -> int
+{
+    using namespace didi_compensator::processing;
+    juce::AudioBuffer<float> block(2, 256);
+    block.clear();
+    Settings settings;
+    AlignmentEngine engine;
+    engine.prepare(48000.0, 256, 2, settings); // Outside real-time playback.
+    engine.process(block, settings);         // Borrowed stereo audio for this call.
+    const auto frame = engine.telemetry();   // Copy on the owning thread.
+    (void) frame;
+    engine.releaseResources();               // After processing has stopped.
+    return 0;
+}
+```
+
+This example illustrates the API, not a useful one-block alignment measurement:
+it supplies silence and analysis needs enough continuous samples to fill its
+window. A real caller keeps
+the engine alive across callbacks and supplies a compatible channel layout.
+For cross-thread readers, publish a value snapshot as the processor does; do not
+share the live `telemetry()` reference.
+
+Further library extraction should preserve that separation. The next reusable
+boundary is a deliberately versioned API and dependency/build package, not just
+moving more files into a folder called library.
+
+### Keep Documentation At The Right Level
+
+Explain invariants, ownership, signal points, compatibility and surprising
+behavior. Leave straightforward assignments to the source. Update this handbook
+when those contracts change; update the user guide when the user-facing behavior
+changes. They serve different readers and are built differently.
+
+## 15. Troubleshooting And Reading Routes
+
+| Symptom                                     | Start here                                                                                                             |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Standalone changed, plugin did not          | Verify actual built and installed bundle paths, architecture/version, DAW scan/cache and process restart               |
+| Reference has applied delay                 | Read the latest-arrival planning example; reference is an analysis anchor, not an undelayed promise                    |
+| Lower confidence floor changes nothing      | Check signal gate, competing peaks, held state and whether the same lag remains best                                   |
+| No standalone input                         | Device, enabled input channels, OS permission and feedback mute before engine debugging                                |
+| Gain moves but output does not              | Parameter binding, plain versus normalized units, captured `gainDb`, output ramp and actual loaded binary              |
+| FIR never learns                            | Pair availability, accepted/non-held lag, delay settling, level/confidence/coherence gates, mode and continuous warmup |
+| FIR reads 1.000 before/after                | It is correlation, not readiness; check that the fixture actually has a correctable mismatch                           |
+| Phase average seems low in multichannel     | Check enabled inactive stage contributions and stage-local versus overall measurement points                           |
+| Session sounds different after restart      | Sample rate/taps/pair compatibility, schema version and persisted calibration; audio history itself is not serialized  |
+| Sanitizer crashes before a test starts      | Inspect `sanitizer-preflight.log` and compiler/runtime compatibility, not just DSP code                                |
+| Compilation passes, release fails           | Separate compiler, linker, tests, wrapper validation, candidate inventory and installer payload stages                 |
+| `.pkg` has the new version but old behavior | Packaging uses existing binaries; compare bundle versions/fingerprints and rebuild before packaging                    |
+
+For a first code-reading session, use this route:
+
+1. `processing/Settings.h` and `processing/Telemetry.h`: inputs and outputs of the
+   processing boundary.
+2. `PluginProcessor.cpp`: host lifecycle and the small callback adapter.
+3. `processing/AlignmentEngine.cpp`: actual processing order and ownership.
+4. `processing/DelayPlanner.h` and `OutputStage.h`: delay and bypass/gain policy.
+5. `dsp/CrossCorrelator.cpp`, then the two optional filter implementations.
+6. `JsonSerializer.cpp` and the transaction/snapshot primitives.
+7. `PluginEditor.cpp`, its components, bindings and presenter.
+8. `StandaloneApp.cpp` and `standalone/Window.cpp`, then focused shell objects.
+9. Root/plugin/test CMake, the CI workflow and release scripts.
+
+Read the relevant tests alongside each module. They show the intended behavior
+with actual inputs and assertions, including cases where doing nothing is the
+correct conservative result.
+
+### Generating This Website
+
+Doxygen is optional for building the product but required for the `docs` target.
+If installed after configuration, rerun CMake so it can discover the executable.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target docs
+open build/docs/html/index.html
+```
+
+The generated site is under `build/docs/html`, not a manually maintained copy
+under `docs/html`. Never edit generated HTML to fix an explanation. Edit this
+Markdown or the appropriate source comment and regenerate. The product's embedded
+`UserGuide.html` remains a separate hand-authored source asset.
+
+### Evidence And Remaining Work
+
+The automated baseline is useful: direct engine tests, production-style fixtures,
+host-like lifecycle tests, tested state migrations, callback heap checks, sanitizer
+support, wrapper validation and installer payload verification. It does not
+remove the need for real recordings, actual Logic/REAPER/Pro Tools sessions,
+physical device changes, clean-machine installs and post-protection measurements.
+
+The current most consequential limits are the one-pair FIR model, ambiguous
+different-speaker material, maximum-load short-buffer overruns, process-wide
+language mapping, and incomplete production authorization/distribution setup.
+Keep those visible when deciding what the next architecture change should solve.
+
+Focused references: [Processing Architecture](processing-architecture.md),
+[Standalone Shell](standalone-architecture.md), [Host Validation](host-validation.md),
+[Processing Budget](performance.md), [Sanitizer Builds](sanitizers.md),
+[Release Readiness](release-readiness.md), [UI Glossary](ui-glossary.md).

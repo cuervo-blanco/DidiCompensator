@@ -168,6 +168,29 @@ TEST_CASE("host: oversized offline callbacks match bounded live callbacks sample
     CHECK(render(live, 8, 128, 16384) == render(offline, 8, 2048, 16384));
 }
 
+TEST_CASE("host: lookahead recall and repeated device changes match a fresh offline render")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    Processor live;
+    for(const auto rate : {44100.0, 48000.0, 96000.0, 192000.0}) {
+        CAPTURE(rate);
+        configure(live, 8, rate, 128, false);
+        parameter(live, "lookahead", 4);
+        juce::MemoryBlock saved;
+        live.getStateInformation(saved);
+        Processor offline;
+        layout(offline, 8);
+        offline.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        offline.setNonRealtime(true);
+        offline.prepareToPlay(rate, 128);
+        live.prepareToPlay(rate, 128);
+        CHECK(live.getLatencySamples() == juce::roundToInt(rate * 0.04));
+        CHECK(offline.getLatencySamples() == live.getLatencySamples());
+        CHECK(render(live, 8, 128, 32768) == render(offline, 8, 2048, 32768));
+        live.releaseResources();
+    }
+}
+
 TEST_CASE("host: zero-length callbacks do not advance gain ramps or audio history")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
@@ -202,6 +225,7 @@ TEST_CASE("host: empty variable and oversized callbacks preserve buffer guards w
         uint64_t elapsed = 0;
         for(int cycle = 0; cycle < 12; ++cycle)
             for(int size : {0, 1, 3, 31, 64, 257, capacity}) {
+                parameter(p, "lookahead", static_cast<float>(cycle % 10));
                 for(auto& row : storage)
                     row.fill(guard);
                 juce::AudioBuffer<float> block(pointers.data(), channels, size);

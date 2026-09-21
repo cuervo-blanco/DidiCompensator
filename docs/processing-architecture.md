@@ -1,6 +1,7 @@
 # Processing Architecture
 
-Architecture introduced during 0.5.15 and retained in 0.6.0.
+Architecture introduced during 0.5.15 and retained in 0.6.2. For the full
+walkthrough, see the [Developer Handbook](developer-handbook.md).
 
 ## Boundaries
 
@@ -61,6 +62,10 @@ waveform switch; it does not guarantee an inaudible transition between signals
 with different delays. Short comb filtering or a level dip remains possible.
 Delay movement continues to use interpolated reads and a bounded slew.
 
+The working-tree recorded-speech fix verifies proposed timing changes against
+the overlapping waveform fit and retains delay through quiet sections without
+claiming a fresh lock. See [Recorded-Audio Tests](recorded-audio-tests.md).
+
 Analysis distributes FFT pairs across callbacks. Stereo retains its 128/48000
 second cadence. With eight active paths, a nominal sweep takes 224/48000 seconds,
 rounded to callback boundaries. Level gates still update for every path; a
@@ -109,7 +114,7 @@ ctest --test-dir build --output-on-failure
 DIDI_BENCHMARK=1 build/test/EngineTests/EngineTests --test-case='eight-channel*'
 ```
 
-Nine CTest suites cover the existing production scenarios plus reset/restore
+Eleven CTest suites on macOS cover the existing production scenarios plus reset/restore
 during processing, disabled references, coherent frames, concurrent metadata,
 FIR recall, independent editor themes, transition bounds, timing at different
 sample rates, and headless layouts from two to eight channels. The Apple heap

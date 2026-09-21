@@ -93,15 +93,19 @@ Explicit form:
   dist/DidiCompensator_<version>.pkg
 ```
 
-Build the HTML docs:
+## Developer Docs
+
+The [Developer Handbook](docs/developer-handbook.md) covers the architecture,
+audio path, threading, saved state, UI, build targets, testing and releases.
+
+Build the browsable HTML docs with Doxygen installed (rerun configuration if
+Doxygen was installed after the last configure):
 
 ```bash
 cmake --build build --target docs
 ```
 
-Output path:
-
-- `build/docs/html/index.html`
+Open `build/docs/html/index.html`. This is separate from the bundled user guide.
 
 ## Test
 
@@ -117,6 +121,12 @@ Run the main processor scenario tests:
 ctest --test-dir build -R PluginProcessorTest --output-on-failure
 ```
 
+Run the [recorded-voice regressions](docs/recorded-audio-tests.md):
+
+```bash
+ctest --test-dir build -R RecordedAudioTests --output-on-failure
+```
+
 ## Reliability Checks
 
 The automated tests cover these scenarios:
@@ -127,7 +137,8 @@ The automated tests cover these scenarios:
 - polarity mismatch
 - reverb-heavy reflections
 - short speech gaps
-- low-signal delay release
+- retained delay through low-signal passages, without a false lock indication
+- recorded voice: short/long delays, sample-level residuals, level, phase and reverb differences
 - quad session routing and alignment
 - Phase Assist staying conservative when it cannot prove an improvement
 - Adaptive FIR learning, holding, and low-level freeze behavior
@@ -157,6 +168,7 @@ These tests do not replace host validation. Before calling a release reliable, s
 - `Enable compensation`: turns delay compensation on or off.
 - `Reference channel`: selects the timing anchor.
 - `Analysis window`: sets the lag-analysis window size.
+- `Lookahead`: holds audio back by 5-500 ms so analysis can react before a transient reaches the output. Off by default; change between takes. It does not increase the compensation range. See [lookahead](docs/lookahead.md).
 - `Signal threshold`: minimum input level for analysis.
 - `Confidence floor`: minimum confidence required before accepting a lag estimate.
 - `Frame rate`: display-only conversion from delay to frames.

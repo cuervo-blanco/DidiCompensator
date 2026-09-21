@@ -6,8 +6,7 @@ binaries. No sanitizer suppressions are required by this project.
 ```sh
 cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DDIDICOMPENSATOR_SANITIZER=address
-cmake --build build-asan --parallel 4 --target EngineTests ReliabilityTests \
-  PluginProcessorTest RingBufferTest CrossCorrelatorTests ModuleBehaviorTests PerformanceSummaryTests
+cmake --build build-asan --parallel 4
 ASAN_OPTIONS=halt_on_error=1 ctest --test-dir build-asan --output-on-failure --timeout 240
 ```
 
@@ -43,8 +42,7 @@ bash scripts/build-sanitizer-runtime.sh
 cmake -S . -B build-tsan-fixed -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/local-sanitizers.cmake \
   -DDIDICOMPENSATOR_SANITIZER=thread
-cmake --build build-tsan-fixed --parallel 4 --target EngineTests ReliabilityTests \
-  PluginProcessorTest RingBufferTest CrossCorrelatorTests ModuleBehaviorTests PerformanceSummaryTests
+cmake --build build-tsan-fixed --parallel 4
 TSAN_OPTIONS=halt_on_error=1 \
   ctest --test-dir build-tsan-fixed --output-on-failure --timeout 240
 ```
@@ -68,10 +66,16 @@ callback allocations/deallocations. These checks complement each other.
 
 ## Scope
 
-Local verification on 2026-09-21: all eight CTest suites passed three consecutive
+Historical local verification on 2026-09-21, before the release-tool suites were
+added: all eight then-registered CTest suites passed three consecutive
 runs in Release, ASan and TSan builds. All eight also passed under UBSan.
 The known-bug controls correctly reported a heap overflow, data race and signed
 overflow. No sanitizer suppression was used.
+
+The current working-tree macOS build registers eleven suites. The commands above build all
+targets, including StandaloneTests, before running the full registered suite;
+the historical eight-suite result is not a claim that every later addition was
+rerun under each sanitizer.
 
 The manual-only `Sanitizers` GitHub workflow tests address, thread and undefined
 builds on macOS 14. It does not run on release tags or pushes to main. The local

@@ -1,6 +1,7 @@
 #pragma once
 #include "Settings.h"
 #include "OutputStage.h"
+#include "LookaheadBuffer.h"
 #include "TelemetryCollector.h"
 #include "DidiCompensator/core/RingBuffer.h"
 namespace didi_compensator::testing {
@@ -47,6 +48,7 @@ private:
     std::array<dsp::PhaseAssist, maximumSupportedChannelCount> phaseAssistStages;
     dsp::AdaptiveFirFilter adaptiveFirFilter;
     OutputStage outputStage;
+    LookaheadBuffer lookahead;
     TelemetryCollector telemetryCollector;
     Settings blockSettings;
     CalibrationTransfer appliedCalibration, blockCalibrationRequest;

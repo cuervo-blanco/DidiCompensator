@@ -43,6 +43,7 @@ struct UiState {
     int referenceChannel {0};
     int analysisWindowSamples {0};
     int maxDelaySamples {0};
+    int lookaheadSamples {0};
     bool compensationEnabled {true};
     int phaseAssistModeIndex {0};
     bool phaseAssistActive {false};

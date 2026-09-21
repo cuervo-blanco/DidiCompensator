@@ -117,6 +117,11 @@ auto translateHelpKey(const juce::String& key) -> juce::String
         return TRANS("How much audio the analyzer uses at once. Larger windows are more robust and allow larger "
                      "delay corrections, while smaller windows react faster but reduce the range.");
     }
+    if(key == "help.lookahead") {
+        return TRANS("Delays every output so analysis can react before a transient is heard. Adds latency even when "
+                     "compensation is off. Change between takes; the DAW must update delay compensation. This does "
+                     "not remove plosives or limit peaks.");
+    }
     if(key == "help.adaptiveFir.taps") {
         return TRANS("How long the adaptive FIR is allowed to be. More taps can match more complex mic or room "
                      "coloration, but they also use more CPU and can be easier to overfit.");
@@ -147,9 +152,9 @@ auto translateHelpKey(const juce::String& key) -> juce::String
                      "windows reduce this range.");
     }
     if(key == "help.addedDelay") {
-        return TRANS("Extra latency currently being added to align the active paths. This is the number to watch "
-                     "if you care about monitoring delay or frame offset to picture. Click the readout to cycle "
-                     "between samples, milliseconds, and frames.");
+        return TRANS("Lookahead plus the largest alignment delay. This is not total device or DAW latency. Only "
+                     "the common lookahead is reported to the host for delay compensation. Click to cycle between "
+                     "samples, milliseconds, and frames.");
     }
     if(key == "help.outputSkew") {
         return TRANS("Residual mismatch after processing. Lower is better. If compensation is working well, this "

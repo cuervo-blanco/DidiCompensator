@@ -9,7 +9,7 @@ class AnalysisPanel final : public juce::Component
 {
 public:
     using HelpRegistrar = std::function<void(juce::Component&, const juce::String&)>;
-    static constexpr int minimumContentHeight = 700;
+    static constexpr int minimumContentHeight = 732;
 
     AnalysisPanel();
 
@@ -29,6 +29,7 @@ public:
     auto phaseAssistControl() noexcept -> juce::ComboBox&;
     auto adaptiveFirModeControl() noexcept -> juce::ComboBox&;
     auto analysisWindowControl() noexcept -> juce::ComboBox&;
+    auto lookaheadControl() noexcept -> juce::ComboBox&;
     auto adaptiveFirTapsControl() noexcept -> juce::ComboBox&;
     auto framesPerSecondControl() noexcept -> juce::ComboBox&;
     auto analysisThresholdControl() noexcept -> juce::Slider&;
@@ -50,6 +51,8 @@ private:
     juce::ComboBox adaptiveFirModeBox;
     juce::Label analysisWindowLabel;
     juce::ComboBox analysisWindowBox;
+    juce::Label lookaheadLabel;
+    juce::ComboBox lookaheadBox;
     juce::Label adaptiveFirTapsLabel;
     juce::ComboBox adaptiveFirTapsBox;
     juce::Label framesPerSecondLabel;
