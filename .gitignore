@@ -4,6 +4,7 @@ libs/
 build/
 build-tsan*/
 build-asan*/
+build-ubsan*/
 build-xcode/
 xcode-build/
 release-build/

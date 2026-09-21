@@ -1,0 +1,39 @@
+name: Sanitizers
+
+# Deliberately manual: no extra runs on main pushes or release tags.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: macOS ${{ matrix.sanitizer }}
+    runs-on: macos-14
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [address, thread, undefined]
+    env:
+      ASAN_OPTIONS: halt_on_error=1
+      TSAN_OPTIONS: halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure and check sanitizer runtime
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DDIDICOMPENSATOR_SANITIZER=${{ matrix.sanitizer }}
+      - name: Build tests
+        run: cmake --build build --parallel 3 --target EngineTests ReliabilityTests PluginProcessorTest RingBufferTest CrossCorrelatorTests ModuleBehaviorTests
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure --timeout 240
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: sanitizer-${{ matrix.sanitizer }}
+          path: |
+            build/sanitizer-preflight.log
+            build/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore
