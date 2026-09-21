@@ -35,7 +35,7 @@ repo_root="$(cd "$script_dir/.." && pwd)"
 default_artifact_root="$repo_root/build/plugin/AudioPlugin_artefacts/Release"
 
 read_project_version() {
-    grep -oE 'project\(DidiCompensator VERSION [0-9]+\.[0-9]+\.[0-9]+' "$repo_root/CMakeLists.txt" | awk '{print $3}'
+    bash "$script_dir/project_version.sh"
 }
 
 artifact_root="${1:-$default_artifact_root}"
@@ -66,12 +66,14 @@ mkdir -p "$payload_root/Library/Audio/Plug-Ins/VST3"
 mkdir -p "$payload_root/Library/Audio/Plug-Ins/Components"
 mkdir -p "$payload_root/Library/Application Support/Avid/Audio/Plug-Ins"
 
+copied_artifacts=0
 copy_if_exists() {
     local source_path="$1"
     local destination_dir="$2"
 
     if [[ -e "$source_path" ]]; then
         cp -R "$source_path" "$destination_dir/"
+        copied_artifacts=$((copied_artifacts + 1))
     fi
 }
 
@@ -80,7 +82,7 @@ copy_if_exists "$artifact_root/VST3/DidiCompensator.vst3" "$payload_root/Library
 copy_if_exists "$artifact_root/AU/DidiCompensator.component" "$payload_root/Library/Audio/Plug-Ins/Components"
 copy_if_exists "$artifact_root/AAX/DidiCompensator.aaxplugin" "$payload_root/Library/Application Support/Avid/Audio/Plug-Ins"
 
-if [[ -z "$(find "$payload_root" -mindepth 1 -print -quit)" ]]; then
+if [[ "$copied_artifacts" -eq 0 ]]; then
     echo "No macOS artifacts were found under $artifact_root." >&2
     exit 1
 fi

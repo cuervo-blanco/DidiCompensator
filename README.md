@@ -1,4 +1,4 @@
-# DidiCompensate
+# DidiCompensator
 
 Delay-alignment plugin for lav / boom dialogue tracks.
 
@@ -6,7 +6,7 @@ Delay-alignment plugin for lav / boom dialogue tracks.
 
 - Estimates inter-channel delay with GCC-PHAT.
 - Applies fractional delay compensation.
-- Supports stereo and quad layouts.
+- Supports matched input/output layouts from 2 to 8 channels.
 - Provides per-channel polarity invert.
 - Provides optional `Phase Assist`.
 - Provides optional `Adaptive FIR` matching.
@@ -20,20 +20,20 @@ GitHub releases currently publish modern macOS artifacts only.
 
 Release files:
 
-- `DidiCompensate.pkg`
-- `DidiCompensate.vst3`
-- `DidiCompensate.component`
-- `DidiCompensate.aaxplugin`
+- `DidiCompensator.pkg`
+- `DidiCompensator.vst3`
+- `DidiCompensator.component`
+- `DidiCompensator.aaxplugin`
 
 Latest release:
 
-[https://github.com/cuervo-blanco/DidiCompensate/releases/latest](https://github.com/cuervo-blanco/DidiCompensate/releases/latest)
+[Download the latest release](https://github.com/cuervo-blanco/DidiCompensate/releases/latest)
 
 ## Install On macOS
 
 1. Download the latest `macos-apple-silicon` release archive.
 2. Extract it.
-3. Run `DidiCompensate.pkg`.
+3. Run `DidiCompensator.pkg`.
 4. Rescan plugins in the DAW.
 
 Manual install locations:
@@ -64,7 +64,7 @@ Optional VST2 build:
 ```bash
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Release \
-  -DDIDICOMPENSATE_VST2_SDK_PATH=/absolute/path/to/VST2_SDK
+  -DDIDICOMPENSATOR_VST2_SDK_PATH=/absolute/path/to/VST2_SDK
 cmake --build build --config Release --parallel
 ```
 
@@ -78,7 +78,7 @@ The script defaults to:
 
 - artifact root: `build/plugin/AudioPlugin_artefacts/Release`
 - version: read from `CMakeLists.txt`
-- output: `dist/DidiCompensate_<version>.pkg`
+- output: `dist/DidiCompensator_<version>.pkg`
 
 Explicit form:
 
@@ -86,7 +86,7 @@ Explicit form:
 ./scripts/create_macos_installer.sh \
   build/plugin/AudioPlugin_artefacts/Release \
   <version> \
-  dist/DidiCompensate_<version>.pkg
+  dist/DidiCompensator_<version>.pkg
 ```
 
 Build the HTML docs:
@@ -127,6 +127,15 @@ The automated tests cover these scenarios:
 - quad session routing and alignment
 - Phase Assist staying conservative when it cannot prove an improvement
 - Adaptive FIR learning, holding, and low-level freeze behavior
+- 2-8 channel alignment at 44.1 and 96 kHz with variable callback lengths
+- callbacks larger than the host's advertised block size
+- analysis window changes without discarding the currently applied delay
+- old `DidiCompensate` JSON state loading, malformed state rejection, and repeated saves
+- no audio-thread heap allocations or frees in the tested configurations (macOS)
+- installer rejection of empty artifact directories
+
+The heap monitor is a test-only library. It is not linked into the app or plugins.
+The version-7 JSON fixture represents the previous state schema; it is not a captured DAW session.
 
 These tests do not replace host validation. Before calling a release reliable, still check:
 

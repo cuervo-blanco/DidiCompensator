@@ -25,7 +25,7 @@ jobs:
     name: Build modern macOS
     runs-on: macos-14
     env:
-      DIDICOMPENSATE_VST2_SDK_PATH: ${{ vars.DIDICOMPENSATE_VST2_SDK_PATH }}
+      DIDICOMPENSATOR_VST2_SDK_PATH: ${{ vars.DIDICOMPENSATOR_VST2_SDK_PATH || vars.DIDICOMPENSATE_VST2_SDK_PATH }}
       ARTIFACT_SUFFIX: macos-apple-silicon
       CMAKE_ARGS: -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
 
@@ -37,9 +37,13 @@ jobs:
         id: version
         shell: bash
         run: |
-          version="$(grep -oE 'project\(DidiCompensate VERSION [0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | awk '{print $3}')"
+          version="$(bash scripts/project_version.sh)"
           if [[ -z "$version" ]]; then
             echo "Could not determine project version" >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/v* && "$GITHUB_REF" != "refs/tags/v$version" ]]; then
+            echo "Version tag does not match CMakeLists.txt ($version)" >&2
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -54,7 +58,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          sdk_path="${DIDICOMPENSATE_VST2_SDK_PATH:-}"
+          sdk_path="${DIDICOMPENSATOR_VST2_SDK_PATH:-}"
 
           if [[ -z "$sdk_path" ]]; then
             for candidate in \
@@ -71,7 +75,7 @@ jobs:
 
           if [[ -n "$sdk_path" && -d "$sdk_path" ]]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
-            echo "cmake_arg=-DDIDICOMPENSATE_VST2_SDK_PATH=$sdk_path" >> "$GITHUB_OUTPUT"
+            echo "cmake_arg=-DDIDICOMPENSATOR_VST2_SDK_PATH=$sdk_path" >> "$GITHUB_OUTPUT"
             echo "Using VST2 SDK at $sdk_path"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
@@ -98,10 +102,18 @@ jobs:
           version="${{ steps.version.outputs.version }}"
           artifact_root="build/plugin/AudioPlugin_artefacts/Release"
           staging_root="release"
-          package_dir="$staging_root/DidiCompensate_${version}_${{ env.ARTIFACT_SUFFIX }}"
-          archive_path="dist/DidiCompensate_${version}_${{ env.ARTIFACT_SUFFIX }}.zip"
+          package_dir="$staging_root/DidiCompensator_${version}_${{ env.ARTIFACT_SUFFIX }}"
+          archive_path="dist/DidiCompensator_${version}_${{ env.ARTIFACT_SUFFIX }}.zip"
 
           mkdir -p "$package_dir" "dist"
+
+          for required in "Standalone/DidiCompensator.app" "VST3/DidiCompensator.vst3" \
+                          "AU/DidiCompensator.component" "AAX/DidiCompensator.aaxplugin"; do
+            if [[ ! -d "$artifact_root/$required" ]]; then
+              echo "Missing release artifact: $required" >&2
+              exit 1
+            fi
+          done
 
           copy_if_exists() {
             local path="$1"
@@ -110,26 +122,15 @@ jobs:
             fi
           }
 
-          copy_glob_if_exists() {
-            local pattern="$1"
-            shopt -s nullglob
-            local matches=($pattern)
-            shopt -u nullglob
-
-            for match in "${matches[@]}"; do
-              cp -R "$match" "$package_dir/"
-            done
-          }
-
-          copy_if_exists "$artifact_root/VST/DidiCompensate.vst"
-          copy_if_exists "$artifact_root/VST3/DidiCompensate.vst3"
-          copy_if_exists "$artifact_root/AU/DidiCompensate.component"
-          copy_if_exists "$artifact_root/AAX/DidiCompensate.aaxplugin"
+          copy_if_exists "$artifact_root/VST/DidiCompensator.vst"
+          copy_if_exists "$artifact_root/VST3/DidiCompensator.vst3"
+          copy_if_exists "$artifact_root/AU/DidiCompensator.component"
+          copy_if_exists "$artifact_root/AAX/DidiCompensator.aaxplugin"
           ./scripts/create_macos_installer.sh \
             "$artifact_root" \
             "$version" \
-            "$package_dir/DidiCompensate.pkg"
-          pkg_path="$package_dir/DidiCompensate.pkg"
+            "$package_dir/DidiCompensator.pkg"
+          pkg_path="$package_dir/DidiCompensator.pkg"
 
           if [[ -z "$(find "$package_dir" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
             echo "No release artifacts were packaged for ${{ env.ARTIFACT_SUFFIX }}" >&2
@@ -144,7 +145,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == 'true')
         uses: actions/upload-artifact@v6
         with:
-          name: DidiCompensate_${{ steps.version.outputs.version }}_${{ env.ARTIFACT_SUFFIX }}
+          name: DidiCompensator_${{ steps.version.outputs.version }}_${{ env.ARTIFACT_SUFFIX }}
           path: |
             ${{ steps.package.outputs.archive }}
             ${{ steps.package.outputs.pkg }}
@@ -167,7 +168,7 @@ jobs:
         id: version
         shell: bash
         run: |
-          version="$(grep -oE 'project\(DidiCompensate VERSION [0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | awk '{print $3}')"
+          version="$(bash scripts/project_version.sh)"
           if [[ -z "$version" ]]; then
             echo "Could not determine project version" >&2
             exit 1
@@ -210,7 +211,7 @@ jobs:
             artifacts/**/*.zip
             artifacts/**/*.pkg
           body: |
-            DidiCompensate ${{ steps.version.outputs.version }}
+            DidiCompensator ${{ steps.version.outputs.version }}
 
             Included artifacts:
             - macOS Apple Silicon: pkg installer, VST3, AU, AAX, Standalone, and VST when a VST2 SDK is configured in CI
