@@ -1,0 +1,19 @@
+# schema=1 version=0.5.15 revision=v0.4.11-53-ga390628-dirty
+# compiler=Apple LLVM 17.0.0 (clang-1700.4.4.1) build=Release sanitizer=none
+# os=Mac OSX 26.5.1 cpu=Apple M1 Max cores=10 ram_mb=32768
+# timestamp=2026-09-21T12:48:34.557-04:00 seed=20260921
+# fixture=broadband_plus_phase_skewed_tone
+# empty_clock_bracket_p999_ms=0.000334 max_ms=0.000542
+# unpaced single-instance processBlock; no host/UI/device; input/validation excluded; clock overhead included
+# measured_headroom requires zero observed misses and wall p99.9 <=70% budget; not a real-time guarantee
+repeat,channels,rate,buffer,profile,phase,callbacks,deadline_ms,wall_mean_ms,wall_p99_ms,wall_p999_ms,wall_max_ms,wall_misses,cpu_mean_ms,cpu_p99_ms,cpu_p999_ms,cpu_max_ms,cpu_misses,locked_callbacks,learning_callbacks,phase_active_callbacks,max_residual_samples,max_lag_error_samples,classification
+1,8,48000,128,cascade_fir192,startup,188,2.66666667,0.56422208,0.7755,0.7925,0.7925,0,0.562998005,0.757041,0.777334,0.777334,0,156,151,154,1.73869324,77,measured_headroom
+1,8,48000,128,cascade_fir192,steady,10000,2.66666667,0.679603306,0.840708,0.905833,0.994625,0,0.670177325,0.767708,0.801959,0.818208,0,10000,10000,10000,7.62939453e-06,0.0239028931,measured_headroom
+1,8,48000,128,cascade_fir192,reconfigure,376,2.66666667,0.385327218,0.727333,0.761875,0.761875,0,0.383242995,0.71025,0.730416,0.730416,0,280,262,120,76.9781952,77,measured_headroom
+2,8,48000,128,cascade_fir192,startup,188,2.66666667,0.588335941,0.867458,0.869625,0.869625,0,0.56960217,0.768917,0.7835,0.7835,0,156,151,154,1.73869324,77,measured_headroom
+2,8,48000,128,cascade_fir192,steady,10000,2.66666667,0.695755608,0.867583,0.92375,0.993917,0,0.676820928,0.769875,0.811916,0.875,0,10000,10000,10000,7.62939453e-06,0.0239028931,measured_headroom
+2,8,48000,128,cascade_fir192,reconfigure,376,2.66666667,0.408094976,0.8405,0.867,0.867,0,0.393706335,0.762667,0.795541,0.795541,0,280,262,120,76.9781952,77,measured_headroom
+3,8,48000,128,cascade_fir192,startup,188,2.66666667,0.57442308,0.866917,0.868583,0.868583,0,0.563219612,0.76925,0.791208,0.791208,0,156,151,154,1.73869324,77,measured_headroom
+3,8,48000,128,cascade_fir192,steady,10000,2.66666667,0.697716527,0.89575,1.854333,28.3465,7,0.673116985,0.780875,0.958666,1.480875,0,10000,10000,10000,7.62939453e-06,0.0239028931,wall_overrun
+3,8,48000,128,cascade_fir192,reconfigure,376,2.66666667,0.396093742,0.827708,0.873542,0.873542,0,0.384520375,0.726125,0.748458,0.748458,0,280,262,120,76.9781952,77,measured_headroom
+# complete

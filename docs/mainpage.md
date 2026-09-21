@@ -44,6 +44,9 @@ At a high level the processor does this:
 
 ## Reliability
 
+Release checks, wrapper validation, installer verification and the pending PACE
+sign-off procedure are in [Release Readiness](release-readiness.md).
+
 The test suite includes production-style cases for:
 
 - fixed delay

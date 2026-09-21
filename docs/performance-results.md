@@ -96,3 +96,30 @@ All recorded profiles total **2,484,051 callbacks**. Re-run them on the intended
 release machine, then use the DAW overload counter with actual device scheduling,
 several instances, editor activity, automation and real recordings. No configuration
 in this report is a hard real-time guarantee.
+
+## Release-Readiness Follow-up
+
+A second pass used the current build at `a390628` with uncommitted release-tooling
+changes, on the same M1 Max. It measured selected larger buffers, not a new full
+boundary search. No builds or validators ran concurrently; ordinary desktop
+activity remained present. Both fixtures ran three repeats each with 10000 steady
+callbacks, startup and reconfiguration. This adds **188,460 callbacks**.
+
+| Rate    | Buffer | CPU misses | Wall misses | Worst CPU maximum / budget | Callbacks |
+| ------- | -----: | ---------: | ----------: | -------------------------: | --------: |
+| 48 kHz  |    128 |          0 |           9 |                      72.7% |    63,384 |
+| 96 kHz  |    256 |          0 |          14 |                      83.8% |    63,384 |
+| 192 kHz |   1024 |          0 |          16 |                      98.4% |    61,692 |
+
+All three cells classify as `needs_host_validation`. At 192 kHz, the worst
+per-phase/per-repeat wall p99.9 exceeded the deadline even with a 1024-sample
+buffer. This is not enough headroom to declare maximum correction reliable in a
+production DAW. The unit-test successes and numerical alignment checks do not
+erase timing failures.
+
+Raw data: [48 kHz broadband](performance-data/2026-09-21-current-48k-128-broadband.csv),
+[48 kHz phase](performance-data/2026-09-21-current-48k-128-phase.csv),
+[96 kHz broadband](performance-data/2026-09-21-current-96k-256-broadband.csv),
+[96 kHz phase](performance-data/2026-09-21-current-96k-256-phase.csv),
+[192 kHz broadband](performance-data/2026-09-21-current-192k-1024-broadband.csv),
+[192 kHz phase](performance-data/2026-09-21-current-192k-1024-phase.csv).

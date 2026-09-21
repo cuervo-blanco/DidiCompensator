@@ -3,6 +3,9 @@
 These tests exercise the processor through JUCE's host-facing API. They do not
 load an AU/VST3 wrapper or open a physical audio device.
 
+For the separate AU/VST3 validators, installer checks and manual host/licensing
+sign-off, see [Release Readiness](release-readiness.md).
+
 ## Run
 
 ```sh
@@ -43,6 +46,7 @@ cmake -S . -B build-ubsan -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DDIDICOMPENSATOR_SANITIZER=undefined
 cmake --build build-ubsan --parallel 4 --target EngineTests ReliabilityTests \
   PluginProcessorTest RingBufferTest CrossCorrelatorTests ModuleBehaviorTests PerformanceSummaryTests
+cmake --build build-ubsan --parallel 4 --target StandaloneTests
 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
   ctest --test-dir build-ubsan --output-on-failure --timeout 240
 ```
@@ -62,9 +66,11 @@ uploads diagnostics. It is manual-only and has not been executed as part of
 this change. Release triggers are unchanged. Do not sign off race or memory
 safety until the corresponding instrumented suites actually pass.
 
-Local verification now includes eight CTest suites, including tests for benchmark
-statistics. Release, AddressSanitizer, ThreadSanitizer and UndefinedBehaviorSanitizer
-all pass. This does not certify the host wrappers or every possible thread schedule.
+The earlier instrumentation pass covered eight CTest suites with Release, ASan,
+TSan and UBSan. The standalone refactor added a ninth suite, verified with Release,
+ASan and TSan. Release-readiness tooling adds a tenth, Python-only suite that tests
+the evidence checks, not PACE enforcement. These are separate from actual host
+wrapper or device validation.
 
 ## Processing Budget
 
