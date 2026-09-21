@@ -11,6 +11,10 @@ work, not completed licensing integration. Plugin identifiers and saved-state
 formats are unchanged by the version bump. PACE, production signing/notarization,
 clean-machine installation and actual DAW performance sign-off remain pending.
 
+The 0.6.0 Release build, all 10 CTest suites and development-installer payload
+verification passed locally. AU/VST3 validator results below remain from 0.5.15;
+they are not claimed as validation of the rebuilt 0.6.0 wrappers.
+
 The measurements below were recorded on 0.5.15. They are historical evidence,
 not a protected 0.6.0 release sign-off. Rebuilt bundles require new fingerprints
 and wrapper/installer validation before distribution.

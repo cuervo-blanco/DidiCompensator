@@ -1,6 +1,6 @@
 # Processing Architecture
 
-Version 0.5.15 working tree. The product version has not changed.
+Architecture introduced during 0.5.15 and retained in 0.6.0.
 
 ## Boundaries
 
