@@ -109,13 +109,16 @@ ctest --test-dir build --output-on-failure
 DIDI_BENCHMARK=1 build/test/EngineTests/EngineTests --test-case='eight-channel*'
 ```
 
-Eight CTest suites cover the existing production scenarios plus reset/restore
+Nine CTest suites cover the existing production scenarios plus reset/restore
 during processing, disabled references, coherent frames, concurrent metadata,
 FIR recall, independent editor themes, transition bounds, timing at different
 sample rates, and headless layouts from two to eight channels. The Apple heap
 guard still checks allocation and deallocation during playback reconfiguration.
 Legacy white-box tests use explicit friends; production headers no longer change
 class definitions under `UNIT_TESTING`.
+
+The standalone shell has separate menu, preferences, and component-lifetime
+tests. See [Standalone Shell](standalone-architecture.md) for its ownership rules.
 
 Development builds support `-DDIDICOMPENSATOR_SANITIZER=thread`, `address`, or `undefined` in a
 separate build directory. When reusing downloaded dependencies, pass
