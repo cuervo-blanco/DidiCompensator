@@ -16,7 +16,7 @@
 using Processor = didi_compensator::AudioPluginAudioProcessor;
 
 namespace {
-void* volatile allocationSink = nullptr;
+[[maybe_unused]] void* volatile allocationSink = nullptr;
 void setParameter(Processor& processor, const char* id, float value)
 {
     auto* parameter = processor.getValueTreeState().getParameter(id);
@@ -119,7 +119,7 @@ TEST_CASE("invalid foreign and future states leave the current session untouched
     CHECK(savedState(processor) == before);
 }
 
-#if defined(__APPLE__)
+#if DIDI_HEAP_MONITOR_ENABLED
 TEST_CASE("heap monitor detects C and C++ and JUCE allocations")
 {
     heap_activity::start();

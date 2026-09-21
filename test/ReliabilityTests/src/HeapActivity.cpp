@@ -25,7 +25,7 @@ void heap_activity::escape(const void* memory) noexcept
     escapedMemory = memory;
 }
 
-#if defined(__APPLE__)
+#if DIDI_HEAP_MONITOR_ENABLED
 
 static auto monitoredMalloc(std::size_t size) -> void*
 {
