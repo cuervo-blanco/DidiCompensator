@@ -90,11 +90,21 @@ fi
 output_dir="$(dirname "$output_pkg")"
 mkdir -p "$output_dir"
 
+component_plist="$tmp_dir/components.plist"
+pkgbuild --analyze --root "$payload_root" "$component_plist"
+index=0
+while /usr/libexec/PlistBuddy -c "Print :$index" "$component_plist" >/dev/null 2>&1; do
+    /usr/libexec/PlistBuddy -c "Set :$index:BundleIsRelocatable false" "$component_plist" 2>/dev/null ||
+        /usr/libexec/PlistBuddy -c "Add :$index:BundleIsRelocatable bool false" "$component_plist"
+    index=$((index + 1))
+done
+
 pkgbuild_args=(
     --root "$payload_root"
     --identifier "com.didisounds.didicompensate.installer"
     --version "$version"
     --install-location "/"
+    --component-plist "$component_plist"
 )
 
 if [[ -n "${DIDICOMPENSATOR_MACOS_INSTALLER_SIGN_IDENTITY:-}" ]]; then
