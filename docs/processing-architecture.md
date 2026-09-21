@@ -109,7 +109,7 @@ ctest --test-dir build --output-on-failure
 DIDI_BENCHMARK=1 build/test/EngineTests/EngineTests --test-case='eight-channel*'
 ```
 
-Seven CTest suites cover the existing production scenarios plus reset/restore
+Eight CTest suites cover the existing production scenarios plus reset/restore
 during processing, disabled references, coherent frames, concurrent metadata,
 FIR recall, independent editor themes, transition bounds, timing at different
 sample rates, and headless layouts from two to eight channels. The Apple heap
@@ -122,12 +122,14 @@ separate build directory. When reusing downloaded dependencies, pass
 `-DCPM_JUCE_SOURCE="$PWD/libs/juce"` and
 `-DCPM_DOCTEST_SOURCE="$PWD/libs/doctest"` to avoid another fetch.
 
-Configuration runs a small threaded executable with a 15-second timeout before
-building the plugin. A runtime startup failure stops configuration and produces
-`sanitizer-preflight.log`; it never silently substitutes an ordinary build.
+Configuration runs a small threaded executable with a 15-second timeout, then
+checks that a known faulty program produces the expected sanitizer diagnostic.
+A failed control stops configuration and produces `sanitizer-preflight.log`;
+it never silently substitutes an ordinary build.
 The manual-only `Sanitizers` workflow provides a second execution environment.
 Heap interception is tested separately in ordinary macOS builds, not combined
 with sanitizer malloc interception.
 
-See [Host Validation](host-validation.md) for the lifecycle matrix, measurements,
-sanitizer limitations, and the remaining DAW checks.
+See [Host Validation](host-validation.md) for lifecycle and DAW checks,
+[Processing Budget](performance.md) for the full callback matrix, and
+[Sanitizer Builds](sanitizers.md) for the isolated macOS runtime fix.

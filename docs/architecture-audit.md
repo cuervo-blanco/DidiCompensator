@@ -313,7 +313,9 @@ rather than moving host parameters, JSON, or editor responsibilities into it.
 Estimator/delay-history ownership and test-definition discrepancies were also
 removed. The headless library and its tests build without the plugin adapter.
 
-Remaining verification limits: ThreadSanitizer runtime startup failed on this
-workstation; an empty probe failed too. The worst-case 64-sample CPU budget is
-not met consistently. These are tracked explicitly in the processing document,
-not treated as evidence of race freedom or deadline safety.
+Follow-up: local ASan and TSan now run with the isolated upstream runtime fix
+described in [Sanitizer Builds](sanitizers.md); the instrumented suites pass.
+No ownership workaround or sanitizer suppression was needed. The expanded
+[performance matrix](performance.md) records the operating envelope by sample
+rate and buffer size, rather than treating 64 samples as one universal budget.
+Tiny-buffer overloads and actual DAW validation remain separate concerns.
