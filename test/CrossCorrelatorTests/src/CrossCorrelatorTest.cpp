@@ -1,4 +1,4 @@
-#define UNIT_TESTING
+#include "../../support/DspAccess.h"
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 
 #include "doctest/doctest.h"
@@ -7,7 +7,7 @@
 #include "DidiCompensator/dsp/CrossCorrelator.h"
 #include "Global.h"
 
-using didi_compensator::dsp::CrossCorrelator;
+using CrossCorrelator = didi_compensator::testing::CorrelatorAccess;
 namespace core = didi_compensator::core;
 
 namespace {
@@ -40,11 +40,23 @@ void initializeEstimator(CrossCorrelator& estimator,
 {
     estimator.initialize(kSampleRate);
     estimator.prepare(analysisWindowSamples, kChannelCount);
-    estimator.setDelayHistory(&delayHistory, maximumDelaySamples);
+    delayHistory.resize(kChannelCount);
+    estimator.setMaximumDelay(maximumDelaySamples);
     estimator.setAnalysisSize(kBufferSize, analysisWindowSamples, kChannelCount);
-    estimator.setParameters(&referenceChannel, &threshold, &minimumConfidence);
+    estimator.setConfiguration(juce::roundToInt(referenceChannel.load()), threshold.load(), minimumConfidence.load());
     estimator.clear();
+    estimator.enableAnalysisForChannel(0);
     estimator.enableAnalysisForChannel(1);
+}
+void updateTargets(CrossCorrelator& estimator, core::DelayHistory& history, int maximumDelay = kMaxDelay)
+{
+    if(! estimator.analyze())
+        return;
+    std::array<didi_compensator::dsp::CrossCorrelator::ChannelAnalysisState, 2> states {
+        estimator.getChannelAnalysisState(0), estimator.getChannelAnalysisState(1)};
+    const auto targets = didi_compensator::processing::DelayPlanner::targets(states, maximumDelay);
+    for(int i = 0; i < 2; ++i)
+        history.targetDelaySamples.set(i, targets[static_cast<size_t>(i)]);
 }
 } // namespace
 
@@ -60,9 +72,9 @@ TEST_CASE("CrossCorrelator configures GCC-PHAT analysis buffers")
 
     CHECK(estimator.analysisWindowSize == kWindowSize);
     CHECK(estimator.fftSize >= (2 * kWindowSize));
-    CHECK(estimator.getActiveChannelsForAnalysis()->size() == kChannelCount);
-    CHECK_FALSE(estimator.getActiveChannelsForAnalysis()->getUnchecked(0));
-    CHECK(estimator.getActiveChannelsForAnalysis()->getUnchecked(1));
+    CHECK(estimator.getActiveChannelsForAnalysis().size() == kChannelCount);
+    CHECK(estimator.getActiveChannelsForAnalysis().getUnchecked(0));
+    CHECK(estimator.getActiveChannelsForAnalysis().getUnchecked(1));
 }
 
 TEST_CASE("enableAnalysisForChannel / disableAnalysisForChannel toggles channel state")
@@ -75,15 +87,16 @@ TEST_CASE("enableAnalysisForChannel / disableAnalysisForChannel toggles channel 
 
     initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
     estimator.disableAnalysisForChannel(1);
-    CHECK_FALSE(estimator.getActiveChannelsForAnalysis()->getUnchecked(1));
+    CHECK_FALSE(estimator.getActiveChannelsForAnalysis().getUnchecked(1));
 
     estimator.enableAnalysisForChannel(1);
-    CHECK(estimator.getActiveChannelsForAnalysis()->getUnchecked(1));
+    CHECK(estimator.getActiveChannelsForAnalysis().getUnchecked(1));
 }
 
 TEST_CASE("GCC-PHAT estimates a late target channel and delays the reference")
 {
     constexpr int testDelay = 30;
+    constexpr int analysisMaximumDelay = testDelay == 700 ? 2048 : kMaxDelay;
 
     core::DelayHistory delayHistory;
     std::atomic<float> referenceChannel = 0.0f;
@@ -101,7 +114,7 @@ TEST_CASE("GCC-PHAT estimates a late target channel and delays the reference")
 
     float confidence = 0.0f;
     const auto lag = estimator.estimateLagForChannel(0, 1, &confidence);
-    estimator.updateDelayHistory();
+    updateTargets(estimator, delayHistory, analysisMaximumDelay);
 
     CHECK(lag == doctest::Approx(static_cast<float>(testDelay)).epsilon(0.05f));
     CHECK(confidence > 0.9f);
@@ -112,6 +125,7 @@ TEST_CASE("GCC-PHAT estimates a late target channel and delays the reference")
 TEST_CASE("GCC-PHAT estimates an early target channel and delays that target")
 {
     constexpr int testDelay = -24;
+    constexpr int analysisMaximumDelay = testDelay == 700 ? 2048 : kMaxDelay;
 
     core::DelayHistory delayHistory;
     std::atomic<float> referenceChannel = 0.0f;
@@ -129,7 +143,7 @@ TEST_CASE("GCC-PHAT estimates an early target channel and delays that target")
 
     float confidence = 0.0f;
     const auto lag = estimator.estimateLagForChannel(0, 1, &confidence);
-    estimator.updateDelayHistory();
+    updateTargets(estimator, delayHistory, analysisMaximumDelay);
 
     CHECK(lag == doctest::Approx(static_cast<float>(testDelay)).epsilon(0.05f));
     CHECK(confidence > 0.9f);
@@ -140,6 +154,7 @@ TEST_CASE("GCC-PHAT estimates an early target channel and delays that target")
 TEST_CASE("GCC-PHAT estimates a long impulse delay when the range allows it")
 {
     constexpr int testDelay = 700;
+    constexpr int analysisMaximumDelay = testDelay == 700 ? 2048 : kMaxDelay;
     constexpr int longWindowSize = 4096;
     constexpr int longMaxDelay = 2048;
 
@@ -160,7 +175,7 @@ TEST_CASE("GCC-PHAT estimates a long impulse delay when the range allows it")
 
     float confidence = 0.0f;
     const auto lag = estimator.estimateLagForChannel(0, 1, &confidence);
-    estimator.updateDelayHistory();
+    updateTargets(estimator, delayHistory, analysisMaximumDelay);
 
     CHECK(lag == doctest::Approx(static_cast<float>(testDelay)).epsilon(0.05f));
     CHECK(confidence > 0.9f);
@@ -193,18 +208,35 @@ TEST_CASE("CrossCorrelator requires repeated confirmation before committing a la
     estimator.trackedLagInitializedByChannel.set(trackedChannel, true);
     estimator.lastReferenceChannel = 0;
 
+    // Confirmation advances with elapsed audio, not calls with no new samples.
+    estimator.analysisStepSeconds = 128.0 / 48000.0;
+    const CrossCorrelator::LagEstimate candidate {
+        .lagSamples = 0.0f, .confidence = 0.9f, .coherence = 0.8f, .valid = true};
     for(int attempt = 0; attempt < 5; ++attempt) {
-        estimator.updateDelayHistory();
-        CHECK(estimator.committedLagSamples.getUnchecked(trackedChannel)
-              == doctest::Approx(previousLagSamples).epsilon(0.05f));
-        CHECK(delayHistory.targetDelaySamples[0] == doctest::Approx(previousLagSamples).epsilon(0.05f));
+        const auto held = estimator.stabilizeLagEstimate(trackedChannel, candidate);
+        CHECK(held.lagSamples == doctest::Approx(previousLagSamples));
         CHECK(estimator.pendingRepeatCountByChannel.getUnchecked(trackedChannel) == attempt + 1);
     }
-
-    estimator.updateDelayHistory();
-
-    CHECK(estimator.committedLagSamples.getUnchecked(trackedChannel) == doctest::Approx(0.0f).epsilon(0.05f));
-    CHECK(delayHistory.targetDelaySamples[0] == doctest::Approx(0.0f).epsilon(0.05f));
-    CHECK(delayHistory.targetDelaySamples[1] == doctest::Approx(0.0f).epsilon(0.05f));
+    const auto accepted = estimator.stabilizeLagEstimate(trackedChannel, candidate);
+    CHECK(accepted.lagSamples == doctest::Approx(0.0f));
+    CHECK(accepted.valid);
     CHECK(estimator.pendingRepeatCountByChannel.getUnchecked(trackedChannel) == 0);
+}
+
+TEST_CASE("held lag reports real coherence instead of manufacturing a perfect measurement")
+{
+    CrossCorrelator estimator;
+    estimator.prepare(1024, 2);
+    estimator.setAnalysisSize(128, 1024, 2);
+    estimator.setConfiguration(0, -80.0f, 0.1f);
+    estimator.committedLagSamples.set(1, 42.0f);
+    estimator.lastConfidenceByChannel.set(1, 0.6f);
+    estimator.lastCoherenceByChannel.set(1, 0.4f);
+    estimator.trackedLagInitializedByChannel.set(1, true);
+    const auto held = estimator.stabilizeLagEstimate(1, {});
+    CHECK(held.valid);
+    CHECK(held.held);
+    CHECK(held.lagSamples == doctest::Approx(42.0f));
+    CHECK(held.coherence > 0.3f);
+    CHECK(held.coherence <= 0.4f);
 }

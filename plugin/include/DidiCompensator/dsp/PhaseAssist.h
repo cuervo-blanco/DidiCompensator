@@ -23,7 +23,7 @@ public:
         cascade = 2,
     };
 
-    void prepare(double sampleRate, int maximumBlockSize);
+    void prepare(double sampleRate, int maximumBlockSize, double searchOffsetSeconds = 0.0);
     void reset();
     void processBlock(juce::AudioBuffer<float>& buffer,
                       int referenceChannel,
@@ -71,6 +71,12 @@ private:
 
     double sampleRateHz {44100.0};
     int historyLimitSamples {512};
+    double searchClockSeconds {0.0}, searchOffsetSeconds {0.0};
+    int lastReference {-1};
+    Mode lastMode {Mode::off};
+    SearchResult cachedSearch;
+    float timeSmoothing {0.14f};
+    float timeIdleDecay {0.85f};
 
     std::array<AllPassSection, 2> sections;
     std::vector<float> recentReferenceSamples;

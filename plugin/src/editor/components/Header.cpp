@@ -57,6 +57,7 @@ Header::Header()
 
 void Header::applyTheme()
 {
+    const ScopedTheme theme(*this);
     titleLabel.setColour(juce::Label::textColourId, textPrimaryColour());
     subtitleLabel.setColour(juce::Label::textColourId, textSecondaryColour());
     appearanceToggleButton.setColour(juce::ToggleButton::textColourId, textPrimaryColour());

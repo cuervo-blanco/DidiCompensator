@@ -43,7 +43,7 @@ AudioPluginAudioProcessorEditor::AudioPluginAudioProcessorEditor(AudioPluginAudi
     auto& parameters = processorRef.getValueTreeState();
 
     lastAppliedAppearanceMode = processorRef.getAppearanceMode();
-    setGlobalAppearanceMode(lastAppliedAppearanceMode);
+
     lastResolvedDarkAppearance = useDarkAppearance();
 
     initialiseEditorFrame();
@@ -78,8 +78,9 @@ AudioPluginAudioProcessorEditor::~AudioPluginAudioProcessorEditor()
 
 void AudioPluginAudioProcessorEditor::initialiseEditorFrame()
 {
+    const ScopedTheme theme(processorRef.getAppearanceMode());
     setOpaque(true);
-    editorLookAndFeel = std::make_unique<EditorLookAndFeel>();
+    editorLookAndFeel = std::make_unique<EditorLookAndFeel>(processorRef.getAppearanceMode());
     setLookAndFeel(editorLookAndFeel.get());
     setResizable(true, true);
     setResizeLimits(825, 488, 2200, 1300);
@@ -87,6 +88,7 @@ void AudioPluginAudioProcessorEditor::initialiseEditorFrame()
 
 void AudioPluginAudioProcessorEditor::initialiseViewports()
 {
+    const ScopedTheme theme(processorRef.getAppearanceMode());
     controlsViewport.setComponentID("controls-viewport");
     controlsViewport.setViewedComponent(&analysisSection, false);
     configureViewport(controlsViewport);
@@ -96,6 +98,7 @@ void AudioPluginAudioProcessorEditor::initialiseViewports()
 
 void AudioPluginAudioProcessorEditor::initialiseHeaderComponents()
 {
+    const ScopedTheme theme(processorRef.getAppearanceMode());
     auto& header = headerSection;
 
     header.setTitleText("DidiCompensator");
@@ -114,6 +117,7 @@ void AudioPluginAudioProcessorEditor::initialiseHeaderComponents()
 
 void AudioPluginAudioProcessorEditor::initialiseControlComponents()
 {
+    const ScopedTheme theme(processorRef.getAppearanceMode());
     auto& analysis = analysisSection;
 
     analysis.refreshStaticText();
@@ -124,6 +128,7 @@ void AudioPluginAudioProcessorEditor::initialiseControlComponents()
 
 void AudioPluginAudioProcessorEditor::initialiseOverviewComponents()
 {
+    const ScopedTheme theme(processorRef.getAppearanceMode());
     auto& overview = overviewSection;
     overview.refreshStaticText();
     overview.applyTheme();
@@ -138,6 +143,7 @@ void AudioPluginAudioProcessorEditor::initialiseOverviewComponents()
 
 void AudioPluginAudioProcessorEditor::initialiseChannelComponents(juce::AudioProcessorValueTreeState&)
 {
+    const ScopedTheme theme(processorRef.getAppearanceMode());
     channelTableSection.refreshStaticText();
     channelTableSection.applyTheme();
     addAndMakeVisible(channelTableSection);
@@ -364,7 +370,7 @@ void AudioPluginAudioProcessorEditor::syncAppearanceFromProcessor(bool force)
 
     lastAppliedAppearanceMode = processorAppearance;
     lastResolvedDarkAppearance = resolvedDarkAppearance;
-    setGlobalAppearanceMode(lastAppliedAppearanceMode);
+
     applyAppearance();
 }
 
@@ -383,12 +389,13 @@ void AudioPluginAudioProcessorEditor::updateAppearanceToggleState()
 
 void AudioPluginAudioProcessorEditor::applyAppearance()
 {
+    const ScopedTheme theme(processorRef.getAppearanceMode());
     auto& header = headerSection;
     auto& analysis = analysisSection;
     auto& overview = overviewSection;
 
     setLookAndFeel(nullptr);
-    editorLookAndFeel = std::make_unique<EditorLookAndFeel>();
+    editorLookAndFeel = std::make_unique<EditorLookAndFeel>(processorRef.getAppearanceMode());
     setLookAndFeel(editorLookAndFeel.get());
     lastResolvedDarkAppearance = useDarkAppearance();
 
@@ -417,6 +424,7 @@ void AudioPluginAudioProcessorEditor::applyAppearance()
 
 void AudioPluginAudioProcessorEditor::refreshTranslatedStrings()
 {
+    const ScopedTheme theme(processorRef.getAppearanceMode());
     applyTranslations();
     syncAppearanceFromProcessor(true);
     refreshTelemetry();
@@ -444,6 +452,7 @@ void AudioPluginAudioProcessorEditor::handlePresetMenuSelection(int selectedId)
 
 void AudioPluginAudioProcessorEditor::applyTranslations()
 {
+    const ScopedTheme theme(processorRef.getAppearanceMode());
     auto& header = headerSection;
     auto& analysis = analysisSection;
 
@@ -478,6 +487,7 @@ void AudioPluginAudioProcessorEditor::refreshChannelTitleLabels()
 
 void AudioPluginAudioProcessorEditor::refreshUiAfterStateChange(bool shouldResizeEditor)
 {
+    const ScopedTheme theme(processorRef.getAppearanceMode());
     refreshReferenceChannelChoices();
     refreshChannelTitleLabels();
     refreshTelemetry();
@@ -516,6 +526,7 @@ auto AudioPluginAudioProcessorEditor::isChannelAreaVerticallyScrollable() const 
 
 void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
 {
+    const ScopedTheme theme(processorRef.getAppearanceMode());
     g.fillAll(appBackgroundColour());
 
     drawDashboardCard(g, headerBounds);
@@ -660,28 +671,7 @@ void AudioPluginAudioProcessorEditor::handleChannelTitleChange(int channel,
 void AudioPluginAudioProcessorEditor::handleChannelAlignmentToggle(int channel, juce::ToggleButton& alignmentButton)
 {
     const auto enabled = alignmentButton.getToggleState();
-    const auto inputChannelCount = processorRef.getUiState().inputChannelCount.load(std::memory_order_relaxed);
-    const auto selectedReferenceChannel = juce::roundToInt(
-        processorRef.getValueTreeState().getRawParameterValue("referenceChannel")->load(std::memory_order_relaxed));
     processorRef.setChannelAlignmentEnabled(channel, enabled);
-
-    if(channel == selectedReferenceChannel && ! enabled) {
-        auto replacementChannel = selectedReferenceChannel;
-        auto foundReplacement = false;
-        for(int candidate = 0; candidate < inputChannelCount; ++candidate) {
-            if(candidate != channel && processorRef.isChannelAlignmentEnabled(candidate)) {
-                replacementChannel = candidate;
-                foundReplacement = true;
-                break;
-            }
-        }
-
-        if(foundReplacement) {
-            if(auto* parameter = processorRef.getValueTreeState().getParameter("referenceChannel")) {
-                parameter->setValueNotifyingHost(parameter->convertTo0to1(static_cast<float>(replacementChannel)));
-            }
-        }
-    }
 
     refreshTelemetry();
 }
@@ -695,7 +685,7 @@ void AudioPluginAudioProcessorEditor::refreshHelpText()
 
 auto AudioPluginAudioProcessorEditor::getVisibleChannelCount() const -> int
 {
-    const auto activeChannelCount = processorRef.getUiState().inputChannelCount.load(std::memory_order_relaxed);
+    const auto activeChannelCount = processorRef.getUiState().inputChannelCount;
     if(activeChannelCount <= 0) {
         return 2;
     }
@@ -723,6 +713,7 @@ auto AudioPluginAudioProcessorEditor::getSelectedFramesPerSecond() const -> doub
 
 void AudioPluginAudioProcessorEditor::refreshTelemetry()
 {
+    const ScopedTheme theme(processorRef.getAppearanceMode());
     const auto framesPerSecond = getSelectedFramesPerSecond();
     const auto presentation = telemetryPresenter.build(processorRef, framesPerSecond, timeDisplayModeIndex);
 

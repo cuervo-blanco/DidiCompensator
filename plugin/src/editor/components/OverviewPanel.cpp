@@ -80,6 +80,7 @@ OverviewPanel::OverviewPanel()
 
 void OverviewPanel::applyTheme()
 {
+    const ScopedTheme theme(*this);
     const auto setPrimary = [](juce::Label& label) { label.setColour(juce::Label::textColourId, textPrimaryColour()); };
     const auto setSecondary = [](juce::Label& label) {
         label.setColour(juce::Label::textColourId, textSecondaryColour());
@@ -118,6 +119,7 @@ void OverviewPanel::refreshStaticText()
 
 void OverviewPanel::setState(const OverviewPanelState& newState)
 {
+    const ScopedTheme theme(*this);
     state = newState;
     statusValue.setText(state.statusText, juce::dontSendNotification);
     statusValue.setColour(juce::Label::textColourId, state.statusColour);
@@ -199,6 +201,7 @@ void OverviewPanel::resized()
 
 void OverviewPanel::paint(juce::Graphics& g)
 {
+    const ScopedTheme theme(*this);
     g.setColour(controlOutlineColour().withAlpha(0.22f));
     for(size_t index = 1; index < topMetricBounds.size(); ++index) {
         const auto x = static_cast<float>(topMetricBounds[index].getX());

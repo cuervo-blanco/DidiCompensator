@@ -1,4 +1,4 @@
-#define UNIT_TESTING
+#include "../../support/DspAccess.h"
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 
 #include <doctest/doctest.h>
@@ -23,7 +23,7 @@ TEST_SUITE("RingBuffer")
 {
     TEST_CASE("allocate rounds capacity up to next power of two")
     {
-        RingBuffer rb;
+        didi_compensator::testing::RingAccess rb;
         rb.allocate(2, 300); // 300 -> 512
         CHECK(rb.size == 512);
     }
@@ -33,7 +33,7 @@ TEST_SUITE("RingBuffer")
         const int channels = 2;
         const int blockSize = 128;
 
-        RingBuffer rb;
+        didi_compensator::testing::RingAccess rb;
         rb.allocate(channels, 256);
 
         juce::AudioBuffer<float> src(channels, blockSize);
@@ -53,7 +53,7 @@ TEST_SUITE("RingBuffer")
 
     TEST_CASE("store detects overrun when writing more than capacity")
     {
-        RingBuffer rb;
+        didi_compensator::testing::RingAccess rb;
         rb.allocate(2, 128);
         juce::AudioBuffer<float> tooBig(2, 256);
         fillSequential(tooBig);
@@ -64,7 +64,7 @@ TEST_SUITE("RingBuffer")
     {
         const int blockSize = 64;
 
-        RingBuffer rb;
+        didi_compensator::testing::RingAccess rb;
         rb.allocate(2, 256);
 
         juce::AudioBuffer<float> older(2, blockSize);
@@ -86,7 +86,7 @@ TEST_SUITE("RingBuffer")
     TEST_CASE("fetchAdd mixes signal into destination")
     {
         const int size = 64;
-        RingBuffer rb;
+        didi_compensator::testing::RingAccess rb;
         rb.allocate(2, 256);
 
         juce::AudioBuffer<float> src(2, size);
@@ -105,7 +105,7 @@ TEST_SUITE("RingBuffer")
     {
         const int blockSize = 16;
         const int transitionSamples = 4;
-        RingBuffer rb;
+        didi_compensator::testing::RingAccess rb;
         rb.allocate(1, 64);
 
         juce::AudioBuffer<float> older(1, blockSize);
@@ -129,7 +129,7 @@ TEST_SUITE("RingBuffer")
     TEST_CASE("fetch reads fractional delays with linear interpolation")
     {
         const int blockSize = 8;
-        RingBuffer rb;
+        didi_compensator::testing::RingAccess rb;
         rb.allocate(1, 32);
 
         juce::AudioBuffer<float> src(1, blockSize);
@@ -151,7 +151,7 @@ TEST_SUITE("RingBuffer")
 
     TEST_CASE("zero‑length operations are no‑ops")
     {
-        RingBuffer rb;
+        didi_compensator::testing::RingAccess rb;
         rb.allocate(2, 128);
         juce::AudioBuffer<float> buf(2, 0);
         CHECK(rb.store(&buf, 0) == RingBufferStatus::ok);
@@ -161,7 +161,7 @@ TEST_SUITE("RingBuffer")
     TEST_CASE("fetch retrieves a single channel without touching the others")
     {
         const int blockSize = 32;
-        RingBuffer rb;
+        didi_compensator::testing::RingAccess rb;
         rb.allocate(2, 128);
 
         juce::AudioBuffer<float> src(2, blockSize);
@@ -188,7 +188,7 @@ TEST_SUITE("RingBuffer")
 
     TEST_CASE("fetch with zero samples is a no-op")
     {
-        RingBuffer rb;
+        didi_compensator::testing::RingAccess rb;
         rb.allocate(2, 128);
 
         juce::AudioBuffer<float> dst(2, 64);

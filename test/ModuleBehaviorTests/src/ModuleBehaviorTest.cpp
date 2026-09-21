@@ -1,4 +1,4 @@
-#define UNIT_TESTING
+#include "../../support/DspAccess.h"
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 
 #include <doctest/doctest.h>
@@ -174,9 +174,9 @@ auto calculateRmsDifference(const juce::AudioBuffer<float>& buffer, int firstCha
     return static_cast<float>(std::sqrt(sumSquares / static_cast<double>(buffer.getNumSamples())));
 }
 
-auto makeStableGate() -> didi_compensator::dsp::AdaptiveFirFilter::GateState
+auto makeStableGate() -> didi_compensator::testing::FirAccess::GateState
 {
-    didi_compensator::dsp::AdaptiveFirFilter::GateState gate;
+    didi_compensator::testing::FirAccess::GateState gate;
     gate.analysisPrimed = true;
     gate.signalPresent = true;
     gate.levelStable = true;
@@ -303,7 +303,7 @@ TEST_CASE("PhaseAssist broad mode stays neutral when updates are disallowed")
 
 TEST_CASE("AdaptiveFirFilter stays transparent while disabled")
 {
-    didi_compensator::dsp::AdaptiveFirFilter filter;
+    didi_compensator::testing::FirAccess filter;
     const auto sampleRate = 48000.0;
     constexpr int blockSize = 128;
 
@@ -316,7 +316,7 @@ TEST_CASE("AdaptiveFirFilter stays transparent while disabled")
     const auto before = buffer;
 
     filter.processBlock(
-        buffer, 0, 1, false, didi_compensator::dsp::AdaptiveFirFilter::Mode::automatic, 1.0f, 0.35f, makeStableGate());
+        buffer, 0, 1, false, didi_compensator::testing::FirAccess::Mode::automatic, 1.0f, 0.35f, makeStableGate());
 
     CHECK_FALSE(filter.isActive());
     CHECK_FALSE(filter.isLearning());
@@ -328,7 +328,7 @@ TEST_CASE("AdaptiveFirFilter stays transparent while disabled")
 
 TEST_CASE("AdaptiveFirFilter learn mode reduces a gentle spectral mismatch")
 {
-    didi_compensator::dsp::AdaptiveFirFilter filter;
+    didi_compensator::testing::FirAccess filter;
     const auto sampleRate = 48000.0;
     constexpr int blockSize = 128;
     constexpr int totalBlocks = 140;
@@ -351,14 +351,8 @@ TEST_CASE("AdaptiveFirFilter learn mode reduces a gentle spectral mismatch")
             differenceBefore += calculateRmsDifference(buffer, 0, 1);
         }
 
-        filter.processBlock(buffer,
-                            0,
-                            1,
-                            true,
-                            didi_compensator::dsp::AdaptiveFirFilter::Mode::automatic,
-                            1.0f,
-                            0.35f,
-                            makeStableGate());
+        filter.processBlock(
+            buffer, 0, 1, true, didi_compensator::testing::FirAccess::Mode::automatic, 1.0f, 0.35f, makeStableGate());
 
         if(block >= (totalBlocks - evaluationBlocks)) {
             differenceAfter += calculateRmsDifference(buffer, 0, 1);
@@ -375,7 +369,7 @@ TEST_CASE("AdaptiveFirFilter learn mode reduces a gentle spectral mismatch")
 
 TEST_CASE("AdaptiveFirFilter freeze mode preserves the learned coefficients")
 {
-    didi_compensator::dsp::AdaptiveFirFilter filter;
+    didi_compensator::testing::FirAccess filter;
     const auto sampleRate = 48000.0;
     constexpr int blockSize = 128;
     constexpr int learningBlocks = 120;
@@ -391,25 +385,19 @@ TEST_CASE("AdaptiveFirFilter freeze mode preserves the learned coefficients")
     juce::AudioBuffer<float> buffer(2, blockSize);
     for(int block = 0; block < learningBlocks; ++block) {
         writeSignalBlock(buffer, learnedReferenceSignal, measuredSignal, block * blockSize);
-        filter.processBlock(buffer,
-                            0,
-                            1,
-                            true,
-                            didi_compensator::dsp::AdaptiveFirFilter::Mode::automatic,
-                            1.0f,
-                            0.35f,
-                            makeStableGate());
+        filter.processBlock(
+            buffer, 0, 1, true, didi_compensator::testing::FirAccess::Mode::automatic, 1.0f, 0.35f, makeStableGate());
     }
 
     const auto learnedCoefficientsBeforeFreeze = filter.learnedCoefficients;
     REQUIRE(learnedCoefficientsBeforeFreeze.size()
-            == static_cast<size_t>(didi_compensator::dsp::AdaptiveFirFilter::defaultTapCount));
+            == static_cast<size_t>(didi_compensator::testing::FirAccess::defaultTapCount));
 
     for(int block = 0; block < freezeBlocks; ++block) {
         writeSignalBlock(
             buffer, changedReferenceSignal, measuredSignal, (learningBlocks * blockSize) + (block * blockSize));
         filter.processBlock(
-            buffer, 0, 1, true, didi_compensator::dsp::AdaptiveFirFilter::Mode::hold, 1.0f, 0.35f, makeStableGate());
+            buffer, 0, 1, true, didi_compensator::testing::FirAccess::Mode::hold, 1.0f, 0.35f, makeStableGate());
     }
 
     CHECK(filter.isGateOpen());
@@ -422,8 +410,8 @@ TEST_CASE("AdaptiveFirFilter freeze mode preserves the learned coefficients")
 
 TEST_CASE("AdaptiveFirFilter aggressive mode learns faster than soft mode")
 {
-    didi_compensator::dsp::AdaptiveFirFilter softFilter;
-    didi_compensator::dsp::AdaptiveFirFilter aggressiveFilter;
+    didi_compensator::testing::FirAccess softFilter;
+    didi_compensator::testing::FirAccess aggressiveFilter;
     const auto sampleRate = 48000.0;
     constexpr int blockSize = 128;
     constexpr int totalBlocks = 28;
@@ -446,7 +434,7 @@ TEST_CASE("AdaptiveFirFilter aggressive mode learns faster than soft mode")
                                 0,
                                 1,
                                 true,
-                                didi_compensator::dsp::AdaptiveFirFilter::Mode::automatic,
+                                didi_compensator::testing::FirAccess::Mode::automatic,
                                 1.0f,
                                 0.10f,
                                 makeStableGate());
@@ -454,7 +442,7 @@ TEST_CASE("AdaptiveFirFilter aggressive mode learns faster than soft mode")
                                       0,
                                       1,
                                       true,
-                                      didi_compensator::dsp::AdaptiveFirFilter::Mode::automatic,
+                                      didi_compensator::testing::FirAccess::Mode::automatic,
                                       1.0f,
                                       0.90f,
                                       makeStableGate());
@@ -466,7 +454,7 @@ TEST_CASE("AdaptiveFirFilter aggressive mode learns faster than soft mode")
 
 TEST_CASE("AdaptiveFirFilter longer tap settings can learn a longer coloration tail")
 {
-    didi_compensator::dsp::AdaptiveFirFilter longFilter;
+    didi_compensator::testing::FirAccess longFilter;
     const auto sampleRate = 48000.0;
     constexpr int blockSize = 128;
     constexpr int totalBlocks = 180;
@@ -501,7 +489,7 @@ TEST_CASE("AdaptiveFirFilter longer tap settings can learn a longer coloration t
                                 0,
                                 1,
                                 true,
-                                didi_compensator::dsp::AdaptiveFirFilter::Mode::automatic,
+                                didi_compensator::testing::FirAccess::Mode::automatic,
                                 1.0f,
                                 0.55f,
                                 makeStableGate());

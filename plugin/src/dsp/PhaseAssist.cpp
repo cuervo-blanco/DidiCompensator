@@ -1,4 +1,5 @@
 #include "DidiCompensator/dsp/PhaseAssist.h"
+#include "DidiCompensator/processing/Timing.h"
 
 #include <algorithm>
 #include <cmath>
@@ -65,10 +66,12 @@ auto PhaseAssist::AllPassSection::processSample(float input) noexcept -> float
     return output;
 }
 
-void PhaseAssist::prepare(double newSampleRate, int maximumBlockSize)
+void PhaseAssist::prepare(double newSampleRate, int maximumBlockSize, double offsetSeconds)
 {
     sampleRateHz = newSampleRate > 0.0 ? newSampleRate : 44100.0;
-    historyLimitSamples = std::max(256, maximumBlockSize * 4);
+    juce::ignoreUnused(maximumBlockSize);
+    searchOffsetSeconds = offsetSeconds;
+    historyLimitSamples = std::max(256, juce::roundToInt(sampleRateHz * (1024.0 / 48000.0)));
     recentReferenceSamples.reserve(static_cast<size_t>(historyLimitSamples));
     recentMeasuredSamples.reserve(static_cast<size_t>(historyLimitSamples));
     reset();
@@ -76,6 +79,10 @@ void PhaseAssist::prepare(double newSampleRate, int maximumBlockSize)
 
 void PhaseAssist::reset()
 {
+    searchClockSeconds = searchOffsetSeconds;
+    lastReference = -1;
+    lastMode = Mode::off;
+    cachedSearch = {};
     recentReferenceSamples.clear();
     recentMeasuredSamples.clear();
 
@@ -189,9 +196,9 @@ void PhaseAssist::updateTargetsFromSearch(const SearchResult& searchResult, Mode
 {
     if(mode == Mode::off || ! allowUpdate || ! searchResult.valid) {
         for(auto& targetPhase : smoothedTargetPhaseLagRad) {
-            targetPhase *= idleDecay;
+            targetPhase *= timeIdleDecay;
         }
-        smoothedImprovement *= idleDecay;
+        smoothedImprovement *= timeIdleDecay;
         std::fill(targetSectionActive.begin(), targetSectionActive.end(), false);
         if(smoothedTargetPhaseLagRad[0] < 0.005f && smoothedTargetPhaseLagRad[1] < 0.005f) {
             for(auto& section : sections) {
@@ -199,11 +206,9 @@ void PhaseAssist::updateTargetsFromSearch(const SearchResult& searchResult, Mode
             }
         }
     } else {
-        smoothedTargetPhaseLagRad[0] +=
-            coefficientSmoothing * (searchResult.phaseLagsRad[0] - smoothedTargetPhaseLagRad[0]);
-        smoothedTargetPhaseLagRad[1] +=
-            coefficientSmoothing * (searchResult.phaseLagsRad[1] - smoothedTargetPhaseLagRad[1]);
-        smoothedImprovement += coefficientSmoothing * (searchResult.improvement - smoothedImprovement);
+        smoothedTargetPhaseLagRad[0] += timeSmoothing * (searchResult.phaseLagsRad[0] - smoothedTargetPhaseLagRad[0]);
+        smoothedTargetPhaseLagRad[1] += timeSmoothing * (searchResult.phaseLagsRad[1] - smoothedTargetPhaseLagRad[1]);
+        smoothedImprovement += timeSmoothing * (searchResult.improvement - smoothedImprovement);
         targetSectionActive[0] = smoothedTargetPhaseLagRad[0] >= 0.01f;
         targetSectionActive[1] = mode == Mode::cascade && smoothedTargetPhaseLagRad[1] >= 0.01f;
     }
@@ -221,11 +226,19 @@ void PhaseAssist::processBlock(juce::AudioBuffer<float>& buffer,
                                Mode mode,
                                bool allowUpdate)
 {
+    if(referenceChannel != lastReference || mode != lastMode) {
+        reset();
+        lastReference = referenceChannel;
+        lastMode = mode;
+    }
+    timeSmoothing = processing::smoothingForSamples(coefficientSmoothing, buffer.getNumSamples(), sampleRateHz);
+    timeIdleDecay = 1.0f - processing::smoothingForSamples(1.0f - idleDecay, buffer.getNumSamples(), sampleRateHz);
+
     if(mode == Mode::off || referenceChannel < 0 || measuredChannel < 0 || referenceChannel >= buffer.getNumChannels()
        || measuredChannel >= buffer.getNumChannels()) {
         updateTargetsFromSearch({}, Mode::off, false);
-        smoothedBeforeCorrelation *= idleDecay;
-        smoothedAfterCorrelation *= idleDecay;
+        smoothedBeforeCorrelation *= timeIdleDecay;
+        smoothedAfterCorrelation *= timeIdleDecay;
         return;
     }
 
@@ -244,9 +257,19 @@ void PhaseAssist::processBlock(juce::AudioBuffer<float>& buffer,
 
     const auto searchSampleCount =
         static_cast<int>(std::min(recentReferenceSamples.size(), recentMeasuredSamples.size()));
-    const auto searchResult =
-        findBestConfiguration(recentReferenceSamples.data(), recentMeasuredSamples.data(), searchSampleCount, mode);
-    updateTargetsFromSearch(searchResult, mode, allowUpdate);
+    // Search every 10.7 ms, staggered by the owner across channels. Smoothing
+    // still runs each audio block and unsafe input immediately closes the gate.
+    constexpr double searchPeriod = 512.0 / 48000.0;
+    searchClockSeconds += buffer.getNumSamples() / sampleRateHz;
+    const auto searchDue = searchClockSeconds >= searchPeriod;
+    if(searchDue)
+        searchClockSeconds = std::fmod(searchClockSeconds, searchPeriod);
+    if(allowUpdate && searchDue)
+        cachedSearch =
+            findBestConfiguration(recentReferenceSamples.data(), recentMeasuredSamples.data(), searchSampleCount, mode);
+    if(! allowUpdate)
+        cachedSearch = {};
+    updateTargetsFromSearch(cachedSearch, mode, allowUpdate);
 
     auto* outputSamples = buffer.getWritePointer(measuredChannel);
 
@@ -258,8 +281,8 @@ void PhaseAssist::processBlock(juce::AudioBuffer<float>& buffer,
     }
 
     const auto afterCorrelation = calculateCorrelation(referenceSamples, outputSamples, buffer.getNumSamples());
-    smoothedBeforeCorrelation += coefficientSmoothing * (beforeCorrelation - smoothedBeforeCorrelation);
-    smoothedAfterCorrelation += coefficientSmoothing * (afterCorrelation - smoothedAfterCorrelation);
+    smoothedBeforeCorrelation += timeSmoothing * (beforeCorrelation - smoothedBeforeCorrelation);
+    smoothedAfterCorrelation += timeSmoothing * (afterCorrelation - smoothedAfterCorrelation);
 }
 
 auto PhaseAssist::isActive() const noexcept -> bool

@@ -1,4 +1,5 @@
 #include "DidiCompensator/dsp/AdaptiveFirFilter.h"
+#include "DidiCompensator/processing/Timing.h"
 
 #include <algorithm>
 #include <cmath>
@@ -47,6 +48,7 @@ namespace {
 
 void AdaptiveFirFilter::prepare(double newSampleRate, int newMaximumBlockSize)
 {
+    const auto saved = calibration();
     sampleRate = newSampleRate > 0.0 ? newSampleRate : 44100.0;
     inputHistory.reserve(maximumTapCount - 1);
     learnedCoefficients.reserve(maximumTapCount);
@@ -54,6 +56,56 @@ void AdaptiveFirFilter::prepare(double newSampleRate, int newMaximumBlockSize)
     extendedInput.reserve(static_cast<size_t>(std::max(1, newMaximumBlockSize) + maximumTapCount - 1));
     ensureCapacity(newMaximumBlockSize);
     reset();
+    restoreCalibration(saved);
+}
+
+auto AdaptiveFirFilter::calibration() const noexcept -> Calibration
+{
+    Calibration state;
+    state.reference = lastReferenceChannel;
+    state.target = lastTargetChannel;
+    state.sampleRate = sampleRate;
+    state.taps = activeTapCount;
+    state.valid = lastReferenceChannel >= 0 && lastTargetChannel >= 0
+                  && learnedCoefficients.size() == static_cast<size_t>(activeTapCount);
+    if(state.valid) {
+        std::copy(learnedCoefficients.begin(), learnedCoefficients.end(), state.learned.begin());
+        std::copy(appliedCoefficients.begin(), appliedCoefficients.end(), state.applied.begin());
+    }
+    return state;
+}
+
+auto AdaptiveFirFilter::isValidCalibration(const Calibration& state) noexcept -> bool
+{
+    if(! state.valid || state.reference < 0 || state.reference >= 8 || state.target < 0 || state.target >= 8
+       || state.reference == state.target || state.taps < defaultTapCount || state.taps > maximumTapCount
+       || ! std::isfinite(state.sampleRate) || state.sampleRate < 8000.0 || state.sampleRate > 768000.0)
+        return false;
+    for(const auto* coefficients : {&state.learned, &state.applied}) {
+        double norm = 0.0;
+        for(int i = 0; i < state.taps; ++i) {
+            const auto value = (*coefficients)[static_cast<size_t>(i)];
+            if(! std::isfinite(value))
+                return false;
+            const auto deviation = value - (i == 0 ? 1.0f : 0.0f);
+            norm += static_cast<double>(deviation) * deviation;
+        }
+        if(norm > 1.36 * 1.36)
+            return false;
+    }
+    return true;
+}
+
+auto AdaptiveFirFilter::restoreCalibration(const Calibration& state) noexcept -> bool
+{
+    if(! isValidCalibration(state) || state.taps != activeTapCount || std::abs(state.sampleRate - sampleRate) > 0.5
+       || learnedCoefficients.size() != static_cast<size_t>(activeTapCount))
+        return false;
+    std::copy_n(state.learned.begin(), activeTapCount, learnedCoefficients.begin());
+    std::copy_n(state.applied.begin(), activeTapCount, appliedCoefficients.begin());
+    lastReferenceChannel = state.reference;
+    lastTargetChannel = state.target;
+    return true;
 }
 
 void AdaptiveFirFilter::reset()
@@ -63,6 +115,13 @@ void AdaptiveFirFilter::reset()
     learnedCoefficients.front() = 1.0f;
     appliedCoefficients.front() = 1.0f;
     resetRuntimeState();
+}
+
+void AdaptiveFirFilter::suspend()
+{
+    const auto saved = calibration();
+    resetRuntimeState();
+    restoreCalibration(saved);
 }
 
 void AdaptiveFirFilter::setTapCount(int requestedTapCount)
@@ -89,6 +148,7 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
                                      const GateState& gateState)
 {
     const auto numSamples = buffer.getNumSamples();
+    currentBlockSamples = numSamples;
     if(numSamples <= 0) {
         gateOpen = false;
         learning = false;
@@ -108,28 +168,31 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
         return;
     }
 
+    const auto stageEnabled = enabled && mode != Mode::off;
+    if(! stageEnabled) {
+        gateOpen = false;
+        learning = false;
+        stableSamples = 0;
+        smoothedWetDry = 0.0f;
+        smoothedBeforeCorrelation *= 1.0f - processing::smoothingForSamples(0.15f, numSamples, sampleRate);
+        smoothedAfterCorrelation *= 1.0f - processing::smoothingForSamples(0.15f, numSamples, sampleRate);
+        return;
+    }
+
     if(referenceChannel != lastReferenceChannel || targetChannel != lastTargetChannel) {
+        if(mode == Mode::hold && lastReferenceChannel >= 0)
+            return;
         reset();
         lastReferenceChannel = referenceChannel;
         lastTargetChannel = targetChannel;
     }
 
-    const auto stageEnabled = enabled && mode != Mode::off;
-    if(! stageEnabled) {
-        gateOpen = false;
-        learning = false;
-        stableBlockCount = 0;
-        smoothedWetDry = 0.0f;
-        smoothedBeforeCorrelation *= 0.85f;
-        smoothedAfterCorrelation *= 0.85f;
-        return;
-    }
-
     const auto requestedWetDry = juce::jlimit(0.0f, 1.0f, wetDry);
     currentAggression = juce::jlimit(0.0f, 1.0f, aggression);
-    currentRequiredStableBlocks = getRequiredStableBlocks(currentAggression);
+    requiredStableSamples =
+        std::max(1, juce::roundToInt(getRequiredStableBlocks(currentAggression) * 128.0 * sampleRate / 48000.0));
     currentMaxDeviationNorm = getMaxDeviationNorm(currentAggression);
-    smoothedWetDry += mixSmoothingAmount * (requestedWetDry - smoothedWetDry);
+    const auto mixStep = processing::smoothingForSamples(mixSmoothingAmount, 1, sampleRate);
 
     auto* targetSamples = buffer.getWritePointer(targetChannel);
     const auto* referenceSamples = buffer.getReadPointer(referenceChannel);
@@ -154,6 +217,7 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
         }
 
         filteredOutput[static_cast<size_t>(sample)] = static_cast<float>(filteredSample);
+        smoothedWetDry += mixStep * (requestedWetDry - smoothedWetDry);
         targetSamples[sample] =
             dryInput[static_cast<size_t>(sample)]
             + (smoothedWetDry * (filteredOutput[static_cast<size_t>(sample)] - dryInput[static_cast<size_t>(sample)]));
@@ -165,13 +229,13 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
     const auto updateSafe =
         gateOpen && gateState.confidenceStable && gateState.correlationStable && gateState.coherenceStable;
 
-    if(gateOpen) {
-        stableBlockCount = std::min(stableBlockCount + 1, currentRequiredStableBlocks * 4);
+    if(updateSafe) {
+        stableSamples = std::min(stableSamples + numSamples, requiredStableSamples * 4);
     } else {
-        stableBlockCount = std::max(0, stableBlockCount - 1);
+        stableSamples = 0;
     }
 
-    learning = mode == Mode::automatic && updateSafe && stableBlockCount >= currentRequiredStableBlocks;
+    learning = mode == Mode::automatic && updateSafe && stableSamples >= requiredStableSamples;
     if(learning) {
         updateLearnedCoefficients(referenceSamples, extendedInput, numSamples);
     }
@@ -180,7 +244,8 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
     copyHistoryFromBlock(extendedInput, numSamples);
 
     const auto afterCorrelation = calculateCorrelation(referenceSamples, targetSamples, numSamples);
-    const auto telemetrySmoothing = getCoefficientSmoothingAmount(currentAggression);
+    const auto telemetrySmoothing =
+        processing::smoothingForSamples(getCoefficientSmoothingAmount(currentAggression), numSamples, sampleRate);
     smoothedBeforeCorrelation += telemetrySmoothing * (beforeCorrelation - smoothedBeforeCorrelation);
     smoothedAfterCorrelation += telemetrySmoothing * (afterCorrelation - smoothedAfterCorrelation);
 }
@@ -207,10 +272,8 @@ auto AdaptiveFirFilter::getTapCount() const noexcept -> int
 
 auto AdaptiveFirFilter::getLearningProgress() const noexcept -> float
 {
-    return juce::jlimit(0.0f,
-                        1.0f,
-                        static_cast<float>(stableBlockCount)
-                            / static_cast<float>(std::max(1, currentRequiredStableBlocks)));
+    return juce::jlimit(
+        0.0f, 1.0f, static_cast<float>(stableSamples) / static_cast<float>(std::max(1, requiredStableSamples)));
 }
 
 auto AdaptiveFirFilter::getSettledProgress() const noexcept -> float
@@ -262,8 +325,8 @@ void AdaptiveFirFilter::resetRuntimeState()
     std::fill(dryInput.begin(), dryInput.end(), 0.0f);
     std::fill(filteredOutput.begin(), filteredOutput.end(), 0.0f);
     std::fill(extendedInput.begin(), extendedInput.end(), 0.0f);
-    stableBlockCount = 0;
-    currentRequiredStableBlocks = 10;
+    stableSamples = 0;
+    requiredStableSamples = 10;
     currentAggression = 0.35f;
     currentMaxDeviationNorm = getMaxDeviationNorm(currentAggression);
     smoothedWetDry = 0.0f;
@@ -283,6 +346,8 @@ void AdaptiveFirFilter::updateLearnedCoefficients(const float* referenceSamples,
         return;
     }
 
+    const auto leakageAmount =
+        static_cast<float>(1.0 - std::pow(1.0 - getLeakageAmount(currentAggression), 48000.0 / sampleRate));
     for(int sample = 0; sample < numSamples; ++sample) {
         const auto baseIndex = activeTapCount - 1 + sample;
 
@@ -298,15 +363,14 @@ void AdaptiveFirFilter::updateLearnedCoefficients(const float* referenceSamples,
         const auto clippedError = juce::jlimit(-getErrorClamp(currentAggression),
                                                getErrorClamp(currentAggression),
                                                referenceSamples[sample] - static_cast<float>(estimate));
-        const auto adaptationScale =
-            getNormalizedStepSize(currentAggression) * clippedError / static_cast<float>(energy);
+        const auto adaptationScale = getNormalizedStepSize(currentAggression) * static_cast<float>(48000.0 / sampleRate)
+                                     * clippedError / static_cast<float>(energy);
 
         for(int tap = 0; tap < activeTapCount; ++tap) {
             const auto inputSample = currentExtendedInput[static_cast<size_t>(baseIndex - tap)];
             learnedCoefficients[static_cast<size_t>(tap)] += adaptationScale * inputSample;
         }
 
-        const auto leakageAmount = getLeakageAmount(currentAggression);
         learnedCoefficients.front() += leakageAmount * (1.0f - learnedCoefficients.front());
         for(int tap = 1; tap < activeTapCount; ++tap) {
             learnedCoefficients[static_cast<size_t>(tap)] *= (1.0f - leakageAmount);
@@ -318,10 +382,12 @@ void AdaptiveFirFilter::updateLearnedCoefficients(const float* referenceSamples,
 
 void AdaptiveFirFilter::smoothAppliedCoefficients()
 {
+    const auto smoothing = processing::smoothingForSamples(
+        getCoefficientSmoothingAmount(currentAggression), currentBlockSamples, sampleRate);
     for(int tap = 0; tap < activeTapCount; ++tap) {
         auto& applied = appliedCoefficients[static_cast<size_t>(tap)];
         const auto learned = learnedCoefficients[static_cast<size_t>(tap)];
-        applied += getCoefficientSmoothingAmount(currentAggression) * (learned - applied);
+        applied += smoothing * (learned - applied);
     }
 
     constrainCoefficientDeviation(appliedCoefficients);

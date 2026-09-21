@@ -1,10 +1,12 @@
 #include "DidiCompensator/editor/EditorTheme.h"
+#include "DidiCompensator/editor/EditorDrawing.h"
 
 #include <BinaryData.h>
 
 namespace didi_compensator::plugin_editor {
 namespace {
-    AppearanceMode currentAppearanceMode = AppearanceMode::dark;
+    std::atomic<AppearanceMode> standaloneAppearanceMode {AppearanceMode::dark};
+    thread_local int drawingAppearance = -1;
 
     auto getLightHeaderLogoImage() -> const juce::Image&
     {
@@ -23,12 +25,31 @@ namespace {
 
 void setCurrentAppearanceMode(AppearanceMode mode) noexcept
 {
-    currentAppearanceMode = mode;
+    standaloneAppearanceMode.store(mode);
 }
 
 auto getCurrentAppearanceMode() noexcept -> AppearanceMode
 {
-    return currentAppearanceMode;
+    return drawingAppearance < 0 ? standaloneAppearanceMode.load() : static_cast<AppearanceMode>(drawingAppearance);
+}
+
+ScopedTheme::ScopedTheme(AppearanceMode mode) noexcept : previous(drawingAppearance)
+{
+    drawingAppearance = static_cast<int>(mode);
+}
+
+ScopedTheme::ScopedTheme(const juce::Component& component) noexcept
+    : ScopedTheme([&component] {
+          if(const auto* theme = dynamic_cast<const EditorLookAndFeel*>(&component.getLookAndFeel()))
+              return theme->appearanceMode();
+          return getCurrentAppearanceMode();
+      }())
+{
+}
+
+ScopedTheme::~ScopedTheme()
+{
+    drawingAppearance = previous;
 }
 
 auto resolveAppearanceMode(AppearanceMode mode) noexcept -> ResolvedAppearance
@@ -47,7 +68,7 @@ auto resolveAppearanceMode(AppearanceMode mode) noexcept -> ResolvedAppearance
 
 auto useDarkAppearance() noexcept -> bool
 {
-    return resolveAppearanceMode(currentAppearanceMode) == ResolvedAppearance::dark;
+    return resolveAppearanceMode(getCurrentAppearanceMode()) == ResolvedAppearance::dark;
 }
 
 auto appBackgroundColour() -> juce::Colour

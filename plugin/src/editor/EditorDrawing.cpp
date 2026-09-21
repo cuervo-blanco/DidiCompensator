@@ -235,6 +235,7 @@ VerticalMeterComponent::VerticalMeterComponent(double& progressIn, Style styleIn
 
 void VerticalMeterComponent::paint(juce::Graphics& g)
 {
+    const ScopedTheme theme(*this);
     auto bounds = getLocalBounds().toFloat();
     if(bounds.isEmpty()) {
         return;
@@ -295,8 +296,9 @@ void VerticalMeterComponent::paint(juce::Graphics& g)
     }
 }
 
-EditorLookAndFeel::EditorLookAndFeel()
+EditorLookAndFeel::EditorLookAndFeel(AppearanceMode mode) : appearance(mode)
 {
+    const ScopedTheme theme(appearance);
     setColour(juce::PopupMenu::backgroundColourId, panelBackgroundColour());
     setColour(juce::PopupMenu::textColourId, textPrimaryColour());
     setColour(juce::PopupMenu::highlightedBackgroundColourId, buttonActiveBackgroundColour());
@@ -321,6 +323,7 @@ void EditorLookAndFeel::drawRotarySlider(juce::Graphics& g,
                                          float rotaryEndAngle,
                                          juce::Slider& slider)
 {
+    const ScopedTheme theme(appearance);
     const auto side = static_cast<float>(std::min(width, height));
     auto bounds = juce::Rectangle<float>(static_cast<float>(x) + ((static_cast<float>(width) - side) * 0.5f),
                                          static_cast<float>(y) + ((static_cast<float>(height) - side) * 0.5f),
@@ -393,6 +396,7 @@ void EditorLookAndFeel::drawButtonBackground(juce::Graphics& g,
                                              bool shouldDrawButtonAsHighlighted,
                                              bool shouldDrawButtonAsDown)
 {
+    const ScopedTheme theme(appearance);
     auto bounds = button.getLocalBounds().toFloat();
     auto fill = backgroundColour;
 
@@ -415,6 +419,7 @@ void EditorLookAndFeel::drawToggleButton(juce::Graphics& g,
                                          bool shouldDrawButtonAsHighlighted,
                                          bool shouldDrawButtonAsDown)
 {
+    const ScopedTheme theme(appearance);
     auto bounds = button.getLocalBounds().toFloat().reduced(0.5f);
 
     if(button.getComponentID() == appearanceToggleComponentId) {
@@ -511,6 +516,7 @@ void EditorLookAndFeel::drawToggleButton(juce::Graphics& g,
 
 void EditorLookAndFeel::drawPopupMenuBackground(juce::Graphics& g, int width, int height)
 {
+    const ScopedTheme theme(appearance);
     g.fillAll(panelBackgroundColour());
     g.setColour(controlOutlineColour().withAlpha(0.65f));
     g.drawRect(0, 0, width, height, 1);
@@ -528,6 +534,7 @@ void EditorLookAndFeel::drawPopupMenuItem(juce::Graphics& g,
                                           const juce::Drawable* icon,
                                           const juce::Colour* textColour)
 {
+    const ScopedTheme theme(appearance);
     juce::ignoreUnused(icon, hasSubMenu);
 
     if(isSeparator) {
@@ -580,6 +587,7 @@ void EditorLookAndFeel::drawComboBox(juce::Graphics& g,
                                      int buttonH,
                                      juce::ComboBox& box)
 {
+    const ScopedTheme theme(appearance);
     juce::ignoreUnused(buttonX, buttonY, buttonW, buttonH);
 
     auto bounds = juce::Rectangle<float>(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
@@ -604,6 +612,7 @@ void EditorLookAndFeel::drawComboBox(juce::Graphics& g,
 
 auto EditorLookAndFeel::createComboBoxTextBox(juce::ComboBox&) -> juce::Label*
 {
+    const ScopedTheme theme(appearance);
     auto* label = new juce::Label({}, {});
     label->setColour(juce::Label::textColourId, textPrimaryColour());
     label->setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
@@ -614,11 +623,13 @@ auto EditorLookAndFeel::createComboBoxTextBox(juce::ComboBox&) -> juce::Label*
 
 auto EditorLookAndFeel::getComboBoxFont(juce::ComboBox&) -> juce::Font
 {
+    const ScopedTheme theme(appearance);
     return juce::FontOptions(14.0f);
 }
 
 void EditorLookAndFeel::drawComboBoxTextWhenNothingSelected(juce::Graphics& g, juce::ComboBox& box, juce::Label&)
 {
+    const ScopedTheme theme(appearance);
     g.setColour(placeholderTextColour());
     g.setFont(getComboBoxFont(box));
     g.drawText(box.getTextWhenNothingSelected(),
@@ -629,6 +640,7 @@ void EditorLookAndFeel::drawComboBoxTextWhenNothingSelected(juce::Graphics& g, j
 
 void EditorLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& label)
 {
+    const ScopedTheme theme(appearance);
     label.setBounds(box.getLocalBounds().reduced(10, 0).withTrimmedRight(22));
     label.setFont(getComboBoxFont(box));
     label.setColour(juce::Label::textColourId, box.findColour(juce::ComboBox::textColourId));

@@ -134,7 +134,11 @@ private:
 class EditorLookAndFeel final : public juce::LookAndFeel_V4
 {
 public:
-    EditorLookAndFeel();
+    explicit EditorLookAndFeel(AppearanceMode mode = getCurrentAppearanceMode());
+    [[nodiscard]] auto appearanceMode() const noexcept -> AppearanceMode
+    {
+        return appearance;
+    }
 
     void drawRotarySlider(juce::Graphics& g,
                           int x,
@@ -179,5 +183,8 @@ public:
     [[nodiscard]] auto getComboBoxFont(juce::ComboBox&) -> juce::Font override;
     void drawComboBoxTextWhenNothingSelected(juce::Graphics& g, juce::ComboBox& box, juce::Label&) override;
     void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override;
+
+private:
+    AppearanceMode appearance;
 };
 } // namespace didi_compensator::plugin_editor

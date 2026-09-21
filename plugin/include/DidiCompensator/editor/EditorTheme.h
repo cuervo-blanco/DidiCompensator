@@ -9,6 +9,22 @@
 namespace didi_compensator::plugin_editor {
 enum class ResolvedAppearance { dark, light };
 
+// Drawing helpers use a lexical context owned by the current editor/look-and-feel.
+// Nested draws restore the previous context, so separate instances never change
+// each other's palette. The fallback mode is for standalone application chrome.
+class ScopedTheme
+{
+public:
+    explicit ScopedTheme(AppearanceMode mode) noexcept;
+    explicit ScopedTheme(const juce::Component& component) noexcept;
+    ~ScopedTheme();
+    ScopedTheme(const ScopedTheme&) = delete;
+    auto operator=(const ScopedTheme&) -> ScopedTheme& = delete;
+
+private:
+    int previous;
+};
+
 struct EditorDimensions {
     int width;
     int height;

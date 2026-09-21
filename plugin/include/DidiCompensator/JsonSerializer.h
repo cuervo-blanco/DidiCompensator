@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DidiCompensator/AppearanceMode.h"
+#include "DidiCompensator/dsp/AdaptiveFirFilter.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -24,6 +25,7 @@ public:
         std::array<bool, maximumSerializedChannels> channelAlignmentEnabled;
         AppearanceMode appearanceMode {AppearanceMode::dark};
         bool hasAppearanceMode {false};
+        dsp::AdaptiveFirFilter::Calibration calibration;
     };
 
     static void serialize(const juce::AudioProcessorValueTreeState& parameters,

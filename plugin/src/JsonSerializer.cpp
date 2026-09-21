@@ -11,7 +11,7 @@
 
 namespace didi_compensator {
 namespace {
-    constexpr int currentStateVersion = 8;
+    constexpr int currentStateVersion = 9;
     constexpr int thresholdStoredAsDbSinceStateVersion = 4;
     constexpr int adaptiveFirModeStoredAsOffAutoHoldSinceStateVersion = 4;
     constexpr int maximumSerializedChannels = JsonSerializer::maximumSerializedChannels;
@@ -201,6 +201,23 @@ namespace {
                                          additionalState.channelNames[static_cast<size_t>(channel)]);
         }
         serializedState->setProperty(appearanceModeId, appearanceModeToStorageCode(additionalState.appearanceMode));
+        const auto& calibration = additionalState.calibration;
+        if(dsp::AdaptiveFirFilter::isValidCalibration(calibration)
+           && calibration.taps == (24 << juce::jlimit(0, 3, state.adaptiveFirTapCountIndex))) {
+            auto* learned = new juce::DynamicObject();
+            learned->setProperty("reference", calibration.reference);
+            learned->setProperty("target", calibration.target);
+            learned->setProperty("sampleRate", calibration.sampleRate);
+            learned->setProperty("taps", calibration.taps);
+            juce::Array<juce::var> coefficients, applied;
+            for(int i = 0; i < calibration.taps; ++i) {
+                coefficients.add(calibration.learned[static_cast<size_t>(i)]);
+                applied.add(calibration.applied[static_cast<size_t>(i)]);
+            }
+            learned->setProperty("learned", coefficients);
+            learned->setProperty("applied", applied);
+            serializedState->setProperty("firCalibration", juce::var(learned));
+        }
         return juce::var(serializedState.get());
     }
 
@@ -311,6 +328,42 @@ namespace {
         additionalState.hasAppearanceMode = object->hasProperty(appearanceModeId);
         additionalState.appearanceMode =
             parseAppearanceMode(readPropertyOrDefault(object, appearanceModeId, "dark").toString());
+        if(object->hasProperty("firCalibration")) {
+            const auto value = object->getProperty("firCalibration");
+            auto& calibration = additionalState.calibration;
+            if(value.getDynamicObject() == nullptr)
+                return juce::Result::fail("Invalid FIR calibration");
+            for(const auto* key : {"reference", "target", "taps", "sampleRate"}) {
+                const auto number = value[key];
+                if(! (number.isInt() || number.isInt64() || number.isDouble()) || ! std::isfinite(double(number))
+                   || double(number) < -1.0 || double(number) > 768000.0)
+                    return juce::Result::fail("Invalid FIR calibration field");
+            }
+            calibration.reference = int(value["reference"]);
+            calibration.target = int(value["target"]);
+            calibration.taps = int(value["taps"]);
+            calibration.sampleRate = double(value["sampleRate"]);
+            calibration.valid = true;
+            const auto* learned = value["learned"].getArray();
+            const auto* applied = value["applied"].getArray();
+            if(calibration.taps < dsp::AdaptiveFirFilter::defaultTapCount
+               || calibration.taps > dsp::AdaptiveFirFilter::maximumTapCount || learned == nullptr || applied == nullptr
+               || learned->size() != calibration.taps || applied->size() != calibration.taps)
+                return juce::Result::fail("Invalid FIR coefficient count");
+            for(int i = 0; i < calibration.taps; ++i) {
+                const auto& first = (*learned)[i];
+                const auto& second = (*applied)[i];
+                if(! (first.isDouble() || first.isInt() || first.isInt64())
+                   || ! (second.isDouble() || second.isInt() || second.isInt64()))
+                    return juce::Result::fail("Invalid FIR coefficient type");
+                calibration.learned[static_cast<size_t>(i)] = static_cast<float>(double(first));
+                calibration.applied[static_cast<size_t>(i)] = static_cast<float>(double(second));
+            }
+            if(calibration.taps != (24 << juce::jlimit(0, 3, state.adaptiveFirTapCountIndex)))
+                return juce::Result::fail("FIR calibration does not match the selected tap count");
+            if(! dsp::AdaptiveFirFilter::isValidCalibration(calibration))
+                return juce::Result::fail("Invalid FIR calibration bounds");
+        }
         return juce::Result::ok();
     }
 
@@ -380,7 +433,7 @@ void JsonSerializer::serialize(const juce::AudioProcessorValueTreeState& paramet
     juce::JSON::writeToStream(
         output,
         createSerializedVar(stateToSerialize, additionalState),
-        juce::JSON::FormatOptions {}.withSpacing(juce::JSON::Spacing::multiLine).withMaxDecimalPlaces(4));
+        juce::JSON::FormatOptions {}.withSpacing(juce::JSON::Spacing::multiLine).withMaxDecimalPlaces(9));
 }
 
 auto JsonSerializer::deserialize(juce::InputStream& input,

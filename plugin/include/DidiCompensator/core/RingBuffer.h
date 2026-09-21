@@ -5,6 +5,10 @@
 
 #include <cstdint>
 
+namespace didi_compensator::testing {
+struct RingAccess;
+}
+
 namespace didi_compensator::core {
 enum class RingBufferStatus : int8_t { ok = 0, bufferUnderrun = 1, invalidArguments = 2, overrun = 3, cpuOverload = 4 };
 
@@ -74,11 +78,8 @@ public:
 
     auto getOffset(int numSamples, float delaySamples) -> int32_t;
 
-#ifdef UNIT_TESTING
-public:
-#else
 private:
-#endif
+    friend struct didi_compensator::testing::RingAccess;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RingBuffer)
     int writeHead {0};
     int numChannels {0};

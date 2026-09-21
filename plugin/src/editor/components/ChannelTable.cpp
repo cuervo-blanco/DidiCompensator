@@ -43,6 +43,7 @@ ChannelTable::ChannelTable()
 
 void ChannelTable::applyTheme()
 {
+    const ScopedTheme theme(*this);
     configureViewport(bodyViewport);
     for(auto& row : rows) {
         row->applyTheme();
@@ -129,6 +130,7 @@ void ChannelTable::resized()
 
 void ChannelTable::paint(juce::Graphics& g)
 {
+    const ScopedTheme theme(*this);
     static constexpr std::array<const char*, 11> channelHeaders {"",
                                                                  "Channel",
                                                                  "Gain (post)",

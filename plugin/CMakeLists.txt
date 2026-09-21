@@ -8,6 +8,23 @@ set(DIDICOMPENSATOR_HEADER_LOGO_DARK "${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo
 set(DIDICOMPENSATOR_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo/DidiCompensator_Logo_003_rounded.png")
 set(DIDICOMPENSATOR_USER_GUIDE "${CMAKE_CURRENT_SOURCE_DIR}/../docs/UserGuide.html")
 
+# Headless processing library: no editor, AudioProcessor, presets, or binary assets.
+add_library(DidiAlignment STATIC
+    src/core/Utils.cpp
+    src/core/RingBuffer.cpp
+    src/core/AnalysisBuffer.cpp
+    src/dsp/AdaptiveFirFilter.cpp
+    src/dsp/PhaseAssist.cpp
+    src/dsp/CrossCorrelator.cpp
+    src/processing/AlignmentEngine.cpp
+    src/processing/TelemetryCollector.cpp)
+set_target_properties(DidiAlignment PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(DidiAlignment PUBLIC include ${JUCE_SOURCE_DIR}/modules)
+target_compile_definitions(DidiAlignment PUBLIC JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+    $<$<CONFIG:Debug>:DEBUG=1> $<$<CONFIG:Debug>:_DEBUG=1>)
+target_link_libraries(DidiAlignment PRIVATE juce::juce_audio_basics juce::juce_dsp
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
 juce_add_binary_data(DidiCompensatorGuideData
     SOURCES
         ${DIDICOMPENSATOR_HEADER_LOGO_LIGHT}
@@ -92,12 +109,6 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/EditorTheme.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/EditorSupport.h
         ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/EditorSupport.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/core/Utils.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/core/RingBuffer.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/core/AnalysisBuffer.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/AdaptiveFirFilter.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/PhaseAssist.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/CrossCorrelator.cpp
 )
 
 target_include_directories(${PROJECT_NAME}
@@ -114,6 +125,7 @@ target_link_libraries(${PROJECT_NAME}
         juce::juce_core
         juce::juce_dsp
         DidiCompensatorGuideData
+        DidiAlignment
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags

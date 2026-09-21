@@ -31,11 +31,7 @@ public:
         return windowSize > 0 && samplesWritten >= windowSize;
     }
 
-#ifdef UNIT_TESTING
-public:
-#else
 private:
-#endif
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AnalysisBuffer)
     juce::AudioBuffer<float> dataBuffer;
     int writeIdx {0};

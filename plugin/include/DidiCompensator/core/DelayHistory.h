@@ -6,8 +6,8 @@ namespace didi_compensator::core {
 /**
  * Per-channel delay targets and currently applied delays.
  *
- * CrossCorrelator writes target values here, and the processor slews the
- * applied values toward those targets block by block.
+ * Owned exclusively by AlignmentEngine. The planner returns targets by value;
+ * only the engine writes target and applied delays.
  */
 struct DelayHistory {
     void resize(int channelCount)

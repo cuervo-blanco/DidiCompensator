@@ -173,6 +173,7 @@ AnalysisPanel::AnalysisPanel()
 
 void AnalysisPanel::applyTheme()
 {
+    const ScopedTheme theme(*this);
     setPrimaryLabelColour(controlsHeaderLabel);
     setPrimaryLabelColour(referenceChannelLabel);
     setPrimaryLabelColour(phaseAssistLabel);

@@ -3,6 +3,11 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <vector>
+#include <array>
+
+namespace didi_compensator::testing {
+struct FirAccess;
+}
 
 namespace didi_compensator::dsp {
 
@@ -26,6 +31,20 @@ public:
     static constexpr int defaultTapCount = 24;
     static constexpr int maximumTapCount = 192;
 
+    struct Calibration {
+        std::array<float, maximumTapCount> learned {};
+        std::array<float, maximumTapCount> applied {};
+        double sampleRate {0.0};
+        int reference {-1};
+        int target {-1};
+        int taps {defaultTapCount};
+        bool valid {false};
+    };
+
+    [[nodiscard]] auto calibration() const noexcept -> Calibration;
+    auto restoreCalibration(const Calibration& state) noexcept -> bool;
+    [[nodiscard]] static auto isValidCalibration(const Calibration& state) noexcept -> bool;
+
     /**
      * Conditions that must stay stable before the filter is allowed to learn.
      */
@@ -42,6 +61,7 @@ public:
 
     void prepare(double sampleRate, int maximumBlockSize);
     void reset();
+    void suspend();
     void setTapCount(int requestedTapCount);
     void processBlock(juce::AudioBuffer<float>& buffer,
                       int referenceChannel,
@@ -63,11 +83,8 @@ public:
     [[nodiscard]] auto getBeforeCorrelation() const noexcept -> float;
     [[nodiscard]] auto getAfterCorrelation() const noexcept -> float;
 
-#ifdef UNIT_TESTING
-public:
-#else
 private:
-#endif
+    friend struct didi_compensator::testing::FirAccess;
     void ensureCapacity(int maximumBlockSize);
     void resetRuntimeState();
     void updateLearnedCoefficients(const float* referenceSamples,
@@ -87,8 +104,9 @@ private:
     int activeTapCount {defaultTapCount};
     int lastReferenceChannel {-1};
     int lastTargetChannel {-1};
-    int stableBlockCount {0};
-    int currentRequiredStableBlocks {10};
+    int stableSamples {0};
+    int requiredStableSamples {10};
+    int currentBlockSamples {128};
     float currentAggression {0.35f};
     float currentMaxDeviationNorm {1.10f};
     float smoothedWetDry {0.0f};

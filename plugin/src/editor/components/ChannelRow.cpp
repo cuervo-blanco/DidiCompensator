@@ -121,6 +121,7 @@ ChannelRow::ChannelRow(int channelIndexIn) : channelIndex(channelIndexIn)
 
 void ChannelRow::applyTheme()
 {
+    const ScopedTheme theme(*this);
     channelTitleLabel.setColour(juce::Label::textColourId, state.titleColour);
     channelNumberLabel.setColour(juce::Label::textColourId, state.numberColour);
     channelRoleLabel.setColour(juce::Label::textColourId, state.roleColour);
@@ -159,6 +160,7 @@ void ChannelRow::refreshStaticText()
 
 void ChannelRow::setState(const ChannelRowState& newState)
 {
+    const ScopedTheme theme(*this);
     state = newState;
 
     if(! channelTitleLabel.isBeingEdited()) {
@@ -333,6 +335,7 @@ void ChannelRow::resized()
 
 void ChannelRow::paint(juce::Graphics& g)
 {
+    const ScopedTheme theme(*this);
     static const std::array<juce::String, 4> levelScaleLabels {
         juce::String("0"), juce::String("-24"), juce::String("-48"), juce::String("-96")};
     static const std::array<float, 4> levelScalePositions {

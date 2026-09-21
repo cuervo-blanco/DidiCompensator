@@ -1,7 +1,6 @@
 #pragma once
 
 #include "DidiCompensator/core/AnalysisBuffer.h"
-#include "DidiCompensator/core/DelayHistory.h"
 #include "DidiCompensator/core/Utils.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -12,15 +11,18 @@
 #include <complex>
 #include <vector>
 
+namespace didi_compensator::testing {
+struct CorrelatorAccess;
+}
+
 namespace didi_compensator::dsp {
 
 /**
  * GCC-PHAT based lag tracker for the active input paths.
  *
  * CrossCorrelator owns the rolling analysis buffer, estimates relative lag,
- * stabilizes large jumps across repeated observations, and updates
- * DelayHistory with the delays needed to line up all active channels against
- * the latest detected arrival.
+ * stabilizes large jumps across repeated observations, and publishes relative
+ * arrival estimates. Delay planning and audio delay application live elsewhere.
  */
 class CrossCorrelator
 {
@@ -37,6 +39,7 @@ public:
         bool signalPresent {false};
         bool analysisEnabled {false};
         bool estimateAccepted {false};
+        bool estimateHeld {false};
         bool potentialPolarityInversion {false};
     };
 
@@ -46,35 +49,34 @@ public:
     void initialize(double sampleRate);
     // Allocate buffers and FFT plans before playback; subsequent size changes reuse them.
     void prepare(int maximumWindowSize, int channelCount);
-    void setDelayHistory(core::DelayHistory* history, int maxDelayInSamples);
+    void setMaximumDelay(int samples) noexcept
+    {
+        maxDelayInSamples = std::max(0, samples);
+    }
     void setAnalysisSize(int blockSize, int windowSize, int channelCount);
-    void setParameters(const std::atomic<float>* referenceChannelParameter,
-                       const std::atomic<float>* analysisThresholdParameter,
-                       const std::atomic<float>* minimumConfidenceParameter);
-    void clear(bool resetDelays = true);
+    void setConfiguration(int reference, float thresholdDb, float confidence) noexcept;
+    void clear();
 
     void enableAnalysisForChannel(int channel);
     void disableAnalysisForChannel(int channel);
     void pushBuffer(juce::AudioBuffer<float>* buffer);
-    void updateDelayHistory();
+    auto analyze() -> bool;
     void invalidateTracking();
-    auto getActiveChannelsForAnalysis() -> juce::Array<bool>*;
+    auto getActiveChannelsForAnalysis() const -> const juce::Array<bool>&;
     [[nodiscard]] auto estimateLagForChannel(int referenceChannel, int targetChannel, float* confidence = nullptr)
         -> float;
     [[nodiscard]] auto getChannelAnalysisState(int channel) const -> ChannelAnalysisState;
     [[nodiscard]] auto isAnalysisPrimed() const noexcept -> bool;
 
-#ifdef UNIT_TESTING
-public:
-#else
 private:
-#endif
+    friend struct didi_compensator::testing::CorrelatorAccess;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CrossCorrelator)
     struct LagEstimate {
         float lagSamples {0.0f};
         float confidence {0.0f};
         float coherence {0.0f};
         bool valid {false};
+        bool held {false};
     };
 
     [[nodiscard]] auto estimateLagGccPhat(int referenceChannel, int targetChannel) -> LagEstimate;
@@ -95,10 +97,6 @@ private:
     void resetTrackingState();
     auto getLinearSamples(int channel) noexcept -> const float*;
 
-    core::DelayHistory* delayHistory {nullptr};
-    const std::atomic<float>* referenceChannelParameter {nullptr};
-    const std::atomic<float>* analysisThresholdParameter {nullptr};
-    const std::atomic<float>* minimumConfidenceParameter {nullptr};
     float defaultAnalysisThresholdDb {-34.0f};
     float defaultMinimumConfidence {0.1f};
     int defaultReferenceChannel {0};
@@ -121,16 +119,21 @@ private:
     juce::Array<float> pendingConfidenceByChannel;
     juce::Array<float> pendingCoherenceByChannel;
     juce::Array<int> pendingRepeatCountByChannel;
+    juce::Array<double> pendingDurationByChannel;
+    int samplesSinceAnalysis {0};
+    double analysisStepSeconds {128.0 / 48000.0};
     juce::Array<int> belowThresholdHoldBlocksByChannel;
     juce::Array<bool> signalDetectedByChannel;
     juce::Array<bool> acceptedEstimateByChannel;
+    juce::Array<bool> heldEstimateByChannel;
     juce::Array<bool> potentialPolarityInversionByChannel;
     juce::Array<bool> trackedLagInitializedByChannel;
     core::AnalysisBuffer analysisBuffer;
     juce::AudioBuffer<float> linearAnalysis;
     std::vector<std::unique_ptr<juce::dsp::FFT>> fftPlans;
     juce::dsp::FFT* fft {nullptr};
-    std::vector<float> correlationCurve;
+    std::vector<float> correlationCurve, windowWeights;
+    int cachedReferenceSpectrum {-1};
     int preparedWindowSize {0};
     int preparedChannelCount {0};
     juce::HeapBlock<juce::dsp::Complex<float>> referenceTimeData, targetTimeData, referenceSpectrum, targetSpectrum,

@@ -2,12 +2,16 @@
 #include "DidiCompensator/PluginProcessor.h"
 #include "DidiCompensator/JsonSerializer.h"
 #include "DidiCompensator/core/AnalysisBuffer.h"
+#include "DidiCompensator/PluginEditor.h"
+#include "DidiCompensator/core/AtomicSnapshot.h"
+#include "DidiCompensator/processing/OutputStage.h"
 
 #include <doctest/doctest.h>
 #include <array>
 #include <cmath>
 #include <cstdlib>
 #include <vector>
+#include <thread>
 
 using Processor = didi_compensator::AudioPluginAudioProcessor;
 
@@ -165,7 +169,7 @@ TEST_CASE("playback and parameter changes do not allocate or free heap memory")
             heap_activity::start();
             processor.processBlock(buffer, midi);
             const auto counts = heap_activity::stop();
-            observedLearning = observedLearning || processor.getUiState().adaptiveFirLearning.load();
+            observedLearning = observedLearning || processor.getUiState().adaptiveFirLearning;
             CAPTURE(block);
             CHECK(counts.allocations == 0);
             CHECK(counts.deallocations == 0);
@@ -263,13 +267,13 @@ TEST_CASE("two through eight channels align with variable and oversized host cal
                 offset += count;
             }
             const auto& state = processor.getUiState();
-            CHECK(state.analysisPrimed.load());
-            CHECK(state.analysisWindowSamples.load() == 4096);
+            CHECK(state.analysisPrimed);
+            CHECK(state.analysisWindowSamples == 4096);
             for(int channel = 1; channel < channels; ++channel) {
                 const auto& path = state.channels[static_cast<size_t>(channel)];
-                CHECK(path.estimateAccepted.load());
-                CHECK(std::abs(path.trackedLagSamples.load() - 7.0f * static_cast<float>(channel)) < 1.0f);
-                CHECK(path.postCorrelation.load() > 0.95f);
+                CHECK(path.estimateAccepted);
+                CHECK(std::abs(path.trackedLagSamples - 7.0f * static_cast<float>(channel)) < 1.0f);
+                CHECK(path.postCorrelation > 0.95f);
             }
         }
     }
@@ -298,13 +302,266 @@ TEST_CASE("window changes retain the current compensation while the new analysis
         processor.processBlock(buffer, midi);
     }
     const auto& state = processor.getUiState();
-    const auto previousDelay = state.channels[0].appliedDelaySamples.load();
+    const auto previousDelay = state.channels[0].appliedDelaySamples;
     REQUIRE(std::abs(previousDelay - 32.0f) < 1.0f);
     setParameter(processor, "analysisWindowSize", 2.0f);
     writeBlock(160);
     processor.processBlock(buffer, midi);
-    CHECK_FALSE(state.analysisPrimed.load());
-    CHECK(state.analysisWindowSamples.load() == 2048);
-    CHECK(std::abs(state.channels[0].appliedDelaySamples.load() - previousDelay) < 0.1f);
+    const auto refreshed = processor.getUiState();
+    CHECK_FALSE(refreshed.analysisPrimed);
+    CHECK(refreshed.analysisWindowSamples == 2048);
+    CHECK(std::abs(refreshed.channels[0].appliedDelaySamples - previousDelay) < 0.1f);
     CHECK(buffer.getRMSLevel(0, 0, 128) > 0.01f);
+}
+
+TEST_CASE("disabled selected reference uses one enabled reference without an editor")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    Processor processor;
+    setChannels(processor, 4);
+    processor.prepareToPlay(48000.0, 128);
+    setParameter(processor, "analysisThreshold", -80.0f);
+    processor.setChannelAlignmentEnabled(0, false);
+    juce::AudioBuffer<float> buffer(4, 128);
+    juce::MidiBuffer midi;
+    for(int block = 0; block < 200; ++block) {
+        fillSignal(buffer, block * 128);
+        processor.processBlock(buffer, midi);
+    }
+    const auto& state = processor.getUiState();
+    CHECK(state.referenceChannel == 1);
+    CHECK(state.channels[1].trackedLagSamples == doctest::Approx(0.0f));
+    CHECK(state.channels[0].appliedDelaySamples == doctest::Approx(0.0f));
+    CHECK_FALSE(state.channels[0].analysisEnabled);
+    CHECK(state.channels[2].trackedLagSamples == doctest::Approx(7.0f).epsilon(0.01));
+    for(int channel = 0; channel < 4; ++channel)
+        processor.setChannelAlignmentEnabled(channel, false);
+    for(int block = 200; block < 220; ++block) {
+        fillSignal(buffer, block * 128);
+        processor.processBlock(buffer, midi);
+    }
+    for(const auto& channel : processor.getUiState().channels)
+        CHECK(channel.appliedDelaySamples == doctest::Approx(0.0f));
+}
+
+TEST_CASE("Default is a request and never mutates published audio state on the caller thread")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    Processor processor;
+    processor.prepareToPlay(48000.0, 128);
+    setParameter(processor, "analysisThreshold", -80.0f);
+    juce::AudioBuffer<float> buffer(2, 128);
+    juce::MidiBuffer midi;
+    for(int block = 0; block < 100; ++block) {
+        fillSignal(buffer, block * 128);
+        processor.processBlock(buffer, midi);
+    }
+    REQUIRE(processor.getUiState().analysisPrimed);
+    processor.resetToDefaultState();
+    CHECK(processor.getUiState().analysisPrimed);
+    fillSignal(buffer, 100 * 128);
+    processor.processBlock(buffer, midi);
+    CHECK_FALSE(processor.getUiState().analysisPrimed);
+}
+
+TEST_CASE("FIR Hold restores the learned sound into a fresh processor")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    Processor source;
+    source.prepareToPlay(48000.0, 128);
+    setParameter(source, "analysisThreshold", -80.0f);
+    setParameter(source, "adaptiveFirMode", 1.0f);
+    setParameter(source, "adaptiveFirMix", 1.0f);
+    setParameter(source, "adaptiveFirIntensity", 1.0f);
+    juce::AudioBuffer<float> buffer(2, 128);
+    juce::MidiBuffer midi;
+    const auto fill = [&](int block) {
+        fillSignal(buffer, block * 128);
+        for(int sample = 0; sample < 128; ++sample) {
+            const auto dry = buffer.getSample(0, sample);
+            const auto previous = sample > 0 ? buffer.getSample(1, sample - 1) : 0.0f;
+            buffer.setSample(1, sample, dry);
+            buffer.setSample(0, sample, dry + 0.2f * previous);
+        }
+    };
+    for(int block = 0; block < 400; ++block) {
+        fill(block);
+        source.processBlock(buffer, midi);
+    }
+    setParameter(source, "adaptiveFirMode", 2.0f);
+    fill(400);
+    source.processBlock(buffer, midi);
+    REQUIRE(source.getUiState().adaptiveFirActive);
+    juce::MemoryBlock saved;
+    source.getStateInformation(saved);
+    Processor restored;
+    restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    restored.prepareToPlay(48000.0, 128);
+    for(int block = 401; block < 600; ++block) {
+        fill(block);
+        restored.processBlock(buffer, midi);
+    }
+    CHECK(restored.getUiState().adaptiveFirModeIndex == 2);
+    CHECK(restored.getUiState().adaptiveFirActive);
+    CHECK(restored.getUiState().adaptiveFirAfterCorrelation
+          > restored.getUiState().adaptiveFirBeforeCorrelation + 0.005f);
+}
+
+TEST_CASE("snapshot readers never receive a partially published frame")
+{
+    struct Frame {
+        uint64_t revision {0};
+        std::array<uint64_t, 128> values {};
+    };
+    didi_compensator::core::AtomicSnapshot<Frame> snapshot;
+    std::atomic<bool> finished {false};
+    std::thread publisher([&] {
+        Frame frame;
+        for(uint64_t revision = 1; revision <= 10000; ++revision) {
+            frame.revision = revision;
+            frame.values.fill(revision);
+            snapshot.publish(frame);
+        }
+        finished.store(true);
+    });
+    bool consistent = true;
+    Frame frame;
+    do {
+        if(snapshot.tryRead(frame))
+            for(const auto value : frame.values)
+                consistent = consistent && value == frame.revision;
+    } while(! finished.load());
+    publisher.join();
+    CHECK(consistent);
+    REQUIRE(snapshot.tryRead(frame));
+    CHECK(frame.revision == 10000);
+}
+
+TEST_CASE("preset recall reset and channel metadata can run alongside processing")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    Processor source;
+    setParameter(source, "analysisThreshold", -30.0f);
+    setParameter(source, "minimumConfidence", 0.3f);
+    juce::MemoryBlock first, second;
+    source.getStateInformation(first);
+    setParameter(source, "analysisThreshold", -60.0f);
+    setParameter(source, "minimumConfidence", 0.6f);
+    source.getStateInformation(second);
+    Processor processor;
+    processor.prepareToPlay(48000.0, 128);
+    std::atomic<bool> finished {false}, coherent {true};
+    std::thread audio([&] {
+        juce::AudioBuffer<float> buffer(2, 128);
+        juce::MidiBuffer midi;
+        int block = 0;
+        do {
+            fillSignal(buffer, block++ * 128);
+            processor.processBlock(buffer, midi);
+            const auto state = processor.getUiState();
+            const auto matches = [&](float threshold, float confidence) {
+                return std::abs(state.analysisThreshold - threshold) < 0.01f
+                       && std::abs(state.minimumConfidence - confidence) < 0.001f;
+            };
+            if(! matches(-34.0f, 0.1f) && ! matches(-30.0f, 0.3f) && ! matches(-60.0f, 0.6f))
+                coherent.store(false);
+            for(int channel = 0; channel < 2; ++channel)
+                for(int sample = 0; sample < 128; ++sample)
+                    if(! std::isfinite(buffer.getSample(channel, sample)))
+                        coherent.store(false);
+        } while(! finished.load());
+    });
+    std::thread metadata([&] {
+        for(int iteration = 0; iteration < 200; ++iteration) {
+            processor.setChannelDisplayName(0, "Boom " + juce::String(iteration));
+            (void) processor.getChannelDisplayName(0);
+            juce::MemoryBlock data;
+            processor.getStateInformation(data);
+        }
+    });
+    for(int iteration = 0; iteration < 100; ++iteration) {
+        const auto& state = iteration % 2 == 0 ? first : second;
+        processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        if(iteration % 7 == 0)
+            processor.resetToDefaultState();
+    }
+    metadata.join();
+    finished.store(true);
+    audio.join();
+    CHECK(coherent.load());
+}
+
+TEST_CASE("output transitions are sample-timed and bounded")
+{
+    using namespace didi_compensator::processing;
+    for(const int blockSize : {1, 64, 128, 512}) {
+        OutputStage output;
+        output.prepare(48000.0, 2, blockSize);
+        Settings settings;
+        juce::AudioBuffer<float> buffer(2, blockSize);
+        for(int channel = 0; channel < 2; ++channel)
+            for(int sample = 0; sample < blockSize; ++sample)
+                buffer.setSample(channel, sample, 0.25f);
+        output.capture(buffer, settings);
+        output.apply(buffer);
+        settings.inverted[0] = true;
+        settings.gainDb[1] = -12.0f;
+        float previous = 0.25f;
+        for(int offset = 0; offset < 1024; offset += blockSize) {
+            for(int channel = 0; channel < 2; ++channel)
+                for(int sample = 0; sample < blockSize; ++sample)
+                    buffer.setSample(channel, sample, 0.25f);
+            output.capture(buffer, settings);
+            output.apply(buffer);
+            for(int sample = 0; sample < blockSize; ++sample) {
+                const auto value = buffer.getSample(0, sample);
+                CHECK(std::abs(value - previous) <= 0.0021f);
+                previous = value;
+            }
+        }
+        CHECK(previous == doctest::Approx(-0.25f));
+        CHECK(buffer.getSample(1, blockSize - 1) == doctest::Approx(0.25f * juce::Decibels::decibelsToGain(-12.0f)));
+    }
+}
+
+TEST_CASE("two editors retain independent appearance on repaint and reopen")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    Processor dark, light;
+    dark.setAppearanceMode(didi_compensator::AppearanceMode::dark);
+    light.setAppearanceMode(didi_compensator::AppearanceMode::light);
+    std::unique_ptr<juce::AudioProcessorEditor> first(dark.createEditor());
+    const auto pixel = [](juce::AudioProcessorEditor& editor) {
+        return editor.createComponentSnapshot(editor.getLocalBounds()).getPixelAt(2, 2);
+    };
+    const auto expected = pixel(*first);
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> second(light.createEditor());
+        CHECK(pixel(*second) != expected);
+        CHECK(pixel(*first) == expected);
+    }
+    CHECK(pixel(*first) == expected);
+    first.reset(dark.createEditor());
+    CHECK(pixel(*first) == expected);
+}
+
+TEST_CASE("invalid learned correction rejects the whole preset")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    Processor processor;
+    setParameter(processor, "channel1PostGainDb", -3.0f);
+    processor.setChannelDisplayName(0, "Do not replace");
+    const auto before = savedState(processor);
+    auto parsed = juce::JSON::parse(before);
+    parsed.getDynamicObject()->setProperty("channel1PostGainDb", 12.0f);
+    auto* calibration = new juce::DynamicObject();
+    calibration->setProperty("reference", 0);
+    calibration->setProperty("target", 1);
+    calibration->setProperty("taps", 24);
+    calibration->setProperty("sampleRate", 48000.0);
+    calibration->setProperty("learned", juce::Array<juce::var> {1.0});
+    calibration->setProperty("applied", juce::Array<juce::var> {1.0});
+    parsed.getDynamicObject()->setProperty("firCalibration", juce::var(calibration));
+    loadJson(processor, juce::JSON::toString(parsed));
+    CHECK(savedState(processor) == before);
 }
