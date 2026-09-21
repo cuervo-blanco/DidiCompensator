@@ -5,6 +5,7 @@ build/
 build-tsan*/
 build-asan*/
 build-ubsan*/
+build-sanitizer-runtime/
 build-xcode/
 xcode-build/
 release-build/

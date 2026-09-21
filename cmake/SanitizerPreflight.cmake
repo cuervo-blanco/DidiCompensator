@@ -25,3 +25,33 @@ if(NOT "${sanitizer_result}" STREQUAL "0")
     "manual Sanitizers workflow; do not treat an uninstrumented run as sanitizer validation.")
 endif()
 message(STATUS "${DIDICOMPENSATOR_SANITIZER} runtime preflight passed")
+
+# A runtime that starts but cannot detect a known bug is not a valid test setup.
+set(control "${CMAKE_BINARY_DIR}/sanitizer-negative-control")
+try_compile(control_compiles "${CMAKE_BINARY_DIR}/sanitizer-control-check"
+  "${CMAKE_CURRENT_LIST_DIR}/sanitizer_negative_control.cpp"
+  COMPILE_DEFINITIONS "-fsanitize=${DIDICOMPENSATOR_SANITIZER}"
+    "-DDIDI_TEST_${DIDICOMPENSATOR_SANITIZER}=1"
+  LINK_OPTIONS "-fsanitize=${DIDICOMPENSATOR_SANITIZER}"
+  COPY_FILE "${control}"
+  OUTPUT_VARIABLE control_compile_log)
+if(NOT control_compiles)
+  message(FATAL_ERROR "Sanitizer negative control did not compile:\n${control_compile_log}")
+endif()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E env
+    "ASAN_OPTIONS=halt_on_error=1" "TSAN_OPTIONS=halt_on_error=1"
+    "UBSAN_OPTIONS=halt_on_error=1" "${control}"
+  TIMEOUT 15 RESULT_VARIABLE control_result OUTPUT_VARIABLE control_output ERROR_VARIABLE control_error)
+file(APPEND "${CMAKE_BINARY_DIR}/sanitizer-preflight.log"
+  "Negative control (expected failure): ${control_result}\n${control_output}\n${control_error}\n")
+if(DIDICOMPENSATOR_SANITIZER STREQUAL "address")
+  set(expected_report "AddressSanitizer: heap-buffer-overflow")
+elseif(DIDICOMPENSATOR_SANITIZER STREQUAL "thread")
+  set(expected_report "ThreadSanitizer: data race")
+else()
+  set(expected_report "runtime error: signed integer overflow")
+endif()
+if(NOT "${control_result}" MATCHES "^[1-9][0-9]*$" OR NOT control_error MATCHES "${expected_report}")
+  message(FATAL_ERROR "Sanitizer did not detect the negative control. See sanitizer-preflight.log")
+endif()
+message(STATUS "${DIDICOMPENSATOR_SANITIZER} negative control detected the expected bug")
