@@ -120,6 +120,41 @@ TEST_CASE("invalid foreign and future states leave the current session untouched
 }
 
 #if DIDI_HEAP_MONITOR_ENABLED
+TEST_CASE("heap monitor initializes safely on fresh threads and excludes other threads")
+{
+    for(int attempt = 0; attempt < 8; ++attempt) {
+        std::atomic<bool> ready {false};
+        std::atomic<bool> begin {false};
+        std::atomic<bool> finished {false};
+        heap_activity::Counts workerCounts;
+        std::thread worker([&] {
+            ready.store(true);
+            while(! begin.load())
+                std::this_thread::yield();
+            heap_activity::start();
+            for(int i = 0; i < 7; ++i) {
+                auto* memory = std::malloc(1234);
+                heap_activity::escape(memory);
+                std::free(memory);
+            }
+            workerCounts = heap_activity::stop();
+            finished.store(true);
+        });
+        while(! ready.load())
+            std::this_thread::yield();
+        heap_activity::start();
+        begin.store(true);
+        while(! finished.load())
+            std::this_thread::yield();
+        const auto mainCounts = heap_activity::stop();
+        worker.join();
+        CHECK(mainCounts.allocations == 0);
+        CHECK(mainCounts.deallocations == 0);
+        CHECK(workerCounts.allocations == 7);
+        CHECK(workerCounts.deallocations == 7);
+    }
+}
+
 TEST_CASE("heap monitor detects C and C++ and JUCE allocations")
 {
     heap_activity::start();

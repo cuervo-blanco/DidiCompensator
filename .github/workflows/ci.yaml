@@ -108,7 +108,11 @@ jobs:
             2>&1 | tee build/release-readiness/build.log
 
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure --parallel 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          ctest --test-dir build -C Release --output-on-failure --parallel 2 --timeout 240 \
+            2>&1 | tee build/release-readiness/tests.log
 
       - name: Validate AU and VST3 wrappers
         shell: bash

@@ -33,6 +33,16 @@ toolchain. No DSP behavior or tests were removed to work around the failure.
 The new tag must pass the entire pipeline before its installer is published;
 the existing `v0.6.0` tag is not moved.
 
+## 0.6.2 Test Monitor Repair
+
+The 0.6.1 cloud build linked all targets with Xcode 16.2. CTest then exposed an
+early crash in ReliabilityTests on macOS 14. Its test-only malloc hooks accessed
+C++ thread-local storage, whose first lookup can allocate and re-enter the hook.
+The hooks now use a pthread key, initialized outside interception; C++ thread
+storage is touched only when starting/stopping a measurement. A fresh-thread
+regression checks allocation counts and isolation from the observing thread.
+The allocation guard remains enabled. This code is not linked into the product.
+
 ## Local Verification: 2026-09-21
 
 Product 0.5.15, Apple M1 Max, macOS 26.5.1:
