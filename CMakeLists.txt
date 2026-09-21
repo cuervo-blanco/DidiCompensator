@@ -45,6 +45,16 @@ if(DIDICOMPENSATOR_VST2_SDK_PATH)
   juce_set_vst2_sdk_path(${DIDICOMPENSATOR_VST2_SDK_PATH})
 endif()
 
+set(DIDICOMPENSATOR_SANITIZER "" CACHE STRING "Development instrumentation: address or thread")
+set_property(CACHE DIDICOMPENSATOR_SANITIZER PROPERTY STRINGS "" address thread)
+if(DIDICOMPENSATOR_SANITIZER)
+  if(MSVC OR NOT DIDICOMPENSATOR_SANITIZER MATCHES "^(address|thread)$")
+    message(FATAL_ERROR "Select address or thread with a Clang/GCC toolchain")
+  endif()
+  add_compile_options(-fsanitize=${DIDICOMPENSATOR_SANITIZER} -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=${DIDICOMPENSATOR_SANITIZER})
+endif()
+
 enable_testing()
 
 add_subdirectory(plugin)

@@ -2,6 +2,8 @@
 .vscode
 libs/
 build/
+build-tsan*/
+build-asan*/
 build-xcode/
 xcode-build/
 release-build/
