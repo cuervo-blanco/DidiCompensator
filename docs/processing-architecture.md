@@ -61,16 +61,21 @@ waveform switch; it does not guarantee an inaudible transition between signals
 with different delays. Short comb filtering or a level dip remains possible.
 Delay movement continues to use interpolated reads and a bounded slew.
 
-Analysis runs no more often than every 128/48000 seconds of audio. Low-signal
-release and large-jump confirmation use elapsed time. FIR readiness requires a
+Analysis distributes FFT pairs across callbacks. Stereo retains its 128/48000
+second cadence. With eight active paths, a nominal sweep takes 224/48000 seconds,
+rounded to callback boundaries. Level gates still update for every path; a
+pending FFT does not keep an unsafe gate open. Each pair tracks its own elapsed
+time for coherence smoothing and jump confirmation. FIR readiness requires a
 continuous safe gate and closes immediately when that gate fails. Phase Assist
-uses a fixed-duration history and searches every 512/48000 seconds, staggered
-across paths. Smoothing uses elapsed samples rather than callback count.
+distributes candidate evaluations over 512/48000 seconds, using one fixed audio
+snapshot per search. An unsafe gate discards unfinished searches. Smoothing uses
+elapsed samples rather than callback count.
 Results may differ within an analysis/block interval when buffers are repartitioned.
 
 The reference FFT is shared across measured paths for the same input history.
-Window weights are prepared when the analysis configuration changes. Conjugate
-frequency bins are evaluated once and mirrored for the inverse FFT.
+Window weights are prepared when the analysis configuration changes. Real-input
+FFT transforms avoid computing redundant negative-frequency bins. All FFT and
+phase-search storage is prepared before playback.
 
 Polarity is applied after Phase Assist and FIR. Stage before/after readings are
 therefore pre-polarity; overall post correlation includes polarity and post gain.
@@ -112,28 +117,17 @@ guard still checks allocation and deallocation during playback reconfiguration.
 Legacy white-box tests use explicit friends; production headers no longer change
 class definitions under `UNIT_TESTING`.
 
-Development builds support `-DDIDICOMPENSATOR_SANITIZER=thread` or `address` in a
+Development builds support `-DDIDICOMPENSATOR_SANITIZER=thread`, `address`, or `undefined` in a
 separate build directory. When reusing downloaded dependencies, pass
 `-DCPM_JUCE_SOURCE="$PWD/libs/juce"` and
 `-DCPM_DOCTEST_SOURCE="$PWD/libs/doctest"` to avoid another fetch.
 
-ThreadSanitizer could not run on this workstation: Apple Clang 17 and Homebrew
-Clang 20 runtimes faulted during initialization, before test execution. An empty
-instrumented program reproduced the failure. The concurrent tests pass normally,
-but that is not a substitute for a successful race-detector run on another host.
+Configuration runs a small threaded executable with a 15-second timeout before
+building the plugin. A runtime startup failure stops configuration and produces
+`sanitizer-preflight.log`; it never silently substitutes an ordinary build.
+The manual-only `Sanitizers` workflow provides a second execution environment.
+Heap interception is tested separately in ordinary macOS builds, not combined
+with sanitizer malloc interception.
 
-The opt-in benchmark reports p99 and maximum callback time rather than asserting
-a machine-dependent CI deadline. Eight channels with a 4096-sample analysis
-window, Cascade and 192 FIR taps can exceed a 64-sample callback budget on this
-machine. A final local run measured the following times in milliseconds:
-
-| Block samples |   p99 | Maximum | Audio budget |
-| ------------- | ----: | ------: | -----------: |
-| 64            | 1.323 |   1.396 |        1.333 |
-| 128           | 1.418 |   3.170 |        2.667 |
-| 512           | 1.786 |   1.926 |       10.667 |
-
-These are observations, not portable thresholds. The engine extraction does not
-establish a hard real-time guarantee.
-Repeat the measurement on supported hardware and inside a DAW before release.
-No DAW validation or installer installation was performed for this refactor.
+See [Host Validation](host-validation.md) for the lifecycle matrix, measurements,
+sanitizer limitations, and the remaining DAW checks.
