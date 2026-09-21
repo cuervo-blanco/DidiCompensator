@@ -6,6 +6,7 @@ add_subdirectory(CrossCorrelatorTests)
 add_subdirectory(ModuleBehaviorTests)
 add_subdirectory(ReliabilityTests)
 add_subdirectory(PerformanceTests)
+add_subdirectory(StandaloneTests)
 if(APPLE)
     add_test(NAME ReleasePackagingTests
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/ReleasePackagingTests/check.sh

@@ -1,0 +1,3 @@
+add_executable(StandaloneTests src/StandaloneTest.cpp)
+target_link_libraries(StandaloneTests PRIVATE DidiStandaloneSupport doctest::doctest_with_main)
+add_test(NAME StandaloneTests COMMAND StandaloneTests)
