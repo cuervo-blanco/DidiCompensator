@@ -11,12 +11,12 @@ Example:
   create_macos_installer.sh \
     build/plugin/AudioPlugin_artefacts/Release \
     <version> \
-    dist/DidiCompensate_<version>_macos-apple-silicon.pkg
+    dist/DidiCompensator_<version>_macos-apple-silicon.pkg
 
 With no arguments, the script uses:
   artifact-root: build/plugin/AudioPlugin_artefacts/Release
   version:       read from CMakeLists.txt
-  output-pkg:    dist/DidiCompensate_<version>.pkg
+  output-pkg:    dist/DidiCompensator_<version>.pkg
 EOF
 }
 
@@ -35,12 +35,12 @@ repo_root="$(cd "$script_dir/.." && pwd)"
 default_artifact_root="$repo_root/build/plugin/AudioPlugin_artefacts/Release"
 
 read_project_version() {
-    grep -oE 'project\(DidiCompensate VERSION [0-9]+\.[0-9]+\.[0-9]+' "$repo_root/CMakeLists.txt" | awk '{print $3}'
+    grep -oE 'project\(DidiCompensator VERSION [0-9]+\.[0-9]+\.[0-9]+' "$repo_root/CMakeLists.txt" | awk '{print $3}'
 }
 
 artifact_root="${1:-$default_artifact_root}"
 version="${2:-$(read_project_version)}"
-output_pkg="${3:-$repo_root/dist/DidiCompensate_${version}.pkg}"
+output_pkg="${3:-$repo_root/dist/DidiCompensator_${version}.pkg}"
 
 if [[ -z "$version" ]]; then
     echo "Could not determine project version from $repo_root/CMakeLists.txt" >&2
@@ -75,10 +75,10 @@ copy_if_exists() {
     fi
 }
 
-copy_if_exists "$artifact_root/Standalone/DidiCompensate.app" "$payload_root/Applications"
-copy_if_exists "$artifact_root/VST3/DidiCompensate.vst3" "$payload_root/Library/Audio/Plug-Ins/VST3"
-copy_if_exists "$artifact_root/AU/DidiCompensate.component" "$payload_root/Library/Audio/Plug-Ins/Components"
-copy_if_exists "$artifact_root/AAX/DidiCompensate.aaxplugin" "$payload_root/Library/Application Support/Avid/Audio/Plug-Ins"
+copy_if_exists "$artifact_root/Standalone/DidiCompensator.app" "$payload_root/Applications"
+copy_if_exists "$artifact_root/VST3/DidiCompensator.vst3" "$payload_root/Library/Audio/Plug-Ins/VST3"
+copy_if_exists "$artifact_root/AU/DidiCompensator.component" "$payload_root/Library/Audio/Plug-Ins/Components"
+copy_if_exists "$artifact_root/AAX/DidiCompensator.aaxplugin" "$payload_root/Library/Application Support/Avid/Audio/Plug-Ins"
 
 if [[ -z "$(find "$payload_root" -mindepth 1 -print -quit)" ]]; then
     echo "No macOS artifacts were found under $artifact_root." >&2
@@ -95,8 +95,8 @@ pkgbuild_args=(
     --install-location "/"
 )
 
-if [[ -n "${DIDICOMPENSATE_MACOS_INSTALLER_SIGN_IDENTITY:-}" ]]; then
-    pkgbuild_args+=(--sign "$DIDICOMPENSATE_MACOS_INSTALLER_SIGN_IDENTITY")
+if [[ -n "${DIDICOMPENSATOR_MACOS_INSTALLER_SIGN_IDENTITY:-}" ]]; then
+    pkgbuild_args+=(--sign "$DIDICOMPENSATOR_MACOS_INSTALLER_SIGN_IDENTITY")
 fi
 
 pkgbuild "${pkgbuild_args[@]}" "$output_pkg"

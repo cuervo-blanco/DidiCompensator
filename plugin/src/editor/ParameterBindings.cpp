@@ -1,8 +1,8 @@
-#include "DidiCompensate/editor/ParameterBindings.h"
+#include "DidiCompensator/editor/ParameterBindings.h"
 
 #include "EditorSupport.h"
 
-namespace didi_compensate::editor {
+namespace didi_compensator::editor {
 using namespace plugin_editor;
 
 void ParameterBindings::bind(juce::AudioProcessorValueTreeState& parameters,
@@ -42,4 +42,4 @@ void ParameterBindings::bind(juce::AudioProcessorValueTreeState& parameters,
             parameters, getInvertChannelPolarityParameterId(channel), row.polarityButton());
     }
 }
-} // namespace didi_compensate::editor
+} // namespace didi_compensator::editor

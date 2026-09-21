@@ -1,8 +1,8 @@
-#include "DidiCompensate/core/AnalysisBuffer.h"
+#include "DidiCompensator/core/AnalysisBuffer.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
-namespace didi_compensate::core {
+namespace didi_compensator::core {
 
 void AnalysisBuffer::initialize(int numChannels, int newBufferSize, int newNumBlocks)
 {
@@ -70,4 +70,4 @@ auto AnalysisBuffer::copyLinearBuffer(int sourceChannel) const -> juce::AudioBuf
 
     return linearBuffer;
 }
-} // namespace didi_compensate::core
+} // namespace didi_compensator::core

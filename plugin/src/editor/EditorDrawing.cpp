@@ -1,9 +1,9 @@
-#include "DidiCompensate/editor/EditorDrawing.h"
+#include "DidiCompensator/editor/EditorDrawing.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace didi_compensate::plugin_editor {
+namespace didi_compensator::plugin_editor {
 namespace {
     constexpr auto appearanceToggleComponentId = "appearance-toggle";
 
@@ -635,4 +635,4 @@ void EditorLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& l
     label.setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
     label.setColour(juce::Label::outlineColourId, juce::Colours::transparentBlack);
 }
-} // namespace didi_compensate::plugin_editor
+} // namespace didi_compensator::plugin_editor

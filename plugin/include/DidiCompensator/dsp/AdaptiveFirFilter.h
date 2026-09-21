@@ -4,7 +4,7 @@
 
 #include <vector>
 
-namespace didi_compensate::dsp {
+namespace didi_compensator::dsp {
 
 /**
  * Optional post-alignment FIR matcher for one measured channel at a time.
@@ -105,4 +105,4 @@ private:
     std::vector<float> appliedCoefficients;
 };
 
-} // namespace didi_compensate::dsp
+} // namespace didi_compensator::dsp

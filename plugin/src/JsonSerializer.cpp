@@ -1,4 +1,4 @@
-#include "DidiCompensate/JsonSerializer.h"
+#include "DidiCompensator/JsonSerializer.h"
 
 #include <juce_core/juce_core.h>
 
@@ -6,7 +6,7 @@
 #include <array>
 #include <vector>
 
-namespace didi_compensate {
+namespace didi_compensator {
 namespace {
     constexpr int currentStateVersion = 7;
     constexpr int thresholdStoredAsDbSinceStateVersion = 4;
@@ -359,4 +359,4 @@ auto JsonSerializer::deserialize(juce::InputStream& input,
     return applyState(parameters, parsedState);
 }
 
-} // namespace didi_compensate
+} // namespace didi_compensator

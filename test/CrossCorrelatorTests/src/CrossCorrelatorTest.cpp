@@ -3,12 +3,12 @@
 
 #include "doctest/doctest.h"
 
-#include "DidiCompensate/core/DelayHistory.h"
-#include "DidiCompensate/dsp/CrossCorrelator.h"
+#include "DidiCompensator/core/DelayHistory.h"
+#include "DidiCompensator/dsp/CrossCorrelator.h"
 #include "Global.h"
 
-using didi_compensate::dsp::CrossCorrelator;
-namespace core = didi_compensate::core;
+using didi_compensator::dsp::CrossCorrelator;
+namespace core = didi_compensator::core;
 
 namespace {
 using namespace cross_correlator_test;

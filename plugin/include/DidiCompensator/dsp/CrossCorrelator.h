@@ -1,8 +1,8 @@
 #pragma once
 
-#include "DidiCompensate/core/AnalysisBuffer.h"
-#include "DidiCompensate/core/DelayHistory.h"
-#include "DidiCompensate/core/Utils.h"
+#include "DidiCompensator/core/AnalysisBuffer.h"
+#include "DidiCompensator/core/DelayHistory.h"
+#include "DidiCompensator/core/Utils.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
@@ -12,7 +12,7 @@
 #include <complex>
 #include <vector>
 
-namespace didi_compensate::dsp {
+namespace didi_compensator::dsp {
 
 /**
  * GCC-PHAT based lag tracker for the active input paths.
@@ -133,4 +133,4 @@ private:
     std::vector<std::vector<std::complex<float>>> smoothedCrossPowerByChannel;
     int lastReferenceChannel {-1};
 };
-} // namespace didi_compensate::dsp
+} // namespace didi_compensator::dsp

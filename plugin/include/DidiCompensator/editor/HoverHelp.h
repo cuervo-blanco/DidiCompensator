@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-namespace didi_compensate::editor {
+namespace didi_compensator::editor {
 class HoverHelp final
 {
 public:
@@ -20,4 +20,4 @@ private:
     std::vector<std::pair<juce::Component*, juce::String>> entries;
     juce::String currentText;
 };
-} // namespace didi_compensate::editor
+} // namespace didi_compensator::editor

@@ -1,5 +1,5 @@
-#include "DidiCompensate/PluginEditor.h"
-#include "DidiCompensate/PluginProcessor.h"
+#include "DidiCompensator/PluginEditor.h"
+#include "DidiCompensator/PluginProcessor.h"
 
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -14,7 +14,7 @@
 
 auto juce_CreateApplication() -> juce::JUCEApplicationBase*;
 
-namespace didi_compensate::standalone {
+namespace didi_compensator::standalone {
 namespace {
     enum class LanguageOption { englishUs, spanishPr, frenchCa };
 
@@ -1418,7 +1418,7 @@ countries: ca
             void refreshTranslations()
             {
                 if(auto* dashboardEditor =
-                       dynamic_cast<didi_compensate::AudioPluginAudioProcessorEditor*>(editor.get())) {
+                       dynamic_cast<didi_compensator::AudioPluginAudioProcessorEditor*>(editor.get())) {
                     dashboardEditor->refreshTranslatedStrings();
                 }
 
@@ -2018,11 +2018,11 @@ countries: ca
         AppearanceMode currentAppearance = AppearanceMode::dark;
     };
 } // namespace
-} // namespace didi_compensate::standalone
+} // namespace didi_compensator::standalone
 
 auto juce_CreateApplication() -> juce::JUCEApplicationBase*
 {
-    return new didi_compensate::standalone::LocalisedStandaloneApplication();
+    return new didi_compensator::standalone::LocalisedStandaloneApplication();
 }
 
 #endif

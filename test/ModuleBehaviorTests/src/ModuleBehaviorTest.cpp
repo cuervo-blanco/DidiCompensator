@@ -3,9 +3,9 @@
 
 #include <doctest/doctest.h>
 
-#include "DidiCompensate/core/DelayHistory.h"
-#include "DidiCompensate/dsp/AdaptiveFirFilter.h"
-#include "DidiCompensate/dsp/PhaseAssist.h"
+#include "DidiCompensator/core/DelayHistory.h"
+#include "DidiCompensator/dsp/AdaptiveFirFilter.h"
+#include "DidiCompensator/dsp/PhaseAssist.h"
 
 #include <cmath>
 #include <initializer_list>
@@ -174,9 +174,9 @@ auto calculateRmsDifference(const juce::AudioBuffer<float>& buffer, int firstCha
     return static_cast<float>(std::sqrt(sumSquares / static_cast<double>(buffer.getNumSamples())));
 }
 
-auto makeStableGate() -> didi_compensate::dsp::AdaptiveFirFilter::GateState
+auto makeStableGate() -> didi_compensator::dsp::AdaptiveFirFilter::GateState
 {
-    didi_compensate::dsp::AdaptiveFirFilter::GateState gate;
+    didi_compensator::dsp::AdaptiveFirFilter::GateState gate;
     gate.analysisPrimed = true;
     gate.signalPresent = true;
     gate.levelStable = true;
@@ -191,7 +191,7 @@ auto makeStableGate() -> didi_compensate::dsp::AdaptiveFirFilter::GateState
 
 TEST_CASE("DelayHistory resize creates zeroed delay slots per channel")
 {
-    didi_compensate::core::DelayHistory history;
+    didi_compensator::core::DelayHistory history;
     history.resize(4);
 
     REQUIRE(history.targetDelaySamples.size() == 4);
@@ -215,7 +215,7 @@ TEST_CASE("DelayHistory resize creates zeroed delay slots per channel")
 
 TEST_CASE("PhaseAssist stays transparent when turned off")
 {
-    didi_compensate::dsp::PhaseAssist assist;
+    didi_compensator::dsp::PhaseAssist assist;
     const auto sampleRate = 48000.0;
     constexpr int blockSize = 128;
 
@@ -227,7 +227,7 @@ TEST_CASE("PhaseAssist stays transparent when turned off")
     writeSignalBlock(buffer, referenceSignal, measuredSignal, 0);
 
     const auto before = buffer;
-    assist.processBlock(buffer, 0, 1, didi_compensate::dsp::PhaseAssist::Mode::off, false);
+    assist.processBlock(buffer, 0, 1, didi_compensator::dsp::PhaseAssist::Mode::off, false);
 
     CHECK_FALSE(assist.isActive());
     for(int sample = 0; sample < blockSize; ++sample) {
@@ -237,7 +237,7 @@ TEST_CASE("PhaseAssist stays transparent when turned off")
 
 TEST_CASE("PhaseAssist broad mode improves a simple residual phase skew")
 {
-    didi_compensate::dsp::PhaseAssist assist;
+    didi_compensator::dsp::PhaseAssist assist;
     const auto sampleRate = 48000.0;
     constexpr int blockSize = 128;
     constexpr int totalBlocks = 128;
@@ -259,7 +259,7 @@ TEST_CASE("PhaseAssist broad mode improves a simple residual phase skew")
             correlationBefore += calculateCorrelation(buffer, 0, 1);
         }
 
-        assist.processBlock(buffer, 0, 1, didi_compensate::dsp::PhaseAssist::Mode::broad, true);
+        assist.processBlock(buffer, 0, 1, didi_compensator::dsp::PhaseAssist::Mode::broad, true);
 
         if(block >= (totalBlocks - evaluationBlocks)) {
             correlationAfter += calculateCorrelation(buffer, 0, 1);
@@ -275,7 +275,7 @@ TEST_CASE("PhaseAssist broad mode improves a simple residual phase skew")
 
 TEST_CASE("PhaseAssist broad mode stays neutral when updates are disallowed")
 {
-    didi_compensate::dsp::PhaseAssist assist;
+    didi_compensator::dsp::PhaseAssist assist;
     const auto sampleRate = 48000.0;
     constexpr int blockSize = 128;
     constexpr int totalBlocks = 96;
@@ -292,7 +292,7 @@ TEST_CASE("PhaseAssist broad mode stays neutral when updates are disallowed")
     for(int block = 0; block < totalBlocks; ++block) {
         writeSignalBlock(buffer, referenceSignal, measuredSignal, block * blockSize);
         correlationBefore += calculateCorrelation(buffer, 0, 1);
-        assist.processBlock(buffer, 0, 1, didi_compensate::dsp::PhaseAssist::Mode::broad, false);
+        assist.processBlock(buffer, 0, 1, didi_compensator::dsp::PhaseAssist::Mode::broad, false);
         correlationAfter += calculateCorrelation(buffer, 0, 1);
     }
 
@@ -303,7 +303,7 @@ TEST_CASE("PhaseAssist broad mode stays neutral when updates are disallowed")
 
 TEST_CASE("AdaptiveFirFilter stays transparent while disabled")
 {
-    didi_compensate::dsp::AdaptiveFirFilter filter;
+    didi_compensator::dsp::AdaptiveFirFilter filter;
     const auto sampleRate = 48000.0;
     constexpr int blockSize = 128;
 
@@ -316,7 +316,7 @@ TEST_CASE("AdaptiveFirFilter stays transparent while disabled")
     const auto before = buffer;
 
     filter.processBlock(
-        buffer, 0, 1, false, didi_compensate::dsp::AdaptiveFirFilter::Mode::automatic, 1.0f, 0.35f, makeStableGate());
+        buffer, 0, 1, false, didi_compensator::dsp::AdaptiveFirFilter::Mode::automatic, 1.0f, 0.35f, makeStableGate());
 
     CHECK_FALSE(filter.isActive());
     CHECK_FALSE(filter.isLearning());
@@ -328,7 +328,7 @@ TEST_CASE("AdaptiveFirFilter stays transparent while disabled")
 
 TEST_CASE("AdaptiveFirFilter learn mode reduces a gentle spectral mismatch")
 {
-    didi_compensate::dsp::AdaptiveFirFilter filter;
+    didi_compensator::dsp::AdaptiveFirFilter filter;
     const auto sampleRate = 48000.0;
     constexpr int blockSize = 128;
     constexpr int totalBlocks = 140;
@@ -355,7 +355,7 @@ TEST_CASE("AdaptiveFirFilter learn mode reduces a gentle spectral mismatch")
                             0,
                             1,
                             true,
-                            didi_compensate::dsp::AdaptiveFirFilter::Mode::automatic,
+                            didi_compensator::dsp::AdaptiveFirFilter::Mode::automatic,
                             1.0f,
                             0.35f,
                             makeStableGate());
@@ -375,7 +375,7 @@ TEST_CASE("AdaptiveFirFilter learn mode reduces a gentle spectral mismatch")
 
 TEST_CASE("AdaptiveFirFilter freeze mode preserves the learned coefficients")
 {
-    didi_compensate::dsp::AdaptiveFirFilter filter;
+    didi_compensator::dsp::AdaptiveFirFilter filter;
     const auto sampleRate = 48000.0;
     constexpr int blockSize = 128;
     constexpr int learningBlocks = 120;
@@ -395,7 +395,7 @@ TEST_CASE("AdaptiveFirFilter freeze mode preserves the learned coefficients")
                             0,
                             1,
                             true,
-                            didi_compensate::dsp::AdaptiveFirFilter::Mode::automatic,
+                            didi_compensator::dsp::AdaptiveFirFilter::Mode::automatic,
                             1.0f,
                             0.35f,
                             makeStableGate());
@@ -403,13 +403,13 @@ TEST_CASE("AdaptiveFirFilter freeze mode preserves the learned coefficients")
 
     const auto learnedCoefficientsBeforeFreeze = filter.learnedCoefficients;
     REQUIRE(learnedCoefficientsBeforeFreeze.size()
-            == static_cast<size_t>(didi_compensate::dsp::AdaptiveFirFilter::defaultTapCount));
+            == static_cast<size_t>(didi_compensator::dsp::AdaptiveFirFilter::defaultTapCount));
 
     for(int block = 0; block < freezeBlocks; ++block) {
         writeSignalBlock(
             buffer, changedReferenceSignal, measuredSignal, (learningBlocks * blockSize) + (block * blockSize));
         filter.processBlock(
-            buffer, 0, 1, true, didi_compensate::dsp::AdaptiveFirFilter::Mode::hold, 1.0f, 0.35f, makeStableGate());
+            buffer, 0, 1, true, didi_compensator::dsp::AdaptiveFirFilter::Mode::hold, 1.0f, 0.35f, makeStableGate());
     }
 
     CHECK(filter.isGateOpen());
@@ -422,8 +422,8 @@ TEST_CASE("AdaptiveFirFilter freeze mode preserves the learned coefficients")
 
 TEST_CASE("AdaptiveFirFilter aggressive mode learns faster than soft mode")
 {
-    didi_compensate::dsp::AdaptiveFirFilter softFilter;
-    didi_compensate::dsp::AdaptiveFirFilter aggressiveFilter;
+    didi_compensator::dsp::AdaptiveFirFilter softFilter;
+    didi_compensator::dsp::AdaptiveFirFilter aggressiveFilter;
     const auto sampleRate = 48000.0;
     constexpr int blockSize = 128;
     constexpr int totalBlocks = 28;
@@ -446,7 +446,7 @@ TEST_CASE("AdaptiveFirFilter aggressive mode learns faster than soft mode")
                                 0,
                                 1,
                                 true,
-                                didi_compensate::dsp::AdaptiveFirFilter::Mode::automatic,
+                                didi_compensator::dsp::AdaptiveFirFilter::Mode::automatic,
                                 1.0f,
                                 0.10f,
                                 makeStableGate());
@@ -454,7 +454,7 @@ TEST_CASE("AdaptiveFirFilter aggressive mode learns faster than soft mode")
                                       0,
                                       1,
                                       true,
-                                      didi_compensate::dsp::AdaptiveFirFilter::Mode::automatic,
+                                      didi_compensator::dsp::AdaptiveFirFilter::Mode::automatic,
                                       1.0f,
                                       0.90f,
                                       makeStableGate());
@@ -466,7 +466,7 @@ TEST_CASE("AdaptiveFirFilter aggressive mode learns faster than soft mode")
 
 TEST_CASE("AdaptiveFirFilter longer tap settings can learn a longer coloration tail")
 {
-    didi_compensate::dsp::AdaptiveFirFilter longFilter;
+    didi_compensator::dsp::AdaptiveFirFilter longFilter;
     const auto sampleRate = 48000.0;
     constexpr int blockSize = 128;
     constexpr int totalBlocks = 180;
@@ -501,7 +501,7 @@ TEST_CASE("AdaptiveFirFilter longer tap settings can learn a longer coloration t
                                 0,
                                 1,
                                 true,
-                                didi_compensate::dsp::AdaptiveFirFilter::Mode::automatic,
+                                didi_compensator::dsp::AdaptiveFirFilter::Mode::automatic,
                                 1.0f,
                                 0.55f,
                                 makeStableGate());

@@ -1,7 +1,7 @@
 #pragma once
 
-namespace didi_compensate {
+namespace didi_compensator {
 
 enum class AppearanceMode { system, dark, light };
 
-} // namespace didi_compensate
+} // namespace didi_compensator

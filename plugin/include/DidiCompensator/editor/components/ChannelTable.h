@@ -1,13 +1,13 @@
 #pragma once
 
-#include "DidiCompensate/editor/components/ChannelRow.h"
+#include "DidiCompensator/editor/components/ChannelRow.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include <array>
 #include <memory>
 
-namespace didi_compensate::editor::components {
+namespace didi_compensator::editor::components {
 class ChannelTable final : public juce::Component
 {
 public:
@@ -35,4 +35,4 @@ private:
     std::array<juce::Rectangle<int>, 11> headerColumnBounds {};
     int visibleChannelCount {2};
 };
-} // namespace didi_compensate::editor::components
+} // namespace didi_compensator::editor::components

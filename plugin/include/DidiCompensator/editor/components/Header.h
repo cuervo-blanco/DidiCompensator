@@ -4,7 +4,7 @@
 
 #include <functional>
 
-namespace didi_compensate::editor::components {
+namespace didi_compensator::editor::components {
 class Header final : public juce::Component
 {
 public:
@@ -42,4 +42,4 @@ private:
     juce::TextButton presetNextButton;
     juce::ToggleButton appearanceToggleButton;
 };
-} // namespace didi_compensate::editor::components
+} // namespace didi_compensator::editor::components

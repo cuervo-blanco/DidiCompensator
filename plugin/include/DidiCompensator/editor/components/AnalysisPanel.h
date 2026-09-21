@@ -4,7 +4,7 @@
 
 #include <functional>
 
-namespace didi_compensate::editor::components {
+namespace didi_compensator::editor::components {
 class AnalysisPanel final : public juce::Component
 {
 public:
@@ -69,4 +69,4 @@ private:
     juce::Label helpValueLabel;
     juce::TextButton openUserGuideButton;
 };
-} // namespace didi_compensate::editor::components
+} // namespace didi_compensator::editor::components

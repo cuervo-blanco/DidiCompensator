@@ -1,12 +1,12 @@
 #pragma once
 
-#include "DidiCompensate/AppearanceMode.h"
+#include "DidiCompensator/AppearanceMode.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include <array>
 
-namespace didi_compensate::plugin_editor {
+namespace didi_compensator::plugin_editor {
 enum class ResolvedAppearance { dark, light };
 
 struct EditorDimensions {
@@ -98,4 +98,4 @@ void setCurrentAppearanceMode(AppearanceMode mode) noexcept;
 [[nodiscard]] auto getEditorDimensionsForChannelCount(int visibleChannelCount) noexcept -> EditorDimensions;
 [[nodiscard]] auto getCorrelationColour(float correlation, bool available) noexcept -> juce::Colour;
 [[nodiscard]] auto getConfidenceFloorColour(double value) noexcept -> juce::Colour;
-} // namespace didi_compensate::plugin_editor
+} // namespace didi_compensator::plugin_editor

@@ -1,10 +1,10 @@
-#include "DidiCompensate/editor/components/AnalysisPanel.h"
+#include "DidiCompensator/editor/components/AnalysisPanel.h"
 
-#include "DidiCompensate/editor/EditorTheme.h"
+#include "DidiCompensator/editor/EditorTheme.h"
 
 #include <algorithm>
 
-namespace didi_compensate::editor::components {
+namespace didi_compensator::editor::components {
 using namespace plugin_editor;
 
 namespace {
@@ -403,4 +403,4 @@ auto AnalysisPanel::getPreferredContentHeight() const noexcept -> int
 {
     return std::max(minimumContentHeight, openUserGuideButton.getBottom() + 8);
 }
-} // namespace didi_compensate::editor::components
+} // namespace didi_compensator::editor::components

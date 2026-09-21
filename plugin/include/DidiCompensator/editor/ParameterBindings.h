@@ -1,14 +1,14 @@
 #pragma once
 
-#include "DidiCompensate/editor/components/AnalysisPanel.h"
-#include "DidiCompensate/editor/components/ChannelTable.h"
+#include "DidiCompensator/editor/components/AnalysisPanel.h"
+#include "DidiCompensator/editor/components/ChannelTable.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
 #include <memory>
 
-namespace didi_compensate::editor {
+namespace didi_compensator::editor {
 class ParameterBindings final
 {
 public:
@@ -36,4 +36,4 @@ private:
     std::array<std::unique_ptr<ButtonAttachment>, components::ChannelTable::channelDisplayCount>
         polarityInvertAttachments;
 };
-} // namespace didi_compensate::editor
+} // namespace didi_compensator::editor

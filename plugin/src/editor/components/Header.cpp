@@ -1,10 +1,10 @@
-#include "DidiCompensate/editor/components/Header.h"
+#include "DidiCompensator/editor/components/Header.h"
 
-#include "DidiCompensate/editor/EditorTheme.h"
+#include "DidiCompensator/editor/EditorTheme.h"
 
 #include <algorithm>
 
-namespace didi_compensate::editor::components {
+namespace didi_compensator::editor::components {
 using namespace plugin_editor;
 
 namespace {
@@ -183,4 +183,4 @@ void Header::resized()
     presetRow.removeFromRight(6);
     presetBox.setBounds(presetRow);
 }
-} // namespace didi_compensate::editor::components
+} // namespace didi_compensator::editor::components

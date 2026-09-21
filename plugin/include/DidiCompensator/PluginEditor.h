@@ -1,21 +1,21 @@
 #pragma once
 
-#include "DidiCompensate/AppearanceMode.h"
-#include "DidiCompensate/editor/components/AnalysisPanel.h"
-#include "DidiCompensate/editor/components/ChannelTable.h"
-#include "DidiCompensate/editor/components/Header.h"
-#include "DidiCompensate/editor/components/OverviewPanel.h"
-#include "DidiCompensate/editor/EditorTelemetryPresenter.h"
-#include "DidiCompensate/editor/HoverHelp.h"
-#include "DidiCompensate/editor/ParameterBindings.h"
-#include "DidiCompensate/editor/PresetManager.h"
+#include "DidiCompensator/AppearanceMode.h"
+#include "DidiCompensator/editor/components/AnalysisPanel.h"
+#include "DidiCompensator/editor/components/ChannelTable.h"
+#include "DidiCompensator/editor/components/Header.h"
+#include "DidiCompensator/editor/components/OverviewPanel.h"
+#include "DidiCompensator/editor/EditorTelemetryPresenter.h"
+#include "DidiCompensator/editor/HoverHelp.h"
+#include "DidiCompensator/editor/ParameterBindings.h"
+#include "DidiCompensator/editor/PresetManager.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include <array>
 #include <memory>
-namespace didi_compensate {
+namespace didi_compensator {
 class AudioPluginAudioProcessor;
 
 /**
@@ -111,4 +111,4 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessorEditor)
 };
 
-} // namespace didi_compensate
+} // namespace didi_compensator

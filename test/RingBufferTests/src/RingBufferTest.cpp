@@ -2,10 +2,10 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 
 #include <doctest/doctest.h>
-#include "DidiCompensate/core/RingBuffer.h"
+#include "DidiCompensator/core/RingBuffer.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 
-using namespace didi_compensate::core;
+using namespace didi_compensator::core;
 
 namespace {
 constexpr auto EPS = 0.01;

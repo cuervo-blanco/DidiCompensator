@@ -5,7 +5,7 @@
 #include <array>
 #include <vector>
 
-namespace didi_compensate::dsp {
+namespace didi_compensator::dsp {
 
 /**
  * Conservative post-delay phase correction based on all-pass sections.
@@ -82,4 +82,4 @@ private:
     float smoothedAfterCorrelation {0.0f};
 };
 
-} // namespace didi_compensate::dsp
+} // namespace didi_compensator::dsp

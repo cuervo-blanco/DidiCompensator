@@ -1,16 +1,16 @@
 #pragma once
 
-#include "DidiCompensate/editor/EditorTheme.h"
+#include "DidiCompensator/editor/EditorTheme.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include <array>
 
-namespace didi_compensate {
+namespace didi_compensator {
 class AudioPluginAudioProcessorEditor;
 }
 
-namespace didi_compensate::plugin_editor {
+namespace didi_compensator::plugin_editor {
 void drawComparisonLane(juce::Graphics& g,
                         juce::Rectangle<int> bounds,
                         float beforeValue,
@@ -180,4 +180,4 @@ public:
     void drawComboBoxTextWhenNothingSelected(juce::Graphics& g, juce::ComboBox& box, juce::Label&) override;
     void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override;
 };
-} // namespace didi_compensate::plugin_editor
+} // namespace didi_compensator::plugin_editor

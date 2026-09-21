@@ -1,11 +1,11 @@
-#include "DidiCompensate/editor/EditorTelemetryPresenter.h"
+#include "DidiCompensator/editor/EditorTelemetryPresenter.h"
 
-#include "DidiCompensate/editor/EditorTheme.h"
+#include "DidiCompensator/editor/EditorTheme.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace didi_compensate::editor {
+namespace didi_compensator::editor {
 using namespace plugin_editor;
 
 auto EditorTelemetryPresenter::formatSamplesAndMilliseconds(float samples, float sampleRate, int decimals) const
@@ -527,4 +527,4 @@ auto EditorTelemetryPresenter::build(const AudioPluginAudioProcessor& processor,
 
     return result;
 }
-} // namespace didi_compensate::editor
+} // namespace didi_compensator::editor

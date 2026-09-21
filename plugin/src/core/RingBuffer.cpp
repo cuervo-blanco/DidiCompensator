@@ -1,10 +1,10 @@
-#include "DidiCompensate/core/RingBuffer.h"
-#include "DidiCompensate/core/Utils.h"
+#include "DidiCompensator/core/RingBuffer.h"
+#include "DidiCompensator/core/Utils.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace didi_compensate::core {
+namespace didi_compensator::core {
 RingBuffer::~RingBuffer()
 {
     deallocate();
@@ -283,4 +283,4 @@ auto RingBuffer::validateRequest(int destChannel, int sourceChannel, int numSamp
 
     return RingBufferStatus::ok;
 }
-} // namespace didi_compensate::core
+} // namespace didi_compensator::core

@@ -1,6 +1,6 @@
-# DidiCompensate Docs
+# DidiCompensator Docs
 
-DidiCompensate is a delay-alignment plugin for lav / boom dialogue tracks.
+DidiCompensator is a delay-alignment plugin for lav / boom dialogue tracks.
 
 This documentation is meant to help with code reading, not to repeat every line
 of implementation detail.
@@ -9,13 +9,13 @@ of implementation detail.
 
 If you are reading the code for the first time, use this order:
 
-1. `didi_compensate::AudioPluginAudioProcessor`
-2. `didi_compensate::dsp::CrossCorrelator`
-3. `didi_compensate::core::RingBuffer`
-4. `didi_compensate::dsp::PhaseAssist`
-5. `didi_compensate::dsp::AdaptiveFirFilter`
-6. `didi_compensate::AudioPluginAudioProcessorEditor`
-7. `didi_compensate::JsonSerializer`
+1. `didi_compensator::AudioPluginAudioProcessor`
+2. `didi_compensator::dsp::CrossCorrelator`
+3. `didi_compensator::core::RingBuffer`
+4. `didi_compensator::dsp::PhaseAssist`
+5. `didi_compensator::dsp::AdaptiveFirFilter`
+6. `didi_compensator::AudioPluginAudioProcessorEditor`
+7. `didi_compensator::JsonSerializer`
 
 For UI terminology, see @ref md_docs_2ui-glossary.
 

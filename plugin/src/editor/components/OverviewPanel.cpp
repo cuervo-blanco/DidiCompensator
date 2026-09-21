@@ -1,9 +1,9 @@
-#include "DidiCompensate/editor/components/OverviewPanel.h"
+#include "DidiCompensator/editor/components/OverviewPanel.h"
 
-#include "DidiCompensate/editor/EditorDrawing.h"
-#include "DidiCompensate/editor/EditorTheme.h"
+#include "DidiCompensator/editor/EditorDrawing.h"
+#include "DidiCompensator/editor/EditorTheme.h"
 
-namespace didi_compensate::editor::components {
+namespace didi_compensator::editor::components {
 using namespace plugin_editor;
 
 namespace {
@@ -365,4 +365,4 @@ auto OverviewPanel::correlationValueLabel() noexcept -> juce::Label&
 {
     return correlationValue;
 }
-} // namespace didi_compensate::editor::components
+} // namespace didi_compensator::editor::components

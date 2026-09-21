@@ -1,52 +1,52 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioPlugin VERSION ${DidiCompensate_VERSION})
+project(AudioPlugin VERSION ${DidiCompensator_VERSION})
 
-set(INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include/DidiCompensate")
-set(DIDICOMPENSATE_HEADER_LOGO_LIGHT "${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo/DidiCompensate_Logo_002.png")
-set(DIDICOMPENSATE_HEADER_LOGO_DARK "${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo/DidiCompensate_Logo_002_dark_mode.png")
-set(DIDICOMPENSATE_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo/DidiCompensate_Logo_003_rounded.png")
-set(DIDICOMPENSATE_USER_GUIDE "${CMAKE_CURRENT_SOURCE_DIR}/../docs/UserGuide.html")
+set(INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include/DidiCompensator")
+set(DIDICOMPENSATOR_HEADER_LOGO_LIGHT "${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo/DidiCompensator_Logo_002.png")
+set(DIDICOMPENSATOR_HEADER_LOGO_DARK "${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo/DidiCompensator_Logo_002_dark_mode.png")
+set(DIDICOMPENSATOR_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo/DidiCompensator_Logo_003_rounded.png")
+set(DIDICOMPENSATOR_USER_GUIDE "${CMAKE_CURRENT_SOURCE_DIR}/../docs/UserGuide.html")
 
-juce_add_binary_data(DidiCompensateGuideData
+juce_add_binary_data(DidiCompensatorGuideData
     SOURCES
-        ${DIDICOMPENSATE_HEADER_LOGO_LIGHT}
-        ${DIDICOMPENSATE_HEADER_LOGO_DARK}
-        ${DIDICOMPENSATE_USER_GUIDE}
+        ${DIDICOMPENSATOR_HEADER_LOGO_LIGHT}
+        ${DIDICOMPENSATOR_HEADER_LOGO_DARK}
+        ${DIDICOMPENSATOR_USER_GUIDE}
 )
 
-set(DIDICOMPENSATE_PLUGIN_FORMATS Standalone VST3)
-set(DIDICOMPENSATE_PLATFORM_ARGS)
+set(DIDICOMPENSATOR_PLUGIN_FORMATS Standalone VST3)
+set(DIDICOMPENSATOR_PLATFORM_ARGS)
 
 if(TARGET juce_vst2_sdk)
-    list(APPEND DIDICOMPENSATE_PLUGIN_FORMATS VST)
+    list(APPEND DIDICOMPENSATOR_PLUGIN_FORMATS VST)
 endif()
 
 if(APPLE)
-    list(APPEND DIDICOMPENSATE_PLUGIN_FORMATS AAX AU)
-    list(APPEND DIDICOMPENSATE_PLATFORM_ARGS
+    list(APPEND DIDICOMPENSATOR_PLUGIN_FORMATS AAX AU)
+    list(APPEND DIDICOMPENSATOR_PLATFORM_ARGS
         MICROPHONE_PERMISSION_ENABLED TRUE
-        MICROPHONE_PERMISSION_TEXT "DidiCompensate needs audio input access to analyze and compensate microphone delay."
+        MICROPHONE_PERMISSION_TEXT "DidiCompensator needs audio input access to analyze and compensate microphone delay."
     )
 elseif(WIN32)
-    list(APPEND DIDICOMPENSATE_PLUGIN_FORMATS AAX)
+    list(APPEND DIDICOMPENSATOR_PLUGIN_FORMATS AAX)
 elseif(UNIX)
-    list(APPEND DIDICOMPENSATE_PLUGIN_FORMATS LV2)
+    list(APPEND DIDICOMPENSATOR_PLUGIN_FORMATS LV2)
 endif()
 
 juce_add_plugin(${PROJECT_NAME}
     COMPANY_NAME DidiSounds
     LV2URI "urn:didisounds:didi-compensate"
-    ICON_BIG "${DIDICOMPENSATE_APP_ICON}"
-    ICON_SMALL "${DIDICOMPENSATE_APP_ICON}"
+    ICON_BIG "${DIDICOMPENSATOR_APP_ICON}"
+    ICON_SMALL "${DIDICOMPENSATOR_APP_ICON}"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
     PLUGIN_MANUFACTURER_CODE DIDI
     PLUGIN_CODE DDCP
-    FORMATS ${DIDICOMPENSATE_PLUGIN_FORMATS}
-    PRODUCT_NAME "DidiCompensate"
-    ${DIDICOMPENSATE_PLATFORM_ARGS}
+    FORMATS ${DIDICOMPENSATOR_PLUGIN_FORMATS}
+    PRODUCT_NAME "DidiCompensator"
+    ${DIDICOMPENSATOR_PLATFORM_ARGS}
 )
 
 target_sources(${PROJECT_NAME}
@@ -111,7 +111,7 @@ target_link_libraries(${PROJECT_NAME}
         juce::juce_audio_basics
         juce::juce_core
         juce::juce_dsp
-        DidiCompensateGuideData
+        DidiCompensatorGuideData
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags

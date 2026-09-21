@@ -1,8 +1,8 @@
-#include "DidiCompensate/editor/PresetManager.h"
+#include "DidiCompensator/editor/PresetManager.h"
 
 #include <algorithm>
 
-namespace didi_compensate::editor {
+namespace didi_compensator::editor {
 using namespace plugin_editor;
 
 void PresetManager::refreshChoices(components::Header& header)
@@ -113,7 +113,7 @@ void PresetManager::populateMenu(juce::PopupMenu& menu) const
 auto PresetManager::suggestedSaveFile() const -> juce::File
 {
     const auto displayName =
-        currentPresetDisplayName.isNotEmpty() ? currentPresetDisplayName : juce::String("DidiCompensate");
+        currentPresetDisplayName.isNotEmpty() ? currentPresetDisplayName : juce::String("DidiCompensator");
     return (currentPresetFile != juce::File {} ? currentPresetFile
                                                : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
                                                      .getChildFile(displayName)
@@ -202,4 +202,4 @@ void PresetManager::rememberPresetFile(const juce::File& file)
     currentPresetSelectionId =
         presetRecentItemBaseId + static_cast<int>(std::distance(recentPresetFiles.begin(), selectedPreset));
 }
-} // namespace didi_compensate::editor
+} // namespace didi_compensator::editor

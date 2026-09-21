@@ -1,9 +1,9 @@
-#include "DidiCompensate/dsp/AdaptiveFirFilter.h"
+#include "DidiCompensator/dsp/AdaptiveFirFilter.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace didi_compensate::dsp {
+namespace didi_compensator::dsp {
 namespace {
     constexpr float mixSmoothingAmount = 0.18f;
     constexpr float deviationActivityThreshold = 0.01f;
@@ -408,4 +408,4 @@ void AdaptiveFirFilter::copyHistoryFromBlock(const std::vector<float>& currentEx
     }
 }
 
-} // namespace didi_compensate::dsp
+} // namespace didi_compensator::dsp

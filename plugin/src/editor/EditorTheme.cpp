@@ -1,22 +1,22 @@
-#include "DidiCompensate/editor/EditorTheme.h"
+#include "DidiCompensator/editor/EditorTheme.h"
 
 #include <BinaryData.h>
 
-namespace didi_compensate::plugin_editor {
+namespace didi_compensator::plugin_editor {
 namespace {
     AppearanceMode currentAppearanceMode = AppearanceMode::dark;
 
     auto getLightHeaderLogoImage() -> const juce::Image&
     {
-        static const auto logoImage = juce::ImageCache::getFromMemory(BinaryData::DidiCompensate_Logo_002_png,
-                                                                      BinaryData::DidiCompensate_Logo_002_pngSize);
+        static const auto logoImage = juce::ImageCache::getFromMemory(BinaryData::DidiCompensator_Logo_002_png,
+                                                                      BinaryData::DidiCompensator_Logo_002_pngSize);
         return logoImage;
     }
 
     auto getDarkHeaderLogoImage() -> const juce::Image&
     {
         static const auto logoImage = juce::ImageCache::getFromMemory(
-            BinaryData::DidiCompensate_Logo_002_dark_mode_png, BinaryData::DidiCompensate_Logo_002_dark_mode_pngSize);
+            BinaryData::DidiCompensator_Logo_002_dark_mode_png, BinaryData::DidiCompensator_Logo_002_dark_mode_pngSize);
         return logoImage;
     }
 } // namespace
@@ -352,4 +352,4 @@ auto getConfidenceFloorColour(double value) noexcept -> juce::Colour
 
     return accentAmberColour().brighter(0.08f);
 }
-} // namespace didi_compensate::plugin_editor
+} // namespace didi_compensator::plugin_editor

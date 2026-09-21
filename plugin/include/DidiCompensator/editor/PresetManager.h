@@ -1,13 +1,13 @@
 #pragma once
 
-#include "DidiCompensate/editor/EditorTheme.h"
-#include "DidiCompensate/editor/components/Header.h"
+#include "DidiCompensator/editor/EditorTheme.h"
+#include "DidiCompensator/editor/components/Header.h"
 
 #include <juce_core/juce_core.h>
 
 #include <vector>
 
-namespace didi_compensate::editor {
+namespace didi_compensator::editor {
 class PresetManager final
 {
 public:
@@ -44,4 +44,4 @@ private:
     int currentPresetSelectionId {plugin_editor::presetDefaultItemId};
     bool suppressSelectionCallback {false};
 };
-} // namespace didi_compensate::editor
+} // namespace didi_compensator::editor

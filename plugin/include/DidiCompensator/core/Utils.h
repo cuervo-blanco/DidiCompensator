@@ -6,7 +6,7 @@
 /**
 * @brief Computes ⌈log₂(x)⌉ (the exponent of the smallest power of two ≥ x).
 **/
-namespace didi_compensate::core {
+namespace didi_compensator::core {
 inline auto log2Ceil(uint32_t x) -> uint32_t
 {
     if(x <= 1) {
@@ -56,4 +56,4 @@ static inline auto roundUpToMultiple(uint32_t x, uint32_t m) -> uint32_t
 }
 
 auto chooseRingSize_pow2Blocks(uint32_t need, uint32_t block) -> uint32_t;
-} // namespace didi_compensate::core
+} // namespace didi_compensator::core

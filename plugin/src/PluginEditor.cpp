@@ -1,10 +1,10 @@
-#include "DidiCompensate/PluginEditor.h"
-#include "DidiCompensate/PluginProcessor.h"
+#include "DidiCompensator/PluginEditor.h"
+#include "DidiCompensator/PluginProcessor.h"
 #include "editor/EditorSupport.h"
 
 #include <algorithm>
 
-namespace didi_compensate {
+namespace didi_compensator {
 using namespace plugin_editor;
 
 namespace {
@@ -98,7 +98,7 @@ void AudioPluginAudioProcessorEditor::initialiseHeaderComponents()
 {
     auto& header = headerSection;
 
-    header.setTitleText("DidiCompensate");
+    header.setTitleText("DidiCompensator");
     header.setSubtitleText("GCC-PHAT multichannel alignment dashboard");
     header.setPresetPlaceholderText(TRANS("Default"));
     header.setPresetSelectionHandler([this](int selectedId) { handlePresetSelection(selectedId); });
@@ -447,7 +447,7 @@ void AudioPluginAudioProcessorEditor::applyTranslations()
     auto& header = headerSection;
     auto& analysis = analysisSection;
 
-    header.setTitleText("DidiCompensate");
+    header.setTitleText("DidiCompensator");
     header.setSubtitleText(TRANS("GCC-PHAT multichannel alignment dashboard"));
     header.setPresetPlaceholderText(TRANS("Default"));
     refreshPresetChoices();
@@ -740,4 +740,4 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
     repaint();
 }
 
-} // namespace didi_compensate
+} // namespace didi_compensator

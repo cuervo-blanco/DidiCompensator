@@ -1,9 +1,9 @@
-#include "DidiCompensate/dsp/PhaseAssist.h"
+#include "DidiCompensator/dsp/PhaseAssist.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace didi_compensate::dsp {
+namespace didi_compensator::dsp {
 namespace {
     constexpr float epsilon = 1.0e-9f;
     constexpr float coefficientSmoothing = 0.14f;
@@ -303,4 +303,4 @@ auto PhaseAssist::getAfterCorrelation() const noexcept -> float
     return smoothedAfterCorrelation;
 }
 
-} // namespace didi_compensate::dsp
+} // namespace didi_compensator::dsp

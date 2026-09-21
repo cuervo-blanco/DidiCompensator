@@ -1,7 +1,7 @@
-#include "DidiCompensate/JsonSerializer.h"
-#include "DidiCompensate/PluginProcessor.h"
-#include "DidiCompensate/PluginEditor.h"
-#include "DidiCompensate/core/Utils.h"
+#include "DidiCompensator/JsonSerializer.h"
+#include "DidiCompensator/PluginProcessor.h"
+#include "DidiCompensator/PluginEditor.h"
+#include "DidiCompensator/core/Utils.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -10,7 +10,7 @@
 #include <cmath>
 #include <limits>
 
-namespace didi_compensate {
+namespace didi_compensator {
 namespace {
     constexpr std::array<int, 4> analysisWindowOptions {512, 1024, 2048, 4096};
     constexpr std::array<int, 4> adaptiveFirTapOptions {24, 48, 96, 192};
@@ -760,7 +760,7 @@ auto AudioPluginAudioProcessor::hasEditor() const -> bool
 
 auto AudioPluginAudioProcessor::createEditor() -> juce::AudioProcessorEditor*
 {
-    return new didi_compensate::AudioPluginAudioProcessorEditor(*this);
+    return new didi_compensator::AudioPluginAudioProcessorEditor(*this);
 }
 
 void AudioPluginAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
@@ -1382,9 +1382,9 @@ auto AudioPluginAudioProcessor::createParameterLayout() -> juce::AudioProcessorV
 
     return {params.begin(), params.end()};
 }
-} // namespace didi_compensate
+} // namespace didi_compensator
 
 auto JUCE_CALLTYPE createPluginFilter() -> juce::AudioProcessor*
 {
-    return new didi_compensate::AudioPluginAudioProcessor();
+    return new didi_compensator::AudioPluginAudioProcessor();
 }

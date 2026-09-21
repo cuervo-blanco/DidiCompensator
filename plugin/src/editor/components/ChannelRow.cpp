@@ -1,12 +1,12 @@
-#include "DidiCompensate/editor/components/ChannelRow.h"
+#include "DidiCompensator/editor/components/ChannelRow.h"
 
-#include "DidiCompensate/editor/EditorDrawing.h"
-#include "DidiCompensate/editor/EditorTheme.h"
+#include "DidiCompensator/editor/EditorDrawing.h"
+#include "DidiCompensator/editor/EditorTheme.h"
 
 #include <algorithm>
 #include <array>
 
-namespace didi_compensate::editor::components {
+namespace didi_compensator::editor::components {
 using namespace plugin_editor;
 
 namespace {
@@ -400,4 +400,4 @@ void ChannelRow::paint(juce::Graphics& g)
     drawVerticalScaleLabels(
         g, getScaleBounds(8, confidenceBar.get()), confidenceScaleLabels, textSecondaryColour().withAlpha(0.86f));
 }
-} // namespace didi_compensate::editor::components
+} // namespace didi_compensator::editor::components

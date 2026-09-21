@@ -1,8 +1,8 @@
-#include "DidiCompensate/editor/HoverHelp.h"
+#include "DidiCompensator/editor/HoverHelp.h"
 
 #include "EditorSupport.h"
 
-namespace didi_compensate::editor {
+namespace didi_compensator::editor {
 using namespace plugin_editor;
 
 void HoverHelp::registerTarget(juce::Component& component, juce::String key)
@@ -41,4 +41,4 @@ auto HoverHelp::resolveCurrentText() const -> juce::String
 
     return getDefaultHelpText();
 }
-} // namespace didi_compensate::editor
+} // namespace didi_compensator::editor

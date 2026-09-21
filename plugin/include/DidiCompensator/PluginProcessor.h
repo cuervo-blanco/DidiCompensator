@@ -1,6 +1,6 @@
 #pragma once
 
-#include "DidiCompensate/AppearanceMode.h"
+#include "DidiCompensator/AppearanceMode.h"
 #include "core/DelayHistory.h"
 #include "core/RingBuffer.h"
 #include "dsp/AdaptiveFirFilter.h"
@@ -13,7 +13,7 @@
 #include <array>
 #include <atomic>
 
-namespace didi_compensate {
+namespace didi_compensator {
 
 /**
  * Host-facing processor that owns the alignment pipeline.
@@ -203,4 +203,4 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioPluginAudioProcessor)
 };
 
-} // namespace didi_compensate
+} // namespace didi_compensator

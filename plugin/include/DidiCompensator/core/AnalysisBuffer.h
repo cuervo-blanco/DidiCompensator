@@ -2,7 +2,7 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
-namespace didi_compensate::core {
+namespace didi_compensator::core {
 
 /**
  * Rolling multi-block buffer used by the lag estimator.
@@ -42,4 +42,4 @@ private:
     int numBlocks {0};
     int blocksWritten {0};
 };
-} // namespace didi_compensate::core
+} // namespace didi_compensator::core

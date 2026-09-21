@@ -4,7 +4,7 @@
 
 #include <functional>
 
-namespace didi_compensate::editor::components {
+namespace didi_compensator::editor::components {
 struct ChannelRowState {
     juce::String titleText;
     juce::String roleText;
@@ -100,4 +100,4 @@ private:
     bool inputClipIndicator {false};
     bool outputClipIndicator {false};
 };
-} // namespace didi_compensate::editor::components
+} // namespace didi_compensator::editor::components

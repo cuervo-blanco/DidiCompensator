@@ -4,7 +4,7 @@
 
 #include <array>
 
-namespace didi_compensate::editor::components {
+namespace didi_compensator::editor::components {
 struct StageComparisonState {
     bool available {false};
     float smoothedBefore {0.0f};
@@ -97,4 +97,4 @@ private:
     juce::Rectangle<int> adaptiveFirComparisonBounds;
     juce::Rectangle<int> adaptiveFirTelemetryBounds;
 };
-} // namespace didi_compensate::editor::components
+} // namespace didi_compensator::editor::components

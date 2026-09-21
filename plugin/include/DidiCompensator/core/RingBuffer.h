@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace didi_compensate::core {
+namespace didi_compensator::core {
 enum class RingBufferStatus : int8_t { ok = 0, bufferUnderrun = 1, invalidArguments = 2, overrun = 3, cpuOverload = 4 };
 
 /**
@@ -90,4 +90,4 @@ private:
     [[nodiscard]] auto readSampleInterpolated(int sourceChannel, double absoluteSampleIndex) const -> float;
     auto validateRequest(int destChannel, int sourceChannel, int numSamples) const -> RingBufferStatus;
 };
-} // namespace didi_compensate::core
+} // namespace didi_compensator::core

@@ -1,12 +1,12 @@
-#include "DidiCompensate/editor/components/ChannelTable.h"
+#include "DidiCompensator/editor/components/ChannelTable.h"
 
-#include "DidiCompensate/editor/EditorDrawing.h"
-#include "DidiCompensate/editor/EditorTheme.h"
+#include "DidiCompensator/editor/EditorDrawing.h"
+#include "DidiCompensator/editor/EditorTheme.h"
 
 #include <algorithm>
 #include <array>
 
-namespace didi_compensate::editor::components {
+namespace didi_compensator::editor::components {
 using namespace plugin_editor;
 
 namespace {
@@ -153,4 +153,4 @@ void ChannelTable::paint(juce::Graphics& g)
         g.drawText(juce::translate(channelHeaders[index]), headerCell, justification, false);
     }
 }
-} // namespace didi_compensate::editor::components
+} // namespace didi_compensator::editor::components

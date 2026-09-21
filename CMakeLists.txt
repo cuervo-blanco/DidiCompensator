@@ -4,7 +4,7 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0")
   set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 endif()
 
-project(DidiCompensate VERSION 0.5.15)
+project(DidiCompensator VERSION 0.5.15)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,15 +12,15 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(LIB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs)
-set(DIDICOMPENSATE_CXX23_COMPAT_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/cmake/juce_cxx23_compat.h")
-set(DIDICOMPENSATE_VST2_SDK_PATH
+set(DIDICOMPENSATOR_CXX23_COMPAT_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/cmake/juce_cxx23_compat.h")
+set(DIDICOMPENSATOR_VST2_SDK_PATH
     ""
     CACHE PATH
           "Absolute path to the legacy VST2 SDK. When set, the project builds VST alongside VST3 where supported.")
 
 add_compile_options(
-  "$<$<COMPILE_LANGUAGE:CXX>:-include${DIDICOMPENSATE_CXX23_COMPAT_HEADER}>"
-  "$<$<COMPILE_LANGUAGE:OBJCXX>:-include${DIDICOMPENSATE_CXX23_COMPAT_HEADER}>"
+  "$<$<COMPILE_LANGUAGE:CXX>:-include${DIDICOMPENSATOR_CXX23_COMPAT_HEADER}>"
+  "$<$<COMPILE_LANGUAGE:OBJCXX>:-include${DIDICOMPENSATOR_CXX23_COMPAT_HEADER}>"
 )
 
 include(cmake/cpm.cmake)
@@ -41,8 +41,8 @@ cpmaddpackage(
   SOURCE_DIR ${LIB_DIR}/doctest
 )
 
-if(DIDICOMPENSATE_VST2_SDK_PATH)
-  juce_set_vst2_sdk_path(${DIDICOMPENSATE_VST2_SDK_PATH})
+if(DIDICOMPENSATOR_VST2_SDK_PATH)
+  juce_set_vst2_sdk_path(${DIDICOMPENSATOR_VST2_SDK_PATH})
 endif()
 
 enable_testing()
@@ -53,7 +53,7 @@ add_subdirectory(test)
 find_package(Doxygen QUIET)
 
 if(DOXYGEN_FOUND)
-  set(DIDICOMPENSATE_DOXYGEN_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/docs")
+  set(DIDICOMPENSATOR_DOXYGEN_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/docs")
   configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/docs/Doxyfile.in"
     "${CMAKE_CURRENT_BINARY_DIR}/docs/Doxyfile"

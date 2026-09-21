@@ -1,12 +1,12 @@
 #pragma once
 
-#include "DidiCompensate/PluginProcessor.h"
-#include "DidiCompensate/editor/components/ChannelRow.h"
-#include "DidiCompensate/editor/components/OverviewPanel.h"
+#include "DidiCompensator/PluginProcessor.h"
+#include "DidiCompensator/editor/components/ChannelRow.h"
+#include "DidiCompensator/editor/components/OverviewPanel.h"
 
 #include <array>
 
-namespace didi_compensate::editor {
+namespace didi_compensator::editor {
 struct TelemetryPresentation {
     std::array<components::ChannelRowState, AudioPluginAudioProcessor::maximumSupportedChannelCount> channelRows;
     std::array<bool, AudioPluginAudioProcessor::maximumSupportedChannelCount> referenceChannelSelectable {};
@@ -59,4 +59,4 @@ private:
     double smoothedAdaptiveFirSettledProgress {0.0};
     bool analysisVisualsInitialized {false};
 };
-} // namespace didi_compensate::editor
+} // namespace didi_compensator::editor

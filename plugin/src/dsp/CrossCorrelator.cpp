@@ -1,9 +1,9 @@
-#include "DidiCompensate/dsp/CrossCorrelator.h"
+#include "DidiCompensator/dsp/CrossCorrelator.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace didi_compensate::dsp {
+namespace didi_compensator::dsp {
 namespace {
     constexpr float spectrumEpsilon = 1.0e-9f;
     constexpr float minimumAnalysisThresholdDb = -96.0f;
@@ -841,4 +841,4 @@ void CrossCorrelator::updateDelayHistory()
         delayHistory->targetDelaySamples.set(channel, delay);
     }
 }
-} // namespace didi_compensate::dsp
+} // namespace didi_compensator::dsp

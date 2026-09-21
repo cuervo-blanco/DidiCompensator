@@ -1,12 +1,12 @@
 #pragma once
 
-#include "DidiCompensate/AppearanceMode.h"
+#include "DidiCompensator/AppearanceMode.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
 
-namespace didi_compensate {
+namespace didi_compensator {
 
 /**
  * JSON persistence layer for the processor parameter state.
@@ -34,4 +34,4 @@ public:
                             AdditionalState& additionalState) -> juce::Result;
 };
 
-} // namespace didi_compensate
+} // namespace didi_compensator

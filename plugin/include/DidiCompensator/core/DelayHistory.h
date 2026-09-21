@@ -2,7 +2,7 @@
 
 #include <juce_core/juce_core.h>
 
-namespace didi_compensate::core {
+namespace didi_compensator::core {
 /**
  * Per-channel delay targets and currently applied delays.
  *
@@ -24,4 +24,4 @@ struct DelayHistory {
     juce::Array<float> targetDelaySamples;
     juce::Array<float> appliedDelaySamples;
 };
-} // namespace didi_compensate::core
+} // namespace didi_compensator::core
