@@ -15,6 +15,13 @@ namespace {
     constexpr std::array<float, 6> broadPhaseCandidates {0.0f, 0.04f, 0.08f, 0.12f, 0.16f, 0.20f};
     constexpr std::array<float, 5> cascadePhaseCandidates {0.0f, 0.03f, 0.06f, 0.09f, 0.12f};
     constexpr float idleDecay = 0.85f;
+    constexpr double searchPeriod = 512.0 / 48000.0;
+    auto candidateCount(PhaseAssist::Mode mode) -> int
+    {
+        return mode == PhaseAssist::Mode::broad
+                   ? static_cast<int>(broadPhaseCandidates.size())
+                   : static_cast<int>(cascadePhaseCandidates.size() * cascadePhaseCandidates.size());
+    }
 } // namespace
 
 void PhaseAssist::AllPassSection::reset() noexcept
@@ -74,15 +81,19 @@ void PhaseAssist::prepare(double newSampleRate, int maximumBlockSize, double off
     historyLimitSamples = std::max(256, juce::roundToInt(sampleRateHz * (1024.0 / 48000.0)));
     recentReferenceSamples.reserve(static_cast<size_t>(historyLimitSamples));
     recentMeasuredSamples.reserve(static_cast<size_t>(historyLimitSamples));
+    searchReferenceSamples.resize(static_cast<size_t>(historyLimitSamples));
+    searchMeasuredSamples.resize(static_cast<size_t>(historyLimitSamples));
     reset();
 }
 
 void PhaseAssist::reset()
 {
-    searchClockSeconds = searchOffsetSeconds;
+    searchClockSeconds = 0.0;
     lastReference = -1;
     lastMode = Mode::off;
     cachedSearch = {};
+    pendingSearch = {};
+    nextCandidate = searchSampleCount = candidateEvaluationsLastBlock = 0;
     recentReferenceSamples.clear();
     recentMeasuredSamples.clear();
 
@@ -153,43 +164,40 @@ auto PhaseAssist::evaluateCandidate(const float* referenceSamples,
     return denominator <= epsilon ? -1.0f : juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
 }
 
-auto PhaseAssist::findBestConfiguration(const float* referenceSamples,
-                                        const float* measuredSamples,
-                                        int numSamples,
-                                        Mode mode) const -> PhaseAssist::SearchResult
+void PhaseAssist::advanceSearch(Mode mode, int candidateBudget)
 {
-    SearchResult bestResult;
-    const auto baseScore = calculateCorrelation(referenceSamples, measuredSamples, numSamples);
-
-    if(mode == Mode::broad) {
-        for(const auto phaseLag : broadPhaseCandidates) {
-            const std::array<float, 2> phaseLags {phaseLag, 0.0f};
-            const auto score = evaluateCandidate(referenceSamples, measuredSamples, numSamples, phaseLags, mode);
-            if(score > bestResult.score) {
-                bestResult.phaseLagsRad = phaseLags;
-                bestResult.score = score;
-            }
+    for(int candidate = 0; candidate < candidateBudget; ++candidate) {
+        if(nextCandidate == 0) {
+            // All candidates in a search see exactly the same audio, even when
+            // that search spans several host callbacks. Storage is preallocated.
+            searchSampleCount = static_cast<int>(recentReferenceSamples.size());
+            std::copy(recentReferenceSamples.begin(), recentReferenceSamples.end(), searchReferenceSamples.begin());
+            std::copy(recentMeasuredSamples.begin(), recentMeasuredSamples.end(), searchMeasuredSamples.begin());
+            searchBaseScore =
+                calculateCorrelation(searchReferenceSamples.data(), searchMeasuredSamples.data(), searchSampleCount);
+            pendingSearch = {};
         }
-    } else if(mode == Mode::cascade) {
-        for(const auto lowPhase : cascadePhaseCandidates) {
-            for(const auto highPhase : cascadePhaseCandidates) {
-                const std::array<float, 2> phaseLags {lowPhase, highPhase};
-                const auto score = evaluateCandidate(referenceSamples, measuredSamples, numSamples, phaseLags, mode);
-                if(score > bestResult.score) {
-                    bestResult.phaseLagsRad = phaseLags;
-                    bestResult.score = score;
-                }
-            }
+        const auto index = static_cast<size_t>(nextCandidate);
+        const std::array<float, 2> phases =
+            mode == Mode::broad ? std::array<float, 2> {broadPhaseCandidates[index], 0.0f}
+                                : std::array<float, 2> {cascadePhaseCandidates[index / cascadePhaseCandidates.size()],
+                                                        cascadePhaseCandidates[index % cascadePhaseCandidates.size()]};
+        const auto score = evaluateCandidate(
+            searchReferenceSamples.data(), searchMeasuredSamples.data(), searchSampleCount, phases, mode);
+        ++candidateEvaluationsLastBlock;
+        if(score > pendingSearch.score) {
+            pendingSearch.phaseLagsRad = phases;
+            pendingSearch.score = score;
+        }
+        if(++nextCandidate == candidateCount(mode)) {
+            pendingSearch.valid = pendingSearch.score > searchBaseScore + minimumImprovement;
+            pendingSearch.improvement = pendingSearch.valid ? pendingSearch.score - searchBaseScore : 0.0f;
+            if(! pendingSearch.valid)
+                pendingSearch.phaseLagsRad = {0.0f, 0.0f};
+            cachedSearch = pendingSearch;
+            nextCandidate = 0;
         }
     }
-
-    bestResult.improvement = std::max(0.0f, bestResult.score - baseScore);
-    bestResult.valid = bestResult.score > (baseScore + minimumImprovement);
-    if(! bestResult.valid) {
-        bestResult.phaseLagsRad = {0.0f, 0.0f};
-        bestResult.improvement = 0.0f;
-    }
-    return bestResult;
 }
 
 void PhaseAssist::updateTargetsFromSearch(const SearchResult& searchResult, Mode mode, bool allowUpdate) noexcept
@@ -226,10 +234,12 @@ void PhaseAssist::processBlock(juce::AudioBuffer<float>& buffer,
                                Mode mode,
                                bool allowUpdate)
 {
+    candidateEvaluationsLastBlock = 0;
     if(referenceChannel != lastReference || mode != lastMode) {
         reset();
         lastReference = referenceChannel;
         lastMode = mode;
+        searchClockSeconds = std::fmod(searchOffsetSeconds, searchPeriod / candidateCount(mode));
     }
     timeSmoothing = processing::smoothingForSamples(coefficientSmoothing, buffer.getNumSamples(), sampleRateHz);
     timeIdleDecay = 1.0f - processing::smoothingForSamples(1.0f - idleDecay, buffer.getNumSamples(), sampleRateHz);
@@ -255,20 +265,18 @@ void PhaseAssist::processBlock(juce::AudioBuffer<float>& buffer,
     appendHistory(recentReferenceSamples, referenceSamples, buffer.getNumSamples());
     appendHistory(recentMeasuredSamples, measuredSamples, buffer.getNumSamples());
 
-    const auto searchSampleCount =
-        static_cast<int>(std::min(recentReferenceSamples.size(), recentMeasuredSamples.size()));
-    // Search every 10.7 ms, staggered by the owner across channels. Smoothing
-    // still runs each audio block and unsafe input immediately closes the gate.
-    constexpr double searchPeriod = 512.0 / 48000.0;
+    // Spread a complete search over 10.7 ms rather than evaluating 25 filters
+    // in one callback. Unsafe input cancels both pending and cached results.
+    const auto quantum = searchPeriod / candidateCount(mode);
     searchClockSeconds += buffer.getNumSamples() / sampleRateHz;
-    const auto searchDue = searchClockSeconds >= searchPeriod;
-    if(searchDue)
-        searchClockSeconds = std::fmod(searchClockSeconds, searchPeriod);
-    if(allowUpdate && searchDue)
-        cachedSearch =
-            findBestConfiguration(recentReferenceSamples.data(), recentMeasuredSamples.data(), searchSampleCount, mode);
-    if(! allowUpdate)
+    const auto budget = std::min(candidateCount(mode), static_cast<int>(searchClockSeconds / quantum));
+    searchClockSeconds = std::fmod(searchClockSeconds, quantum);
+    if(allowUpdate)
+        advanceSearch(mode, budget);
+    else {
+        nextCandidate = 0;
         cachedSearch = {};
+    }
     updateTargetsFromSearch(cachedSearch, mode, allowUpdate);
 
     auto* outputSamples = buffer.getWritePointer(measuredChannel);

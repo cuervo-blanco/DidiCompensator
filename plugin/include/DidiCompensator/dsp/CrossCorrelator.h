@@ -120,6 +120,9 @@ private:
     juce::Array<float> pendingCoherenceByChannel;
     juce::Array<int> pendingRepeatCountByChannel;
     juce::Array<double> pendingDurationByChannel;
+    juce::Array<int> samplesSinceEstimateByChannel;
+    int nextAnalysisChannel {0};
+    int estimatesLastAnalysis {0};
     int samplesSinceAnalysis {0};
     double analysisStepSeconds {128.0 / 48000.0};
     juce::Array<int> belowThresholdHoldBlocksByChannel;
@@ -136,8 +139,8 @@ private:
     int cachedReferenceSpectrum {-1};
     int preparedWindowSize {0};
     int preparedChannelCount {0};
-    juce::HeapBlock<juce::dsp::Complex<float>> referenceTimeData, targetTimeData, referenceSpectrum, targetSpectrum,
-        crossSpectrum, correlationSpectrum;
+    juce::HeapBlock<float> referenceFftData, targetFftData, correlationFftData;
+    juce::HeapBlock<juce::dsp::Complex<float>> referenceSpectrum, targetSpectrum;
     std::vector<std::vector<float>> smoothedReferenceAutoPowerByChannel;
     std::vector<std::vector<float>> smoothedTargetAutoPowerByChannel;
     std::vector<std::vector<std::complex<float>>> smoothedCrossPowerByChannel;

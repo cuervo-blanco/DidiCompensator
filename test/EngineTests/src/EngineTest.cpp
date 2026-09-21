@@ -1,6 +1,7 @@
 #include "DidiCompensator/processing/AlignmentEngine.h"
 #include "DidiCompensator/processing/DelayPlanner.h"
 #include "DidiCompensator/core/AtomicSnapshot.h"
+#include "../../support/DspAccess.h"
 #include <doctest/doctest.h>
 #include <chrono>
 #include <cstdlib>
@@ -187,32 +188,113 @@ TEST_CASE("atomic frames stay coherent with a concurrent publisher")
 TEST_CASE("eight-channel processing deadline measurement" * doctest::skip(std::getenv("DIDI_BENCHMARK") == nullptr))
 {
     using Clock = std::chrono::steady_clock;
-    for(int size : {64, 128, 512}) {
-        processing::AlignmentEngine engine;
-        processing::Settings settings;
-        settings.phaseAssistMode = 2;
-        settings.adaptiveFirMode = 1;
-        settings.adaptiveFirTapIndex = 3;
-        settings.analysisThreshold = -80;
-        settings.adaptiveFirMix = 1;
-        settings.adaptiveFirIntensity = 1;
-        engine.prepare(48000, size, 8, settings);
-        juce::AudioBuffer<float> block(8, size);
-        std::vector<double> times;
-        times.reserve(1000);
-        for(int iteration = 0; iteration < 1100; ++iteration) {
-            fill(block, iteration * size);
-            const auto start = Clock::now();
-            engine.process(block, settings);
-            const auto ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-            if(iteration >= 100)
-                times.push_back(ms);
+    for(double rate : {48000.0, 96000.0, 192000.0})
+        for(int size : {32, 64, 128, 512}) {
+            processing::AlignmentEngine engine;
+            processing::Settings settings;
+            settings.phaseAssistMode = 2;
+            settings.adaptiveFirMode = 1;
+            settings.adaptiveFirTapIndex = 3;
+            settings.analysisThreshold = -80;
+            settings.adaptiveFirMix = 1;
+            settings.adaptiveFirIntensity = 1;
+            engine.prepare(rate, size, 8, settings);
+            juce::AudioBuffer<float> block(8, size);
+            std::vector<double> times;
+            times.reserve(1000);
+            const auto warmupBlocks = static_cast<int>(std::ceil(rate * 0.25 / size));
+            for(int iteration = 0; iteration < warmupBlocks + 1000; ++iteration) {
+                fill(block, iteration * size);
+                const auto start = Clock::now();
+                engine.process(block, settings);
+                const auto ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+                if(iteration >= warmupBlocks)
+                    times.push_back(ms);
+            }
+            std::sort(times.begin(), times.end());
+            const auto budget = size * 1000.0 / rate;
+            const auto overruns =
+                std::count_if(times.begin(), times.end(), [budget](double ms) { return ms > budget; });
+            std::cout << rate << " Hz / 8ch / Cascade / 192 taps / block " << size << ": p99=" << times[990]
+                      << " ms max=" << times.back() << " ms budget=" << budget << " ms overruns=" << overruns
+                      << "/1000\n";
+            CHECK(engine.telemetry().analysisPrimed);
         }
-        std::sort(times.begin(), times.end());
-        std::cout << "8ch / Cascade / 192 taps / block " << size << ": p99=" << times[990] << " ms max=" << times.back()
-                  << " ms budget=" << size / 48.0 << " ms\n";
-        CHECK(engine.telemetry().analysisPrimed);
-    }
+}
+
+TEST_CASE("analysis work is bounded per callback and every measured path gets a turn")
+{
+    for(double rate : {48000.0, 96000.0})
+        for(int size : {16, 32, 64, 128}) {
+            CAPTURE(rate);
+            CAPTURE(size);
+            testing::CorrelatorAccess estimator;
+            estimator.initialize(rate);
+            estimator.prepare(4096, 8);
+            estimator.setMaximumDelay(2048);
+            estimator.setAnalysisSize(size, 4096, 8);
+            estimator.setConfiguration(0, -80, 0.1f);
+            for(int channel = 0; channel < 8; ++channel)
+                estimator.enableAnalysisForChannel(channel);
+            juce::AudioBuffer<float> block(8, size);
+            const auto quantum = juce::roundToInt(rate * 32.0 / 48000.0);
+            int maximumJobs = 0;
+            for(int offset = 0; offset < 4096 + 7 * std::max(quantum, size); offset += size) {
+                fill(block, offset);
+                estimator.pushBuffer(&block);
+                estimator.analyze();
+                maximumJobs = std::max(maximumJobs, estimator.estimatesLastAnalysis);
+                CHECK(estimator.estimatesLastAnalysis <= std::max(1, size / quantum));
+            }
+            CHECK(maximumJobs > 0);
+            for(int channel = 1; channel < 8; ++channel) {
+                const auto state = estimator.getChannelAnalysisState(channel);
+                CHECK(state.estimateAccepted);
+                CHECK(state.trackedLagSamples == doctest::Approx(channel * 7).epsilon(0.01));
+            }
+            // Level gates apply to every path, not just the next scheduled FFT.
+            estimator.setConfiguration(0, 0, 0.1f);
+            for(int offset = 0; offset < std::max(quantum, size); offset += size) {
+                fill(block, offset);
+                estimator.pushBuffer(&block);
+                estimator.analyze();
+            }
+            for(int channel = 1; channel < 8; ++channel) {
+                CHECK_FALSE(estimator.getChannelAnalysisState(channel).estimateAccepted);
+                CHECK_FALSE(estimator.getChannelAnalysisState(channel).signalPresent);
+            }
+        }
+}
+
+TEST_CASE("phase search has a bounded budget and keeps a fixed snapshot until completion")
+{
+    for(double rate : {48000.0, 96000.0, 192000.0})
+        for(int size : {32, 64, 128}) {
+            CAPTURE(rate);
+            CAPTURE(size);
+            testing::PhaseAssistAccess assist;
+            assist.prepare(rate, size);
+            juce::AudioBuffer<float> block(2, size);
+            int evaluations = 0;
+            bool completed = false;
+            for(int offset = 0; offset < rate * 0.05; offset += size) {
+                fill(block, offset);
+                const auto candidate = assist.nextCandidate;
+                const auto snapshot = assist.searchReferenceSamples;
+                assist.processBlock(block, 0, 1, dsp::PhaseAssist::Mode::cascade, true);
+                evaluations += assist.candidateEvaluationsLastBlock;
+                CHECK(assist.candidateEvaluationsLastBlock <= std::ceil(25.0 * size * 48000.0 / (rate * 512.0)));
+                if(candidate > 0 && assist.nextCandidate >= candidate)
+                    CHECK(assist.searchReferenceSamples == snapshot);
+                completed = completed || (candidate > 0 && assist.nextCandidate < candidate);
+            }
+            CHECK(evaluations >= 25);
+            CHECK(completed);
+            assist.processBlock(block, 0, 1, dsp::PhaseAssist::Mode::cascade, false);
+            CHECK(assist.candidateEvaluationsLastBlock == 0);
+            CHECK(assist.nextCandidate == 0);
+            CHECK_FALSE(assist.cachedSearch.valid);
+        }
 }
 
 TEST_CASE("Hold keeps its pair through bypass reference changes and device sample-rate changes")

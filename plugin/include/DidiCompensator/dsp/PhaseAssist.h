@@ -5,6 +5,10 @@
 #include <array>
 #include <vector>
 
+namespace didi_compensator::testing {
+struct PhaseAssistAccess;
+}
+
 namespace didi_compensator::dsp {
 
 /**
@@ -37,6 +41,7 @@ public:
     [[nodiscard]] auto getAfterCorrelation() const noexcept -> float;
 
 private:
+    friend struct didi_compensator::testing::PhaseAssistAccess;
     struct AllPassSection {
         void reset() noexcept;
         void setPhaseLag(float phaseLagRadians, float centerFrequencyHz, double sampleRateHz) noexcept;
@@ -55,10 +60,7 @@ private:
         bool valid {false};
     };
 
-    [[nodiscard]] auto findBestConfiguration(const float* referenceSamples,
-                                             const float* measuredSamples,
-                                             int numSamples,
-                                             Mode mode) const -> SearchResult;
+    void advanceSearch(Mode mode, int candidateBudget);
     [[nodiscard]] auto evaluateCandidate(const float* referenceSamples,
                                          const float* measuredSamples,
                                          int numSamples,
@@ -75,6 +77,10 @@ private:
     int lastReference {-1};
     Mode lastMode {Mode::off};
     SearchResult cachedSearch;
+    SearchResult pendingSearch;
+    int nextCandidate {0}, searchSampleCount {0}, candidateEvaluationsLastBlock {0};
+    float searchBaseScore {-1.0f};
+    std::vector<float> searchReferenceSamples, searchMeasuredSamples;
     float timeSmoothing {0.14f};
     float timeIdleDecay {0.85f};
 

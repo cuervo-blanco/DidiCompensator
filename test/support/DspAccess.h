@@ -4,6 +4,7 @@
 #include "DidiCompensator/core/DelayHistory.h"
 #include "DidiCompensator/dsp/AdaptiveFirFilter.h"
 #include "DidiCompensator/dsp/CrossCorrelator.h"
+#include "DidiCompensator/dsp/PhaseAssist.h"
 #include "DidiCompensator/processing/DelayPlanner.h"
 namespace didi_compensator::testing {
 struct RingAccess : core::RingBuffer {
@@ -25,6 +26,7 @@ struct CorrelatorAccess : dsp::CrossCorrelator {
 
     using dsp::CrossCorrelator::analysisStepSeconds;
     using dsp::CrossCorrelator::committedLagSamples;
+    using dsp::CrossCorrelator::estimatesLastAnalysis;
     using dsp::CrossCorrelator::fftSize;
     using dsp::CrossCorrelator::LagEstimate;
     using dsp::CrossCorrelator::lastCoherenceByChannel;
@@ -39,5 +41,11 @@ struct FirAccess : dsp::AdaptiveFirFilter {
     using dsp::AdaptiveFirFilter::defaultTapCount;
     using dsp::AdaptiveFirFilter::lastReferenceChannel;
     using dsp::AdaptiveFirFilter::learnedCoefficients;
+};
+struct PhaseAssistAccess : dsp::PhaseAssist {
+    using dsp::PhaseAssist::cachedSearch;
+    using dsp::PhaseAssist::candidateEvaluationsLastBlock;
+    using dsp::PhaseAssist::nextCandidate;
+    using dsp::PhaseAssist::searchReferenceSamples;
 };
 } // namespace didi_compensator::testing
