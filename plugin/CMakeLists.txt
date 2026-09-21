@@ -95,7 +95,6 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/JsonSerializer.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/StandaloneApp.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/components/AnalysisPanel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/components/ChannelRow.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/components/ChannelTable.cpp
@@ -139,5 +138,19 @@ target_compile_definitions(${PROJECT_NAME}
         JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1
         JUCE_VST3_CAN_REPLACE_VST2=0
 )
+
+# Desktop shell code is not part of the plugin wrappers or audio engine.
+add_library(DidiStandaloneSupport OBJECT
+    src/standalone/Localization.cpp
+    src/standalone/Preferences.cpp
+    src/standalone/MenuModel.cpp
+    src/standalone/Theme.cpp
+    src/standalone/EditorHost.cpp
+    src/standalone/AudioSettings.cpp)
+target_include_directories(DidiStandaloneSupport PUBLIC include ${JUCE_SOURCE_DIR}/modules)
+target_link_libraries(DidiStandaloneSupport PUBLIC AudioPlugin)
+
+target_sources(AudioPlugin_Standalone PRIVATE src/StandaloneApp.cpp src/standalone/Window.cpp)
+target_link_libraries(AudioPlugin_Standalone PRIVATE DidiStandaloneSupport)
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/..)
