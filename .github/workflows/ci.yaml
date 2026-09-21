@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       create_release:
-        description: "Create a GitHub Release from the current version"
+        description: "Create an unprotected development prerelease from the current version"
         required: false
         default: "false"
         type: choice
@@ -47,10 +47,6 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Prepare AAX directory on macOS
-        if: runner.os == 'macOS'
-        run: sudo mkdir -p "/Library/Application Support/Avid/Audio/Plug-Ins" && sudo chmod -R 777 "/Library/Application Support/Avid/Audio/Plug-Ins"
 
       - name: Resolve optional VST2 SDK
         id: vst2_sdk
@@ -92,7 +88,33 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure --parallel 2
 
-      - name: Package release artifacts
+      - name: Validate AU and VST3 wrappers
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/fetch_pluginval.sh build/release-readiness/tools
+          # This is a disposable runner, not a developer's installed plugin.
+          installed_au="$HOME/Library/Audio/Plug-Ins/Components/DidiCompensator.component"
+          mkdir -p "$(dirname "$installed_au")"
+          ditto build/plugin/AudioPlugin_artefacts/Release/AU/DidiCompensator.component "$installed_au"
+          python3 scripts/release/validate_plugins.py \
+            --artifact-root build/plugin/AudioPlugin_artefacts/Release \
+            --pluginval build/release-readiness/tools/pluginval.app/Contents/MacOS/pluginval \
+            --installed-au "$installed_au" \
+            --output build/release-readiness/wrappers.json
+
+      - name: Retain validation evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: wrapper-validation-${{ github.run_id }}
+          path: |
+            build/release-readiness/*.json
+            build/release-readiness/*.log
+            build/Testing/Temporary/LastTest.log
+          if-no-files-found: warn
+
+      - name: Package unprotected development artifacts
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == 'true')
         id: package
         shell: bash
@@ -102,8 +124,8 @@ jobs:
           version="${{ steps.version.outputs.version }}"
           artifact_root="build/plugin/AudioPlugin_artefacts/Release"
           staging_root="release"
-          package_dir="$staging_root/DidiCompensator_${version}_${{ env.ARTIFACT_SUFFIX }}"
-          archive_path="dist/DidiCompensator_${version}_${{ env.ARTIFACT_SUFFIX }}.zip"
+          package_dir="$staging_root/DidiCompensator_${version}_${{ env.ARTIFACT_SUFFIX }}_development"
+          archive_path="dist/DidiCompensator_${version}_${{ env.ARTIFACT_SUFFIX }}_development.zip"
 
           mkdir -p "$package_dir" "dist"
 
@@ -126,11 +148,23 @@ jobs:
           copy_if_exists "$artifact_root/VST3/DidiCompensator.vst3"
           copy_if_exists "$artifact_root/AU/DidiCompensator.component"
           copy_if_exists "$artifact_root/AAX/DidiCompensator.aaxplugin"
-          ./scripts/create_macos_installer.sh \
-            "$artifact_root" \
-            "$version" \
-            "$package_dir/DidiCompensator.pkg"
-          pkg_path="$package_dir/DidiCompensator.pkg"
+          python3 scripts/release/prepare_candidate.py \
+            --artifact-root "$artifact_root" \
+            --output-dir build/release-readiness/candidate --mode development
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("build/release-readiness")
+          candidate = json.loads((root / "candidate/candidate.json").read_text())
+          validation = json.loads((root / "wrappers.json").read_text())
+          if candidate["artifacts"] != validation["artifacts"]:
+              raise SystemExit("Packaged bundles differ from the validated build")
+          PY
+          pkg_path="$package_dir/DidiCompensator_${version}_development.pkg"
+          cp "build/release-readiness/candidate/DidiCompensator_${version}_development.pkg" "$pkg_path"
+          cp build/release-readiness/candidate/candidate.json "$package_dir/"
+          cp build/release-readiness/wrappers.json "$package_dir/"
+          cp build/release-readiness/*.log "$package_dir/"
 
           if [[ -z "$(find "$package_dir" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
             echo "No release artifacts were packaged for ${{ env.ARTIFACT_SUFFIX }}" >&2
@@ -187,6 +221,7 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           path: artifacts
+          pattern: DidiCompensator_*
 
       - name: Check for existing release
         id: check_release
@@ -204,14 +239,21 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag_name }}
-          name: Release ${{ steps.version.outputs.tag_name }}
+          name: Development ${{ steps.version.outputs.tag_name }}
           draft: false
-          prerelease: false
+          prerelease: true
           files: |
             artifacts/**/*.zip
             artifacts/**/*.pkg
           body: |
             DidiCompensator ${{ steps.version.outputs.version }}
 
+            Unprotected development build. This is not PACE-protected, Developer ID
+            signed, or notarized. AU/VST3 wrapper validation and installer payload
+            checks do not certify DAW performance or authorization behavior.
+
             Included artifacts:
-            - macOS Apple Silicon: pkg installer, VST3, AU, AAX, Standalone, and VST when a VST2 SDK is configured in CI
+            - macOS Apple Silicon: pkg installer containing Standalone, VST3, AU and AAX
+            - Separate plugin bundles, plus VST when a VST2 SDK is configured
+            - Candidate fingerprints and wrapper validation evidence
+            - AAX is unprotected and is not certified to load in retail Pro Tools

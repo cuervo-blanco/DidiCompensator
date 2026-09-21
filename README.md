@@ -18,22 +18,25 @@ The editor includes a `Quick guide`. Hover a control or readout to see its short
 
 GitHub releases currently publish modern macOS artifacts only.
 
+The current workflow produces unprotected development prereleases, not signed,
+notarized or PACE-protected production releases. See [release checks](docs/release-readiness.md).
+
 Release files:
 
-- `DidiCompensator.pkg`
+- `DidiCompensator_<version>_development.pkg`
 - `DidiCompensator.vst3`
 - `DidiCompensator.component`
 - `DidiCompensator.aaxplugin`
 
 Latest release:
 
-[Download the latest release](https://github.com/cuervo-blanco/DidiCompensate/releases/latest)
+[Download releases and prereleases](https://github.com/cuervo-blanco/DidiCompensator/releases)
 
 ## Install On macOS
 
 1. Download the latest `macos-apple-silicon` release archive.
 2. Extract it.
-3. Run `DidiCompensator.pkg`.
+3. Run the included `.pkg`, or download the `.pkg` directly.
 4. Rescan plugins in the DAW.
 
 Manual install locations:
@@ -51,6 +54,7 @@ Requirements:
 - CMake 3.22 or newer
 - C++23 compiler
 - Git
+- Python 3.9 or newer (release-check tests)
 
 Configure and build:
 
