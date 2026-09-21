@@ -25,7 +25,7 @@ jobs:
       - name: Configure and check sanitizer runtime
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DDIDICOMPENSATOR_SANITIZER=${{ matrix.sanitizer }}
       - name: Build tests
-        run: cmake --build build --parallel 3 --target EngineTests ReliabilityTests PluginProcessorTest RingBufferTest CrossCorrelatorTests ModuleBehaviorTests
+        run: cmake --build build --parallel 3 --target EngineTests ReliabilityTests PluginProcessorTest RingBufferTest CrossCorrelatorTests ModuleBehaviorTests PerformanceSummaryTests
       - name: Run tests
         run: ctest --test-dir build --output-on-failure --timeout 240
       - name: Upload diagnostics

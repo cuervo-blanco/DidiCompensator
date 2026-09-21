@@ -4,9 +4,6 @@
 #include <array>
 #include <barrier>
 #include <bit>
-#include <chrono>
-#include <cstdlib>
-#include <iostream>
 #include <thread>
 #include <vector>
 
@@ -286,39 +283,4 @@ TEST_CASE("host: declared render tail drains delayed audio and filter history")
         CHECK(block.getMagnitude(0, 128) < 1.0e-6f);
         CHECK_FALSE(p.getUiState().adaptiveFirLearning);
     }
-}
-
-TEST_CASE("host callback deadline measurement" * doctest::skip(std::getenv("DIDI_BENCHMARK") == nullptr))
-{
-    juce::ScopedJuceInitialiser_GUI juceSystem;
-    using Clock = std::chrono::steady_clock;
-    for(double rate : {48000.0, 96000.0, 192000.0})
-        for(int size : {32, 64, 128}) {
-            Processor p;
-            configure(p, 8, rate, size, false);
-            parameter(p, "adaptiveFirMix", 1);
-            parameter(p, "adaptiveFirIntensity", 1);
-            juce::AudioBuffer<float> block(8, size);
-            juce::MidiBuffer midi;
-            std::vector<double> times;
-            times.reserve(1000);
-            const auto warmup = static_cast<int>(std::ceil(rate * 0.25 / size));
-            for(int iteration = 0; iteration < warmup + 1000; ++iteration) {
-                fill(block, iteration * size);
-                const auto start = Clock::now();
-                p.processBlock(block, midi);
-                const auto ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-                if(iteration >= warmup)
-                    times.push_back(ms);
-            }
-            std::sort(times.begin(), times.end());
-            const auto budget = size * 1000.0 / rate;
-            const auto overruns =
-                std::count_if(times.begin(), times.end(), [budget](double ms) { return ms > budget; });
-            std::cout << "Host " << rate << " Hz / 8ch / Cascade / 192 taps / " << size
-                      << " samples: p99=" << times[990] << " ms max=" << times.back() << " ms budget=" << budget
-                      << " ms overruns=" << overruns << "/1000\n";
-            CHECK(p.getUiState().analysisPrimed);
-            CHECK(p.getUiState().alignmentErrorSamples < 0.5f);
-        }
 }
