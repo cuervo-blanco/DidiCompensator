@@ -17,13 +17,14 @@ jobs:
       matrix:
         sanitizer: [address, thread, undefined]
     env:
+      DEVELOPER_DIR: /Applications/Xcode_16.2.app/Contents/Developer
       ASAN_OPTIONS: halt_on_error=1
       TSAN_OPTIONS: halt_on_error=1
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
     steps:
       - uses: actions/checkout@v6
       - name: Configure and check sanitizer runtime
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DDIDICOMPENSATOR_SANITIZER=${{ matrix.sanitizer }}
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DDIDICOMPENSATOR_SANITIZER=${{ matrix.sanitizer }}
       - name: Build tests
         run: cmake --build build --parallel 3 --target EngineTests ReliabilityTests PluginProcessorTest RingBufferTest CrossCorrelatorTests ModuleBehaviorTests PerformanceSummaryTests StandaloneTests
       - name: Run tests

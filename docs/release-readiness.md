@@ -19,6 +19,20 @@ The measurements below were recorded on 0.5.15. They are historical evidence,
 not a protected 0.6.0 release sign-off. Rebuilt bundles require new fingerprints
 and wrapper/installer validation before distribution.
 
+## 0.6.1 Build Repair
+
+The GitHub 0.6.0 build failed before tests ran. AppleClang 15's linker reported
+`invalid use of branch fixup` in ReliabilityTests, PluginProcessorTest and
+StandaloneTests. The standalone, AU, VST3 and AAX targets linked successfully.
+This was a link failure, not a failing audio assertion or a signing failure.
+
+CI now selects Xcode 16.2 explicitly, targets macOS 14.0 on Apple Silicon and
+limits the build to three concurrent jobs. Configure, build and toolchain logs
+are retained even on failure. The manual sanitizer workflow uses the same
+toolchain. No DSP behavior or tests were removed to work around the failure.
+The new tag must pass the entire pipeline before its installer is published;
+the existing `v0.6.0` tag is not moved.
+
 ## Local Verification: 2026-09-21
 
 Product 0.5.15, Apple M1 Max, macOS 26.5.1:

@@ -27,11 +27,25 @@ jobs:
     env:
       DIDICOMPENSATOR_VST2_SDK_PATH: ${{ vars.DIDICOMPENSATOR_VST2_SDK_PATH || vars.DIDICOMPENSATE_VST2_SDK_PATH }}
       ARTIFACT_SUFFIX: macos-apple-silicon
-      CMAKE_ARGS: -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
+      # Avoid the AppleClang 15 branch-fixup failure when linking the test binaries.
+      DEVELOPER_DIR: /Applications/Xcode_16.2.app/Contents/Developer
+      CMAKE_ARGS: -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+
+      - name: Record build toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/release-readiness
+          {
+            xcodebuild -version
+            xcrun clang++ --version
+            xcrun --show-sdk-path
+            cmake --version
+          } 2>&1 | tee build/release-readiness/toolchain.log
 
       - name: Read project version
         id: version
@@ -80,10 +94,18 @@ jobs:
           fi
 
       - name: Configure CMake
-        run: cmake -S . -B build ${{ env.CMAKE_ARGS }} ${{ steps.vst2_sdk.outputs.cmake_arg }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B build ${{ env.CMAKE_ARGS }} ${{ steps.vst2_sdk.outputs.cmake_arg }} \
+            2>&1 | tee build/release-readiness/configure.log
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --build build --config Release --parallel 3 \
+            2>&1 | tee build/release-readiness/build.log
 
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure --parallel 2
@@ -103,7 +125,7 @@ jobs:
             --installed-au "$installed_au" \
             --output build/release-readiness/wrappers.json
 
-      - name: Retain validation evidence
+      - name: Retain build and validation evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
