@@ -95,17 +95,21 @@ Explicit form:
 
 ## Developer Docs
 
-The [Developer Handbook](docs/developer-handbook.md) covers the architecture,
-audio path, threading, saved state, UI, build targets, testing and releases.
+Start with [Audio And Object Concepts](docs/developer-concepts.md). The illustrated
+[Developer Handbook](docs/developer-handbook.md) then covers ownership, audio flow,
+threading, saved state, UI, build targets, testing and releases.
 
-Build the browsable HTML docs with Doxygen installed (rerun configuration if
-Doxygen was installed after the last configure):
+Build the browsable HTML docs with Doxygen and Graphviz installed (on macOS,
+`brew install doxygen graphviz`; rerun configuration after installing tools):
 
 ```bash
 cmake --build build --target docs
 ```
 
 Open `build/docs/html/index.html`. This is separate from the bundled user guide.
+Diagrams render locally as SVG; the generated site needs no network connection.
+The target also checks diagram inputs and generated links. See
+[documentation tooling](docs/documentation-site.md).
 
 ## Test
 

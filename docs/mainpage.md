@@ -1,7 +1,8 @@
 # DidiCompensator Developer Docs
 
-Start with the [Developer Handbook](developer-handbook.md). It is an end-to-end
-explanation of the 0.6.2 source: how the build produces the app and plugins, who
+Start with [Audio And Object Concepts](developer-concepts.md), then the
+[Developer Handbook](developer-handbook.md). It is an illustrated, end-to-end
+explanation of the 0.7.0 source: how the build produces the app and plugins, who
 owns runtime state, how audio is processed, how the UI connects, and what tests
 and release checks establish.
 
@@ -11,21 +12,15 @@ the pieces connect as they do.
 
 ## Project Map
 
-```text
-DAW wrapper or standalone device holder
-  -> AudioPluginAudioProcessor      host parameters, persistence, publication
-    -> AlignmentEngine             audio-thread state and processing
-      -> CrossCorrelator           delay estimates and tracking
-      -> DelayPlanner/RingBuffer   non-negative fractional delay compensation
-      -> PhaseAssist              per-path all-pass correction
-      -> AdaptiveFirFilter        one learned reference/target pair
-      -> OutputStage              correction blend, manual gain and polarity
-      -> TelemetryCollector       measurements and summaries
+@dotfile product-boundaries.dot "Start with the host, processor and engine boundaries"
 
-Published processor snapshots
-  -> EditorTelemetryPresenter
-    -> Header / AnalysisPanel / OverviewPanel / ChannelTable / ChannelRow
-```
+| Reading route                    | Start with                                          | Then follow                                    |
+| -------------------------------- | --------------------------------------------------- | ---------------------------------------------- |
+| New to audio plugins             | [Concepts and worked tables](developer-concepts.md) | Samples -> timing -> measurements -> objects   |
+| Changing DSP                     | [Handbook](developer-handbook.md), sections 4-9     | Ownership -> audio flow -> tracking -> threads |
+| Changing controls or saved state | Handbook, sections 9-11                             | Parameters -> transactions -> JSON -> editor   |
+| Building or releasing            | Handbook, sections 3 and 12-13                      | Targets -> tests -> candidate -> installer     |
+| Maintaining this site            | [Documentation tooling](documentation-site.md)      | Markdown + Graphviz -> Doxygen -> validation   |
 
 `DidiAlignment` is the headless processing library. It still uses JUCE audio/DSP
 facilities, but has no editor or AudioProcessor dependency. Standalone menus,
@@ -38,6 +33,7 @@ device settings and application lifetime live separately under `standalone/`.
 | [Processing Architecture](processing-architecture.md) | Ownership, real-time boundaries, state transactions and FIR recall            |
 | [Standalone Shell](standalone-architecture.md)        | Menus, devices, preferences and destruction order                             |
 | [UI Glossary](ui-glossary.md)                         | User-facing terms and controls                                                |
+| [Lookahead](lookahead.md)                             | Common preview delay, host latency and bypass boundaries                      |
 | [Tracking Response](tracking-response.md)             | Five response modes, timing memory and retiming safeguards                    |
 | [Host Validation](host-validation.md)                 | Lifecycle coverage and the manual DAW checklist                               |
 | [Processing Budget](performance.md)                   | Running and interpreting the callback benchmark                               |

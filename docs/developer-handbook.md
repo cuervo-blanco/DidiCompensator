@@ -1,11 +1,13 @@
 # Developer Handbook
 
-Source baseline: **0.6.2**, tag `v0.6.2`, commit `5b353fa`, September 21, 2026.
+[Docs home](mainpage.md) | [Start here](developer-concepts.md) | [Site tooling](documentation-site.md)
 
-Working-tree update after that baseline: [Lookahead](lookahead.md) adds a
-common preview delay, host-latency notifications and JSON schema version 10.
-The baseline signal-flow and version-9 examples below describe the release
-before that addition; the lookahead note documents the changed boundaries.
+Source baseline: **0.7.0**, tag `v0.7.0`, commit `ba953e0`, September 21, 2026.
+This edition includes lookahead, five tracking-response levels and JSON schema 11.
+
+New to audio processing or this architecture? Read
+[Start Here: Audio And Object Concepts](developer-concepts.md) first. It introduces
+samples, blocks, timing, ownership and measurement units with small worked tables.
 
 This is a guide to reading and changing DidiCompensator. It follows a signal,
 a parameter change, a saved session, and a release through the project. It
@@ -18,6 +20,25 @@ page. The **Files** sidebar provides source browsing. Commands assume a shell
 in the repository root unless noted otherwise.
 
 [TOC]
+
+### Reading The Illustrations
+
+Diagrams are deliberately small maps, not every field and method in a class.
+Their titles and edge labels say whether an arrow means ownership, dependency,
+audio flow or a copied value. Do not infer inheritance from an arrow.
+
+| Visual convention           | Meaning                                                 | How to use it                                       |
+| --------------------------- | ------------------------------------------------------- | --------------------------------------------------- |
+| Labeled solid arrow         | The relationship named on that edge                     | Read the verb: owns, links, or processes            |
+| Dashed arrow                | Borrowed relationship, control signal or value transfer | Check the label; it is not ownership                |
+| Box inside a named boundary | Execution context or subsystem                          | It is not automatically a separate thread           |
+| Number / array size         | Actual cardinality or prepared capacity                 | Capacity is not necessarily an active host channel  |
+| Table below a diagram       | Precise responsibilities, units or exceptions           | Read this before changing code based on the picture |
+
+The SVG diagrams are generated locally with Graphviz. They remain readable
+offline, can be opened as images for a closer view, and have textual equivalents
+in the surrounding tables. The handbook is a reading route; Files and Classes
+remain the detailed source reference.
 
 ## 1. The Mental Model
 
@@ -36,6 +57,8 @@ There are three distinct parts to the product:
 The plugin formats and standalone use the same processor and engine. A different
 window does not imply different DSP. The standalone supplies its own device
 manager; a DAW supplies the plugin's audio buffers and transport environment.
+
+@dotfile product-boundaries.dot "Two hosting environments, one processing boundary"
 
 The most important distinction in the code is **requested state versus live
 processing state**. A knob requests a value. At an audio callback boundary,
@@ -150,25 +173,21 @@ is therefore expected.
 
 ### Target Graph
 
-An arrow below means the item on the left uses the item on the right:
+An arrow means **depends on**, not “runs next.” A build target is a recipe;
+an object created at runtime is a different thing.
 
-```text
-EngineTests, DSP tests -----------> DidiAlignment ---> JUCE audio/DSP/core
+@dotfile build-targets.dot "Build dependencies: wrappers reuse the shared processor and engine"
 
-AudioPlugin ---------------------> DidiAlignment
-    |----------------------------> DidiCompensatorGuideData
-    |----------------------------> JUCE processor, GUI, audio modules
-    |
-    +-- AudioPlugin_AU            format wrapper + shared code
-    +-- AudioPlugin_VST3          format wrapper + shared code
-    +-- AudioPlugin_AAX           format wrapper + shared code
-    +-- AudioPlugin_Standalone   format/application shell + shared code
-            |
-            +--------------------> DidiStandaloneSupport
-
-Processor/Reliability tests ------> AudioPlugin
-StandaloneTests ------------------> DidiStandaloneSupport
-```
+| Target / test family               | Kind                       | Reuses                                      | Does not create                           |
+| ---------------------------------- | -------------------------- | ------------------------------------------- | ----------------------------------------- |
+| `DidiAlignment`                    | Static library             | JUCE audio/core/DSP                         | A window, host processor or audio device  |
+| `AudioPlugin`                      | Shared-code static library | Engine, editor, serializer, embedded assets | A separate DSP implementation per format  |
+| `AudioPlugin_AU`, `_VST3`, `_AAX`  | Format bundles             | Shared processor code                       | Standalone native menus                   |
+| `AudioPlugin_Standalone`           | App bundle                 | Shared processor and shell support          | A DAW track or host routing configuration |
+| `DidiStandaloneSupport`            | Object library             | Shell support implementations               | The top-level application / window itself |
+| Engine / correlator / module tests | Executables                | Headless engine library                     | A plugin editor                           |
+| Processor / reliability tests      | Executables                | Shared processor code                       | A real DAW                                |
+| Standalone tests                   | Executable                 | Shell support and processor                 | Proof of physical device compatibility    |
 
 `DidiAlignment` is a static, position-independent processing library. It has no
 editor, `AudioProcessor`, presets, binary assets or licensing dependency. It
@@ -280,19 +299,28 @@ The host may create, close and recreate the editor while processing continues.
 The processor owns session state; the editor borrows the processor. Closing the
 editor does not destroy the delay estimate, learned coefficients or parameters.
 
+@dotfile engine-ownership.dot "Runtime ownership: shared estimator, per-path assist, one FIR pair"
+
+| Object or value                                 | Owner                        | Cardinality                             | Lifetime / mutation boundary                                               |
+| ----------------------------------------------- | ---------------------------- | --------------------------------------- | -------------------------------------------------------------------------- |
+| `AlignmentEngine`                               | Processor                    | 1 per instance                          | Prepare/release with processing stopped; process on audio owner            |
+| `CrossCorrelator`                               | Engine                       | 1, with per-channel histories           | Audio owner changes estimates and accepted lags                            |
+| `LagTrackingMemory`                             | Correlator's prepared vector | 1 per configured channel                | Pending evidence, not serialized audio history                             |
+| `PhaseAssist`                                   | Engine array                 | 8 reserved slots                        | Only eligible measured paths run; reference is not corrected by this stage |
+| `AdaptiveFirFilter`                             | Engine                       | 1 selected pair                         | Learned/applied coefficients; compatible calibration can be saved          |
+| `LookaheadBuffer`, `RingBuffer`, `DelayHistory` | Engine                       | Shared objects with per-channel storage | Audio history, current targets and applied delays                          |
+| Host audio buffer                               | Host / holder                | Borrowed per callback                   | Do not keep its pointers after return                                      |
+| `Settings` / `UiState`                          | Copied across boundaries     | Fixed-size values                       | They do not transfer ownership of live filters                             |
+
 ### Inside The Standalone
 
-```text
-standalone::Application
-  owns ApplicationProperties and Window
-    Window
-      owns StandalonePluginHolder
-        owns processor and device manager
-      owns EditorHost as its content
-        owns processor editor; borrows processor
-      owns AudioSettingsDialog, Theme, MenuModel
-        dialog borrows device manager and mute state
-```
+| Owner                     | Owns                                           | Borrows / depends on          | Must outlive                         |
+| ------------------------- | ---------------------------------------------- | ----------------------------- | ------------------------------------ |
+| `standalone::Application` | Properties and `Window`                        | JUCE application/message loop | The window's use of preferences      |
+| `Window`                  | Holder, editor host, dialog, theme, menu model | Application preferences       | Dialog/editor callbacks              |
+| `StandalonePluginHolder`  | Processor and device manager                   | Device callback environment   | Editor and audio settings dialog     |
+| `EditorHost`              | Processor editor                               | Processor                     | Its editor/component listeners       |
+| Audio settings dialog     | Settings controls                              | Device manager and mute state | Nothing that owns the device manager |
 
 `StandaloneApp.cpp` loads preferences, installs translations, creates the window
 and installs the native macOS menu. `Window` creates JUCE's
@@ -349,7 +377,8 @@ stopped; the engine is not a concurrently reconfigurable device manager.
 
 Preparation reserves the supported analysis capacity (up to 4096), FFT plans,
 delay storage, dry scratch buffers, Phase Assist histories/search scratch and
-FIR storage (up to 192 taps). Delay storage is sized for the channel count and
+FIR storage (up to 192 taps), plus common lookahead history up to 500 ms.
+Delay storage is sized for the channel count and
 prepared callback capacity and rounded to a power of two.
 
 Changing the analysis window during playback selects a logical size within this
@@ -366,32 +395,27 @@ the processing call.
 
 ### Processing Order
 
-```text
-raw input ----------------------------------------------------------+
-  |                                                                 |
-  +--> input RMS / clip measurement                                  |
-  +--> rolling analysis history --> lag/confidence/coherence          |
-  |                                  |                              |
-  +--> delay history <--- target plan + bounded delay movement        |
-         |                                                          |
-         +--> fractional delayed audio                              |
-                 |                                                  |
-                 +--> per-path Phase Assist                         |
-                         |                                          |
-                         +--> FIR on one selected pair              |
-                                 |                                  |
-                                 +--> compensation wet/dry <--------+
-                                          |
-                                          +--> post gain / polarity
-                                                    |
-                                                    +--> output RMS,
-                                                         clip, correlation
-```
+@dotfile audio-flow.dot "One slice: live analysis and delayed audio take different paths"
+
+| Step | Audio point                        | Data produced / consumed            | Why order matters                                            |
+| ---: | ---------------------------------- | ----------------------------------- | ------------------------------------------------------------ |
+|    1 | Live input                         | Input RMS/peak and analysis history | Output gain/polarity cannot bias arrival analysis            |
+|    2 | Live analysis                      | Accepted lags; planner targets      | These are decisions, not processed audio                     |
+|    3 | Common lookahead                   | Buffered audio for all outputs      | Analysis can see newer audio than is being heard             |
+|    4 | Compensation-dry capture           | Copy of that buffered audio         | Bypass must not mix undelayed dry with lookahead-delayed wet |
+|    5 | Fractional delay reads             | Per-channel correction              | Applied delay may still be transitioning toward target       |
+|    6 | Phase Assist then FIR              | Optional post-delay correction      | FIR learns the signal after the earlier stage                |
+|    7 | Compensation blend, gain, polarity | Final output                        | Manual controls survive compensation bypass                  |
+|    8 | Output telemetry                   | RMS/peak and post correlation       | Overall reading includes manual controls                     |
 
 Analysis uses **raw inputs**, before post gain or manual polarity. This prevents
 the output controls from changing the signal being used to estimate arrivals.
 FIR sees the delay-aligned and phase-assisted signal. Overall post correlation
 sees the final output, including the manual polarity and gain controls.
+
+Lookahead does not keep a timestamped queue of decisions: the latest accepted
+timing is used on buffered audio. Increasing preview to 500 ms can therefore
+hurt rapidly moving-mic material. See [Lookahead](lookahead.md).
 
 For each bounded audio slice, the engine applies settings, handles pending reset
 and calibration requests, updates analysis, builds delay targets, moves the
@@ -404,7 +428,14 @@ Source: @ref PluginProcessor.cpp and @ref AlignmentEngine.cpp.
 
 ## 6. Delay Analysis And Compensation
 
-### The Two Histories
+### Histories With Different Jobs
+
+| Storage             | Retains                                             | Reader needs it for                         | Saved in a preset?              |
+| ------------------- | --------------------------------------------------- | ------------------------------------------- | ------------------------------- |
+| `AnalysisBuffer`    | Recent live samples                                 | Comparison / FFT evidence                   | No                              |
+| `LookaheadBuffer`   | Live audio waiting for common preview delay         | Equal preview delay on all outputs          | No; selected amount only        |
+| `RingBuffer`        | Audio after common lookahead                        | Per-path fractional compensation reads      | No                              |
+| `LagTrackingMemory` | Proposed lag, duration, trend, small-change history | Deciding whether to replace accepted timing | No; selected response mode only |
 
 `AnalysisBuffer` retains the latest analysis window for each input. Samples are
 appended in their actual callback lengths, not padded to an assumed block size.
@@ -417,6 +448,20 @@ valid history yield silence. This is different storage with a different purpose:
 refilling an analysis window must not require throwing away audible delay history.
 
 ### GCC-PHAT In Practical Terms
+
+| Term              | Plain meaning                                           | Role here                                                   |
+| ----------------- | ------------------------------------------------------- | ----------------------------------------------------------- |
+| Time domain       | Amplitude in chronological sample order                 | The audio that arrives and leaves                           |
+| FFT / spectrum    | Represent that history by frequency components          | Compare how the two signals relate at different frequencies |
+| Cross spectrum    | Frequency-by-frequency relationship of the two signals  | Encodes their relative timing/phase                         |
+| PHAT weighting    | Reduce the dominance of large spectral magnitudes       | Keep a loud frequency from being the only timing cue        |
+| Inverse transform | Convert the weighted comparison into scores across lags | Produces candidate timing peaks, not corrected output audio |
+| Peak selection    | Choose among those candidate lags                       | Needs range, confidence, waveform and memory policies       |
+
+For a toy repeating pattern `+1, -1, +1, -1`, moving by two samples looks the
+same as not moving at all. Speech is not this toy pattern, but voiced syllables
+can also offer several similar peaks. A convincing correlation peak is therefore
+evidence to evaluate, not a command to move the delay immediately.
 
 `CrossCorrelator` estimates each enabled measured path against an effective
 reference. Conceptually, its analysis does the following:
@@ -467,7 +512,7 @@ competitive local solution, and holds an accepted estimate during short unsafe
 sections. Small changes can be accepted more quickly. A pending estimate and
 an applied delay are separate state.
 
-The working-tree speech fix changes the 0.6.2 low-level behavior: a quiet
+Compared with 0.6.2, a quiet
 passage withdraws lock/confidence indicators without resetting delay to zero.
 Reacquisition relaxes the old local-search bias, while retaining timing until
 new evidence is accepted. Proposed revisions must not worsen a strong fit to
@@ -479,6 +524,17 @@ The 0.7.0 tracking update adds [five response levels](tracking-response.md).
 path; `CrossCorrelator` still owns accepted timing and waveform validation.
 The large-jump confirmation is 4/16/80/250/500 ms depending on the level, with
 shorter waits for smaller jumps. Fast retains the previous nominal speed.
+
+@dotfile tracking-decisions.dot "Established-track decisions: hold, confirm, or accept"
+
+| Situation                                              | Accepted timing                        | Pending proposal                | Important exception                                                      |
+| ------------------------------------------------------ | -------------------------------------- | ------------------------------- | ------------------------------------------------------------------------ |
+| No accepted track yet                                  | Initial acquisition has separate rules | No old timing to protect        | The diagram starts after a trustworthy lag exists                        |
+| Low level or unsupported observation                   | Retained                               | Cleared                         | A held estimate is not new evidence                                      |
+| Weak peak contrast but near-exact current waveform fit | Retained until confirmation            | May continue                    | Fresh waveform support must be nearly exact and old timing clearly worse |
+| Return to established lag                              | Retained                               | Cleared                         | Disconnected confirmations cannot add up later                           |
+| Supported stable cluster / consistent trajectory       | Retained while waiting                 | Accumulates audio-time evidence | At least two observations, even in Ultra Fast                            |
+| New lag accepted                                       | Replaced                               | Cleared                         | Audible delay transitions still occur downstream                         |
 
 Changing confidence or threshold invalidates confidence and pending evidence,
 not the established delay, so the new gate is considered during playback
@@ -532,8 +588,9 @@ then prevent complete alignment across all paths.
 
 The processor reports a conservative nonzero render tail so hosts can drain
 delayed audio/filter history. It does not report these unequal, changing acoustic
-delays as one uniform host-compensatable latency. Device buffering and other DAW
-latency are outside the engine's Added delay measurement.
+delays as one uniform host-compensatable latency. **Common lookahead is reported**
+as host latency. Device buffering and other DAW latency are outside the engine's
+Added delay measurement.
 
 ### Fractional Delay And Moving Delay
 
@@ -664,19 +721,27 @@ Source: @ref PhaseAssist.cpp, @ref AdaptiveFirFilter.cpp, @ref AlignmentEngine.c
 
 ### Compensation Bypass Is Not A Full Signal Bypass
 
-`OutputStage` holds a raw input copy and smooths correction enablement and signed
+`OutputStage` holds an input copy **after common lookahead** and smooths correction enablement and signed
 gain over 5 ms of audio time. Conceptually:
 
 ```text
 wet = globalCompensationEnabled && channelAlignmentEnabled
 signedGain = 10^(postGainDb / 20) * (inverted ? -1 : 1)
-output = (raw + wetRamp * (corrected - raw)) * signedGainRamp
+output = (previewDry + wetRamp * (corrected - previewDry)) * signedGainRamp
 ```
 
 Turning compensation or a channel's Align switch off removes that channel's
 correction contribution through the fade. **Manual gain and polarity still
 apply.** Align is not a mute or an all-processing bypass. With unity gain, normal
-polarity and a completed bypass fade, output returns to the raw input.
+polarity and a completed bypass fade, output returns to the lookahead-delayed
+input. With lookahead Off this is the original input.
+
+| Switch / state                            | Common lookahead | Alignment / Phase Assist / FIR contribution | Manual gain and polarity                                |
+| ----------------------------------------- | ---------------- | ------------------------------------------- | ------------------------------------------------------- |
+| Compensation enabled and channel Align on | Retained         | Enabled stages may contribute               | Applied                                                 |
+| Compensation off                          | Retained         | Fades to compensation-dry                   | Applied                                                 |
+| One channel Align off                     | Retained         | That channel fades to compensation-dry      | Applied                                                 |
+| Host bypass callback                      | Retained         | Fades to compensation-dry                   | Requested as unity / normal polarity, with output ramps |
 
 There is no output limiter. Positive gain can exceed full scale. The peak clip
 indicator and RMS level have different purposes: a short clipped peak need not
@@ -685,20 +750,20 @@ also differ because a given callback contains different moments of the signal.
 
 ### Readouts And Their Measurement Points
 
-| Readout                    | Source and meaning                                                     | Not a promise of                                           |
-| -------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Lag                        | Tracked arrival relative to effective reference                        | Absolute device or system latency                          |
-| Target compensation        | Planner's desired per-path delay                                       | Delay already fully applied                                |
-| Applied compensation       | Current delay after bounded movement                                   | A new independent lag measurement                          |
-| Added delay                | Largest applied delay among enabled paths                              | End-to-end interface/DAW latency                           |
-| Output skew                | Spread of `tracked lag + applied delay` among enabled paths            | Independently remeasured residual delay after every filter |
-| Input/output level         | RMS before/after processing; separate peak clipping check              | True-peak metering or loudness in LUFS                     |
-| Confidence                 | Lag estimate quality score                                             | Probability, volume, or amount of correction               |
-| Polarity warning           | Evidence of negative aligned correlation                               | Automatic inversion                                        |
-| Phase Assist before/after  | Signed stage-local correlation, averaged across enabled measured paths | Median or all-pairs correlation                            |
-| FIR before/after           | Signed correlation of the one selected pair, before/after its wet mix  | Learning readiness or an all-channel average               |
-| Overall correlation (post) | Confidence-weighted measured-to-reference mean after output controls   | Correlation between every possible pair                    |
-| Weakest path               | Lowest available signed post correlation among enabled measured paths  | A source-identification verdict                            |
+| Readout                    | Source and meaning                                                        | Not a promise of                                           |
+| -------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Lag                        | Tracked arrival relative to effective reference                           | Absolute device or system latency                          |
+| Target compensation        | Planner's desired per-path delay                                          | Delay already fully applied                                |
+| Applied compensation       | Current delay after bounded movement                                      | A new independent lag measurement                          |
+| Added delay                | Common lookahead plus largest applied alignment delay among enabled paths | End-to-end interface/DAW latency                           |
+| Output skew                | Spread of `tracked lag + applied delay` among enabled paths               | Independently remeasured residual delay after every filter |
+| Input/output level         | RMS before/after processing; separate peak clipping check                 | True-peak metering or loudness in LUFS                     |
+| Confidence                 | Lag estimate quality score                                                | Probability, volume, or amount of correction               |
+| Polarity warning           | Evidence of negative aligned correlation                                  | Automatic inversion                                        |
+| Phase Assist before/after  | Signed stage-local correlation, averaged across enabled measured paths    | Median or all-pairs correlation                            |
+| FIR before/after           | Signed correlation of the one selected pair, before/after its wet mix     | Learning readiness or an all-channel average               |
+| Overall correlation (post) | Confidence-weighted measured-to-reference mean after output controls      | Correlation between every possible pair                    |
+| Weakest path               | Lowest available signed post correlation among enabled measured paths     | A source-identification verdict                            |
 
 The stage-local readings precede manual polarity/post gain; the overall reading
 follows them. Their histories and smoothing also differ. Do not expect the
@@ -742,22 +807,24 @@ widgets, strings, parameter pointers or file handles.
 Indices in the following table are zero-based. Channel numbers in parameter IDs
 are one-based. Choice ordering is part of session compatibility.
 
-| Parameter ID             | Plain values / choices         | Default                              |
-| ------------------------ | ------------------------------ | ------------------------------------ |
-| `compensationEnabled`    | Boolean                        | On                                   |
-| `referenceChannel`       | Channel 1 through 8            | Channel 1                            |
-| `analysisThreshold`      | -96 to 0 dBFS, 0.5 dB steps    | -34 dBFS                             |
-| `minimumConfidence`      | 0 to 0.95, 0.01 steps          | 0.10 (10%)                           |
-| `analysisWindowSize`     | 512, 1024, 2048, 4096          | 4096                                 |
-| `framesPerSecond`        | 23.976, 24, 25, 29.97, 30      | 24                                   |
-| `invertChannelNPolarity` | Boolean, N = 1..8              | Off                                  |
-| `channelNPostGainDb`     | -24 to +24 dB, 0.1 dB steps    | 0 dB                                 |
-| `phaseAssistMode`        | Off, Broad, Cascade            | Off                                  |
-| `adaptiveFirMode`        | Off, Auto, Hold                | Off                                  |
-| `adaptiveFirTapCount`    | 24, 48, 96, 192                | 24                                   |
-| `adaptiveFirMix`         | 0 to 1, 0.01 steps             | 0.35 (35%)                           |
-| `adaptiveFirIntensity`   | 0 to 1, 0.01 steps             | 0.35 (35%)                           |
-| `adaptiveFirEnabled`     | Legacy compatibility parameter | Off; current processing follows mode |
+| Parameter ID             | Plain values / choices                        | Default                                |
+| ------------------------ | --------------------------------------------- | -------------------------------------- |
+| `compensationEnabled`    | Boolean                                       | On                                     |
+| `referenceChannel`       | Channel 1 through 8                           | Channel 1                              |
+| `analysisThreshold`      | -96 to 0 dBFS, 0.5 dB steps                   | -34 dBFS                               |
+| `minimumConfidence`      | 0 to 0.95, 0.01 steps                         | 0.10 (10%)                             |
+| `analysisWindowSize`     | 512, 1024, 2048, 4096                         | 4096                                   |
+| `lookahead`              | Off, 5, 10, 20, 40, 80, 120, 160, 250, 500 ms | Off; deliberately not host-automatable |
+| `trackingResponse`       | Ultra Fast, Fast, Medium, Slow, Ultra Slow    | Fast                                   |
+| `framesPerSecond`        | 23.976, 24, 25, 29.97, 30                     | 24                                     |
+| `invertChannelNPolarity` | Boolean, N = 1..8                             | Off                                    |
+| `channelNPostGainDb`     | -24 to +24 dB, 0.1 dB steps                   | 0 dB                                   |
+| `phaseAssistMode`        | Off, Broad, Cascade                           | Off                                    |
+| `adaptiveFirMode`        | Off, Auto, Hold                               | Off                                    |
+| `adaptiveFirTapCount`    | 24, 48, 96, 192                               | 24                                     |
+| `adaptiveFirMix`         | 0 to 1, 0.01 steps                            | 0.35 (35%)                             |
+| `adaptiveFirIntensity`   | 0 to 1, 0.01 steps                            | 0.35 (35%)                             |
+| `adaptiveFirEnabled`     | Legacy compatibility parameter                | Off; current processing follows mode   |
 
 The GUI displays percentages while DSP stores fractions. Changing formatting
 must not accidentally change the parameter range, or 35% can become 0.35% or
@@ -767,8 +834,9 @@ with a plain value.
 
 The signal threshold is **RMS amplitude expressed in dBFS**, not a peak trigger.
 A sine peaking at -18 dBFS has lower RMS than -18 dBFS. At a 0 dBFS RMS threshold,
-ordinary program material will not qualify for new analysis. Previously held
-delay and transitions may remain briefly; threshold is not an immediate mute.
+ordinary program material will not qualify for new analysis. Established timing
+is retained while confidence is withdrawn; threshold is not a mute or a command
+to return delay to zero.
 
 Per-channel Align flags, user channel names, appearance and FIR calibration are
 additional session state, not separate APVTS automation parameters. Frame rate
@@ -786,6 +854,20 @@ is a parameter but affects display only; it is absent from DSP `Settings`.
 There is no custom processing worker thread. The engine does not require the
 message loop to make progress. A host may render offline faster than real time;
 learning and ramps depend on processed samples, not wall-clock playback time.
+
+@dotfile thread-handoffs.dot "Threads exchange requests and copies, not live engine references"
+
+The host can also automate parameters from its own control or audio context;
+the diagram's off-audio box specifically describes **multi-value session restore**.
+It is not a claim that all APVTS writes originate on the message thread.
+
+| Event                        | Audio callback sees                     | User interface sees                        | Reason                                                           |
+| ---------------------------- | --------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------- |
+| Ordinary parameter edit      | New scalar on a successful next capture | Attachment reflects parameter              | Not a whole-preset transaction                                   |
+| Restore overlaps capture     | Previous complete `Settings`            | May already be updating controls           | Audio does not wait for a partially written preset               |
+| Publication overlaps UI read | Processing continues                    | Previous complete snapshot if retries fail | A stale complete frame is preferable to blocking audio           |
+| Lookahead changed            | New buffered delay through a transition | Requested value immediately                | 20 Hz message-thread notification tells host about latency later |
+| Editor closes                | Processing continues                    | No visible widgets                         | Processor owns session and DSP lifetime                          |
 
 ### Crossing Into The Audio Thread
 
@@ -858,7 +940,7 @@ loses the recent-list navigation state, not the processor's current parameters.
 
 ### JSON Schema And Compatibility
 
-`JsonSerializer` writes **state version 9**. It stores stable product identity,
+`JsonSerializer` writes **state version 11**. It stores stable product identity,
 plain parameter values and choice indices, per-channel controls/names, appearance,
 and compatible learned/applied FIR coefficients. It does not dump the complete
 engine, live audio history, meter smoothing, or every JUCE widget.
@@ -867,11 +949,13 @@ A shortened example of the structure (not a complete exported preset):
 
 ```json
 {
-  "stateVersion": 9,
+  "stateVersion": 11,
   "productId": "com.didisounds.didicompensate",
   "pluginName": "DidiCompensator",
   "referenceChannel": 0,
   "analysisWindowIndex": 3,
+  "lookaheadIndex": 0,
+  "trackingResponseIndex": 1,
   "analysisThreshold": -34.0,
   "minimumConfidence": 0.1,
   "channel1PostGainDb": 0.0,
@@ -888,7 +972,7 @@ old indices even if the JSON still parses successfully.
 
 Current compatibility rules include:
 
-- Versions 1 through 9 are supported; future or invalid versions are rejected.
+- Versions 1 through 11 are supported; future or invalid versions are rejected.
 - Stable `productId` takes precedence over display name. Older states without
   that ID accept the current or old name; version 8+ requires the stable ID.
 - Thresholds in pre-version-4 state are converted from linear gain to dBFS.
@@ -898,6 +982,8 @@ Current compatibility rules include:
 - Legacy XML parameter state has a separate fallback path in the processor.
 - Version 9 adds FIR calibration. An older Hold preset cannot recover coefficients
   that it never stored.
+- Version 10 adds lookahead; earlier states default to Off.
+- Version 11 adds tracking response; earlier states default to Fast.
 
 Numeric data and FIR calibration are validated before applying the preset.
 Calibration checks include finite values, channel/pair bounds, sample rate,
@@ -949,6 +1035,8 @@ test a default. Use isolated property sets in tests, as `StandaloneTests` does.
 Source: @ref JsonSerializer.cpp, @ref PresetManager.cpp, @ref Preferences.cpp.
 
 ## 11. How The Editor Is Composed
+
+@dotfile editor-relationships.dot "Editor composition: owned views, attachments, and copied telemetry"
 
 ### Responsibilities, Not File Splits
 
@@ -1046,8 +1134,8 @@ Source: @ref PluginEditor.cpp, @ref ParameterBindings.cpp,
 
 ## 12. Testing: What Each Layer Establishes
 
-There are **11 registered CTest suites on macOS** in the working tree (10 in
-the 0.6.2 baseline). A suite is
+The 0.7.0 release has **11 registered CTest suites on macOS**; this documentation
+pass adds `DocumentationTests` as the twelfth. A suite is
 not one assertion: each C++ executable contains many doctest cases, and the
 release suites exercise scripts separately.
 
@@ -1064,6 +1152,7 @@ release suites exercise scripts separately.
 | `StandaloneTests`         | Menus/preferences/translations, editor lifetime, dialog teardown and appearance                      |
 | `ReleaseReadinessTests`   | Release tool validation, evidence and failure handling                                               |
 | `ReleasePackagingTests`   | macOS installer-script checks, including invalid/empty inputs                                        |
+| `DocumentationTests`      | Diagram input checks, broken-link detection and responsive SVG preparation                           |
 
 The executable target names are not always identical to directory names.
 `test/PluginProcessorTests` builds `PluginProcessorTest`, for example.
@@ -1170,6 +1259,8 @@ no certified minimum DAW buffer. Read [Processing Budget](performance.md) and
 [Recorded Results](performance-results.md) before quoting a safe operating scope.
 
 ## 13. From Build To Release
+
+@dotfile release-pipeline.dot "Current release route: tag to unprotected development artifacts"
 
 ### A Local Package Is Not A Rebuild
 
@@ -1407,7 +1498,9 @@ correct conservative result.
 ### Generating This Website
 
 Doxygen is optional for building the product but required for the `docs` target.
-If installed after configuration, rerun CMake so it can discover the executable.
+Graphviz supplies the `dot` renderer for the object and flow diagrams. Neither is
+linked into the plugin. If installed after configuration, rerun CMake so it can
+discover the executables. On macOS: `brew install doxygen graphviz`.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -1419,6 +1512,12 @@ The generated site is under `build/docs/html`, not a manually maintained copy
 under `docs/html`. Never edit generated HTML to fix an explanation. Edit this
 Markdown or the appropriate source comment and regenerate. The product's embedded
 `UserGuide.html` remains a separate hand-authored source asset.
+
+The docs target checks diagram inputs before rendering, then checks the generated
+narrative pages for missing local links, anchors and images. Diagram source lives
+in `docs/diagrams/*.dot`; styling lives in `docs/handbook.css`. See
+[Maintaining The Developer Site](documentation-site.md) for the visual conventions
+and validation commands.
 
 ### Evidence And Remaining Work
 

@@ -1,0 +1,23 @@
+digraph EngineOwnership {
+  graph [rankdir=TB, bgcolor="transparent", pad=0.2, nodesep=0.25, ranksep=0.5];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=13, color="#7d8b98", fillcolor="#f2f5f8", fontcolor="#243343", margin="0.15,0.10"];
+  edge [fontname="Helvetica", fontsize=11, color="#51677d", fontcolor="#344c63"];
+  processor [label="AudioPluginAudioProcessor"];
+  engine [label="AlignmentEngine\nSingle processing-thread owner", fillcolor="#e3f0e9"];
+  estimator [label="CrossCorrelator\n1 shared estimator"];
+  memory [label="LagTrackingMemory\n1 entry per configured channel"];
+  history [label="Audio / delay storage\nLookaheadBuffer + RingBuffer\nDelayHistory (targets and applied values)"];
+  phase [label="PhaseAssist array\n8 reserved slots\nEnabled measured paths run"];
+  fir [label="AdaptiveFirFilter\n1 selected reference/target pair"];
+  output [label="OutputStage +\nTelemetryCollector"];
+  processor -> engine [label="owns 1"];
+  engine -> estimator [label="owns"];
+  estimator -> memory [label="owns prepared vector", minlen=2];
+  engine -> history [label="owns"];
+  engine -> phase [label="owns"];
+  engine -> fir [label="owns"];
+  engine -> output [label="owns"];
+  { rank=same; estimator; history; }
+  { rank=same; phase; fir; output; }
+  history -> phase [style=invis];
+}

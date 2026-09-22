@@ -67,6 +67,11 @@ add_subdirectory(test)
 find_package(Doxygen QUIET)
 
 if(DOXYGEN_FOUND)
+  find_program(DIDICOMPENSATOR_DOT_EXECUTABLE dot)
+  if(DIDICOMPENSATOR_DOT_EXECUTABLE)
+    get_filename_component(DIDICOMPENSATOR_DOT_DIR "${DIDICOMPENSATOR_DOT_EXECUTABLE}" DIRECTORY)
+  endif()
+  find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
   set(DIDICOMPENSATOR_DOXYGEN_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/docs")
   configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/docs/Doxyfile.in"
@@ -74,11 +79,25 @@ if(DOXYGEN_FOUND)
     @ONLY
   )
 
-  add_custom_target(
-    docs
-    COMMAND "${DOXYGEN_EXECUTABLE}" "${CMAKE_CURRENT_BINARY_DIR}/docs/Doxyfile"
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    COMMENT "Generate Doxygen documentation"
-    VERBATIM
-  )
+  if(DIDICOMPENSATOR_DOT_EXECUTABLE)
+    add_custom_target(
+      docs
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_developer_docs.py"
+              --source "${CMAKE_CURRENT_SOURCE_DIR}/docs"
+      COMMAND "${DOXYGEN_EXECUTABLE}" "${CMAKE_CURRENT_BINARY_DIR}/docs/Doxyfile"
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/prepare_developer_site.py"
+              --source "${CMAKE_CURRENT_SOURCE_DIR}/docs" --html "${DIDICOMPENSATOR_DOXYGEN_OUTPUT_DIR}/html"
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_developer_docs.py"
+              --source "${CMAKE_CURRENT_SOURCE_DIR}/docs" --html "${DIDICOMPENSATOR_DOXYGEN_OUTPUT_DIR}/html"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+      COMMENT "Generate and check illustrated developer documentation"
+      VERBATIM
+    )
+  else()
+    add_custom_target(docs
+      COMMAND "${CMAKE_COMMAND}" -E echo "Developer diagrams require Graphviz (dot). Install it and rerun CMake."
+      COMMAND "${CMAKE_COMMAND}" -E false
+      VERBATIM
+    )
+  endif()
 endif()

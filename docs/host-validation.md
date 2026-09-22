@@ -86,7 +86,7 @@ wall and thread CPU times, deadline misses and workload validation in CSV.
 See [Processing Budget](performance.md) for methodology and results.
 Ordinary tests assert bounded work and fair service, not hardware-specific timing.
 
-## DAW Checklist
+## DAW Checklist {#daw-checklist}
 
 - Scan and load the newly built AU/VST3, checking its version and binary path.
 - Exercise stereo, quad and eight-channel tracks with several instances.

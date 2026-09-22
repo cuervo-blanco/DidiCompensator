@@ -1,0 +1,15 @@
+digraph ProductBoundaries {
+  graph [rankdir=TB, bgcolor="transparent", pad=0.2, nodesep=0.35, ranksep=0.45];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=14, color="#7d8b98", fillcolor="#f2f5f8", fontcolor="#243343", margin="0.18,0.12"];
+  edge [fontname="Helvetica", fontsize=11, color="#51677d", fontcolor="#344c63"];
+  daw [label="DAW\nOwns device and transport"];
+  app [label="Standalone shell\nOwns device holder and menus"];
+  processor [label="AudioPluginAudioProcessor\nHost lifecycle, parameters, session state", fillcolor="#e1edf8"];
+  engine [label="AlignmentEngine\nPrepared audio processing", fillcolor="#e3f0e9"];
+  editor [label="PluginEditor\nControls and measurement views"];
+  { rank=same; daw; app; }
+  daw -> processor [label="JUCE format wrapper"];
+  app -> processor [label="StandalonePluginHolder"];
+  processor -> engine [label="owns / calls"];
+  editor -> processor [label="borrows / requests / reads copies", style=dashed];
+}

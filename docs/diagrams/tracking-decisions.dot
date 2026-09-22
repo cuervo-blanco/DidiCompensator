@@ -1,0 +1,25 @@
+digraph TrackingDecisions {
+  graph [rankdir=TB, bgcolor="transparent", pad=0.2, nodesep=0.4, ranksep=0.4];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=13, color="#7d8b98", fillcolor="#f2f5f8", fontcolor="#243343", margin="0.15,0.10"];
+  edge [fontname="Helvetica", fontsize=11, color="#51677d", fontcolor="#344c63"];
+  candidate [label="New candidate from current audio"];
+  trust [label="Usable current evidence?\nPeak evidence or near-exact\nwaveform revalidation", fillcolor="#e1edf8"];
+  hold [label="Keep accepted delay\nDiscard unsupported proposal", fillcolor="#fff0d7"];
+  compare [label="Compare with accepted delay\nReject worse fits / equal periodic aliases"];
+  small [label="Small change (up to 6 samples)\nLocal tracking + mode's median filter"];
+  pending [label="Larger change\nStable cluster or consistent movement\nAccumulate audio-time evidence"];
+  wait [label="Not enough evidence yet\nKeep accepted delay + pending proposal\nEvaluate the next observation", fillcolor="#fff0d7"];
+  commit [label="Accept candidate\nClear pending evidence", fillcolor="#e3f0e9"];
+  candidate -> trust;
+  trust -> hold [label="no"];
+  trust -> compare [label="yes"];
+  compare -> hold [label="not justified", constraint=false];
+  compare -> small [label="small, justified"];
+  compare -> pending [label="larger, justified"];
+  small -> commit [label="filtered candidate"];
+  pending -> commit [label="duration + at least 2 observations"];
+  pending -> wait [label="not yet"];
+  { rank=same; hold; compare; }
+  { rank=same; small; pending; }
+  { rank=same; commit; wait; }
+}

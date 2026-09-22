@@ -1,21 +1,40 @@
 /* Keep narrative pages readable without constraining the source browser. */
 .contents > .textblock {
-  max-width: 100ch;
+  max-width: 112ch;
   margin-inline: auto;
   line-height: 1.65;
+  padding: 0.5rem 1.25rem 3rem;
+  color: #263443;
+  font-size: 15px;
 }
 
 .textblock h1 {
   margin-top: 2.2em;
+  padding-top: 0.8em;
+  border-top: 1px solid #dbe2e8;
 }
 
 .textblock h2 {
   margin-top: 1.6em;
 }
 
+.textblock p,
+.textblock li {
+  max-width: 96ch;
+  overflow-wrap: anywhere;
+}
+
+.textblock span.tt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .textblock table.markdownTable {
   width: 100%;
   margin-block: 1.2em;
+  border-collapse: collapse;
+  font-size: 0.94em;
+  line-height: 1.5;
 }
 
 .textblock table.markdownTable th,
@@ -23,9 +42,127 @@
   padding: 0.5em 0.65em;
   vertical-align: top;
   overflow-wrap: anywhere;
+  border: 0;
+  border-bottom: 1px solid #dbe2e8;
+}
+
+.textblock table.markdownTable th {
+  background: #e9eff5;
+  color: #243343;
+  text-align: left;
+}
+
+.textblock table.markdownTable tr:nth-child(even) td {
+  background: #f7f9fb;
+}
+
+.textblock .dotgraph {
+  margin: 1.75rem 0;
+  padding: 1rem 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.textblock .dotgraph img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
+.textblock .caption {
+  margin-top: 0.65rem;
+  color: #51677d;
+  font-size: 0.93em;
+}
+
+.textblock blockquote {
+  border-left: 3px solid #51677d;
+  background: #f2f5f8;
+  padding: 0.25rem 1rem;
+}
+
+.textblock a:focus-visible {
+  outline: 2px solid #345d84;
+  outline-offset: 3px;
 }
 
 .textblock div.fragment {
   padding: 0.65em;
   margin-block: 1.2em;
+  overflow-x: auto;
+}
+
+@media (max-width: 760px) {
+  #side-nav,
+  #splitbar,
+  #page-nav {
+    display: none !important;
+  }
+
+  #container {
+    display: block;
+  }
+
+  #doc-content {
+    margin-left: 0 !important;
+    width: 100%;
+  }
+
+  #doc-content .title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .contents > .textblock {
+    padding-inline: 0.3rem;
+  }
+
+  .textblock table.markdownTable {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .textblock table.markdownTable th,
+  .textblock table.markdownTable td {
+    min-width: 7rem;
+  }
+}
+
+@media print {
+  #side-nav,
+  #nav-tree,
+  #splitbar,
+  #main-nav,
+  #MSearchBox {
+    display: none !important;
+  }
+
+  #page-nav {
+    display: none !important;
+  }
+
+  #container {
+    display: block;
+    overflow: visible;
+  }
+
+  #doc-content {
+    margin: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .textblock .dotgraph,
+  .textblock tr {
+    break-inside: avoid;
+  }
+
+  .textblock h1,
+  .textblock h2,
+  .textblock h3 {
+    break-after: avoid;
+  }
 }

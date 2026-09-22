@@ -1,6 +1,6 @@
 # Lookahead
 
-Unreleased feature, added after 0.6.2. Default: **Off**.
+Included in 0.7.0. Default: **Off**.
 
 Choose **Off, 5, 10, 20, 40, 80, 120, 160, 250 or 500 ms** in Analysis. The setting is saved in
 sessions and presets. Older states open with lookahead off.
@@ -71,8 +71,8 @@ the normal gates.
 Phase Assist and Adaptive FIR remain optional downstream processes. Lookahead
 does not add an independent future-analysis pass for either filter.
 
-JSON state version 10 adds `lookaheadIndex`. The product version is unchanged
-until the next requested release. Audio history is not saved.
+JSON state version 10 introduced `lookaheadIndex`; current schema 11 retains it.
+Audio history is not saved.
 
 ## Checks
 

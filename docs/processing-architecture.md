@@ -1,6 +1,6 @@
 # Processing Architecture
 
-Architecture introduced during 0.5.15 and retained in 0.6.2. For the full
+Architecture introduced during 0.5.15 and retained in 0.7.0. For the full
 walkthrough, see the [Developer Handbook](developer-handbook.md).
 
 ## Boundaries

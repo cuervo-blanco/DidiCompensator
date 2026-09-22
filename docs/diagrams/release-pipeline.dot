@@ -1,0 +1,15 @@
+digraph ReleasePipeline {
+  graph [rankdir=TB, bgcolor="transparent", pad=0.2, nodesep=0.4, ranksep=0.4];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=13, color="#7d8b98", fillcolor="#f2f5f8", fontcolor="#243343", margin="0.15,0.10"];
+  edge [fontname="Helvetica", fontsize=11, color="#51677d", fontcolor="#344c63"];
+  tag [label="Push version tag\nTag must match CMake project version", fillcolor="#e1edf8"];
+  build [label="Configure + build\nSelected Xcode, arm64, macOS 14.0 target"];
+  tests [label="CTest + wrapper validation\nUnit / host-like tests, AU and VST3 checks"];
+  inventory [label="Candidate inventory\nVersion, architecture, identity, hashes"];
+  package [label="Development package\nCopy built app + plugin bundles"];
+  payload [label="Inspect package payload\nCompare contents with candidate"];
+  upload [label="Publish development prerelease\nInstaller + archives + evidence", fillcolor="#e3f0e9"];
+  manual [label="Separate sign-off\nActual DAWs, clean-machine install,\nsigning / notarization / PACE", fillcolor="#fff0d7"];
+  tag -> build -> tests -> inventory -> package -> payload -> upload;
+  upload -> manual [label="not certified by a green CI run", style=dashed];
+}
