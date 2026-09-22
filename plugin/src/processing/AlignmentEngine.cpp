@@ -140,8 +140,10 @@ void AlignmentEngine::processAudioBlock(juce::AudioBuffer<float>& buffer)
         delayEstimator.invalidateTracking();
     }
 
-    delayEstimator.setConfiguration(
-        getSelectedReferenceChannel(), blockSettings.analysisThreshold, blockSettings.minimumConfidence);
+    delayEstimator.setConfiguration(getSelectedReferenceChannel(),
+                                    blockSettings.analysisThreshold,
+                                    blockSettings.minimumConfidence,
+                                    dsp::trackingResponseFromIndex(blockSettings.trackingResponseIndex));
     const auto previewSamples = lookaheadSamples(blockSettings.lookaheadIndex, runtimeSampleRate);
     if(delayEstimator.analyze()) {
         std::array<dsp::CrossCorrelator::ChannelAnalysisState, maximumSupportedChannelCount> paths {};

@@ -21,6 +21,10 @@ struct RingAccess : core::RingBuffer {
     }
 };
 struct CorrelatorAccess : dsp::CrossCorrelator {
+    static auto response(const dsp::CrossCorrelator& correlator) -> dsp::TrackingResponse
+    {
+        return correlator.trackingResponse;
+    }
     using dsp::CrossCorrelator::analysisWindowSize;
     using dsp::CrossCorrelator::inputChannelCount;
 
@@ -34,8 +38,9 @@ struct CorrelatorAccess : dsp::CrossCorrelator {
     using dsp::CrossCorrelator::lastReferenceChannel;
     using dsp::CrossCorrelator::trackedLagInitializedByChannel;
 
-    using dsp::CrossCorrelator::pendingRepeatCountByChannel;
+    using dsp::CrossCorrelator::reacquiringByChannel;
     using dsp::CrossCorrelator::stabilizeLagEstimate;
+    using dsp::CrossCorrelator::trackingMemoryByChannel;
 };
 struct FirAccess : dsp::AdaptiveFirFilter {
     using dsp::AdaptiveFirFilter::defaultTapCount;

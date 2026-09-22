@@ -12,6 +12,7 @@ points, formulas and limitations, see the [Developer Handbook](developer-handboo
 - `Compensation range`: readout of the limit derived from the analysis window, not an independent control.
 - `Signal threshold`: minimum input RMS level, expressed in dBFS, for analysis.
 - `Confidence floor`: minimum lag confidence required before a new estimate is accepted.
+- `Tracking response`: how conservatively new delays replace established timing. Five levels from Ultra Fast to Ultra Slow; no added audio latency. See [tracking response](tracking-response.md).
 - `Frame rate`: converts sample and millisecond timing into film frames for display.
 - `Phase Assist`: optional post-delay phase shaping stage.
 - `Adaptive mode`: `Off`, `Auto`, or `Hold` for the FIR matching stage.

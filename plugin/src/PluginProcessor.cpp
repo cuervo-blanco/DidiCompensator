@@ -187,6 +187,7 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
       minimumConfidenceParameter(parameterState.getRawParameterValue("minimumConfidence")),
       analysisWindowParameter(parameterState.getRawParameterValue("analysisWindowSize")),
       lookaheadParameter(parameterState.getRawParameterValue("lookahead")),
+      trackingResponseParameter(parameterState.getRawParameterValue("trackingResponse")),
       framesPerSecondParameter(parameterState.getRawParameterValue("framesPerSecond")),
       phaseAssistModeParameter(parameterState.getRawParameterValue("phaseAssistMode")),
       adaptiveFirEnabledParameter(parameterState.getRawParameterValue("adaptiveFirEnabled")),
@@ -368,6 +369,7 @@ void AudioPluginAudioProcessor::captureSettings() noexcept
     next.referenceChannel = juce::roundToInt(referenceChannelParameter->load());
     next.analysisWindowIndex = juce::roundToInt(analysisWindowParameter->load());
     next.lookaheadIndex = juce::roundToInt(lookaheadParameter->load());
+    next.trackingResponseIndex = juce::roundToInt(trackingResponseParameter->load());
     next.analysisThreshold = analysisThresholdParameter->load();
     next.minimumConfidence = minimumConfidenceParameter->load();
     next.phaseAssistMode = juce::roundToInt(phaseAssistModeParameter->load());
@@ -437,6 +439,8 @@ void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeIn
                 migrateLegacyXmlAnalysisThreshold(restoredState);
                 migrateLegacyXmlAdaptiveFirMode(restoredState);
                 if(auto* parameter = parameterState.getParameter("lookahead"))
+                    parameter->setValueNotifyingHost(parameter->getDefaultValue());
+                if(auto* parameter = parameterState.getParameter("trackingResponse"))
                     parameter->setValueNotifyingHost(parameter->getDefaultValue());
                 parameterState.replaceState(restoredState);
                 resetGeneration.fetch_add(1);
@@ -664,6 +668,12 @@ auto AudioPluginAudioProcessor::createParameterLayout() -> juce::AudioProcessorV
                                                      lookaheadChoices,
                                                      0,
                                                      juce::AudioParameterChoiceAttributes().withAutomatable(false)));
+
+    juce::StringArray responseChoices;
+    for(const auto* name : dsp::trackingResponseNames)
+        responseChoices.add(name);
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID {"trackingResponse", 39}, "Tracking response", responseChoices, 1));
 
     return {params.begin(), params.end()};
 }

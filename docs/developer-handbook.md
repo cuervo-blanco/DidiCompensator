@@ -474,8 +474,15 @@ new evidence is accepted. Proposed revisions must not worsen a strong fit to
 the overlapping waveforms. See [recorded-audio tests](recorded-audio-tests.md)
 for the failure reproduction and sample-level checks.
 
-Changing confidence or threshold invalidates tracking so the new gate is
-considered during playback. The engine does not require a transport stop/start.
+The 0.7.0 tracking update adds [five response levels](tracking-response.md).
+`LagTrackingMemory` owns pending evidence and local median filtering for each
+path; `CrossCorrelator` still owns accepted timing and waveform validation.
+The large-jump confirmation is 4/16/80/250/500 ms depending on the level, with
+shorter waits for smaller jumps. Fast retains the previous nominal speed.
+
+Changing confidence or threshold invalidates confidence and pending evidence,
+not the established delay, so the new gate is considered during playback
+without an artificial trip to zero. The engine does not require a transport stop/start.
 This does not imply that every change must produce a different lag: the same
 delay may still be the best estimate under both settings.
 

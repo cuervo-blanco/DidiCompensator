@@ -118,6 +118,7 @@ private:
     std::atomic<float>* minimumConfidenceParameter {nullptr};
     std::atomic<float>* analysisWindowParameter {nullptr};
     std::atomic<float>* lookaheadParameter {nullptr};
+    std::atomic<float>* trackingResponseParameter {nullptr};
     std::atomic<float>* framesPerSecondParameter {nullptr};
     std::array<std::atomic<float>*, maximumSupportedChannelCount> invertChannelPolarityParameters {};
     std::array<std::atomic<float>*, maximumSupportedChannelCount> channelPostGainParameters {};

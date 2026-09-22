@@ -8,6 +8,7 @@ enable_testing()
 add_executable(${PROJECT_NAME}
     src/PluginProcessorTest.cpp
     src/RecordedAudioHostTest.cpp
+    src/TrackingResponseHostTest.cpp
     src/LookaheadHostTest.cpp)
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE

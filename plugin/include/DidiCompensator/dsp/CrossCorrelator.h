@@ -2,6 +2,7 @@
 
 #include "DidiCompensator/core/AnalysisBuffer.h"
 #include "DidiCompensator/core/Utils.h"
+#include "LagTracking.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
@@ -54,7 +55,10 @@ public:
         maxDelayInSamples = std::max(0, samples);
     }
     void setAnalysisSize(int blockSize, int windowSize, int channelCount);
-    void setConfiguration(int reference, float thresholdDb, float confidence) noexcept;
+    void setConfiguration(int reference,
+                          float thresholdDb,
+                          float confidence,
+                          TrackingResponse response = TrackingResponse::fast) noexcept;
     void clear();
 
     void enableAnalysisForChannel(int channel);
@@ -101,6 +105,7 @@ private:
     float defaultAnalysisThresholdDb {-34.0f};
     float defaultMinimumConfidence {0.1f};
     int defaultReferenceChannel {0};
+    TrackingResponse trackingResponse {TrackingResponse::fast};
 
     int blockSize {0};
     int analysisWindowSize {0};
@@ -116,11 +121,7 @@ private:
     juce::Array<float> lastCoherenceByChannel;
     juce::Array<float> lastRmsByChannel;
     juce::Array<float> lastPolarityCorrelationByChannel;
-    juce::Array<float> pendingLagSamplesByChannel;
-    juce::Array<float> pendingConfidenceByChannel;
-    juce::Array<float> pendingCoherenceByChannel;
-    juce::Array<int> pendingRepeatCountByChannel;
-    juce::Array<double> pendingDurationByChannel;
+    std::vector<LagTrackingMemory> trackingMemoryByChannel;
     juce::Array<int> samplesSinceEstimateByChannel;
     int nextAnalysisChannel {0};
     int estimatesLastAnalysis {0};

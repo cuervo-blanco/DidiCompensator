@@ -12,7 +12,7 @@
 
 namespace didi_compensator {
 namespace {
-    constexpr int currentStateVersion = 10;
+    constexpr int currentStateVersion = 11;
     constexpr int thresholdStoredAsDbSinceStateVersion = 4;
     constexpr int adaptiveFirModeStoredAsOffAutoHoldSinceStateVersion = 4;
     constexpr int maximumSerializedChannels = JsonSerializer::maximumSerializedChannels;
@@ -104,6 +104,7 @@ namespace {
         float minimumConfidence {0.10f};
         int analysisWindowIndex {3};
         int lookaheadIndex {0};
+        int trackingResponseIndex {1};
         int framesPerSecondIndex {1};
         bool invertMeasuredPolarity {false};
         std::array<bool, maximumSerializedChannels> invertPolarityByChannel {};
@@ -145,6 +146,7 @@ namespace {
         state.minimumConfidence = readFloatParameter(parameters, minimumConfidenceId, 0.10f);
         state.analysisWindowIndex = juce::roundToInt(readFloatParameter(parameters, analysisWindowSizeId, 3.0f));
         state.lookaheadIndex = juce::roundToInt(readFloatParameter(parameters, "lookahead", 0.0f));
+        state.trackingResponseIndex = juce::roundToInt(readFloatParameter(parameters, "trackingResponse", 1.0f));
         state.framesPerSecondIndex = juce::roundToInt(readFloatParameter(parameters, framesPerSecondId, 1.0f));
         for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
             state.invertPolarityByChannel[static_cast<size_t>(channel)] =
@@ -185,6 +187,7 @@ namespace {
         serializedState->setProperty("minimumConfidence", state.minimumConfidence);
         serializedState->setProperty("analysisWindowIndex", state.analysisWindowIndex);
         serializedState->setProperty("lookaheadIndex", state.lookaheadIndex);
+        serializedState->setProperty("trackingResponseIndex", state.trackingResponseIndex);
         serializedState->setProperty("framesPerSecondIndex", state.framesPerSecondIndex);
         for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
             serializedState->setProperty(getInvertChannelPolarityId(channel),
@@ -239,6 +242,7 @@ namespace {
                                 "focusChannel",
                                 "analysisWindowIndex",
                                 "lookaheadIndex",
+                                "trackingResponseIndex",
                                 "framesPerSecondIndex",
                                 "phaseAssistModeIndex",
                                 "adaptiveFirModeIndex",
@@ -292,6 +296,8 @@ namespace {
         state.analysisWindowIndex = static_cast<int>(readPropertyOrDefault(object, "analysisWindowIndex", 3));
         state.lookaheadIndex = juce::jlimit(
             0, processing::maximumLookaheadIndex, static_cast<int>(readPropertyOrDefault(object, "lookaheadIndex", 0)));
+        state.trackingResponseIndex =
+            juce::jlimit(0, 4, static_cast<int>(readPropertyOrDefault(object, "trackingResponseIndex", 1)));
         state.framesPerSecondIndex = static_cast<int>(readPropertyOrDefault(object, "framesPerSecondIndex", 1));
         state.invertMeasuredPolarity =
             static_cast<bool>(readPropertyOrDefault(object, invertMeasuredPolarityId, false));
@@ -402,6 +408,8 @@ namespace {
             parameters, analysisWindowSizeId, static_cast<float>(state.analysisWindowIndex)));
         results.push_back(
             applyParameterValueIfPresent(parameters, "lookahead", static_cast<float>(state.lookaheadIndex)));
+        results.push_back(applyParameterValueIfPresent(
+            parameters, "trackingResponse", static_cast<float>(state.trackingResponseIndex)));
         results.push_back(applyParameterValueIfPresent(
             parameters, framesPerSecondId, static_cast<float>(state.framesPerSecondIndex)));
         for(int channel = 0; channel < maximumSerializedChannels; ++channel) {

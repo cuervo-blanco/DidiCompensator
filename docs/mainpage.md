@@ -38,6 +38,7 @@ device settings and application lifetime live separately under `standalone/`.
 | [Processing Architecture](processing-architecture.md) | Ownership, real-time boundaries, state transactions and FIR recall            |
 | [Standalone Shell](standalone-architecture.md)        | Menus, devices, preferences and destruction order                             |
 | [UI Glossary](ui-glossary.md)                         | User-facing terms and controls                                                |
+| [Tracking Response](tracking-response.md)             | Five response modes, timing memory and retiming safeguards                    |
 | [Host Validation](host-validation.md)                 | Lifecycle coverage and the manual DAW checklist                               |
 | [Processing Budget](performance.md)                   | Running and interpreting the callback benchmark                               |
 | [Recorded Results](performance-results.md)            | Measured machine-specific limits and raw evidence                             |

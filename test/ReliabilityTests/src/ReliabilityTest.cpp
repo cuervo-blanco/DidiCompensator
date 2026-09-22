@@ -194,6 +194,7 @@ TEST_CASE("playback and parameter changes do not allocate or free heap memory")
             if(block % 64 == 0) {
                 setParameter(processor, "analysisWindowSize", static_cast<float>((block / 64) % 4));
                 setParameter(processor, "lookahead", static_cast<float>((block / 64) % 10));
+                setParameter(processor, "trackingResponse", static_cast<float>((block / 64) % 5));
                 setParameter(processor, "adaptiveFirTapCount", static_cast<float>((block / 64) % 4));
                 setParameter(processor, "phaseAssistMode", static_cast<float>((block / 64) % 3));
                 setParameter(processor, "adaptiveFirMode", static_cast<float>((block / 64) % 3));

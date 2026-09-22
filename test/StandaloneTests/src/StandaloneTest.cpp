@@ -199,8 +199,12 @@ TEST_CASE("language catalog preserves translations and menu selection")
     Localization::apply(Language::spanishPr);
     CHECK(menus.getMenuBarNames()[1] == "Ventana");
     CHECK(TRANS("Audio Settings") == "Ajustes de audio");
+    CHECK(TRANS("Tracking response") == "Respuesta de seguimiento");
+    CHECK(TRANS("Ultra Slow") == "Ultralenta");
     Localization::apply(Language::frenchCa);
     CHECK(TRANS("Audio Settings") != "Audio Settings");
+    CHECK(TRANS("Tracking response") == "Réactivité du suivi");
+    CHECK(TRANS("Ultra Fast") == "Ultrarapide");
     Localization::apply(Language::englishUs);
     CHECK(TRANS("Audio Settings") == "Audio Settings");
 }

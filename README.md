@@ -171,6 +171,7 @@ These tests do not replace host validation. Before calling a release reliable, s
 - `Lookahead`: holds audio back by 5-500 ms so analysis can react before a transient reaches the output. Off by default; change between takes. It does not increase the compensation range. See [lookahead](docs/lookahead.md).
 - `Signal threshold`: minimum input level for analysis.
 - `Confidence floor`: minimum confidence required before accepting a lag estimate.
+- `Tracking response`: Ultra Fast / Fast / Medium / Slow / Ultra Slow. Slower modes require longer evidence before changing established timing. Fast is the default; Ultra Fast can cause audible timing jumps. See [tracking response](docs/tracking-response.md).
 - `Frame rate`: display-only conversion from delay to frames.
 - `Phase Assist`: optional post-delay phase correction.
 - `Adaptive mode`: `Off`, `Auto`, or `Hold`.

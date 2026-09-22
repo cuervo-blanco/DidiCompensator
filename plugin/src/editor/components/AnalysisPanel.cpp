@@ -2,6 +2,7 @@
 
 #include "DidiCompensator/editor/EditorTheme.h"
 #include "DidiCompensator/processing/LookaheadBuffer.h"
+#include "DidiCompensator/dsp/LagTracking.h"
 
 #include <algorithm>
 
@@ -79,6 +80,12 @@ AnalysisPanel::AnalysisPanel()
     addAndMakeVisible(lookaheadLabel);
     addAndMakeVisible(lookaheadBox);
     lookaheadBox.setComponentID("lookahead-selector");
+    addAndMakeVisible(trackingResponseLabel);
+    addAndMakeVisible(trackingResponseBox);
+    addAndMakeVisible(trackingWarningLabel);
+    trackingResponseBox.setComponentID("tracking-response-selector");
+    trackingWarningLabel.setComponentID("tracking-response-warning");
+    trackingResponseBox.onChange = [this] { updateTrackingWarning(); };
     addAndMakeVisible(adaptiveFirTapsLabel);
     addAndMakeVisible(adaptiveFirTapsBox);
     addAndMakeVisible(framesPerSecondLabel);
@@ -103,6 +110,8 @@ AnalysisPanel::AnalysisPanel()
     configureLabel(adaptiveFirModeLabel, fieldLabelFontHeight, true);
     configureLabel(analysisWindowLabel, fieldLabelFontHeight, true);
     configureLabel(lookaheadLabel, fieldLabelFontHeight, true);
+    configureLabel(trackingResponseLabel, fieldLabelFontHeight, true);
+    configureLabel(trackingWarningLabel, 11.0f);
     configureLabel(adaptiveFirTapsLabel, fieldLabelFontHeight, true);
     configureLabel(framesPerSecondLabel, fieldLabelFontHeight, true);
     configureLabel(analysisThresholdLabel, fieldLabelFontHeight, true);
@@ -133,6 +142,8 @@ AnalysisPanel::AnalysisPanel()
         lookaheadBox.addItem(ms == 0 ? TRANS("Off") : juce::String(ms) + " ms", static_cast<int>(index) + 1);
     }
     adaptiveFirTapsBox.addItem("24 " + juce::translate("taps"), 1);
+    for(size_t index = 0; index < dsp::trackingResponseNames.size(); ++index)
+        trackingResponseBox.addItem(juce::translate(dsp::trackingResponseNames[index]), static_cast<int>(index) + 1);
     adaptiveFirTapsBox.addItem("48 " + juce::translate("taps"), 2);
     adaptiveFirTapsBox.addItem("96 " + juce::translate("taps"), 3);
     adaptiveFirTapsBox.addItem("192 " + juce::translate("taps"), 4);
@@ -147,6 +158,7 @@ AnalysisPanel::AnalysisPanel()
     configureChoiceBox(adaptiveFirModeBox);
     configureChoiceBox(analysisWindowBox);
     configureChoiceBox(lookaheadBox);
+    configureChoiceBox(trackingResponseBox);
     configureChoiceBox(adaptiveFirTapsBox);
     configureChoiceBox(framesPerSecondBox);
 
@@ -190,6 +202,8 @@ void AnalysisPanel::applyTheme()
     setPrimaryLabelColour(adaptiveFirModeLabel);
     setPrimaryLabelColour(analysisWindowLabel);
     setPrimaryLabelColour(lookaheadLabel);
+    setPrimaryLabelColour(trackingResponseLabel);
+    trackingWarningLabel.setColour(juce::Label::textColourId, warningTextColour());
     setPrimaryLabelColour(adaptiveFirTapsLabel);
     setPrimaryLabelColour(framesPerSecondLabel);
     setPrimaryLabelColour(analysisThresholdLabel);
@@ -206,6 +220,7 @@ void AnalysisPanel::applyTheme()
     configureChoiceBox(adaptiveFirModeBox);
     configureChoiceBox(analysisWindowBox);
     configureChoiceBox(lookaheadBox);
+    configureChoiceBox(trackingResponseBox);
     configureChoiceBox(adaptiveFirTapsBox);
     configureChoiceBox(framesPerSecondBox);
     configureKnobSlider(analysisThresholdSlider, 96);
@@ -225,6 +240,11 @@ void AnalysisPanel::refreshStaticText()
     analysisWindowLabel.setText(TRANS("Analysis window"), juce::dontSendNotification);
     lookaheadLabel.setText(TRANS("Lookahead"), juce::dontSendNotification);
     lookaheadBox.changeItemText(1, TRANS("Off"));
+    trackingResponseLabel.setText(TRANS("Tracking response"), juce::dontSendNotification);
+    for(size_t index = 0; index < dsp::trackingResponseNames.size(); ++index)
+        trackingResponseBox.changeItemText(static_cast<int>(index) + 1,
+                                           juce::translate(dsp::trackingResponseNames[index]));
+    updateTrackingWarning();
     adaptiveFirTapsLabel.setText(TRANS("Adaptive taps"), juce::dontSendNotification);
     framesPerSecondLabel.setText(TRANS("Frame rate"), juce::dontSendNotification);
     analysisThresholdLabel.setText(TRANS("Signal threshold"), juce::dontSendNotification);
@@ -310,6 +330,9 @@ void AnalysisPanel::registerHelpTargets(const HelpRegistrar& registerHelp)
     registerHelp(analysisWindowBox, "help.analysisWindow");
     registerHelp(lookaheadLabel, "help.lookahead");
     registerHelp(lookaheadBox, "help.lookahead");
+    registerHelp(trackingResponseLabel, "help.trackingResponse");
+    registerHelp(trackingResponseBox, "help.trackingResponse");
+    registerHelp(trackingWarningLabel, "help.trackingResponse");
     registerHelp(adaptiveFirTapsLabel, "help.adaptiveFir.taps");
     registerHelp(adaptiveFirTapsBox, "help.adaptiveFir.taps");
     registerHelp(framesPerSecondLabel, "help.frameRate");
@@ -350,6 +373,17 @@ auto AnalysisPanel::analysisWindowControl() noexcept -> juce::ComboBox&
 auto AnalysisPanel::lookaheadControl() noexcept -> juce::ComboBox&
 {
     return lookaheadBox;
+}
+auto AnalysisPanel::trackingResponseControl() noexcept -> juce::ComboBox&
+{
+    return trackingResponseBox;
+}
+void AnalysisPanel::updateTrackingWarning()
+{
+    trackingWarningLabel.setText(trackingResponseBox.getSelectedId() == 1
+                                     ? TRANS("Ultra Fast: may cause audible timing jumps.")
+                                     : juce::String(),
+                                 juce::dontSendNotification);
 }
 auto AnalysisPanel::adaptiveFirTapsControl() noexcept -> juce::ComboBox&
 {
@@ -404,6 +438,9 @@ void AnalysisPanel::resized()
     layoutStackedRow(analysisWindowLabel, analysisWindowBox, 28);
     layoutStackedRow(maxRangeLabel, maxRangeValueLabel, 26);
     layoutInlineRow(lookaheadLabel, lookaheadBox, 168, 28);
+    layoutInlineRow(trackingResponseLabel, trackingResponseBox, 168, 28);
+    trackingWarningLabel.setBounds(controlsBounds.removeFromTop(20));
+    controlsBounds.removeFromTop(4);
     layoutInlineRow(analysisThresholdLabel, analysisThresholdSlider, 182, 46);
     layoutInlineRow(minimumConfidenceLabel, minimumConfidenceSlider, 182, 46);
     minimumConfidenceGuideLabel.setBounds({});

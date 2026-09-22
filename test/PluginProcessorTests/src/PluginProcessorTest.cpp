@@ -1003,7 +1003,7 @@ TEST_CASE("prepareToPlay maps the selected analysis window to compensation range
     CHECK(plugin.getUiState().maxDelaySamples == 256);
 }
 
-TEST_CASE("signal threshold eventually releases a held delay when the signal stays below threshold")
+TEST_CASE("raising the signal threshold withdraws confidence without erasing established timing")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
     didi_compensator::testing::ProcessorAccess plugin;
@@ -1025,6 +1025,7 @@ TEST_CASE("signal threshold eventually releases a held delay when the signal sta
 
     CHECK(plugin.delayHistory.targetDelaySamples[0] > 10.0f);
     CHECK(plugin.getUiState().channels[1].estimateAccepted);
+    const auto establishedDelay = plugin.delayHistory.targetDelaySamples[0];
 
     auto* thresholdParameter = plugin.getValueTreeState().getParameter("analysisThreshold");
     REQUIRE(thresholdParameter != nullptr);
@@ -1036,7 +1037,8 @@ TEST_CASE("signal threshold eventually releases a held delay when the signal sta
 
     CHECK_FALSE(plugin.getUiState().channels[1].signalPresent);
     CHECK_FALSE(plugin.getUiState().channels[1].estimateAccepted);
-    CHECK(plugin.delayHistory.targetDelaySamples[0] == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(plugin.delayHistory.targetDelaySamples[0] == doctest::Approx(establishedDelay).epsilon(EPS));
+    CHECK(plugin.getUiState().channels[1].confidence == doctest::Approx(0));
     CHECK(plugin.delayHistory.targetDelaySamples[1] == doctest::Approx(0.0f).epsilon(EPS));
 }
 

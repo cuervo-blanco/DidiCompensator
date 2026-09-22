@@ -88,6 +88,7 @@ TEST_CASE("recorded voice never loses a settled in-range delay across window siz
                         CAPTURE(windowIndex);
                         CAPTURE(delay);
                         CAPTURE(floor);
+                        CAPTURE(engine.telemetry().channels[1].trackedLagSamples);
                         REQUIRE(settled >= 0);
                         // A high floor deliberately permits slower acquisition.
                         if(floor < 0.2f)
@@ -148,87 +149,91 @@ TEST_CASE("recorded voice holds the reported REAPER delays with 80 ms lookahead"
 {
     const auto voice = loadVoice();
     constexpr double rate = 44100;
-    for(const auto milliseconds : {14.291, 10.921, 16.253, 0.771})
-        for(const auto blockSize : {64, 128, 256, 512}) {
-            const auto delay = milliseconds * rate / 1000;
-            Settings settings;
-            settings.referenceChannel = 0;
-            settings.analysisWindowIndex = 3;
-            settings.lookaheadIndex = 5;
-            settings.minimumConfidence = 0.17f;
-            settings.analysisThreshold = -59.5f;
-            const auto preview = lookaheadSamples(settings.lookaheadIndex, rate);
-            AlignmentEngine engine;
-            engine.prepare(rate, blockSize, 2, settings);
-            juce::AudioBuffer<float> block(2, blockSize);
-            int settled = -1, nearZero = 0, correlationReadings = 0, worstPosition = 0;
-            float worstLag = 0, minimumPost = 1, peakResidual = 0;
-            double error = 0, energy = 0, previousResidual = 0, worstDiscontinuity = 0;
-            std::ofstream trace;
-            if(const auto* directory = std::getenv("DIDI_VOICE_REPORT_DIR")) {
-                trace.open(std::string(directory) + "/reported-" + std::to_string(milliseconds) + "-"
-                           + std::to_string(blockSize) + ".csv");
-                trace << "seconds,lag,target,applied,confidence,rms,accepted,held,post\n";
-            }
-            const auto end = voice.getNumSamples() + preview + static_cast<int>(std::ceil(delay)) + blockSize;
-            for(int offset = 0; offset < end; offset += blockSize) {
-                for(int n = 0; n < blockSize; ++n) {
-                    block.setSample(0, n, at(voice, offset + n));
-                    block.setSample(1, n, atFractional(voice, offset + n - delay));
+    for(int mode = 0; mode < 5; ++mode)
+        for(const auto milliseconds : {14.291, 10.921, 16.253, 0.771})
+            for(const auto blockSize : {64, 128, 256, 512}) {
+                const auto delay = milliseconds * rate / 1000;
+                Settings settings;
+                settings.referenceChannel = 0;
+                settings.analysisWindowIndex = 3;
+                settings.lookaheadIndex = 5;
+                settings.minimumConfidence = 0.17f;
+                settings.analysisThreshold = -59.5f;
+                settings.trackingResponseIndex = mode;
+                const auto preview = lookaheadSamples(settings.lookaheadIndex, rate);
+                AlignmentEngine engine;
+                engine.prepare(rate, blockSize, 2, settings);
+                juce::AudioBuffer<float> block(2, blockSize);
+                int settled = -1, nearZero = 0, correlationReadings = 0, worstPosition = 0;
+                float worstLag = 0, minimumPost = 1, peakResidual = 0;
+                double error = 0, energy = 0, previousResidual = 0, worstDiscontinuity = 0;
+                std::ofstream trace;
+                if(const auto* directory = std::getenv("DIDI_VOICE_REPORT_DIR")) {
+                    trace.open(std::string(directory) + "/reported-" + std::to_string(milliseconds) + "-"
+                               + std::to_string(blockSize) + "-" + std::to_string(mode) + ".csv");
+                    trace << "seconds,lag,target,applied,confidence,rms,accepted,held,post\n";
                 }
-                engine.process(block, settings);
-                const auto& path = engine.telemetry().channels[1];
-                const auto& reference = engine.telemetry().channels[0];
-                if(trace)
-                    trace << offset / rate << ',' << path.trackedLagSamples << ',' << reference.targetDelaySamples
-                          << ',' << reference.appliedDelaySamples << ',' << path.confidence << ',' << path.inputRms
-                          << ',' << path.estimateAccepted << ',' << path.estimateHeld << ',' << path.postCorrelation
-                          << '\n';
-                if(settled < 0 && path.estimateAccepted && std::abs(path.trackedLagSamples - delay) < 0.01
-                   && std::abs(reference.appliedDelaySamples - delay) < 0.01)
-                    settled = offset + blockSize;
-                if(settled < 0 || offset < settled)
-                    continue;
-                worstLag = std::max(worstLag, static_cast<float>(std::abs(path.trackedLagSamples - delay)));
-                if(std::abs(path.trackedLagSamples) < 1)
-                    ++nearZero;
-                if(path.postCorrelationAvailable) {
-                    minimumPost = std::min(minimumPost, path.postCorrelation);
-                    ++correlationReadings;
-                }
-                for(int n = 0; n < blockSize; ++n) {
-                    const auto expected = atFractional(voice, offset + n - preview - delay);
-                    const auto residual = 0.5 * (block.getSample(0, n) + block.getSample(1, n)) - expected;
-                    worstDiscontinuity = std::max(worstDiscontinuity, std::abs(residual - previousResidual));
-                    previousResidual = residual;
-                    for(int channel = 0; channel < 2; ++channel) {
-                        const auto channelResidual = block.getSample(channel, n) - expected;
-                        error += channelResidual * channelResidual;
-                        energy += expected * expected;
-                        if(std::abs(channelResidual) > peakResidual) {
-                            peakResidual = std::abs(channelResidual);
-                            worstPosition = offset + n;
+                const auto end = voice.getNumSamples() + preview + static_cast<int>(std::ceil(delay)) + blockSize;
+                for(int offset = 0; offset < end; offset += blockSize) {
+                    for(int n = 0; n < blockSize; ++n) {
+                        block.setSample(0, n, at(voice, offset + n));
+                        block.setSample(1, n, atFractional(voice, offset + n - delay));
+                    }
+                    engine.process(block, settings);
+                    const auto& path = engine.telemetry().channels[1];
+                    const auto& reference = engine.telemetry().channels[0];
+                    if(trace)
+                        trace << offset / rate << ',' << path.trackedLagSamples << ',' << reference.targetDelaySamples
+                              << ',' << reference.appliedDelaySamples << ',' << path.confidence << ',' << path.inputRms
+                              << ',' << path.estimateAccepted << ',' << path.estimateHeld << ',' << path.postCorrelation
+                              << '\n';
+                    if(settled < 0 && path.estimateAccepted && std::abs(path.trackedLagSamples - delay) < 0.01
+                       && std::abs(reference.appliedDelaySamples - delay) < 0.01)
+                        settled = offset + blockSize;
+                    if(settled < 0 || offset < settled)
+                        continue;
+                    worstLag = std::max(worstLag, static_cast<float>(std::abs(path.trackedLagSamples - delay)));
+                    if(std::abs(path.trackedLagSamples) < 1)
+                        ++nearZero;
+                    if(path.postCorrelationAvailable) {
+                        minimumPost = std::min(minimumPost, path.postCorrelation);
+                        ++correlationReadings;
+                    }
+                    for(int n = 0; n < blockSize; ++n) {
+                        const auto expected = atFractional(voice, offset + n - preview - delay);
+                        const auto residual = 0.5 * (block.getSample(0, n) + block.getSample(1, n)) - expected;
+                        worstDiscontinuity = std::max(worstDiscontinuity, std::abs(residual - previousResidual));
+                        previousResidual = residual;
+                        for(int channel = 0; channel < 2; ++channel) {
+                            const auto channelResidual = block.getSample(channel, n) - expected;
+                            error += channelResidual * channelResidual;
+                            energy += expected * expected;
+                            if(std::abs(channelResidual) > peakResidual) {
+                                peakResidual = std::abs(channelResidual);
+                                worstPosition = offset + n;
+                            }
                         }
                     }
                 }
+                std::cout << "reported mode=" << mode << " delayMs=" << milliseconds << " block=" << blockSize
+                          << " ready=" << settled / rate << " lagError=" << worstLag << " zero=" << nearZero
+                          << " minPost=" << minimumPost << " residual=" << 10 * std::log10(error / energy)
+                          << "dB peak=" << peakResidual << " at=" << worstPosition / rate
+                          << "s discontinuity=" << worstDiscontinuity << '\n';
+                CAPTURE(milliseconds);
+                CAPTURE(blockSize);
+                CAPTURE(mode);
+                REQUIRE(settled >= 0);
+                CHECK(settled < rate);
+                CHECK(nearZero == 0);
+                CHECK(worstLag < 0.01f);
+                REQUIRE(correlationReadings > 0);
+                CHECK(minimumPost > 0.9999f);
+                REQUIRE(energy > 0);
+                CHECK(error / energy < 1e-10);
+                CHECK(peakResidual < 1e-5f);
+                CHECK(worstDiscontinuity < 1e-5);
             }
-            std::cout << "reported delayMs=" << milliseconds << " block=" << blockSize << " ready=" << settled / rate
-                      << " lagError=" << worstLag << " zero=" << nearZero << " minPost=" << minimumPost
-                      << " residual=" << 10 * std::log10(error / energy) << "dB peak=" << peakResidual
-                      << " at=" << worstPosition / rate << "s discontinuity=" << worstDiscontinuity << '\n';
-            CAPTURE(milliseconds);
-            CAPTURE(blockSize);
-            REQUIRE(settled >= 0);
-            CHECK(settled < rate);
-            CHECK(nearZero == 0);
-            CHECK(worstLag < 0.01f);
-            REQUIRE(correlationReadings > 0);
-            CHECK(minimumPost > 0.9999f);
-            REQUIRE(energy > 0);
-            CHECK(error / energy < 1e-10);
-            CHECK(peakResidual < 1e-5f);
-            CHECK(worstDiscontinuity < 1e-5);
-        }
 }
 
 TEST_CASE("recorded voice retains a constant delay without syllable-triggered retiming")
@@ -470,6 +475,43 @@ TEST_CASE("lookahead reduces tracking lag for a slowly moving recorded voice pat
               << "dB lookahead=" << 10 * std::log10(error[1] / energy[1]) << "dB\n";
     CHECK(error[1] / energy[1] < 0.02);
     CHECK(error[1] < 0.5 * error[0]);
+}
+
+TEST_CASE("all response modes follow continuous recorded-voice movement rather than freezing timing")
+{
+    const auto voice = loadVoice();
+    for(int mode = 0; mode < 5; ++mode) {
+        Settings settings;
+        settings.analysisThreshold = -60;
+        settings.trackingResponseIndex = mode;
+        AlignmentEngine engine;
+        engine.prepare(44100, 128, 2, settings);
+        juce::AudioBuffer<float> block(2, 128);
+        const auto delayAt = [](int n) { return 1058.0 + 88.0 * std::sin(n / 44100.0 * 0.7); };
+        double totalError = 0, worstError = 0;
+        int readings = 0;
+        for(int offset = 0; offset < voice.getNumSamples(); offset += 128) {
+            for(int n = 0; n < 128; ++n) {
+                block.setSample(0, n, at(voice, offset + n));
+                block.setSample(1, n, atFractional(voice, offset + n - delayAt(offset + n)));
+            }
+            engine.process(block, settings);
+            const auto& path = engine.telemetry().channels[1];
+            // Timing during silence is intentionally retained, not invented.
+            if(offset > 44100 && path.inputRms > 0.03f) {
+                const auto error = std::abs(path.trackedLagSamples - delayAt(offset));
+                totalError += error;
+                worstError = std::max(worstError, error);
+                ++readings;
+            }
+        }
+        CAPTURE(mode);
+        REQUIRE(readings > 100);
+        std::cout << "moving response=" << mode << " meanLagError=" << totalError / readings
+                  << " worstLagError=" << worstError << " samples\n";
+        CHECK(totalError / readings < 10);
+        CHECK(worstError < 50);
+    }
 }
 
 TEST_CASE("recorded voice aligns multichannel layouts at different sample rates")

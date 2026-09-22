@@ -14,7 +14,6 @@ namespace {
     constexpr float jumpConfidenceBias = 0.20f;
     constexpr float minimumJumpConfidence = 0.55f;
     constexpr float holdConfidenceDecay = 0.85f;
-    constexpr float trackingBlendAmount = 0.35f;
     constexpr float immediateJumpThresholdSamples = 6.0f;
     constexpr float pendingLagToleranceSamples = 10.0f;
 
@@ -66,11 +65,7 @@ void CrossCorrelator::prepare(int maximumWindowSize, int channelCount)
     lastCoherenceByChannel.resize(inputChannelCount);
     lastRmsByChannel.resize(inputChannelCount);
     lastPolarityCorrelationByChannel.resize(inputChannelCount);
-    pendingLagSamplesByChannel.resize(inputChannelCount);
-    pendingConfidenceByChannel.resize(inputChannelCount);
-    pendingCoherenceByChannel.resize(inputChannelCount);
-    pendingRepeatCountByChannel.resize(inputChannelCount);
-    pendingDurationByChannel.resize(inputChannelCount);
+    trackingMemoryByChannel.resize(static_cast<size_t>(inputChannelCount));
     samplesSinceEstimateByChannel.resize(inputChannelCount);
     signalDetectedByChannel.resize(inputChannelCount);
     acceptedEstimateByChannel.resize(inputChannelCount);
@@ -134,8 +129,16 @@ auto CrossCorrelator::getLinearSamples(int channel) noexcept -> const float*
     return samples;
 }
 
-void CrossCorrelator::setConfiguration(int reference, float thresholdDb, float confidence) noexcept
+void CrossCorrelator::setConfiguration(int reference,
+                                       float thresholdDb,
+                                       float confidence,
+                                       TrackingResponse response) noexcept
 {
+    if(response != trackingResponse) {
+        for(auto& memory : trackingMemoryByChannel)
+            memory.reset();
+        trackingResponse = response;
+    }
     defaultReferenceChannel = reference;
     defaultAnalysisThresholdDb = thresholdDb;
     defaultMinimumConfidence = confidence;
@@ -155,11 +158,7 @@ void CrossCorrelator::clear()
         lastCoherenceByChannel.set(channel, 0.0f);
         lastRmsByChannel.set(channel, 0.0f);
         lastPolarityCorrelationByChannel.set(channel, 0.0f);
-        pendingLagSamplesByChannel.set(channel, 0.0f);
-        pendingConfidenceByChannel.set(channel, 0.0f);
-        pendingCoherenceByChannel.set(channel, 0.0f);
-        pendingRepeatCountByChannel.set(channel, 0);
-        pendingDurationByChannel.set(channel, 0.0);
+        clearPendingLagState(channel);
         samplesSinceEstimateByChannel.set(channel, 0);
         signalDetectedByChannel.set(channel, false);
         acceptedEstimateByChannel.set(channel, false);
@@ -199,7 +198,15 @@ void CrossCorrelator::pushBuffer(juce::AudioBuffer<float>* buffer)
 
 void CrossCorrelator::invalidateTracking()
 {
-    resetTrackingState();
+    // A new threshold/floor invalidates confidence, not the established timing.
+    for(int channel = 0; channel < inputChannelCount; ++channel) {
+        clearPendingLagState(channel);
+        lastConfidenceByChannel.set(channel, 0.0f);
+        lastCoherenceByChannel.set(channel, 0.0f);
+        acceptedEstimateByChannel.set(channel, false);
+        heldEstimateByChannel.set(channel, false);
+        reacquiringByChannel.set(channel, true);
+    }
 }
 
 auto CrossCorrelator::getActiveChannelsForAnalysis() const -> const juce::Array<bool>&
@@ -394,16 +401,13 @@ void CrossCorrelator::clearPendingLagState(int channel)
         return;
     }
 
-    pendingLagSamplesByChannel.set(channel, 0.0f);
-    pendingConfidenceByChannel.set(channel, 0.0f);
-    pendingCoherenceByChannel.set(channel, 0.0f);
-    pendingRepeatCountByChannel.set(channel, 0);
-    pendingDurationByChannel.set(channel, 0.0);
+    trackingMemoryByChannel[static_cast<size_t>(channel)].reset();
 }
 
-auto CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate& rawEstimate)
+auto CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate& incoming)
     -> CrossCorrelator::LagEstimate
 {
+    auto rawEstimate = incoming;
     if(targetChannel < 0 || targetChannel >= inputChannelCount) {
         return rawEstimate;
     }
@@ -417,6 +421,20 @@ auto CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate&
     const auto previousLag = committedLagSamples.getUnchecked(targetChannel);
     const auto previousConfidence = lastConfidenceByChannel.getUnchecked(targetChannel);
     const auto previousCoherence = lastCoherenceByChannel.getUnchecked(targetChannel);
+    auto& memory = trackingMemoryByChannel[static_cast<size_t>(targetChannel)];
+
+    // PHAT peak contrast can vanish in a voiced syllable while a pending delay
+    // still matches the new overlapping samples nearly exactly. This is fresh
+    // waveform evidence, not credit for a held or disconnected observation.
+    if(memory.observations() > 0) {
+        const auto* reference = getLinearSamples(clampReferenceChannel());
+        const auto* target = getLinearSamples(targetChannel);
+        const auto pendingMatch =
+            std::abs(calculateAlignedCorrelation(reference, target, analysisWindowSize, memory.proposal()));
+        const auto oldMatch = std::abs(calculateAlignedCorrelation(reference, target, analysisWindowSize, previousLag));
+        if(pendingMatch > 0.99999 && oldMatch < 0.95)
+            rawEstimate = {memory.proposal(), memory.proposalConfidence(), rawEstimate.coherence, true, false};
+    }
 
     const auto holdPrevious = [&]() -> LagEstimate {
         return {.lagSamples = previousLag,
@@ -432,8 +450,10 @@ auto CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate&
                 .valid = true,
                 .held = true};
     };
-    if(! rawEstimate.valid)
+    if(! rawEstimate.valid || rawEstimate.held || ! std::isfinite(rawEstimate.lagSamples)) {
+        clearPendingLagState(targetChannel);
         return holdPrevious();
+    }
 
     if(std::abs(rawEstimate.lagSamples - previousLag) < 1.0e-6f) {
         clearPendingLagState(targetChannel);
@@ -461,33 +481,26 @@ auto CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate&
         return {previousLag, rawEstimate.confidence, rawEstimate.coherence, true, false};
     }
 
-    // After a gap, discard the old local-search bias, not the audio's delay.
-    // A convincing new match can then reacquire without a zero-delay excursion.
-    if(reacquiringByChannel.getUnchecked(targetChannel) && proposedMatch > 0.9) {
+    // Periodic voices can support several equally strong delays. A different
+    // peak needs to improve on an already convincing fit, not merely equal it.
+    if(jumpMagnitude > immediateJumpThresholdSamples && previousMatch > 0.8 && proposedMatch <= previousMatch + 0.01) {
         clearPendingLagState(targetChannel);
-        return rawEstimate;
+        return holdPrevious();
     }
 
+    const auto profile = trackingProfile(trackingResponse);
     if(jumpMagnitude <= immediateJumpThresholdSamples) {
-        clearPendingLagState(targetChannel);
-        return rawEstimate;
+        auto filtered = rawEstimate;
+        filtered.lagSamples = memory.filterSmallChange(rawEstimate.lagSamples, previousLag, profile.medianWidth);
+        return filtered;
     }
 
-    const auto pendingLag = pendingLagSamplesByChannel.getUnchecked(targetChannel);
-    const auto pendingRepeats = pendingRepeatCountByChannel.getUnchecked(targetChannel);
-    const auto candidateMatchesPending =
-        pendingRepeats > 0 && std::abs(rawEstimate.lagSamples - pendingLag) <= pendingLagToleranceSamples;
-
-    const auto nextRepeatCount = candidateMatchesPending ? pendingRepeats + 1 : 1;
-    pendingLagSamplesByChannel.set(targetChannel, rawEstimate.lagSamples);
-    pendingConfidenceByChannel.set(targetChannel, rawEstimate.confidence);
-    pendingCoherenceByChannel.set(targetChannel, rawEstimate.coherence);
-    pendingRepeatCountByChannel.set(targetChannel, nextRepeatCount);
-    const auto duration =
-        (candidateMatchesPending ? pendingDurationByChannel.getUnchecked(targetChannel) : 0.0) + analysisStepSeconds;
-    pendingDurationByChannel.set(targetChannel, duration);
-
-    if(duration + 1.0e-9 < getRequiredJumpConfirmations(jumpMagnitude) * (128.0 / 48000.0)) {
+    const auto required = profile.confirmationSeconds * getRequiredJumpConfirmations(jumpMagnitude) / 6.0;
+    if(! memory.confirm(rawEstimate.lagSamples,
+                        analysisStepSeconds,
+                        required,
+                        pendingLagToleranceSamples * static_cast<float>(sampleRate / 48000.0),
+                        rawEstimate.confidence)) {
         return holdPrevious();
     }
 
@@ -752,7 +765,8 @@ auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel
         if(selectedCandidate.valid
            && std::abs(selectedCandidate.lagSamples - previousLag) <= static_cast<float>(trackingRadius)) {
             selectedCandidate.lagSamples =
-                previousLag + (trackingBlendAmount * (selectedCandidate.lagSamples - previousLag));
+                previousLag
+                + (trackingProfile(trackingResponse).localBlend * (selectedCandidate.lagSamples - previousLag));
             selectedCandidate.lagSamples = juce::jlimit(static_cast<float>(-maxDelayInSamples),
                                                         static_cast<float>(maxDelayInSamples),
                                                         selectedCandidate.lagSamples);

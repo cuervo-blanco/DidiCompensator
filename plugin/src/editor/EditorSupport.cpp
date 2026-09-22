@@ -122,6 +122,12 @@ auto translateHelpKey(const juce::String& key) -> juce::String
                      "compensation is off. Change between takes; the DAW must update delay compensation. This does "
                      "not remove plosives or limit peaks.");
     }
+    if(key == "help.trackingResponse") {
+        return TRANS("How long a new delay must remain convincing before replacing known timing. Fast keeps the "
+                     "previous response speed. Medium, Slow and Ultra Slow reject brief changes but follow real "
+                     "movement later. Ultra Fast reacts sooner and may cause audible timing jumps. This does not "
+                     "add audio latency or increase the search range.");
+    }
     if(key == "help.adaptiveFir.taps") {
         return TRANS("How long the adaptive FIR is allowed to be. More taps can match more complex mic or room "
                      "coloration, but they also use more CPU and can be easier to overfit.");

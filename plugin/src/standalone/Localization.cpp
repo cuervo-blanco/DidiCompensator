@@ -7,6 +7,15 @@ namespace {
 language: Spanish (Puerto Rico)
 countries: pr
 
+"Tracking response" = "Respuesta de seguimiento"
+"Ultra Fast" = "Ultrarrápida"
+"Fast" = "Rápida"
+"Medium" = "Media"
+"Slow" = "Lenta"
+"Ultra Slow" = "Ultralenta"
+"Ultra Fast: may cause audible timing jumps." = "Ultrarrápida: puede causar saltos audibles de retardo."
+"How long a new delay must remain convincing before replacing known timing. Fast keeps the previous response speed. Medium, Slow and Ultra Slow reject brief changes but follow real movement later. Ultra Fast reacts sooner and may cause audible timing jumps. This does not add audio latency or increase the search range." = "Cuánto tiempo debe mantenerse convincente un retardo nuevo antes de reemplazar el conocido. Rápida conserva la velocidad de respuesta anterior. Media, Lenta y Ultralenta rechazan cambios breves, pero siguen el movimiento real más tarde. Ultrarrápida reacciona antes y puede causar saltos audibles de retardo. No añade latencia de audio ni amplía el rango de búsqueda."
+
 "Lookahead" = "Anticipación"
 "Delays every output so analysis can react before a transient is heard. Adds latency even when compensation is off. Change between takes; the DAW must update delay compensation. This does not remove plosives or limit peaks." = "Retrasa todas las salidas para que el análisis reaccione antes de escuchar un transitorio. Añade latencia incluso con la compensación apagada. Cámbialo entre tomas; el DAW debe actualizar su compensación de retardo. No elimina las consonantes explosivas ni limita los picos."
 "Lookahead plus the largest alignment delay. This is not total device or DAW latency. Only the common lookahead is reported to the host for delay compensation. Click to cycle between samples, milliseconds, and frames." = "Anticipación más el mayor retardo de alineación. No es la latencia total del dispositivo o del DAW. Solo se informa al DAW del retardo común de anticipación. Haz clic para alternar entre muestras, milisegundos y fotogramas."
@@ -213,6 +222,15 @@ countries: pr
     constexpr auto frenchCaTranslations = R"translations(
 language: French (Canada)
 countries: ca
+
+"Tracking response" = "Réactivité du suivi"
+"Ultra Fast" = "Ultrarapide"
+"Fast" = "Rapide"
+"Medium" = "Moyenne"
+"Slow" = "Lente"
+"Ultra Slow" = "Ultralente"
+"Ultra Fast: may cause audible timing jumps." = "Ultrarapide : risque de changements de retard audibles."
+"How long a new delay must remain convincing before replacing known timing. Fast keeps the previous response speed. Medium, Slow and Ultra Slow reject brief changes but follow real movement later. Ultra Fast reacts sooner and may cause audible timing jumps. This does not add audio latency or increase the search range." = "Durée pendant laquelle un nouveau retard doit rester convaincant avant de remplacer le retard connu. Rapide conserve la réactivité précédente. Moyenne, Lente et Ultralente rejettent les changements brefs, mais suivent plus tard les mouvements réels. Ultrarapide réagit plus tôt et peut produire des changements de retard audibles. Ce réglage n'ajoute aucune latence audio et n'élargit pas la plage de recherche."
 
 "Lookahead" = "Anticipation"
 "Delays every output so analysis can react before a transient is heard. Adds latency even when compensation is off. Change between takes; the DAW must update delay compensation. This does not remove plosives or limit peaks." = "Retarde toutes les sorties pour que l'analyse réagisse avant qu'un transitoire soit entendu. Ajoute de la latence même si la compensation est désactivée. Modifiez ce réglage entre les prises; la station audionumérique doit actualiser sa compensation de retard. Ne supprime pas les plosives et ne limite pas les crêtes."
@@ -448,7 +466,7 @@ void Localization::apply(Language language)
         translations = spanishPrTranslations;
     if(language == Language::frenchCa)
         translations = frenchCaTranslations;
-    juce::LocalisedStrings::setCurrentMappings(translations != nullptr ? new juce::LocalisedStrings(translations, false)
-                                                                       : nullptr);
+    juce::LocalisedStrings::setCurrentMappings(
+        translations != nullptr ? new juce::LocalisedStrings(juce::String::fromUTF8(translations), false) : nullptr);
 }
 } // namespace didi_compensator::standalone

@@ -98,10 +98,43 @@
       </section>
 
       <section class="card">
-        <h2>Note</h2>
-        <p class="note">
-          This is a placeholder guide file. It is ready to be expanded into the
-          full packaged HTML manual later.
+        <h2>Tracking Response</h2>
+        <p>
+          Find this selector in Analysis, below Lookahead. It controls how long
+          a new delay must remain convincing before replacing established
+          timing.
+        </p>
+        <ul>
+          <li>
+            <strong>Ultra Fast:</strong> fastest response. May cause audible
+            timing jumps.
+          </li>
+          <li><strong>Fast:</strong> previous response speed; the default.</li>
+          <li>
+            <strong>Medium:</strong> rejects brief changes while following
+            movement.
+          </li>
+          <li>
+            <strong>Slow:</strong> favors established timing and follows real
+            changes later.
+          </li>
+          <li>
+            <strong>Ultra Slow:</strong> strongest preference for stable timing.
+          </li>
+        </ul>
+        <p>
+          For large changes, nominal confirmation times are 4, 16, 80, 250 and
+          500 ms. Analysis time and output transitions are separate. Slower
+          modes do not add audio latency, but react later to genuine movement.
+          The mode is remembered in presets and sessions.
+        </p>
+        <p>
+          Silence and uncertain estimates keep the last known delay. Changing
+          the confidence floor or signal threshold re-evaluates the audio
+          without first forcing compensation to zero. Confidence sets the
+          evidence threshold; Tracking response controls persistence. Neither
+          guarantees that different speakers or reverberant microphones will
+          become identical.
         </p>
       </section>
     </main>
