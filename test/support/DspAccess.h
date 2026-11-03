@@ -41,6 +41,16 @@ struct CorrelatorAccess : dsp::CrossCorrelator {
     using dsp::CrossCorrelator::reacquiringByChannel;
     using dsp::CrossCorrelator::stabilizeLagEstimate;
     using dsp::CrossCorrelator::trackingMemoryByChannel;
+
+    using dsp::CrossCorrelator::estimateLagGccPhat;
+    using dsp::CrossCorrelator::lastPolarityCorrelationByChannel;
+    using dsp::CrossCorrelator::nextAnalysisChannel;
+    using dsp::CrossCorrelator::potentialPolarityInversionByChannel;
+    using dsp::CrossCorrelator::samplesSinceAnalysis;
+    using dsp::CrossCorrelator::samplesSinceEstimateByChannel;
+    using dsp::CrossCorrelator::smoothedCrossPowerByChannel;
+    using dsp::CrossCorrelator::smoothedReferenceAutoPowerByChannel;
+    using dsp::CrossCorrelator::smoothedTargetAutoPowerByChannel;
 };
 struct FirAccess : dsp::AdaptiveFirFilter {
     using dsp::AdaptiveFirFilter::defaultTapCount;

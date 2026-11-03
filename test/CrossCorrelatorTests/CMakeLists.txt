@@ -6,6 +6,7 @@ enable_testing()
 
 add_executable(${PROJECT_NAME}
     src/CrossCorrelatorTest.cpp
+    src/CrossCorrelatorCharacterizationTest.cpp
 )
 
 target_include_directories(${PROJECT_NAME}
@@ -20,6 +21,7 @@ target_link_libraries(${PROJECT_NAME}
         doctest::doctest_with_main)
 
 add_test(NAME ${PROJECT_NAME} COMMAND ${PROJECT_NAME})
+didicompensator_headless_test(${PROJECT_NAME})
 
 if (MSVC)
     target_compile_options(${PROJECT_NAME} PRIVATE /W4 /WX)
