@@ -1,0 +1,51 @@
+name: Headless validation
+
+# Validation only. Tagged releases and manual packaging stay in ci.yaml, which
+# owns the only write permission. Listing branches excludes tag pushes here.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: headless-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build and test DidiAlignment
+    runs-on: macos-14
+    timeout-minutes: 45
+    env:
+      # Same toolchain as the release build; see the linker note in ci.yaml.
+      DEVELOPER_DIR: /Applications/Xcode_16.2.app/Contents/Developer
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check workflow separation
+        run: python3 test/ReleaseReadinessTests/test_release.py WorkflowPolicy
+
+      - name: Configure CMake
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0
+
+      - name: Build library and tests
+        run: cmake --build build --config Release --parallel 3 --target DidiAlignment HeadlessTests
+
+      - name: Run headless tests
+        run: ctest --test-dir build -C Release -L headless --no-tests=error --output-on-failure --timeout 600
+
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: headless-test-log-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore

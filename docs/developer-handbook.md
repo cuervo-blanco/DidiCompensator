@@ -105,7 +105,7 @@ plugin/src/                   implementations; mirrors most include paths
 test/                         component, processor, lifecycle, release tests
 cmake/                        dependency/bootstrap and instrumented-build support
 scripts/                      packaging, validation, release evidence
-.github/workflows/            release CI and manual sanitizer CI
+.github/workflows/            headless validation, release CI, manual sanitizers
 assets/logo/                  source PNG assets
 docs/                         this handbook, focused notes, user guide, evidence
 libs/                         fetched dependencies; not project implementation
@@ -1320,9 +1320,19 @@ must be installed for the system validator and must match the candidate, not
 another old copy. The validation script does not replace a developer's installed
 AU on its own. CI installs into its disposable runner's user plugin directory.
 
-### Current GitHub Workflow
+### Current GitHub Workflows
 
-The workflow is `.github/workflows/ci.yaml`:
+`.github/workflows/headless.yaml` validates pushes to `main` and pull requests.
+It builds `DidiAlignment` and the `HeadlessTests` target, then runs the CTest
+`headless` label. A suite joins both by calling `didicompensator_headless_test`
+in its own `CMakeLists.txt`. It has
+read-only repository access and uses no secrets, repository variables, plugin
+wrappers or packaging. It does not build the plugin, so `PluginProcessorTest`,
+`ReliabilityTests`, pluginval and auval still run only in the release workflow
+or locally. `WorkflowPolicy` in `test/ReleaseReadinessTests/test_release.py`
+enforces this separation.
+
+The release workflow is `.github/workflows/ci.yaml`:
 
 1. A `v*` tag push triggers it. An ordinary push to `main` does not. Manual
    dispatch is also available, with release creation off by default.

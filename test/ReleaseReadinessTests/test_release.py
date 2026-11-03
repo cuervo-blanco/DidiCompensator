@@ -401,5 +401,60 @@ class PerformanceChecks(unittest.TestCase):
             self.status()
 
 
+class WorkflowPolicy(unittest.TestCase):
+    """Validation must stay separate from release credentials and publishing."""
+
+    validation = (ROOT / ".github/workflows/headless.yaml").read_text()
+    release = (ROOT / ".github/workflows/ci.yaml").read_text()
+
+    def test_validation_runs_on_pushes_and_pull_requests_only(self):
+        triggers = self.validation.split("\non:\n", 1)[1].split("\nconcurrency:", 1)[0]
+        self.assertIn("push:", triggers)
+        self.assertIn("branches:", triggers)
+        self.assertIn("pull_request:", triggers)
+        self.assertNotIn("tags", triggers)
+        self.assertNotIn("workflow_dispatch", triggers)
+        self.assertNotIn("pull_request_target", self.validation)
+
+    def test_validation_has_no_credentials_or_publishing(self):
+        self.assertIn("permissions:\n  contents: read\n", self.validation)
+        self.assertEqual(self.validation.count("permissions:"), 1)
+        self.assertIn("persist-credentials: false", self.validation)
+        for forbidden in (
+            ": write",
+            "write-all",
+            "secrets.",
+            "vars.",
+            "GH_TOKEN",
+            "GITHUB_TOKEN",
+            "github.token",
+            "action-gh-release",
+            "gh release",
+            "prepare_candidate",
+            "validate_plugins",
+            "pluginval",
+            "VST2_SDK",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, self.validation)
+
+    def test_release_keeps_tag_and_manual_triggers_and_never_runs_on_pull_requests(
+        self,
+    ):
+        triggers = self.release.split("\non:\n", 1)[1].split("\nconcurrency:", 1)[0]
+        self.assertIn('tags:\n      - "v*"', triggers)
+        self.assertIn("workflow_dispatch:", triggers)
+        self.assertIn("create_release:", triggers)
+        self.assertNotIn("pull_request", triggers)
+        self.assertNotIn("branches", triggers)
+
+    def test_validation_selects_the_shared_headless_list(self):
+        self.assertIn("--target DidiAlignment HeadlessTests", self.validation)
+        self.assertIn("-L headless --no-tests=error", self.validation)
+        cmake = (ROOT / "test/CMakeLists.txt").read_text()
+        self.assertIn("LABELS headless", cmake)
+        self.assertIn("add_custom_target(HeadlessTests", cmake)
+
+
 if __name__ == "__main__":
     unittest.main()
