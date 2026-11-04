@@ -2,6 +2,7 @@
 #include "DidiCompensator/JsonSerializer.h"
 #include "DidiCompensator/ParameterIds.h"
 #include "DidiCompensator/PluginProcessor.h"
+#include "DidiCompensator/processing/Options.h"
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -227,6 +228,41 @@ TEST_CASE("session serializer: legacy JSON fixtures parse to the migrated values
         CHECK(state.parameters.trackingResponseIndex == 1);
         CHECK_FALSE(state.calibration.valid);
     }
+}
+
+TEST_CASE("session serializer: legacy XML child without a value attribute restores the default")
+{
+    juce::XmlElement root {"Parameters"};
+    for(const auto* id : {ids::compensationEnabled,
+                          ids::minimumConfidence,
+                          ids::analysisWindowSize,
+                          ids::framesPerSecond,
+                          ids::trackingResponse,
+                          ids::adaptiveFirMix,
+                          ids::analysisThreshold,
+                          ids::adaptiveFirMode}) {
+        root.createNewChildElement("PARAM")->setAttribute("id", id);
+    }
+    auto* enabled = root.createNewChildElement("PARAM");
+    enabled->setAttribute("id", ids::adaptiveFirEnabled);
+    enabled->setAttribute("value", 1.0);
+
+    juce::MemoryBlock bytes;
+    juce::AudioProcessor::copyXmlToBinary(root, bytes);
+
+    auto session = nonDefaultState();
+    REQUIRE(JsonSerializer::deserialize(bytes.getData(), bytes.getSize(), session).wasOk());
+
+    const State::Parameters defaults;
+    CHECK(session.parameters.compensationEnabled == defaults.compensationEnabled);
+    CHECK(session.parameters.minimumConfidence == doctest::Approx(defaults.minimumConfidence));
+    CHECK(session.parameters.analysisWindowIndex == defaults.analysisWindowIndex);
+    CHECK(session.parameters.framesPerSecondIndex == defaults.framesPerSecondIndex);
+    CHECK(session.parameters.trackingResponseIndex == defaults.trackingResponseIndex);
+    CHECK(session.parameters.adaptiveFirMix == doctest::Approx(defaults.adaptiveFirMix));
+    CHECK(session.parameters.analysisThreshold
+          == doctest::Approx(didi_compensator::processing::minimumAnalysisThresholdDb));
+    CHECK(session.parameters.adaptiveFirModeIndex == 1);
 }
 
 TEST_CASE("session serializer: rejected input leaves the session untouched")

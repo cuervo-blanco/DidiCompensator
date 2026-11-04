@@ -329,7 +329,7 @@ namespace {
                 hasLegacyFirMode = true;
             } else if(parameterId == parameter_ids::analysisThreshold) {
                 JsonSerializer::setParameter(restored.parameters, parameterId, legacyAnalysisThresholdGainToDb(value));
-            } else {
+            } else if(child->hasAttribute("value")) {
                 JsonSerializer::setParameter(restored.parameters, parameterId, value);
             }
         }
