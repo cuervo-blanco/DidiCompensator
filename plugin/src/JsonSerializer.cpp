@@ -18,8 +18,7 @@ namespace {
     constexpr int thresholdStoredAsDbSinceStateVersion = 4;
     constexpr int adaptiveFirModeStoredAsOffAutoHoldSinceStateVersion = 4;
     constexpr int maximumSerializedChannels = JsonSerializer::maximumSerializedChannels;
-    constexpr float minimumAnalysisThresholdDb = -96.0f;
-    constexpr float defaultAnalysisThresholdDb = -34.0f;
+    using SessionState = JsonSerializer::SessionState;
     constexpr auto focusChannelId = "focusChannel";
     constexpr auto invertMeasuredPolarityId = "invertMeasuredPolarity";
     constexpr auto appearanceModeId = "appearanceMode";
@@ -27,16 +26,12 @@ namespace {
     constexpr auto channelAlignmentEnabledPrefix = "channelAlignmentEnabled";
     constexpr auto channelNamePrefix = "channelName";
 
-    auto clampAnalysisThresholdDb(float value) noexcept -> float
-    {
-        return juce::jlimit(minimumAnalysisThresholdDb, 0.0f, value);
-    }
-
     auto legacyAnalysisThresholdGainToDb(float legacyGain) noexcept -> float
     {
-        const auto minimumGain = juce::Decibels::decibelsToGain(minimumAnalysisThresholdDb);
+        const auto minimumGain = juce::Decibels::decibelsToGain(processing::minimumAnalysisThresholdDb);
         const auto clampedGain = std::max(minimumGain, legacyGain);
-        return clampAnalysisThresholdDb(juce::Decibels::gainToDecibels(clampedGain, minimumAnalysisThresholdDb));
+        return processing::clampAnalysisThresholdDb(
+            juce::Decibels::gainToDecibels(clampedGain, processing::minimumAnalysisThresholdDb));
     }
 
     auto getChannelAlignmentEnabledId(int channel) -> juce::String
@@ -75,28 +70,6 @@ namespace {
         return AppearanceMode::dark;
     }
 
-    struct SerializablePluginState {
-        juce::String pluginName {JucePlugin_Name};
-        bool compensationEnabled {true};
-        int referenceChannel {0};
-        int focusChannel {1};
-        float analysisThreshold {defaultAnalysisThresholdDb};
-        float minimumConfidence {0.10f};
-        int analysisWindowIndex {processing::defaultAnalysisWindowIndex};
-        int lookaheadIndex {0};
-        int trackingResponseIndex {1};
-        int framesPerSecondIndex {1};
-        bool invertMeasuredPolarity {false};
-        std::array<bool, maximumSerializedChannels> invertPolarityByChannel {};
-        std::array<float, maximumSerializedChannels> postGainDbByChannel {};
-        int phaseAssistModeIndex {0};
-        bool adaptiveFirEnabled {false};
-        int adaptiveFirModeIndex {0};
-        int adaptiveFirTapCountIndex {processing::defaultAdaptiveFirTapIndex};
-        float adaptiveFirMix {0.35f};
-        float adaptiveFirIntensity {0.35f};
-    };
-
     auto migrateLegacyAdaptiveFirModeIndex(bool legacyEnabled, int legacyModeIndex) noexcept -> int
     {
         if(! legacyEnabled) {
@@ -104,53 +77,6 @@ namespace {
         }
 
         return legacyModeIndex <= 0 ? 1 : 2;
-    }
-
-    auto readFloatParameter(const juce::AudioProcessorValueTreeState& parameters,
-                            juce::StringRef parameterId,
-                            float fallbackValue) -> float
-    {
-        if(auto* parameter = parameters.getRawParameterValue(parameterId)) {
-            return parameter->load(std::memory_order_relaxed);
-        }
-
-        return fallbackValue;
-    }
-
-    auto createSerializableState(const juce::AudioProcessorValueTreeState& parameters) -> SerializablePluginState
-    {
-        SerializablePluginState state;
-        state.compensationEnabled = readFloatParameter(parameters, parameter_ids::compensationEnabled, 1.0f) >= 0.5f;
-        state.referenceChannel =
-            juce::roundToInt(readFloatParameter(parameters, parameter_ids::referenceChannel, 0.0f));
-        state.analysisThreshold =
-            readFloatParameter(parameters, parameter_ids::analysisThreshold, defaultAnalysisThresholdDb);
-        state.minimumConfidence = readFloatParameter(parameters, parameter_ids::minimumConfidence, 0.10f);
-        state.analysisWindowIndex = juce::roundToInt(readFloatParameter(
-            parameters, parameter_ids::analysisWindowSize, static_cast<float>(processing::defaultAnalysisWindowIndex)));
-        state.lookaheadIndex = juce::roundToInt(readFloatParameter(parameters, parameter_ids::lookahead, 0.0f));
-        state.trackingResponseIndex =
-            juce::roundToInt(readFloatParameter(parameters, parameter_ids::trackingResponse, 1.0f));
-        state.framesPerSecondIndex =
-            juce::roundToInt(readFloatParameter(parameters, parameter_ids::framesPerSecond, 1.0f));
-        for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
-            state.invertPolarityByChannel[static_cast<size_t>(channel)] =
-                readFloatParameter(parameters, parameter_ids::invertChannelPolarity(channel), 0.0f) >= 0.5f;
-            state.postGainDbByChannel[static_cast<size_t>(channel)] =
-                readFloatParameter(parameters, parameter_ids::channelPostGain(channel), 0.0f);
-        }
-        state.phaseAssistModeIndex =
-            juce::roundToInt(readFloatParameter(parameters, parameter_ids::phaseAssistMode, 0.0f));
-        state.adaptiveFirModeIndex =
-            juce::roundToInt(readFloatParameter(parameters, parameter_ids::adaptiveFirMode, 0.0f));
-        state.adaptiveFirEnabled = state.adaptiveFirModeIndex != 0;
-        state.adaptiveFirTapCountIndex =
-            juce::roundToInt(readFloatParameter(parameters,
-                                                parameter_ids::adaptiveFirTapCount,
-                                                static_cast<float>(processing::defaultAdaptiveFirTapIndex)));
-        state.adaptiveFirMix = readFloatParameter(parameters, parameter_ids::adaptiveFirMix, 0.35f);
-        state.adaptiveFirIntensity = readFloatParameter(parameters, parameter_ids::adaptiveFirIntensity, 0.35f);
-        return state;
     }
 
     auto readPropertyOrDefault(const juce::DynamicObject* object,
@@ -164,43 +90,42 @@ namespace {
         return fallbackValue;
     }
 
-    auto createSerializedVar(const SerializablePluginState& state,
-                             const JsonSerializer::AdditionalState& additionalState) -> juce::var
+    auto createSerializedVar(const SessionState& session) -> juce::var
     {
+        const auto& parameters = session.parameters;
         auto serializedState = juce::DynamicObject::Ptr(new juce::DynamicObject());
         serializedState->setProperty(stateVersionId, currentStateVersion);
         serializedState->setProperty("productId", product_identity::id);
-        serializedState->setProperty("pluginName", state.pluginName);
-        serializedState->setProperty(parameter_ids::compensationEnabled, state.compensationEnabled);
-        serializedState->setProperty(parameter_ids::referenceChannel, state.referenceChannel);
-        serializedState->setProperty(parameter_ids::analysisThreshold, state.analysisThreshold);
-        serializedState->setProperty(parameter_ids::minimumConfidence, state.minimumConfidence);
-        serializedState->setProperty("analysisWindowIndex", state.analysisWindowIndex);
-        serializedState->setProperty("lookaheadIndex", state.lookaheadIndex);
-        serializedState->setProperty("trackingResponseIndex", state.trackingResponseIndex);
-        serializedState->setProperty("framesPerSecondIndex", state.framesPerSecondIndex);
+        serializedState->setProperty("pluginName", JucePlugin_Name);
+        serializedState->setProperty(parameter_ids::compensationEnabled, parameters.compensationEnabled);
+        serializedState->setProperty(parameter_ids::referenceChannel, parameters.referenceChannel);
+        serializedState->setProperty(parameter_ids::analysisThreshold, parameters.analysisThreshold);
+        serializedState->setProperty(parameter_ids::minimumConfidence, parameters.minimumConfidence);
+        serializedState->setProperty("analysisWindowIndex", parameters.analysisWindowIndex);
+        serializedState->setProperty("lookaheadIndex", parameters.lookaheadIndex);
+        serializedState->setProperty("trackingResponseIndex", parameters.trackingResponseIndex);
+        serializedState->setProperty("framesPerSecondIndex", parameters.framesPerSecondIndex);
         for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
             serializedState->setProperty(parameter_ids::invertChannelPolarity(channel),
-                                         state.invertPolarityByChannel[static_cast<size_t>(channel)]);
+                                         parameters.invertPolarityByChannel[static_cast<size_t>(channel)]);
             serializedState->setProperty(parameter_ids::channelPostGain(channel),
-                                         state.postGainDbByChannel[static_cast<size_t>(channel)]);
+                                         parameters.postGainDbByChannel[static_cast<size_t>(channel)]);
         }
-        serializedState->setProperty("phaseAssistModeIndex", state.phaseAssistModeIndex);
-        serializedState->setProperty(parameter_ids::adaptiveFirEnabled, state.adaptiveFirEnabled);
-        serializedState->setProperty("adaptiveFirModeIndex", state.adaptiveFirModeIndex);
-        serializedState->setProperty("adaptiveFirTapCountIndex", state.adaptiveFirTapCountIndex);
-        serializedState->setProperty(parameter_ids::adaptiveFirMix, state.adaptiveFirMix);
-        serializedState->setProperty(parameter_ids::adaptiveFirIntensity, state.adaptiveFirIntensity);
+        serializedState->setProperty("phaseAssistModeIndex", parameters.phaseAssistModeIndex);
+        serializedState->setProperty(parameter_ids::adaptiveFirEnabled, parameters.adaptiveFirModeIndex != 0);
+        serializedState->setProperty("adaptiveFirModeIndex", parameters.adaptiveFirModeIndex);
+        serializedState->setProperty("adaptiveFirTapCountIndex", parameters.adaptiveFirTapCountIndex);
+        serializedState->setProperty(parameter_ids::adaptiveFirMix, parameters.adaptiveFirMix);
+        serializedState->setProperty(parameter_ids::adaptiveFirIntensity, parameters.adaptiveFirIntensity);
         for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
             serializedState->setProperty(getChannelAlignmentEnabledId(channel),
-                                         additionalState.channelAlignmentEnabled[static_cast<size_t>(channel)]);
-            serializedState->setProperty(getChannelNameId(channel),
-                                         additionalState.channelNames[static_cast<size_t>(channel)]);
+                                         session.channelAlignmentEnabled[static_cast<size_t>(channel)]);
+            serializedState->setProperty(getChannelNameId(channel), session.channelNames[static_cast<size_t>(channel)]);
         }
-        serializedState->setProperty(appearanceModeId, appearanceModeToStorageCode(additionalState.appearanceMode));
-        const auto& calibration = additionalState.calibration;
+        serializedState->setProperty(appearanceModeId, appearanceModeToStorageCode(session.appearanceMode));
+        const auto& calibration = session.calibration;
         if(dsp::AdaptiveFirFilter::isValidCalibration(calibration)
-           && calibration.taps == processing::adaptiveFirTapsForIndex(state.adaptiveFirTapCountIndex)) {
+           && calibration.taps == processing::adaptiveFirTapsForIndex(parameters.adaptiveFirTapCountIndex)) {
             auto* learned = new juce::DynamicObject();
             learned->setProperty("reference", calibration.reference);
             learned->setProperty("target", calibration.target);
@@ -218,9 +143,7 @@ namespace {
         return juce::var(serializedState.get());
     }
 
-    auto parseSerializableState(const juce::var& parsedResult,
-                                SerializablePluginState& state,
-                                JsonSerializer::AdditionalState& additionalState) -> juce::Result
+    auto parseSessionState(const juce::var& parsedResult, SessionState& session) -> juce::Result
     {
         const auto* object = parsedResult.getDynamicObject();
         if(object == nullptr) {
@@ -273,26 +196,33 @@ namespace {
             return juce::Result::fail("State belongs to a different plugin");
         }
 
-        state.pluginName = readPropertyOrDefault(object, "pluginName", JucePlugin_Name).toString();
-        state.compensationEnabled =
-            static_cast<bool>(readPropertyOrDefault(object, parameter_ids::compensationEnabled, true));
-        state.referenceChannel = static_cast<int>(readPropertyOrDefault(object, parameter_ids::referenceChannel, 0));
-        state.focusChannel = static_cast<int>(readPropertyOrDefault(object, focusChannelId, 1));
+        auto& parameters = session.parameters;
+        const SessionState::Parameters defaults;
+        parameters.compensationEnabled = static_cast<bool>(
+            readPropertyOrDefault(object, parameter_ids::compensationEnabled, defaults.compensationEnabled));
+        parameters.referenceChannel =
+            static_cast<int>(readPropertyOrDefault(object, parameter_ids::referenceChannel, defaults.referenceChannel));
+        const auto focusChannel = static_cast<int>(readPropertyOrDefault(object, focusChannelId, 1));
         const auto storedThreshold = static_cast<float>(
-            double(readPropertyOrDefault(object, parameter_ids::analysisThreshold, defaultAnalysisThresholdDb)));
-        state.analysisThreshold = stateVersion >= thresholdStoredAsDbSinceStateVersion
-                                      ? clampAnalysisThresholdDb(storedThreshold)
-                                      : legacyAnalysisThresholdGainToDb(storedThreshold);
-        state.minimumConfidence =
-            static_cast<float>(double(readPropertyOrDefault(object, parameter_ids::minimumConfidence, 0.10)));
-        state.analysisWindowIndex = static_cast<int>(
-            readPropertyOrDefault(object, "analysisWindowIndex", processing::defaultAnalysisWindowIndex));
-        state.lookaheadIndex = juce::jlimit(
-            0, processing::maximumLookaheadIndex, static_cast<int>(readPropertyOrDefault(object, "lookaheadIndex", 0)));
-        state.trackingResponseIndex =
-            juce::jlimit(0, 4, static_cast<int>(readPropertyOrDefault(object, "trackingResponseIndex", 1)));
-        state.framesPerSecondIndex = static_cast<int>(readPropertyOrDefault(object, "framesPerSecondIndex", 1));
-        state.invertMeasuredPolarity =
+            double(readPropertyOrDefault(object, parameter_ids::analysisThreshold, defaults.analysisThreshold)));
+        parameters.analysisThreshold = stateVersion >= thresholdStoredAsDbSinceStateVersion
+                                           ? processing::clampAnalysisThresholdDb(storedThreshold)
+                                           : legacyAnalysisThresholdGainToDb(storedThreshold);
+        parameters.minimumConfidence = static_cast<float>(
+            double(readPropertyOrDefault(object, parameter_ids::minimumConfidence, defaults.minimumConfidence)));
+        parameters.analysisWindowIndex =
+            static_cast<int>(readPropertyOrDefault(object, "analysisWindowIndex", defaults.analysisWindowIndex));
+        parameters.lookaheadIndex =
+            juce::jlimit(0,
+                         processing::maximumLookaheadIndex,
+                         static_cast<int>(readPropertyOrDefault(object, "lookaheadIndex", defaults.lookaheadIndex)));
+        parameters.trackingResponseIndex = juce::jlimit(
+            0,
+            4,
+            static_cast<int>(readPropertyOrDefault(object, "trackingResponseIndex", defaults.trackingResponseIndex)));
+        parameters.framesPerSecondIndex =
+            static_cast<int>(readPropertyOrDefault(object, "framesPerSecondIndex", defaults.framesPerSecondIndex));
+        const auto invertMeasuredPolarity =
             static_cast<bool>(readPropertyOrDefault(object, invertMeasuredPolarityId, false));
         auto foundPerChannelInvertState = false;
         for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
@@ -301,45 +231,44 @@ namespace {
                 foundPerChannelInvertState = true;
             }
 
-            state.invertPolarityByChannel[static_cast<size_t>(channel)] =
+            parameters.invertPolarityByChannel[static_cast<size_t>(channel)] =
                 static_cast<bool>(readPropertyOrDefault(object, propertyId, false));
-            state.postGainDbByChannel[static_cast<size_t>(channel)] =
+            parameters.postGainDbByChannel[static_cast<size_t>(channel)] =
                 static_cast<float>(double(readPropertyOrDefault(object, parameter_ids::channelPostGain(channel), 0.0)));
         }
 
-        if(! foundPerChannelInvertState && state.invertMeasuredPolarity) {
-            const auto fallbackChannel = juce::jlimit(0, maximumSerializedChannels - 1, state.focusChannel);
-            state.invertPolarityByChannel[static_cast<size_t>(fallbackChannel)] = true;
+        if(! foundPerChannelInvertState && invertMeasuredPolarity) {
+            const auto fallbackChannel = juce::jlimit(0, maximumSerializedChannels - 1, focusChannel);
+            parameters.invertPolarityByChannel[static_cast<size_t>(fallbackChannel)] = true;
         }
-        state.phaseAssistModeIndex = static_cast<int>(readPropertyOrDefault(object, "phaseAssistModeIndex", 0));
-        state.adaptiveFirEnabled =
+        parameters.phaseAssistModeIndex =
+            static_cast<int>(readPropertyOrDefault(object, "phaseAssistModeIndex", defaults.phaseAssistModeIndex));
+        const auto legacyAdaptiveFirEnabled =
             static_cast<bool>(readPropertyOrDefault(object, parameter_ids::adaptiveFirEnabled, false));
-        state.adaptiveFirModeIndex = static_cast<int>(readPropertyOrDefault(object, "adaptiveFirModeIndex", 0));
+        parameters.adaptiveFirModeIndex =
+            static_cast<int>(readPropertyOrDefault(object, "adaptiveFirModeIndex", defaults.adaptiveFirModeIndex));
         if(stateVersion < adaptiveFirModeStoredAsOffAutoHoldSinceStateVersion) {
-            state.adaptiveFirModeIndex =
-                migrateLegacyAdaptiveFirModeIndex(state.adaptiveFirEnabled, state.adaptiveFirModeIndex);
+            parameters.adaptiveFirModeIndex =
+                migrateLegacyAdaptiveFirModeIndex(legacyAdaptiveFirEnabled, parameters.adaptiveFirModeIndex);
         }
-        state.adaptiveFirTapCountIndex = static_cast<int>(
-            readPropertyOrDefault(object, "adaptiveFirTapCountIndex", processing::defaultAdaptiveFirTapIndex));
-        if(stateVersion >= adaptiveFirModeStoredAsOffAutoHoldSinceStateVersion) {
-            state.adaptiveFirEnabled = state.adaptiveFirModeIndex != 0;
-        }
-        state.adaptiveFirMix =
-            static_cast<float>(double(readPropertyOrDefault(object, parameter_ids::adaptiveFirMix, 0.35)));
-        state.adaptiveFirIntensity =
-            static_cast<float>(double(readPropertyOrDefault(object, parameter_ids::adaptiveFirIntensity, 0.35)));
+        parameters.adaptiveFirTapCountIndex = static_cast<int>(
+            readPropertyOrDefault(object, "adaptiveFirTapCountIndex", defaults.adaptiveFirTapCountIndex));
+        parameters.adaptiveFirMix = static_cast<float>(
+            double(readPropertyOrDefault(object, parameter_ids::adaptiveFirMix, defaults.adaptiveFirMix)));
+        parameters.adaptiveFirIntensity = static_cast<float>(
+            double(readPropertyOrDefault(object, parameter_ids::adaptiveFirIntensity, defaults.adaptiveFirIntensity)));
         for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
-            additionalState.channelAlignmentEnabled[static_cast<size_t>(channel)] =
+            session.channelAlignmentEnabled[static_cast<size_t>(channel)] =
                 static_cast<bool>(readPropertyOrDefault(object, getChannelAlignmentEnabledId(channel), true));
-            additionalState.channelNames[static_cast<size_t>(channel)] =
+            session.channelNames[static_cast<size_t>(channel)] =
                 readPropertyOrDefault(object, getChannelNameId(channel), juce::String {}).toString();
         }
-        additionalState.hasAppearanceMode = object->hasProperty(appearanceModeId);
-        additionalState.appearanceMode =
+        session.hasAppearanceMode = object->hasProperty(appearanceModeId);
+        session.appearanceMode =
             parseAppearanceMode(readPropertyOrDefault(object, appearanceModeId, "dark").toString());
         if(object->hasProperty("firCalibration")) {
             const auto value = object->getProperty("firCalibration");
-            auto& calibration = additionalState.calibration;
+            auto& calibration = session.calibration;
             if(value.getDynamicObject() == nullptr)
                 return juce::Result::fail("Invalid FIR calibration");
             for(const auto* key : {"reference", "target", "taps", "sampleRate"}) {
@@ -368,7 +297,7 @@ namespace {
                 calibration.learned[static_cast<size_t>(i)] = static_cast<float>(double(first));
                 calibration.applied[static_cast<size_t>(i)] = static_cast<float>(double(second));
             }
-            if(calibration.taps != processing::adaptiveFirTapsForIndex(state.adaptiveFirTapCountIndex))
+            if(calibration.taps != processing::adaptiveFirTapsForIndex(parameters.adaptiveFirTapCountIndex))
                 return juce::Result::fail("FIR calibration does not match the selected tap count");
             if(! dsp::AdaptiveFirFilter::isValidCalibration(calibration))
                 return juce::Result::fail("Invalid FIR calibration bounds");
@@ -376,106 +305,110 @@ namespace {
         return juce::Result::ok();
     }
 
-    auto applyParameterValueIfPresent(juce::AudioProcessorValueTreeState& parameters,
-                                      juce::StringRef parameterId,
-                                      float plainValue) -> juce::Result
-    {
-        auto* parameter = parameters.getParameter(parameterId);
-        if(parameter == nullptr) {
-            return juce::Result::ok();
-        }
-
-        parameter->setValueNotifyingHost(parameter->convertTo0to1(plainValue));
-        return juce::Result::ok();
-    }
-
-    auto applyState(juce::AudioProcessorValueTreeState& parameters, const SerializablePluginState& state)
-        -> juce::Result
-    {
-        std::vector<juce::Result> results;
-        results.reserve(10 + maximumSerializedChannels);
-        results.push_back(applyParameterValueIfPresent(
-            parameters, parameter_ids::compensationEnabled, state.compensationEnabled ? 1.0f : 0.0f));
-        results.push_back(applyParameterValueIfPresent(
-            parameters, parameter_ids::referenceChannel, static_cast<float>(state.referenceChannel)));
-        results.push_back(
-            applyParameterValueIfPresent(parameters, parameter_ids::analysisThreshold, state.analysisThreshold));
-        results.push_back(
-            applyParameterValueIfPresent(parameters, parameter_ids::minimumConfidence, state.minimumConfidence));
-        results.push_back(applyParameterValueIfPresent(
-            parameters, parameter_ids::analysisWindowSize, static_cast<float>(state.analysisWindowIndex)));
-        results.push_back(applyParameterValueIfPresent(
-            parameters, parameter_ids::lookahead, static_cast<float>(state.lookaheadIndex)));
-        results.push_back(applyParameterValueIfPresent(
-            parameters, parameter_ids::trackingResponse, static_cast<float>(state.trackingResponseIndex)));
-        results.push_back(applyParameterValueIfPresent(
-            parameters, parameter_ids::framesPerSecond, static_cast<float>(state.framesPerSecondIndex)));
-        for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
-            results.push_back(applyParameterValueIfPresent(
-                parameters,
-                parameter_ids::invertChannelPolarity(channel),
-                state.invertPolarityByChannel[static_cast<size_t>(channel)] ? 1.0f : 0.0f));
-            results.push_back(applyParameterValueIfPresent(parameters,
-                                                           parameter_ids::channelPostGain(channel),
-                                                           state.postGainDbByChannel[static_cast<size_t>(channel)]));
-        }
-        results.push_back(applyParameterValueIfPresent(
-            parameters, parameter_ids::phaseAssistMode, static_cast<float>(state.phaseAssistModeIndex)));
-        results.push_back(applyParameterValueIfPresent(
-            parameters, parameter_ids::adaptiveFirEnabled, state.adaptiveFirModeIndex != 0 ? 1.0f : 0.0f));
-        results.push_back(applyParameterValueIfPresent(
-            parameters, parameter_ids::adaptiveFirMode, static_cast<float>(state.adaptiveFirModeIndex)));
-        results.push_back(applyParameterValueIfPresent(
-            parameters, parameter_ids::adaptiveFirTapCount, static_cast<float>(state.adaptiveFirTapCountIndex)));
-        results.push_back(
-            applyParameterValueIfPresent(parameters, parameter_ids::adaptiveFirMix, state.adaptiveFirMix));
-        results.push_back(
-            applyParameterValueIfPresent(parameters, parameter_ids::adaptiveFirIntensity, state.adaptiveFirIntensity));
-
-        for(const auto& result : results) {
-            if(result.failed()) {
-                return result;
-            }
-        }
-
-        return juce::Result::ok();
-    }
 } // namespace
 
-void JsonSerializer::serialize(const juce::AudioProcessorValueTreeState& parameters,
-                               const AdditionalState& additionalState,
-                               juce::OutputStream& output)
+void JsonSerializer::serialize(const SessionState& session, juce::OutputStream& output)
 {
-    const auto stateToSerialize = createSerializableState(parameters);
-
     juce::JSON::writeToStream(
         output,
-        createSerializedVar(stateToSerialize, additionalState),
+        createSerializedVar(session),
         juce::JSON::FormatOptions {}.withSpacing(juce::JSON::Spacing::multiLine).withMaxDecimalPlaces(9));
 }
 
-auto JsonSerializer::deserialize(juce::InputStream& input,
-                                 juce::AudioProcessorValueTreeState& parameters,
-                                 AdditionalState& additionalState) -> juce::Result
+auto JsonSerializer::deserialize(const void* data, size_t sizeInBytes, SessionState& session) -> juce::Result
 {
+    juce::MemoryInputStream input {data, sizeInBytes, false};
     juce::var parsedResult;
     const auto parseResult = juce::JSON::parse(input.readEntireStreamAsString(), parsedResult);
     if(parseResult.failed()) {
         return parseResult;
     }
 
-    SerializablePluginState parsedState;
-    AdditionalState parsedAdditionalState {};
-    const auto stateResult = parseSerializableState(parsedResult, parsedState, parsedAdditionalState);
+    SessionState parsedSession;
+    const auto stateResult = parseSessionState(parsedResult, parsedSession);
     if(stateResult.failed()) {
         return stateResult;
     }
 
-    const auto result = applyState(parameters, parsedState);
-    if(result.wasOk()) {
-        additionalState = std::move(parsedAdditionalState);
+    session = std::move(parsedSession);
+    return juce::Result::ok();
+}
+
+void JsonSerializer::visitParameters(
+    const SessionState::Parameters& parameters,
+    const std::function<void(const juce::String& parameterId, float plainValue)>& visitor)
+{
+    visitor(parameter_ids::compensationEnabled, parameters.compensationEnabled ? 1.0f : 0.0f);
+    visitor(parameter_ids::referenceChannel, static_cast<float>(parameters.referenceChannel));
+    visitor(parameter_ids::analysisThreshold, parameters.analysisThreshold);
+    visitor(parameter_ids::minimumConfidence, parameters.minimumConfidence);
+    visitor(parameter_ids::analysisWindowSize, static_cast<float>(parameters.analysisWindowIndex));
+    visitor(parameter_ids::lookahead, static_cast<float>(parameters.lookaheadIndex));
+    visitor(parameter_ids::trackingResponse, static_cast<float>(parameters.trackingResponseIndex));
+    visitor(parameter_ids::framesPerSecond, static_cast<float>(parameters.framesPerSecondIndex));
+    for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
+        visitor(parameter_ids::invertChannelPolarity(channel),
+                parameters.invertPolarityByChannel[static_cast<size_t>(channel)] ? 1.0f : 0.0f);
+        visitor(parameter_ids::channelPostGain(channel), parameters.postGainDbByChannel[static_cast<size_t>(channel)]);
     }
-    return result;
+    visitor(parameter_ids::phaseAssistMode, static_cast<float>(parameters.phaseAssistModeIndex));
+    visitor(parameter_ids::adaptiveFirEnabled, parameters.adaptiveFirModeIndex != 0 ? 1.0f : 0.0f);
+    visitor(parameter_ids::adaptiveFirMode, static_cast<float>(parameters.adaptiveFirModeIndex));
+    visitor(parameter_ids::adaptiveFirTapCount, static_cast<float>(parameters.adaptiveFirTapCountIndex));
+    visitor(parameter_ids::adaptiveFirMix, parameters.adaptiveFirMix);
+    visitor(parameter_ids::adaptiveFirIntensity, parameters.adaptiveFirIntensity);
+}
+
+auto JsonSerializer::setParameter(SessionState::Parameters& parameters, juce::StringRef parameterId, float plainValue)
+    -> bool
+{
+    const juce::String id {parameterId};
+    const auto is = [&id](const char* expected) { return id == expected; };
+    const auto asBool = plainValue >= 0.5f;
+    const auto asIndex = juce::roundToInt(plainValue);
+
+    if(is(parameter_ids::compensationEnabled)) {
+        parameters.compensationEnabled = asBool;
+    } else if(is(parameter_ids::referenceChannel)) {
+        parameters.referenceChannel = asIndex;
+    } else if(is(parameter_ids::analysisThreshold)) {
+        parameters.analysisThreshold = plainValue;
+    } else if(is(parameter_ids::minimumConfidence)) {
+        parameters.minimumConfidence = plainValue;
+    } else if(is(parameter_ids::analysisWindowSize)) {
+        parameters.analysisWindowIndex = asIndex;
+    } else if(is(parameter_ids::lookahead)) {
+        parameters.lookaheadIndex = asIndex;
+    } else if(is(parameter_ids::trackingResponse)) {
+        parameters.trackingResponseIndex = asIndex;
+    } else if(is(parameter_ids::framesPerSecond)) {
+        parameters.framesPerSecondIndex = asIndex;
+    } else if(is(parameter_ids::phaseAssistMode)) {
+        parameters.phaseAssistModeIndex = asIndex;
+    } else if(is(parameter_ids::adaptiveFirEnabled)) {
+        // Derived from adaptiveFirModeIndex; accepted so legacy callers can pass it.
+    } else if(is(parameter_ids::adaptiveFirMode)) {
+        parameters.adaptiveFirModeIndex = asIndex;
+    } else if(is(parameter_ids::adaptiveFirTapCount)) {
+        parameters.adaptiveFirTapCountIndex = asIndex;
+    } else if(is(parameter_ids::adaptiveFirMix)) {
+        parameters.adaptiveFirMix = plainValue;
+    } else if(is(parameter_ids::adaptiveFirIntensity)) {
+        parameters.adaptiveFirIntensity = plainValue;
+    } else {
+        for(int channel = 0; channel < maximumSerializedChannels; ++channel) {
+            if(id == parameter_ids::invertChannelPolarity(channel)) {
+                parameters.invertPolarityByChannel[static_cast<size_t>(channel)] = asBool;
+                return true;
+            }
+            if(id == parameter_ids::channelPostGain(channel)) {
+                parameters.postGainDbByChannel[static_cast<size_t>(channel)] = plainValue;
+                return true;
+            }
+        }
+        return false;
+    }
+    return true;
 }
 
 } // namespace didi_compensator

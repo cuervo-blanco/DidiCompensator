@@ -18,6 +18,9 @@ inline constexpr int defaultAdaptiveFirTapIndex = 0;
 
 inline constexpr int maximumSupportedChannelCount = 8;
 
+inline constexpr float minimumAnalysisThresholdDb = -96.0f;
+inline constexpr float defaultAnalysisThresholdDb = -34.0f;
+
 // Invalid indices select the nearest option.
 constexpr auto analysisWindowSamplesForIndex(int index) noexcept -> int
 {
@@ -27,6 +30,11 @@ constexpr auto analysisWindowSamplesForIndex(int index) noexcept -> int
 constexpr auto adaptiveFirTapsForIndex(int index) noexcept -> int
 {
     return adaptiveFirTapOptions[static_cast<size_t>(std::clamp(index, 0, maximumAdaptiveFirTapIndex))];
+}
+
+constexpr auto clampAnalysisThresholdDb(float valueDb) noexcept -> float
+{
+    return std::clamp(valueDb, minimumAnalysisThresholdDb, 0.0f);
 }
 
 } // namespace didi_compensator::processing

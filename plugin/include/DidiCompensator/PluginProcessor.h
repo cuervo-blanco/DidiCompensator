@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DidiCompensator/AppearanceMode.h"
+#include "DidiCompensator/JsonSerializer.h"
 #include "processing/AlignmentEngine.h"
 #include "core/AtomicSnapshot.h"
 #include "processing/Telemetry.h"
@@ -91,6 +92,8 @@ private:
     friend struct didi_compensator::testing::ProcessorAccess;
     void captureSettings() noexcept;
     void publishRuntime() noexcept;
+    [[nodiscard]] auto captureSession() const -> JsonSerializer::SessionState;
+    void applySession(const JsonSerializer::SessionState& session);
     void timerCallback() override;
     std::atomic<int> latencyToReport {0};
     juce::AudioProcessorValueTreeState parameterState;

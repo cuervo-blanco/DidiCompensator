@@ -7,34 +7,65 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
+#include <cstddef>
+#include <functional>
 
 namespace didi_compensator {
 
 /**
- * JSON persistence layer for the processor parameter state.
+ * JSON persistence layer for the session state.
  *
- * The serializer keeps session state readable, supports compatibility
- * migrations, and is used by the plugin and standalone builds for save/load.
+ * A pure transformation between bytes and SessionState: it never touches the
+ * host parameter tree. The processor captures and applies SessionState.
  */
 class JsonSerializer
 {
 public:
     static constexpr int maximumSerializedChannels = processing::maximumSupportedChannelCount;
 
-    struct AdditionalState {
-        std::array<juce::String, maximumSerializedChannels> channelNames;
-        std::array<bool, maximumSerializedChannels> channelAlignmentEnabled;
+    struct SessionState {
+        struct Parameters {
+            bool compensationEnabled {true};
+            int referenceChannel {0};
+            float analysisThreshold {processing::defaultAnalysisThresholdDb};
+            float minimumConfidence {0.10f};
+            int analysisWindowIndex {processing::defaultAnalysisWindowIndex};
+            int lookaheadIndex {0};
+            int trackingResponseIndex {1};
+            int framesPerSecondIndex {1};
+            std::array<bool, maximumSerializedChannels> invertPolarityByChannel {};
+            std::array<float, maximumSerializedChannels> postGainDbByChannel {};
+            int phaseAssistModeIndex {0};
+            int adaptiveFirModeIndex {0};
+            int adaptiveFirTapCountIndex {processing::defaultAdaptiveFirTapIndex};
+            float adaptiveFirMix {0.35f};
+            float adaptiveFirIntensity {0.35f};
+        };
+
+        Parameters parameters;
+        std::array<juce::String, maximumSerializedChannels> channelNames {};
+        std::array<bool, maximumSerializedChannels> channelAlignmentEnabled = [] {
+            std::array<bool, maximumSerializedChannels> enabled {};
+            enabled.fill(true);
+            return enabled;
+        }();
         AppearanceMode appearanceMode {AppearanceMode::dark};
         bool hasAppearanceMode {false};
-        dsp::AdaptiveFirFilter::Calibration calibration;
+        dsp::AdaptiveFirFilter::Calibration calibration {};
     };
 
-    static void serialize(const juce::AudioProcessorValueTreeState& parameters,
-                          const AdditionalState& additionalState,
-                          juce::OutputStream& output);
-    static auto deserialize(juce::InputStream& input,
-                            juce::AudioProcessorValueTreeState& parameters,
-                            AdditionalState& additionalState) -> juce::Result;
+    static void serialize(const SessionState& session, juce::OutputStream& output);
+
+    /** On success `session` is replaced by the parsed state; on failure it is untouched. */
+    static auto deserialize(const void* data, size_t sizeInBytes, SessionState& session) -> juce::Result;
+
+    /** Calls `visitor` once per plugin parameter ID with its plain (denormalised) value. */
+    static void visitParameters(const SessionState::Parameters& parameters,
+                                const std::function<void(const juce::String& parameterId, float plainValue)>& visitor);
+
+    /** Inverse of visitParameters. Returns false for an unknown parameter ID. */
+    static auto setParameter(SessionState::Parameters& parameters, juce::StringRef parameterId, float plainValue)
+        -> bool;
 };
 
 } // namespace didi_compensator

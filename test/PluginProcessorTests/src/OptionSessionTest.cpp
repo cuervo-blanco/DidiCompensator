@@ -68,17 +68,17 @@ auto calibrationFor(int taps) -> didi_compensator::dsp::AdaptiveFirFilter::Calib
 }
 auto serializeWith(Processor& p, const didi_compensator::dsp::AdaptiveFirFilter::Calibration& calibration) -> juce::var
 {
-    JsonSerializer::AdditionalState additional {};
-    additional.calibration = calibration;
+    JsonSerializer::SessionState session;
+    session.parameters.adaptiveFirTapCountIndex = juce::roundToInt(raw(p, "adaptiveFirTapCount"));
+    session.calibration = calibration;
     juce::MemoryOutputStream output;
-    JsonSerializer::serialize(p.getValueTreeState(), additional, output);
+    JsonSerializer::serialize(session, output);
     return juce::JSON::parse(output.toString());
 }
-auto deserialize(Processor& p, const juce::var& session, JsonSerializer::AdditionalState& additional) -> juce::Result
+auto deserialize(const juce::var& json, JsonSerializer::SessionState& session) -> juce::Result
 {
-    const auto json = juce::JSON::toString(session);
-    juce::MemoryInputStream input(json.toRawUTF8(), json.getNumBytesAsUTF8(), false);
-    return JsonSerializer::deserialize(input, p.getValueTreeState(), additional);
+    const auto text = juce::JSON::toString(json);
+    return JsonSerializer::deserialize(text.toRawUTF8(), text.getNumBytesAsUTF8(), session);
 }
 } // namespace
 
@@ -214,9 +214,8 @@ TEST_CASE("session calibration must match the tap option, clamping an invalid st
     const auto attempt = [](const juce::var& base, int storedIndex, juce::String& error) {
         auto session = juce::JSON::parse(juce::JSON::toString(base));
         session.getDynamicObject()->setProperty("adaptiveFirTapCountIndex", storedIndex);
-        Processor p;
-        JsonSerializer::AdditionalState additional {};
-        const auto result = deserialize(p, session, additional);
+        JsonSerializer::SessionState additional;
+        const auto result = deserialize(session, additional);
         error = result.getErrorMessage();
         return result.wasOk() && additional.calibration.valid;
     };
@@ -249,9 +248,8 @@ TEST_CASE("session calibration outside the tap range or channel limit is rejecte
     const auto rejected = [&base](const char* field, int value, const char* message) {
         auto session = juce::JSON::parse(juce::JSON::toString(base));
         session["firCalibration"].getDynamicObject()->setProperty(field, value);
-        Processor p;
-        JsonSerializer::AdditionalState additional {};
-        const auto result = deserialize(p, session, additional);
+        JsonSerializer::SessionState additional;
+        const auto result = deserialize(session, additional);
         CHECK(result.failed());
         CHECK(result.getErrorMessage() == message);
     };
