@@ -2,6 +2,7 @@
 
 #include "DidiCompensator/AppearanceMode.h"
 #include "DidiCompensator/dsp/AdaptiveFirFilter.h"
+#include "DidiCompensator/processing/Options.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -18,7 +19,7 @@ namespace didi_compensator {
 class JsonSerializer
 {
 public:
-    static constexpr int maximumSerializedChannels = 8;
+    static constexpr int maximumSerializedChannels = processing::maximumSupportedChannelCount;
 
     struct AdditionalState {
         std::array<juce::String, maximumSerializedChannels> channelNames;

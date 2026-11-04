@@ -94,9 +94,10 @@ plugin/include/DidiCompensator/
   PluginEditor.h              editor composition and event coordination
   JsonSerializer.h            saved-state boundary
   ProductIdentity.h           persistent identity, including legacy name
+  ParameterIds.h              host parameter IDs, also used as session keys
   core/                       buffers and cross-thread primitives
   dsp/                        correlator, all-pass assist, adaptive FIR
-  processing/                 engine, settings, delay policy, output, telemetry
+  processing/                 engine, settings, options, delay policy, output, telemetry
   editor/                     bindings, presentation, theme, presets, help
     components/               Header, AnalysisPanel, OverviewPanel,
                               ChannelTable, ChannelRow

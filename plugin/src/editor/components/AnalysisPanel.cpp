@@ -2,6 +2,7 @@
 
 #include "DidiCompensator/editor/EditorTheme.h"
 #include "DidiCompensator/processing/LookaheadBuffer.h"
+#include "DidiCompensator/processing/Options.h"
 #include "DidiCompensator/dsp/LagTracking.h"
 
 #include <algorithm>
@@ -10,6 +11,11 @@ namespace didi_compensator::editor::components {
 using namespace plugin_editor;
 
 namespace {
+    auto optionLabel(int value, const char* unit) -> juce::String
+    {
+        return juce::String(value) + " " + juce::translate(unit);
+    }
+
     void configureLabel(juce::Label& label, float fontHeight, bool bold = false)
     {
         auto font = label.getFont().withHeight(fontHeight);
@@ -124,7 +130,7 @@ AnalysisPanel::AnalysisPanel()
     configureLabel(helpValueLabel, 12.5f);
     helpValueLabel.setJustificationType(juce::Justification::topLeft);
 
-    for(int channel = 0; channel < 8; ++channel) {
+    for(int channel = 0; channel < processing::maximumSupportedChannelCount; ++channel) {
         referenceChannelBox.addItem(TRANS("Channel") + " " + juce::String(channel + 1), channel + 1);
     }
     phaseAssistBox.addItem(TRANS("Off"), 1);
@@ -133,20 +139,18 @@ AnalysisPanel::AnalysisPanel()
     adaptiveFirModeBox.addItem(TRANS("Off"), 1);
     adaptiveFirModeBox.addItem(TRANS("Auto"), 2);
     adaptiveFirModeBox.addItem(TRANS("Hold"), 3);
-    analysisWindowBox.addItem("512 " + juce::translate("samples"), 1);
-    analysisWindowBox.addItem("1024 " + juce::translate("samples"), 2);
-    analysisWindowBox.addItem("2048 " + juce::translate("samples"), 3);
-    analysisWindowBox.addItem("4096 " + juce::translate("samples"), 4);
+    for(size_t index = 0; index < processing::analysisWindowOptions.size(); ++index)
+        analysisWindowBox.addItem(optionLabel(processing::analysisWindowOptions[index], "samples"),
+                                  static_cast<int>(index) + 1);
     for(size_t index = 0; index < processing::lookaheadMilliseconds.size(); ++index) {
         const auto ms = processing::lookaheadMilliseconds[index];
         lookaheadBox.addItem(ms == 0 ? TRANS("Off") : juce::String(ms) + " ms", static_cast<int>(index) + 1);
     }
-    adaptiveFirTapsBox.addItem("24 " + juce::translate("taps"), 1);
+    for(size_t index = 0; index < processing::adaptiveFirTapOptions.size(); ++index)
+        adaptiveFirTapsBox.addItem(optionLabel(processing::adaptiveFirTapOptions[index], "taps"),
+                                   static_cast<int>(index) + 1);
     for(size_t index = 0; index < dsp::trackingResponseNames.size(); ++index)
         trackingResponseBox.addItem(juce::translate(dsp::trackingResponseNames[index]), static_cast<int>(index) + 1);
-    adaptiveFirTapsBox.addItem("48 " + juce::translate("taps"), 2);
-    adaptiveFirTapsBox.addItem("96 " + juce::translate("taps"), 3);
-    adaptiveFirTapsBox.addItem("192 " + juce::translate("taps"), 4);
     framesPerSecondBox.addItem("23.976 " + juce::translate("fps"), 1);
     framesPerSecondBox.addItem("24 " + juce::translate("fps"), 2);
     framesPerSecondBox.addItem("25 " + juce::translate("fps"), 3);
@@ -262,14 +266,12 @@ void AnalysisPanel::refreshStaticText()
     adaptiveFirModeBox.changeItemText(1, TRANS("Off"));
     adaptiveFirModeBox.changeItemText(2, TRANS("Auto"));
     adaptiveFirModeBox.changeItemText(3, TRANS("Hold"));
-    analysisWindowBox.changeItemText(1, "512 " + juce::translate("samples"));
-    analysisWindowBox.changeItemText(2, "1024 " + juce::translate("samples"));
-    analysisWindowBox.changeItemText(3, "2048 " + juce::translate("samples"));
-    analysisWindowBox.changeItemText(4, "4096 " + juce::translate("samples"));
-    adaptiveFirTapsBox.changeItemText(1, "24 " + juce::translate("taps"));
-    adaptiveFirTapsBox.changeItemText(2, "48 " + juce::translate("taps"));
-    adaptiveFirTapsBox.changeItemText(3, "96 " + juce::translate("taps"));
-    adaptiveFirTapsBox.changeItemText(4, "192 " + juce::translate("taps"));
+    for(size_t index = 0; index < processing::analysisWindowOptions.size(); ++index)
+        analysisWindowBox.changeItemText(static_cast<int>(index) + 1,
+                                         optionLabel(processing::analysisWindowOptions[index], "samples"));
+    for(size_t index = 0; index < processing::adaptiveFirTapOptions.size(); ++index)
+        adaptiveFirTapsBox.changeItemText(static_cast<int>(index) + 1,
+                                          optionLabel(processing::adaptiveFirTapOptions[index], "taps"));
     framesPerSecondBox.changeItemText(1, "23.976 " + juce::translate("fps"));
     framesPerSecondBox.changeItemText(2, "24 " + juce::translate("fps"));
     framesPerSecondBox.changeItemText(3, "25 " + juce::translate("fps"));

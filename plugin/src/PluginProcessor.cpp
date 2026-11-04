@@ -1,4 +1,5 @@
 #include "DidiCompensator/JsonSerializer.h"
+#include "DidiCompensator/ParameterIds.h"
 #include "DidiCompensator/PluginProcessor.h"
 #include "DidiCompensator/PluginEditor.h"
 #include "DidiCompensator/core/Utils.h"
@@ -14,12 +15,8 @@
 
 namespace didi_compensator {
 namespace {
-    constexpr std::array<int, 4> analysisWindowOptions {512, 1024, 2048, 4096};
-    constexpr std::array<int, 4> adaptiveFirTapOptions {24, 48, 96, 192};
-    constexpr int defaultAnalysisWindowIndex = 3;
     constexpr int defaultPhaseAssistModeIndex = 0;
     constexpr int defaultAdaptiveFirModeIndex = 0;
-    constexpr int defaultAdaptiveFirTapCountIndex = 0;
     constexpr float minimumAnalysisThresholdDb = -96.0f;
     constexpr float defaultAnalysisThresholdDb = -34.0f;
 
@@ -71,7 +68,7 @@ namespace {
     auto createAnalysisWindowChoices() -> juce::StringArray
     {
         juce::StringArray labels;
-        for(const auto windowSize : analysisWindowOptions) {
+        for(const auto windowSize : processing::analysisWindowOptions) {
             labels.add(juce::String(windowSize) + " samples");
         }
 
@@ -112,21 +109,11 @@ namespace {
     auto createAdaptiveFirTapChoices() -> juce::StringArray
     {
         juce::StringArray labels;
-        for(const auto tapCount : adaptiveFirTapOptions) {
+        for(const auto tapCount : processing::adaptiveFirTapOptions) {
             labels.add(juce::String(tapCount) + " taps");
         }
 
         return labels;
-    }
-
-    auto getInvertChannelPolarityParameterId(int channel) -> juce::String
-    {
-        return "invertChannel" + juce::String(channel + 1) + "Polarity";
-    }
-
-    auto getChannelPostGainParameterId(int channel) -> juce::String
-    {
-        return "channel" + juce::String(channel + 1) + "PostGainDb";
     }
 
     auto migrateLegacyAdaptiveFirModeIndex(bool legacyEnabled, int legacyModeIndex) noexcept -> int
@@ -141,7 +128,7 @@ namespace {
     void migrateLegacyXmlAnalysisThreshold(juce::ValueTree& state)
     {
         for(auto child : state) {
-            if(child["id"].toString() != "analysisThreshold") {
+            if(child["id"].toString() != parameter_ids::analysisThreshold) {
                 continue;
             }
 
@@ -158,9 +145,9 @@ namespace {
 
         for(auto child : state) {
             const auto parameterId = child["id"].toString();
-            if(parameterId == "adaptiveFirEnabled") {
+            if(parameterId == parameter_ids::adaptiveFirEnabled) {
                 adaptiveFirEnabled = static_cast<float>(double(child.getProperty("value"))) >= 0.5f;
-            } else if(parameterId == "adaptiveFirMode") {
+            } else if(parameterId == parameter_ids::adaptiveFirMode) {
                 adaptiveFirModeState = child;
             }
         }
@@ -181,20 +168,20 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameterState(*this, nullptr, "Parameters", createParameterLayout()),
-      compensationEnabledParameter(parameterState.getRawParameterValue("compensationEnabled")),
-      referenceChannelParameter(parameterState.getRawParameterValue("referenceChannel")),
-      analysisThresholdParameter(parameterState.getRawParameterValue("analysisThreshold")),
-      minimumConfidenceParameter(parameterState.getRawParameterValue("minimumConfidence")),
-      analysisWindowParameter(parameterState.getRawParameterValue("analysisWindowSize")),
-      lookaheadParameter(parameterState.getRawParameterValue("lookahead")),
-      trackingResponseParameter(parameterState.getRawParameterValue("trackingResponse")),
-      framesPerSecondParameter(parameterState.getRawParameterValue("framesPerSecond")),
-      phaseAssistModeParameter(parameterState.getRawParameterValue("phaseAssistMode")),
-      adaptiveFirEnabledParameter(parameterState.getRawParameterValue("adaptiveFirEnabled")),
-      adaptiveFirModeParameter(parameterState.getRawParameterValue("adaptiveFirMode")),
-      adaptiveFirTapCountParameter(parameterState.getRawParameterValue("adaptiveFirTapCount")),
-      adaptiveFirMixParameter(parameterState.getRawParameterValue("adaptiveFirMix")),
-      adaptiveFirIntensityParameter(parameterState.getRawParameterValue("adaptiveFirIntensity"))
+      compensationEnabledParameter(parameterState.getRawParameterValue(parameter_ids::compensationEnabled)),
+      referenceChannelParameter(parameterState.getRawParameterValue(parameter_ids::referenceChannel)),
+      analysisThresholdParameter(parameterState.getRawParameterValue(parameter_ids::analysisThreshold)),
+      minimumConfidenceParameter(parameterState.getRawParameterValue(parameter_ids::minimumConfidence)),
+      analysisWindowParameter(parameterState.getRawParameterValue(parameter_ids::analysisWindowSize)),
+      lookaheadParameter(parameterState.getRawParameterValue(parameter_ids::lookahead)),
+      trackingResponseParameter(parameterState.getRawParameterValue(parameter_ids::trackingResponse)),
+      framesPerSecondParameter(parameterState.getRawParameterValue(parameter_ids::framesPerSecond)),
+      phaseAssistModeParameter(parameterState.getRawParameterValue(parameter_ids::phaseAssistMode)),
+      adaptiveFirEnabledParameter(parameterState.getRawParameterValue(parameter_ids::adaptiveFirEnabled)),
+      adaptiveFirModeParameter(parameterState.getRawParameterValue(parameter_ids::adaptiveFirMode)),
+      adaptiveFirTapCountParameter(parameterState.getRawParameterValue(parameter_ids::adaptiveFirTapCount)),
+      adaptiveFirMixParameter(parameterState.getRawParameterValue(parameter_ids::adaptiveFirMix)),
+      adaptiveFirIntensityParameter(parameterState.getRawParameterValue(parameter_ids::adaptiveFirIntensity))
 {
     for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
         channelAlignmentEnabledStates[static_cast<size_t>(channel)].store(true, std::memory_order_relaxed);
@@ -203,9 +190,9 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
 
     for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
         invertChannelPolarityParameters[static_cast<size_t>(channel)] =
-            parameterState.getRawParameterValue(getInvertChannelPolarityParameterId(channel));
+            parameterState.getRawParameterValue(parameter_ids::invertChannelPolarity(channel));
         channelPostGainParameters[static_cast<size_t>(channel)] =
-            parameterState.getRawParameterValue(getChannelPostGainParameterId(channel));
+            parameterState.getRawParameterValue(parameter_ids::channelPostGain(channel));
     }
     startTimerHz(20);
 }
@@ -252,7 +239,8 @@ auto AudioPluginAudioProcessor::getTailLengthSeconds() const -> double
     UiState state;
     (void) publishedTelemetry.tryRead(state);
     return 0.2 + processing::lookaheadMilliseconds.back() / 1000.0
-           + (2048.0 + dsp::AdaptiveFirFilter::maximumTapCount) / std::max(8000.0f, state.sampleRateHz);
+           + (processing::analysisWindowOptions.back() / 2.0 + dsp::AdaptiveFirFilter::maximumTapCount)
+                 / std::max(8000.0f, state.sampleRateHz);
 }
 
 auto AudioPluginAudioProcessor::getNumPrograms() -> int
@@ -438,9 +426,9 @@ void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeIn
                 auto restoredState = juce::ValueTree::fromXml(*xmlState);
                 migrateLegacyXmlAnalysisThreshold(restoredState);
                 migrateLegacyXmlAdaptiveFirMode(restoredState);
-                if(auto* parameter = parameterState.getParameter("lookahead"))
+                if(auto* parameter = parameterState.getParameter(parameter_ids::lookahead))
                     parameter->setValueNotifyingHost(parameter->getDefaultValue());
-                if(auto* parameter = parameterState.getParameter("trackingResponse"))
+                if(auto* parameter = parameterState.getParameter(parameter_ids::trackingResponse))
                     parameter->setValueNotifyingHost(parameter->getDefaultValue());
                 parameterState.replaceState(restoredState);
                 resetGeneration.fetch_add(1);
@@ -594,76 +582,81 @@ auto AudioPluginAudioProcessor::createParameterLayout() -> juce::AudioProcessorV
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
-    params.push_back(
-        std::make_unique<juce::AudioParameterBool>(juce::ParameterID {"compensationEnabled", 1}, "Compensation", true));
+    params.push_back(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID {parameter_ids::compensationEnabled, 1}, "Compensation", true));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID {"referenceChannel", 2}, "Reference Channel", createChannelChoices(), 0));
+        juce::ParameterID {parameter_ids::referenceChannel, 2}, "Reference Channel", createChannelChoices(), 0));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID {"analysisThreshold", 3},
+        juce::ParameterID {parameter_ids::analysisThreshold, 3},
         "Signal Threshold",
         juce::NormalisableRange<float>(minimumAnalysisThresholdDb, 0.0f, 0.5f),
         defaultAnalysisThresholdDb,
         juce::AudioParameterFloatAttributes()
             .withStringFromValueFunction(formatThresholdText)
             .withValueFromStringFunction(parseThresholdText)));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {"minimumConfidence", 4},
-                                                                 "Confidence Floor",
-                                                                 juce::NormalisableRange<float>(0.0f, 0.95f, 0.01f),
-                                                                 0.10f,
-                                                                 juce::AudioParameterFloatAttributes()
-                                                                     .withStringFromValueFunction(formatPercentText)
-                                                                     .withValueFromStringFunction(parsePercentText)));
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {"analysisWindowSize", 5},
-                                                                  "Analysis Window",
-                                                                  createAnalysisWindowChoices(),
-                                                                  defaultAnalysisWindowIndex));
+    params.push_back(
+        std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {parameter_ids::minimumConfidence, 4},
+                                                    "Confidence Floor",
+                                                    juce::NormalisableRange<float>(0.0f, 0.95f, 0.01f),
+                                                    0.10f,
+                                                    juce::AudioParameterFloatAttributes()
+                                                        .withStringFromValueFunction(formatPercentText)
+                                                        .withValueFromStringFunction(parsePercentText)));
+    params.push_back(
+        std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {parameter_ids::analysisWindowSize, 5},
+                                                     "Analysis Window",
+                                                     createAnalysisWindowChoices(),
+                                                     processing::defaultAnalysisWindowIndex));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID {"framesPerSecond", 6}, "Frames Per Second", createFramesPerSecondChoices(), 1));
+        juce::ParameterID {parameter_ids::framesPerSecond, 6}, "Frames Per Second", createFramesPerSecondChoices(), 1));
     for(int channel = 0; channel < maximumSupportedChannelCount; ++channel) {
         params.push_back(std::make_unique<juce::AudioParameterBool>(
-            juce::ParameterID {getInvertChannelPolarityParameterId(channel), 14 + channel},
+            juce::ParameterID {parameter_ids::invertChannelPolarity(channel), 14 + channel},
             "Invert Channel " + juce::String(channel + 1) + " Polarity",
             false));
         params.push_back(std::make_unique<juce::AudioParameterFloat>(
-            juce::ParameterID {getChannelPostGainParameterId(channel), 30 + channel},
+            juce::ParameterID {parameter_ids::channelPostGain(channel), 30 + channel},
             "Channel " + juce::String(channel + 1) + " Post Gain",
             juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f),
             0.0f));
     }
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {"phaseAssistMode", 9},
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {parameter_ids::phaseAssistMode, 9},
                                                                   "Phase Assist",
                                                                   createPhaseAssistChoices(),
                                                                   defaultPhaseAssistModeIndex));
     params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID {"adaptiveFirEnabled", 10}, "Adaptive FIR Enabled", false));
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {"adaptiveFirMode", 11},
-                                                                  "Adaptive FIR Mode",
-                                                                  createAdaptiveFirModeChoices(),
-                                                                  defaultAdaptiveFirModeIndex));
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {"adaptiveFirTapCount", 18},
-                                                                  "Adaptive FIR Taps",
-                                                                  createAdaptiveFirTapChoices(),
-                                                                  defaultAdaptiveFirTapCountIndex));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {"adaptiveFirMix", 12},
+        juce::ParameterID {parameter_ids::adaptiveFirEnabled, 10}, "Adaptive FIR Enabled", false));
+    params.push_back(
+        std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {parameter_ids::adaptiveFirMode, 11},
+                                                     "Adaptive FIR Mode",
+                                                     createAdaptiveFirModeChoices(),
+                                                     defaultAdaptiveFirModeIndex));
+    params.push_back(
+        std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {parameter_ids::adaptiveFirTapCount, 18},
+                                                     "Adaptive FIR Taps",
+                                                     createAdaptiveFirTapChoices(),
+                                                     processing::defaultAdaptiveFirTapIndex));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {parameter_ids::adaptiveFirMix, 12},
                                                                  "Adaptive FIR Mix",
                                                                  juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
                                                                  0.35f,
                                                                  juce::AudioParameterFloatAttributes()
                                                                      .withStringFromValueFunction(formatPercentText)
                                                                      .withValueFromStringFunction(parsePercentText)));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {"adaptiveFirIntensity", 13},
-                                                                 "Adaptive FIR Strength",
-                                                                 juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
-                                                                 0.35f,
-                                                                 juce::AudioParameterFloatAttributes()
-                                                                     .withStringFromValueFunction(formatPercentText)
-                                                                     .withValueFromStringFunction(parsePercentText)));
+    params.push_back(
+        std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {parameter_ids::adaptiveFirIntensity, 13},
+                                                    "Adaptive FIR Strength",
+                                                    juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+                                                    0.35f,
+                                                    juce::AudioParameterFloatAttributes()
+                                                        .withStringFromValueFunction(formatPercentText)
+                                                        .withValueFromStringFunction(parsePercentText)));
 
     juce::StringArray lookaheadChoices;
     for(const auto milliseconds : processing::lookaheadMilliseconds)
         lookaheadChoices.add(milliseconds == 0 ? "Off" : juce::String(milliseconds) + " ms");
     params.push_back(
-        std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {"lookahead", 38},
+        std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {parameter_ids::lookahead, 38},
                                                      "Lookahead",
                                                      lookaheadChoices,
                                                      0,
@@ -673,7 +666,7 @@ auto AudioPluginAudioProcessor::createParameterLayout() -> juce::AudioProcessorV
     for(const auto* name : dsp::trackingResponseNames)
         responseChoices.add(name);
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID {"trackingResponse", 39}, "Tracking response", responseChoices, 1));
+        juce::ParameterID {parameter_ids::trackingResponse, 39}, "Tracking response", responseChoices, 1));
 
     return {params.begin(), params.end()};
 }

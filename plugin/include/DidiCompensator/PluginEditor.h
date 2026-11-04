@@ -47,7 +47,7 @@ public:
     [[nodiscard]] auto isChannelAreaVerticallyScrollable() const noexcept -> bool;
 
 private:
-    static constexpr int channelDisplayCount = 8;
+    static constexpr int channelDisplayCount = processing::maximumSupportedChannelCount;
 
     void timerCallback() override;
     void mouseUp(const juce::MouseEvent&) override;

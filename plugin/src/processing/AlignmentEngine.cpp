@@ -4,17 +4,7 @@
 #include "DidiCompensator/processing/DelayPlanner.h"
 namespace didi_compensator::processing {
 namespace {
-    constexpr std::array<int, 4> analysisWindowOptions {512, 1024, 2048, 4096};
-    constexpr std::array<int, 4> adaptiveFirTapOptions {24, 48, 96, 192};
     constexpr float maximumDelayStepPerBlockFactor = 0.33f;
-    auto getAnalysisWindowFromIndex(int i) -> int
-    {
-        return analysisWindowOptions[static_cast<size_t>(juce::jlimit(0, 3, i))];
-    }
-    auto getAdaptiveFirTapCountFromIndex(int i) -> int
-    {
-        return adaptiveFirTapOptions[static_cast<size_t>(juce::jlimit(0, 3, i))];
-    }
     auto analysisThresholdDbToGain(float value) -> float
     {
         return juce::Decibels::decibelsToGain(juce::jlimit(-96.0f, 0.0f, value));
@@ -49,7 +39,7 @@ void AlignmentEngine::prepare(double sampleRate, int samplesPerBlock, int channe
                                            static_cast<double>(channel) / maximumSupportedChannelCount
                                                * (512.0 / 48000.0));
     }
-    const auto taps = getAdaptiveFirTapCountFromIndex(blockSettings.adaptiveFirTapIndex);
+    const auto taps = adaptiveFirTapsForIndex(blockSettings.adaptiveFirTapIndex);
     if(taps != adaptiveFirFilter.getTapCount())
         retainedCalibration = {};
     adaptiveFirFilter.setTapCount(taps);
@@ -162,7 +152,7 @@ void AlignmentEngine::processAudioBlock(juce::AudioBuffer<float>& buffer)
     const auto compensationEnabled = blockSettings.compensationEnabled;
     const auto phaseAssistMode = static_cast<dsp::PhaseAssist::Mode>(blockSettings.phaseAssistMode);
     const auto adaptiveFirMode = static_cast<dsp::AdaptiveFirFilter::Mode>(blockSettings.adaptiveFirMode);
-    const auto adaptiveFirTapCount = getAdaptiveFirTapCountFromIndex(blockSettings.adaptiveFirTapIndex);
+    const auto adaptiveFirTapCount = adaptiveFirTapsForIndex(blockSettings.adaptiveFirTapIndex);
     if(adaptiveFirTapCount != adaptiveFirFilter.getTapCount())
         retainedCalibration = {};
     adaptiveFirFilter.setTapCount(adaptiveFirTapCount);
@@ -302,7 +292,7 @@ void AlignmentEngine::configureAnalysisPipeline(double sampleRate,
 auto AlignmentEngine::getSelectedAnalysisWindowSamples() const noexcept -> int
 {
     const auto optionIndex = blockSettings.analysisWindowIndex;
-    return getAnalysisWindowFromIndex(optionIndex);
+    return analysisWindowSamplesForIndex(optionIndex);
 }
 auto AlignmentEngine::getSelectedReferenceChannel() const noexcept -> int
 {

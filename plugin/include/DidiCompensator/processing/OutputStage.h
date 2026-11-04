@@ -65,7 +65,7 @@ public:
 
 private:
     juce::AudioBuffer<float> dry;
-    std::array<juce::SmoothedValue<float>, 8> gains, wet;
+    std::array<juce::SmoothedValue<float>, maximumSupportedChannelCount> gains, wet;
     bool initialised {false};
 };
 } // namespace didi_compensator::processing

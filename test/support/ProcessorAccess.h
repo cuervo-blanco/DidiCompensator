@@ -7,6 +7,10 @@ struct EngineAccess {
     {
         return e.delayHistory;
     }
+    static auto adaptiveFirFilter(processing::AlignmentEngine& e) -> auto&
+    {
+        return e.adaptiveFirFilter;
+    }
     static auto delayLine(processing::AlignmentEngine& e) -> auto&
     {
         return e.delayLine;
@@ -52,10 +56,17 @@ struct ProcessorAccess : AudioPluginAudioProcessor {
     using AudioPluginAudioProcessor::compensationEnabledParameter;
     using AudioPluginAudioProcessor::framesPerSecondParameter;
     using AudioPluginAudioProcessor::invertChannelPolarityParameters;
+    using AudioPluginAudioProcessor::lookaheadParameter;
     using AudioPluginAudioProcessor::minimumConfidenceParameter;
     using AudioPluginAudioProcessor::phaseAssistModeParameter;
     using AudioPluginAudioProcessor::referenceChannelParameter;
     using AudioPluginAudioProcessor::timerCallback;
+    using AudioPluginAudioProcessor::trackingResponseParameter;
+
+    auto firTapCount() -> int
+    {
+        return EngineAccess::adaptiveFirFilter(engine).getTapCount();
+    }
 
     decltype(EngineAccess::delayHistory(engine)) delayHistory = EngineAccess::delayHistory(engine);
     decltype(EngineAccess::delayLine(engine)) delayLine = EngineAccess::delayLine(engine);

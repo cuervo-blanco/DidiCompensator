@@ -9,7 +9,9 @@ add_executable(${PROJECT_NAME}
     src/PluginProcessorTest.cpp
     src/RecordedAudioHostTest.cpp
     src/TrackingResponseHostTest.cpp
-    src/LookaheadHostTest.cpp)
+    src/LookaheadHostTest.cpp
+    src/OptionSessionTest.cpp
+    src/ParameterIdTest.cpp)
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     RECORDED_AUDIO_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../TestFiles/voice-for-audio-recording-test-comparison.wav")

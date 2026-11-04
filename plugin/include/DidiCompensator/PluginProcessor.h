@@ -4,6 +4,7 @@
 #include "processing/AlignmentEngine.h"
 #include "core/AtomicSnapshot.h"
 #include "processing/Telemetry.h"
+#include "processing/Options.h"
 #include "processing/Settings.h"
 #include "dsp/AdaptiveFirFilter.h"
 
@@ -29,7 +30,7 @@ namespace didi_compensator {
 class AudioPluginAudioProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
-    static constexpr int maximumSupportedChannelCount = 8;
+    static constexpr int maximumSupportedChannelCount = processing::maximumSupportedChannelCount;
 
     /**
      * Per-channel values published to the editor.

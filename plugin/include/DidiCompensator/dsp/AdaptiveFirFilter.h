@@ -1,5 +1,7 @@
 #pragma once
 
+#include "DidiCompensator/processing/Options.h"
+
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <vector>
@@ -28,8 +30,8 @@ public:
         hold = 2,
     };
 
-    static constexpr int defaultTapCount = 24;
-    static constexpr int maximumTapCount = 192;
+    static constexpr int defaultTapCount = processing::adaptiveFirTapOptions.front();
+    static constexpr int maximumTapCount = processing::adaptiveFirTapOptions.back();
 
     struct Calibration {
         std::array<float, maximumTapCount> learned {};

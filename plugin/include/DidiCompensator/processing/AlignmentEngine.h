@@ -55,8 +55,8 @@ private:
     dsp::AdaptiveFirFilter::Calibration retainedCalibration;
     uint64_t processedSamples {0};
     double runtimeSampleRate {44100};
-    int expectedBlockSize {512}, analysisWindowSize {4096}, maxDelaySamples {2048}, interpolationSamples {96},
-        inputChannelCount {0};
+    int expectedBlockSize {512}, analysisWindowSize {analysisWindowOptions.back()},
+        maxDelaySamples {analysisWindowOptions.back() / 2}, interpolationSamples {96}, inputChannelCount {0};
     bool prepared {false}, analysisPipelineDirty {true}, trackingRefreshRequested {false}, resetRequested {false};
 };
 } // namespace didi_compensator::processing

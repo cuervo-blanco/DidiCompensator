@@ -77,7 +77,8 @@ auto AdaptiveFirFilter::calibration() const noexcept -> Calibration
 
 auto AdaptiveFirFilter::isValidCalibration(const Calibration& state) noexcept -> bool
 {
-    if(! state.valid || state.reference < 0 || state.reference >= 8 || state.target < 0 || state.target >= 8
+    if(! state.valid || state.reference < 0 || state.reference >= processing::maximumSupportedChannelCount
+       || state.target < 0 || state.target >= processing::maximumSupportedChannelCount
        || state.reference == state.target || state.taps < defaultTapCount || state.taps > maximumTapCount
        || ! std::isfinite(state.sampleRate) || state.sampleRate < 8000.0 || state.sampleRate > 768000.0)
         return false;

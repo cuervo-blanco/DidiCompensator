@@ -6,16 +6,6 @@
 #include <cmath>
 
 namespace didi_compensator::plugin_editor {
-auto getInvertChannelPolarityParameterId(int channel) -> juce::String
-{
-    return "invertChannel" + juce::String(channel + 1) + "Polarity";
-}
-
-auto getChannelPostGainParameterId(int channel) -> juce::String
-{
-    return "channel" + juce::String(channel + 1) + "PostGainDb";
-}
-
 auto getDefaultHelpText() -> juce::String
 {
     return juce::translate(

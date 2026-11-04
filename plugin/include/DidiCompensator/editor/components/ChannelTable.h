@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DidiCompensator/editor/components/ChannelRow.h"
+#include "DidiCompensator/processing/Options.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -11,7 +12,7 @@ namespace didi_compensator::editor::components {
 class ChannelTable final : public juce::Component
 {
 public:
-    static constexpr int channelDisplayCount = 8;
+    static constexpr int channelDisplayCount = processing::maximumSupportedChannelCount;
 
     ChannelTable();
 

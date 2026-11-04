@@ -1,11 +1,11 @@
 #pragma once
 
+#include "Options.h"
+
 #include <array>
 #include <cstdint>
 
 namespace didi_compensator::processing {
-inline constexpr int maximumChannelCount = 8;
-inline constexpr int maximumSupportedChannelCount = maximumChannelCount;
 struct ChannelUiState {
     float trackedLagSamples {0.0f};
     float confidence {0.0f};
