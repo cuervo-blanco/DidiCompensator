@@ -1,9 +1,11 @@
+#include "DidiCompensator/ParameterIds.h"
 #include "DidiCompensator/PluginProcessor.h"
 
 #include <doctest/doctest.h>
 
 using Processor = didi_compensator::AudioPluginAudioProcessor;
 using didi_compensator::AppearanceMode;
+namespace ids = didi_compensator::parameter_ids;
 
 namespace {
 constexpr int channelCount = Processor::maximumSupportedChannelCount;
@@ -136,6 +138,26 @@ TEST_CASE("session fixture: v3 gain threshold, per-channel polarity, adaptive FI
     CHECK(parameterValue(processor, "trackingResponse") == doctest::Approx(1.0f)); // key missing: default
 }
 
+TEST_CASE("session fixture: v4 reads the threshold as dBFS and the adaptive FIR mode as Off/Auto/Hold")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    Processor processor;
+    presetSession(processor);
+    setParameter(processor, ids::analysisThreshold, -10.0f);
+    setParameter(processor, ids::adaptiveFirMode, 2.0f);
+    loadJson(processor, fixtureText("didicompensate-v4.json"));
+
+    CHECK(parameterValue(processor, ids::analysisThreshold)
+          == doctest::Approx(-40.0f)); // stored in dBFS, not as linear gain (would clamp to -96 dB)
+    CHECK(parameterValue(processor, ids::adaptiveFirMode)
+          == doctest::Approx(1.0f)); // Auto as written, not remapped by the legacy enable flag (would be Off)
+    CHECK(parameterValue(processor, ids::adaptiveFirEnabled)
+          == doctest::Approx(1.0f)); // derived from the mode, not from the fixture's synthetic false key
+    CHECK(parameterValue(processor, ids::minimumConfidence) == doctest::Approx(0.3f)); // stored as written
+    CHECK(parameterValue(processor, ids::adaptiveFirTapCount) == doctest::Approx(1.0f)); // stored as written
+    CHECK(parameterValue(processor, ids::lookahead) == doctest::Approx(0.0f)); // key missing: default, not kept 2
+}
+
 TEST_CASE("session fixture: v9 calibration restores and resets lookahead and tracking response")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
@@ -200,6 +222,7 @@ TEST_CASE("session fixture: legacy parameters XML restores through the legacy pa
     setParameter(processor, "lookahead", 2.0f);
     setParameter(processor, "trackingResponse", 3.0f);
     setParameter(processor, "channel8PostGainDb", 5.0f);
+    setParameter(processor, ids::adaptiveFirTapCount, 2.0f);
     processor.setChannelDisplayName(0, "Keep");
     processor.setChannelAlignmentEnabled(2, false);
     processor.setAppearanceMode(AppearanceMode::light);
@@ -225,8 +248,8 @@ TEST_CASE("session fixture: legacy parameters XML restores through the legacy pa
     CHECK(parameterValue(processor, "trackingResponse")
           == doctest::Approx(1.0f)); // legacy restore: default, not kept 3
     CHECK(parameterValue(processor, "channel8PostGainDb") == doctest::Approx(0.0f)); // absent from XML: default 0 dB
-    CHECK(parameterValue(processor, "adaptiveFirTapCount")
-          == doctest::Approx(0.0f)); // absent from XML: default index 0, equals v9's
+    CHECK(parameterValue(processor, ids::adaptiveFirTapCount)
+          == doctest::Approx(0.0f)); // absent from XML: default index 0, not kept 2
     CHECK(processor.getChannelDisplayName(0) == "Keep"); // names are untouched
     CHECK_FALSE(processor.isChannelAlignmentEnabled(2)); // enables are untouched
     CHECK(processor.getAppearanceMode() == AppearanceMode::light); // appearance is untouched

@@ -25,18 +25,30 @@ add_compile_options(
 
 include(cmake/cpm.cmake)
 
+# Each pin feeds both the fetch and the version check of an existing libs/ checkout.
+set(DIDICOMPENSATOR_JUCE_VERSION 8.0.13)
+set(DIDICOMPENSATOR_DOCTEST_VERSION 2.4.11)
+
+didicompensator_guard_dependency_dir(
+  JUCE ${LIB_DIR}/juce ${DIDICOMPENSATOR_JUCE_VERSION} CMakeLists.txt
+  "project\\(JUCE VERSION ([0-9]+\\.[0-9]+\\.[0-9]+)"
+)
 cpmaddpackage(
   NAME JUCE
-  GIT_TAG 8.0.13
-  VERSION 8.0.13
+  GIT_TAG ${DIDICOMPENSATOR_JUCE_VERSION}
+  VERSION ${DIDICOMPENSATOR_JUCE_VERSION}
   GITHUB_REPOSITORY juce-framework/JUCE
   SOURCE_DIR ${LIB_DIR}/juce
 )
 
+didicompensator_guard_dependency_dir(
+  DOCTEST ${LIB_DIR}/doctest ${DIDICOMPENSATOR_DOCTEST_VERSION} scripts/version.txt
+  "^([0-9]+\\.[0-9]+\\.[0-9]+)"
+)
 cpmaddpackage(
   NAME DOCTEST
-  GIT_TAG v2.4.11
-  VERSION 2.4.11
+  GIT_TAG v${DIDICOMPENSATOR_DOCTEST_VERSION}
+  VERSION ${DIDICOMPENSATOR_DOCTEST_VERSION}
   GITHUB_REPOSITORY doctest/doctest
   SOURCE_DIR ${LIB_DIR}/doctest
 )

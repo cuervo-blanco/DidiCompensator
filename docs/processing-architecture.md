@@ -127,9 +127,9 @@ The standalone shell has separate menu, preferences, and component-lifetime
 tests. See [Standalone Shell](standalone-architecture.md) for its ownership rules.
 
 Development builds support `-DDIDICOMPENSATOR_SANITIZER=thread`, `address`, or `undefined` in a
-separate build directory. When reusing downloaded dependencies, pass
-`-DCPM_JUCE_SOURCE="$PWD/libs/juce"` and
-`-DCPM_DOCTEST_SOURCE="$PWD/libs/doctest"` to avoid another fetch.
+separate build directory. That configure uses the existing `libs/juce` and
+`libs/doctest` without another fetch; `-DCPM_JUCE_SOURCE` and
+`-DCPM_DOCTEST_SOURCE` select other copies.
 
 Configuration runs a small threaded executable with a 15-second timeout, then
 checks that a known faulty program produces the expected sanitizer diagnostic.

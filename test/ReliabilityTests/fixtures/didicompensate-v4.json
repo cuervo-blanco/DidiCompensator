@@ -1,0 +1,9 @@
+{
+  "stateVersion": 4,
+  "pluginName": "DidiCompensate",
+  "analysisThreshold": -40,
+  "minimumConfidence": 0.3,
+  "adaptiveFirEnabled": false,
+  "adaptiveFirModeIndex": 1,
+  "adaptiveFirTapCountIndex": 1
+}

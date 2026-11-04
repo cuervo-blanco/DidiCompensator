@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 #include <DidiCompensator/PluginEditor.h>
 #include <DidiCompensator/PluginProcessor.h>
+#include <DidiCompensator/ParameterIds.h>
 
 #include <algorithm>
 #include <cmath>
@@ -1249,6 +1250,66 @@ TEST_CASE("plugin state still restores from legacy XML")
           == doctest::Approx(0.57f).epsilon(EPS));
     CHECK(restoredPlugin.adaptiveFirIntensityParameter->load(std::memory_order_relaxed)
           == doctest::Approx(0.73f).epsilon(EPS));
+}
+
+TEST_CASE("legacy XML restore keeps the pre-JSON host parameter values")
+{
+    namespace ids = didi_compensator::parameter_ids;
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    didi_compensator::testing::ProcessorAccess plugin;
+    const auto restore = [&plugin](std::initializer_list<std::pair<const char*, const char*>> children) {
+        juce::XmlElement root {"Parameters"};
+        for(const auto& [id, value] : children) {
+            auto* child = root.createNewChildElement("PARAM");
+            child->setAttribute("id", id);
+            if(value != nullptr)
+                child->setAttribute("value", value);
+        }
+        juce::MemoryBlock data;
+        juce::AudioProcessor::copyXmlToBinary(root, data);
+        plugin.setStateInformation(data.getData(), static_cast<int>(data.getSize()));
+    };
+    const auto raw = [&plugin](const char* id) {
+        return plugin.getValueTreeState().getRawParameterValue(id)->load(std::memory_order_relaxed);
+    };
+    const auto rangeEnd = [&plugin](const char* id, float normalised) {
+        const auto* parameter = plugin.getValueTreeState().getParameter(id);
+        REQUIRE(parameter != nullptr);
+        return parameter->convertFrom0to1(normalised);
+    };
+
+    SUBCASE("adaptiveFirEnabled without a mode child")
+    {
+        restore({{ids::adaptiveFirEnabled, "1"}});
+        CHECK(raw(ids::adaptiveFirEnabled) == doctest::Approx(1.0f));
+        CHECK(raw(ids::adaptiveFirMode) == doctest::Approx(0.0f));
+    }
+    SUBCASE("a value-less child repeating an earlier ID")
+    {
+        restore({{ids::minimumConfidence, "0.42"}, {ids::minimumConfidence, nullptr}});
+        CHECK(raw(ids::minimumConfidence) == doctest::Approx(0.10f));
+    }
+    SUBCASE("huge choice values clamp to the choice range")
+    {
+        restore({{ids::referenceChannel, "4294967297"},
+                 {ids::analysisWindowSize, "3000000000"},
+                 {ids::framesPerSecond, "1e300"},
+                 {ids::phaseAssistMode, "2147483648"},
+                 {ids::lookahead, "1e12"},
+                 {ids::trackingResponse, "-4294967297"},
+                 {ids::adaptiveFirTapCount, "-1e300"}});
+        for(const auto* id : {ids::referenceChannel,
+                              ids::analysisWindowSize,
+                              ids::framesPerSecond,
+                              ids::phaseAssistMode,
+                              ids::lookahead}) {
+            CAPTURE(id);
+            CHECK(raw(id) == doctest::Approx(rangeEnd(id, 1.0f)));
+        }
+        CHECK(raw(ids::trackingResponse) == doctest::Approx(rangeEnd(ids::trackingResponse, 0.0f)));
+        CHECK(raw(ids::adaptiveFirTapCount) == doctest::Approx(rangeEnd(ids::adaptiveFirTapCount, 0.0f)));
+        CHECK(raw(ids::referenceChannel) == doctest::Approx(7.0f));
+    }
 }
 
 TEST_CASE("processBlock preserves the dry input when compensation is disabled")

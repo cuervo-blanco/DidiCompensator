@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <array>
+#include <initializer_list>
+#include <limits>
 #include <map>
 #include <set>
 #include <utility>
@@ -51,6 +53,7 @@ auto nonDefaultState() -> State
         state.channelAlignmentEnabled[i] = false;
     }
     p.phaseAssistModeIndex = 2;
+    p.adaptiveFirEnabled = true;
     p.adaptiveFirModeIndex = 1;
     p.adaptiveFirTapCountIndex = 1;
     p.adaptiveFirMix = 0.6f;
@@ -71,6 +74,7 @@ void expectSameParameters(const State::Parameters& a, const State::Parameters& b
     CHECK(a.trackingResponseIndex == b.trackingResponseIndex);
     CHECK(a.framesPerSecondIndex == b.framesPerSecondIndex);
     CHECK(a.phaseAssistModeIndex == b.phaseAssistModeIndex);
+    CHECK(a.adaptiveFirEnabled == b.adaptiveFirEnabled);
     CHECK(a.adaptiveFirModeIndex == b.adaptiveFirModeIndex);
     CHECK(a.adaptiveFirTapCountIndex == b.adaptiveFirTapCountIndex);
     CHECK(a.adaptiveFirMix == doctest::Approx(b.adaptiveFirMix));
@@ -147,6 +151,39 @@ auto visitAll(const State::Parameters& parameters) -> std::vector<std::pair<juce
     JsonSerializer::visitParameters(
         parameters, [&visited](const juce::String& id, float value) { visited.emplace_back(id, value); });
     return visited;
+}
+
+auto visitedValue(const State::Parameters& parameters, const char* parameterId) -> float
+{
+    for(const auto& [id, value] : visitAll(parameters)) {
+        if(id == parameterId)
+            return value;
+    }
+    FAIL("parameter not visited: " << parameterId);
+    return 0.0f;
+}
+
+// Builds legacy APVTS XML; a null value leaves out the value attribute.
+auto legacyXml(std::initializer_list<std::pair<const char*, const char*>> children) -> juce::MemoryBlock
+{
+    juce::XmlElement root {"Parameters"};
+    for(const auto& [id, value] : children) {
+        auto* child = root.createNewChildElement("PARAM");
+        child->setAttribute("id", id);
+        if(value != nullptr)
+            child->setAttribute("value", value);
+    }
+    juce::MemoryBlock bytes;
+    juce::AudioProcessor::copyXmlToBinary(root, bytes);
+    return bytes;
+}
+
+auto restoreLegacyXml(std::initializer_list<std::pair<const char*, const char*>> children) -> State
+{
+    const auto bytes = legacyXml(children);
+    auto session = nonDefaultState();
+    REQUIRE(JsonSerializer::deserialize(bytes.getData(), bytes.getSize(), session).wasOk());
+    return session;
 }
 } // namespace
 
@@ -265,6 +302,77 @@ TEST_CASE("session serializer: legacy XML child without a value attribute restor
     CHECK(session.parameters.adaptiveFirModeIndex == 1);
 }
 
+TEST_CASE("session serializer: legacy XML adaptiveFirEnabled without a mode child keeps the host flag")
+{
+    const auto session = restoreLegacyXml({{ids::adaptiveFirEnabled, "1"}});
+    CHECK(visitedValue(session.parameters, ids::adaptiveFirEnabled) == doctest::Approx(1.0f)); // as written
+    CHECK(session.parameters.adaptiveFirModeIndex == 0); // no mode child: default Off, nothing to migrate
+
+    const auto savedText = serializeToString(session);
+    CHECK_FALSE(static_cast<bool>(juce::JSON::parse(savedText)[ids::adaptiveFirEnabled])); // saved from the mode
+    State reloaded;
+    REQUIRE(parse(savedText, reloaded).wasOk());
+    CHECK_FALSE(reloaded.parameters.adaptiveFirEnabled); // JSON derives the flag from the mode, as before
+}
+
+TEST_CASE("session serializer: legacy XML children apply in document order")
+{
+    const State::Parameters defaults;
+    SUBCASE("a value-less child resets a parameter set by an earlier child")
+    {
+        const auto session = restoreLegacyXml({{ids::minimumConfidence, "0.42"},
+                                               {ids::minimumConfidence, nullptr},
+                                               {ids::referenceChannel, "3"},
+                                               {ids::referenceChannel, nullptr},
+                                               {ids::adaptiveFirTapCount, "2"},
+                                               {ids::adaptiveFirTapCount, nullptr}});
+        CHECK(session.parameters.minimumConfidence == doctest::Approx(defaults.minimumConfidence));
+        CHECK(session.parameters.referenceChannel == defaults.referenceChannel);
+        CHECK(session.parameters.adaptiveFirTapCountIndex == defaults.adaptiveFirTapCountIndex);
+    }
+    SUBCASE("a later child with a value overrides an earlier value-less one")
+    {
+        const auto session = restoreLegacyXml({{ids::adaptiveFirMix, nullptr}, {ids::adaptiveFirMix, "0.6"}});
+        CHECK(session.parameters.adaptiveFirMix == doctest::Approx(0.6f));
+    }
+    SUBCASE("only the first threshold child holds a legacy gain")
+    {
+        const auto valueless = restoreLegacyXml({{ids::analysisThreshold, "0.1"}, {ids::analysisThreshold, nullptr}});
+        CHECK(valueless.parameters.analysisThreshold == doctest::Approx(defaults.analysisThreshold));
+        const auto repeated = restoreLegacyXml({{ids::analysisThreshold, "0.1"}, {ids::analysisThreshold, "-50"}});
+        CHECK(repeated.parameters.analysisThreshold == doctest::Approx(-50.0f));
+    }
+    SUBCASE("only the last mode child is migrated, with the last enable flag")
+    {
+        const auto session = restoreLegacyXml({{ids::adaptiveFirMode, "0"},
+                                               {ids::adaptiveFirEnabled, "0"},
+                                               {ids::adaptiveFirMode, "1"},
+                                               {ids::adaptiveFirEnabled, "1"}});
+        CHECK(session.parameters.adaptiveFirModeIndex == 2); // enabled + legacy index 1 = Hold
+        CHECK(visitedValue(session.parameters, ids::adaptiveFirEnabled) == doctest::Approx(1.0f));
+    }
+}
+
+TEST_CASE("session serializer: huge legacy XML choice values convert as the pre-JSON restore did")
+{
+    const auto session = restoreLegacyXml({{ids::referenceChannel, "4294967297"},
+                                           {ids::lookahead, "1e12"},
+                                           {ids::framesPerSecond, "1e300"},
+                                           {ids::trackingResponse, "-4294967297"},
+                                           {ids::adaptiveFirTapCount, "-1e300"},
+                                           {ids::adaptiveFirEnabled, "1"},
+                                           {ids::adaptiveFirMode, "4294967296"}});
+    // The host parameters clamp to their ranges; the serializer must keep the sign so they reach the right end.
+    CHECK(session.parameters.referenceChannel == std::numeric_limits<int>::max());
+    CHECK(session.parameters.lookaheadIndex == std::numeric_limits<int>::max());
+    CHECK(session.parameters.framesPerSecondIndex == std::numeric_limits<int>::max());
+    CHECK(session.parameters.trackingResponseIndex == std::numeric_limits<int>::min());
+    CHECK(session.parameters.adaptiveFirTapCountIndex == std::numeric_limits<int>::min());
+    // The legacy FIR mode migration keeps the base's juce::roundToInt: 4294967296 wraps to index 0, and an enabled
+    // legacy index 0 migrates to Auto.
+    CHECK(session.parameters.adaptiveFirModeIndex == 1);
+}
+
 TEST_CASE("session serializer: rejected input leaves the session untouched")
 {
     const auto original = nonDefaultState();
@@ -370,15 +478,9 @@ TEST_CASE("session serializer: the parameter visitor and setter are inverses")
 {
     const auto source = nonDefaultState().parameters;
     State::Parameters rebuilt;
-    bool sawAdaptiveFirEnabled = false;
     for(const auto& [id, value] : visitAll(source)) {
         CAPTURE(id);
-        if(id == ids::adaptiveFirEnabled) {
-            sawAdaptiveFirEnabled = true;
-            CHECK((value != 0.0f) == (source.adaptiveFirModeIndex != 0));
-        }
         CHECK(JsonSerializer::setParameter(rebuilt, id, value));
     }
-    CHECK(sawAdaptiveFirEnabled);
     expectSameParameters(rebuilt, source);
 }

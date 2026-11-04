@@ -37,6 +37,9 @@ public:
             std::array<bool, maximumSerializedChannels> invertPolarityByChannel {};
             std::array<float, maximumSerializedChannels> postGainDbByChannel {};
             int phaseAssistModeIndex {0};
+            /** Host value of the legacy adaptiveFirEnabled parameter. JSON derives it from adaptiveFirModeIndex
+                (and saves it that way); only legacy XML can set it on its own. */
+            bool adaptiveFirEnabled {false};
             int adaptiveFirModeIndex {0};
             int adaptiveFirTapCountIndex {processing::defaultAdaptiveFirTapIndex};
             float adaptiveFirMix {0.35f};
@@ -57,7 +60,11 @@ public:
 
     static void serialize(const SessionState& session, juce::OutputStream& output);
 
-    /** On success `session` is replaced by the parsed state; on failure it is untouched. */
+    /**
+     * On success `session` holds the restored state; on failure it is untouched.
+     * JSON replaces the whole session. Legacy APVTS XML replaces the parameters,
+     * clears the calibration and keeps the channel names, enables and appearance.
+     */
     static auto deserialize(const void* data, size_t sizeInBytes, SessionState& session) -> juce::Result;
 
     /** Calls `visitor` once per plugin parameter ID with its plain (denormalised) value. */

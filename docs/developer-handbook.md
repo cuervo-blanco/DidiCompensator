@@ -172,6 +172,23 @@ network access. JUCE configures and builds `juceaide`, a helper used to generate
 resources and other build artifacts. Seeing a small build during configuration
 is therefore expected.
 
+A configure never deletes or overwrites a dependency directory. From a fresh
+build directory, CPM's fetch first clears `libs/<package>` and then clones into it,
+so `didicompensator_guard_dependency_dir` in `cmake/cpm.cmake` decides first:
+
+- `-DCPM_JUCE_SOURCE` / `-DCPM_DOCTEST_SOURCE` set: that directory is used as is.
+- `libs/juce` or `libs/doctest` already has a `CMakeLists.txt`: its version (JUCE's
+  `project(JUCE VERSION …)`, doctest's `scripts/version.txt`) must match the pin in
+  the root `CMakeLists.txt`. It is then used as is and nothing is fetched. On a
+  mismatch or an unreadable version the configure stops; CMake never deletes or
+  fetches over it. Update or replace that directory yourself, or pass
+  `CPM_<PACKAGE>_SOURCE`, which is used without a version check.
+- The directory is missing or empty: it is fetched, but only when its real path
+  is inside this checkout. A `libs/` symlink to another checkout stops the
+  configure with an error instead of clearing that checkout's dependencies.
+- Any other content (a non-empty directory without `CMakeLists.txt`) stops the
+  configure; repair or remove it yourself.
+
 ### Target Graph
 
 An arrow means **depends on**, not “runs next.” A build target is a recipe;
@@ -239,18 +256,27 @@ Python 3.9+ is required because release-tool tests are registered during
 configuration. GUI tests on macOS need a logged-in graphical session; a sandbox
 without Window Server access is not equivalent to that environment.
 
-To reuse already fetched dependencies without requesting them again:
+To reuse already fetched dependencies without requesting them again, configure
+as usual; an existing `libs/juce` and `libs/doctest` are used without fetching.
+To use another copy, name it explicitly:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-  -DCPM_JUCE_SOURCE="$PWD/libs/juce" \
-  -DCPM_DOCTEST_SOURCE="$PWD/libs/doctest"
+  -DCPM_JUCE_SOURCE=/path/to/juce \
+  -DCPM_DOCTEST_SOURCE=/path/to/doctest
 ```
 
 Use a **new build directory** for a clean comparison or different compiler,
 architecture or sanitizer. Reusing an incompatible CMake cache can produce
 misleading results. `cmake --build` uses an existing configuration; it is not a
 replacement for choosing the correct configuration first.
+
+In a second worktree, give it its own build directory; never reuse another
+checkout's CMake cache. For its dependencies, either make `libs/` a real
+directory (on APFS, `cp -c -R <main>/libs <worktree>/libs` makes a cheap clone),
+or pass `CPM_JUCE_SOURCE` and `CPM_DOCTEST_SOURCE`. Never symlink `libs/` to
+another checkout: before the guard above, a fresh configure through such a
+symlink emptied the main checkout's `libs/juce`.
 
 ### Outputs And Platform Scope
 
@@ -981,11 +1007,17 @@ Current compatibility rules include:
 - Old measured-only polarity can map to its remembered focus channel when
   per-channel polarity fields are absent.
 - Legacy XML parameter state (the `Parameters` tree) is decoded by
-  `JsonSerializer::deserialize` itself. Only exact parameter IDs are read. The
-  threshold is converted from linear gain to dBFS and the FIR state to Off/Auto/Hold.
-  Every parameter absent from the XML, lookahead and tracking response included,
-  is reset to its default. Calibration is cleared; channel names, enables and
-  appearance are left untouched.
+  `JsonSerializer::deserialize` itself, the way the pre-JSON processor applied it.
+  Only exact parameter IDs are read. The first threshold entry is converted from
+  linear gain to dBFS, and the last FIR mode entry to Off/Auto/Hold using the last
+  enable flag. Entries then apply in document order: a `value` sets the parameter
+  and an entry without one restores its default, so with repeated IDs the last
+  entry wins. Out-of-range values clamp to the parameter range. The
+  `adaptiveFirEnabled` flag keeps its XML value even without a mode entry; JSON
+  derives it from the mode. Every parameter absent from the XML, lookahead and
+  tracking response included, is reset to its default. Calibration is cleared;
+  channel names, enables and appearance are left untouched. Unknown entries and
+  attributes are ignored.
 - Version 9 adds FIR calibration. An older Hold preset cannot recover coefficients
   that it never stored.
 - Version 10 adds lookahead; earlier states default to Off.
@@ -1191,8 +1223,13 @@ host-like sequences through the processor, not proof that every DAW obeys the
 same sequences or supports every bus arrangement.
 
 The fixtures in `test/ReliabilityTests/fixtures/` are `didicompensate-v1-unversioned.json`,
-`didicompensate-v3.json`, `didicompensate-v7.json`, `didicompensate-v9.json` and
-`didicompensate-v10.json` (the v1, v3, v7, v9 and v10 schemas), `didicompensate-v11.json`
+`didicompensate-v3.json`, `didicompensate-v4.json`, `didicompensate-v7.json`,
+`didicompensate-v9.json` and `didicompensate-v10.json` (the v1, v3, v4, v7, v9 and v10
+schemas; v4 pins the first version that stores the threshold in dBFS and the FIR mode as
+Off/Auto/Hold). The v4 file pairs `"adaptiveFirEnabled": false` with Auto on purpose:
+a real v4 save wrote the flag from the mode, so this pairing is synthetic. It catches a
+restore that takes the flag from the JSON key instead of the mode, or that runs the
+pre-v4 enable+mode migration on v4. Then come `didicompensate-v11.json`
 (the golden file of the current schema) and `didicompensate-legacy-parameters.xml`
 (legacy parameter state). They represent the old schemas, not captured commercial DAW
 projects. Keep that distinction when describing compatibility coverage. Real sessions

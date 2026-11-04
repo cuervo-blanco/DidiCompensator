@@ -79,6 +79,15 @@ namespace {
         return legacyModeIndex <= 0 ? 1 : 2;
     }
 
+    // Rounds like juce::roundToInt but saturates instead of wrapping, so an out-of-range legacy value still lands
+    // on the matching end of the host parameter's range.
+    auto saturatingRoundToInt(float value) noexcept -> int
+    {
+        return juce::roundToInt(juce::jlimit(static_cast<double>(std::numeric_limits<int>::min()),
+                                             static_cast<double>(std::numeric_limits<int>::max()),
+                                             static_cast<double>(value)));
+    }
+
     auto readPropertyOrDefault(const juce::DynamicObject* object,
                                const juce::Identifier& propertyName,
                                juce::var fallbackValue) -> juce::var
@@ -251,6 +260,7 @@ namespace {
             parameters.adaptiveFirModeIndex =
                 migrateLegacyAdaptiveFirModeIndex(legacyAdaptiveFirEnabled, parameters.adaptiveFirModeIndex);
         }
+        parameters.adaptiveFirEnabled = parameters.adaptiveFirModeIndex != 0;
         parameters.adaptiveFirTapCountIndex = static_cast<int>(
             readPropertyOrDefault(object, "adaptiveFirTapCountIndex", defaults.adaptiveFirTapCountIndex));
         parameters.adaptiveFirMix = static_cast<float>(
@@ -305,10 +315,21 @@ namespace {
         return juce::Result::ok();
     }
 
-    // Legacy APVTS XML. Starts from the current session, resets every parameter to its default (JUCE's setNewState
-    // does the same for parameters without an XML child), clears the calibration and keeps names, enables and
-    // appearance. Accepted normalisations: when an ID repeats the last entry wins after migration, and
-    // adaptiveFirEnabled stays derived from the mode.
+    auto defaultParameterValue(const juce::String& parameterId) -> float
+    {
+        auto defaultValue = 0.0f;
+        JsonSerializer::visitParameters(SessionState::Parameters {}, [&](const juce::String& id, float plainValue) {
+            if(id == parameterId)
+                defaultValue = plainValue;
+        });
+        return defaultValue;
+    }
+
+    // Legacy APVTS XML, decoded as the pre-JSON processor restored it. It migrated the first analysisThreshold
+    // child (legacy gain) and the last adaptiveFirMode child (with the last adaptiveFirEnabled flag) in place, then
+    // JUCE's setNewState applied every child in document order: a value attribute sets the parameter, a missing
+    // one sets its default, and a parameter without a child gets its default. Starts from the current session,
+    // clears the calibration and keeps names, enables and appearance.
     auto restoreLegacyXml(const juce::XmlElement& xml, const SessionState& current) -> SessionState
     {
         auto restored = current;
@@ -316,27 +337,39 @@ namespace {
         restored.calibration = {};
         restored.hasAppearanceMode = false;
 
+        const auto storedValue = [](const juce::XmlElement& child) {
+            return static_cast<float>(child.getDoubleAttribute("value"));
+        };
+        const juce::XmlElement* legacyThresholdChild = nullptr;
+        const juce::XmlElement* legacyFirModeChild = nullptr;
         auto legacyFirEnabled = false;
-        auto legacyFirMode = 0;
-        auto hasLegacyFirMode = false;
         for(const auto* child : xml.getChildIterator()) {
             const auto parameterId = child->getStringAttribute("id");
-            const auto value = static_cast<float>(child->getDoubleAttribute("value"));
-            if(parameterId == parameter_ids::adaptiveFirEnabled) {
-                legacyFirEnabled = value >= 0.5f;
+            if(parameterId == parameter_ids::analysisThreshold && legacyThresholdChild == nullptr) {
+                legacyThresholdChild = child;
             } else if(parameterId == parameter_ids::adaptiveFirMode) {
-                legacyFirMode = juce::roundToInt(value);
-                hasLegacyFirMode = true;
-            } else if(parameterId == parameter_ids::analysisThreshold) {
-                JsonSerializer::setParameter(restored.parameters, parameterId, legacyAnalysisThresholdGainToDb(value));
-            } else if(child->hasAttribute("value")) {
-                JsonSerializer::setParameter(restored.parameters, parameterId, value);
+                legacyFirModeChild = child;
+            } else if(parameterId == parameter_ids::adaptiveFirEnabled) {
+                legacyFirEnabled = storedValue(*child) >= 0.5f;
             }
         }
 
-        if(hasLegacyFirMode) {
-            restored.parameters.adaptiveFirModeIndex =
-                migrateLegacyAdaptiveFirModeIndex(legacyFirEnabled, legacyFirMode);
+        for(const auto* child : xml.getChildIterator()) {
+            const auto parameterId = child->getStringAttribute("id");
+            auto value = 0.0f;
+            if(child == legacyThresholdChild) {
+                value = legacyAnalysisThresholdGainToDb(storedValue(*child));
+            } else if(child == legacyFirModeChild) {
+                // juce::roundToInt, not the saturating form, as the base did: a huge legacy index then wraps
+                // and migrates exactly as it did before (4294967296 wraps to 0, so enabled means Auto).
+                value = static_cast<float>(
+                    migrateLegacyAdaptiveFirModeIndex(legacyFirEnabled, juce::roundToInt(storedValue(*child))));
+            } else if(child->hasAttribute("value")) {
+                value = storedValue(*child);
+            } else {
+                value = defaultParameterValue(parameterId);
+            }
+            JsonSerializer::setParameter(restored.parameters, parameterId, value); // ignores unknown IDs
         }
         return restored;
     }
@@ -392,7 +425,7 @@ void JsonSerializer::visitParameters(
         visitor(parameter_ids::channelPostGain(channel), parameters.postGainDbByChannel[static_cast<size_t>(channel)]);
     }
     visitor(parameter_ids::phaseAssistMode, static_cast<float>(parameters.phaseAssistModeIndex));
-    visitor(parameter_ids::adaptiveFirEnabled, parameters.adaptiveFirModeIndex != 0 ? 1.0f : 0.0f);
+    visitor(parameter_ids::adaptiveFirEnabled, parameters.adaptiveFirEnabled ? 1.0f : 0.0f);
     visitor(parameter_ids::adaptiveFirMode, static_cast<float>(parameters.adaptiveFirModeIndex));
     visitor(parameter_ids::adaptiveFirTapCount, static_cast<float>(parameters.adaptiveFirTapCountIndex));
     visitor(parameter_ids::adaptiveFirMix, parameters.adaptiveFirMix);
@@ -405,7 +438,7 @@ auto JsonSerializer::setParameter(SessionState::Parameters& parameters, juce::St
     const juce::String id {parameterId};
     const auto is = [&id](const char* expected) { return id == expected; };
     const auto asBool = plainValue >= 0.5f;
-    const auto asIndex = juce::roundToInt(plainValue);
+    const auto asIndex = saturatingRoundToInt(plainValue);
 
     if(is(parameter_ids::compensationEnabled)) {
         parameters.compensationEnabled = asBool;
@@ -426,7 +459,7 @@ auto JsonSerializer::setParameter(SessionState::Parameters& parameters, juce::St
     } else if(is(parameter_ids::phaseAssistMode)) {
         parameters.phaseAssistModeIndex = asIndex;
     } else if(is(parameter_ids::adaptiveFirEnabled)) {
-        // Derived from adaptiveFirModeIndex; accepted so legacy callers can pass it.
+        parameters.adaptiveFirEnabled = asBool;
     } else if(is(parameter_ids::adaptiveFirMode)) {
         parameters.adaptiveFirModeIndex = asIndex;
     } else if(is(parameter_ids::adaptiveFirTapCount)) {

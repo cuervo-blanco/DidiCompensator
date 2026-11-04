@@ -559,7 +559,7 @@ auto AudioPluginAudioProcessor::createParameterLayout() -> juce::AudioProcessorV
     params.push_back(
         std::make_unique<juce::AudioParameterBool>(juce::ParameterID {parameter_ids::adaptiveFirEnabled, 10},
                                                    "Adaptive FIR Enabled",
-                                                   defaults.adaptiveFirModeIndex != 0));
+                                                   defaults.adaptiveFirEnabled));
     params.push_back(
         std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {parameter_ids::adaptiveFirMode, 11},
                                                      "Adaptive FIR Mode",
