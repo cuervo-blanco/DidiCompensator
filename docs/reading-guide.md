@@ -34,8 +34,9 @@ to logical analysis reconfiguration in the engine. The supported capacity is
 prepared ahead of playback; a window change retains the applied delay while
 analysis refills.
 
-Next trace `setStateInformation()` and `getStateInformation()` through
-@ref JsonSerializer.cpp. Read `ControlTransaction` and `AtomicSnapshot` alongside
+Next trace `getStateInformation()` and `setStateInformation()` through
+`captureSession`/`applySession` in the processor and @ref JsonSerializer.cpp. Read
+`ControlTransaction` and `AtomicSnapshot` alongside
 them. A restore publishes requests; the audio owner changes live DSP. Saving
 and metadata APIs are off-audio operations, not safe callback utilities.
 

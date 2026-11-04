@@ -14,7 +14,7 @@ Make Options.h the authoritative source for analysis-window options, FIR-tap opt
 
 Move duplicated parameter ID construction and parsing into ParameterIds.h. Update all consumers without changing any externally visible IDs. Test channel boundaries, malformed IDs and compatibility with existing automation and sessions.
 
-**5. Unify persistence and migrations** — [#9](https://github.com/cuervo-blanco/DidiCompensator/issues/9)
+[DONE] **5. Unify persistence and migrations** — [#9](https://github.com/cuervo-blanco/DidiCompensator/issues/9)
 
 Give the serializer one authoritative implementation of legacy migrations and persistence transformations. Reduce the processor to capturing and applying state through that interface. Preserve existing schemas, defaults and unknown-field behavior. Test current round trips and supported legacy fixtures.
 

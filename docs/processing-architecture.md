@@ -9,15 +9,16 @@ walkthrough, see the [Developer Handbook](developer-handbook.md).
 and core facilities, but does not depend on AudioProcessor, the editor, assets,
 presets, or licensing. `EngineTests` links this target directly.
 
-| Object                           | Owns                                                                                          |
-| -------------------------------- | --------------------------------------------------------------------------------------------- |
-| `AudioPluginAudioProcessor`      | Host parameters, session transactions, metadata, persistence, cross-thread publication        |
-| `processing::AlignmentEngine`    | Analysis history, delay storage, per-channel Phase Assist, one FIR pair, processing lifecycle |
-| `processing::Settings`           | A block's parameter and channel-enable values                                                 |
-| `processing::DelayPlanner`       | Pure conversion from relative arrivals to non-negative delay targets                          |
-| `processing::OutputStage`        | Dry input scratch, gain/polarity ramps, compensation crossfades                               |
-| `processing::TelemetryCollector` | Audio-thread measurements and summary calculations                                            |
-| `core::AtomicSnapshot`           | Coherent fixed-size publication without making the audio thread wait                          |
+| Object                           | Owns                                                                                                       |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `AudioPluginAudioProcessor`      | Host parameters, session transactions, metadata, capturing and applying sessions, cross-thread publication |
+| `JsonSerializer`                 | Saved-state format, validation and all migrations                                                          |
+| `processing::AlignmentEngine`    | Analysis history, delay storage, per-channel Phase Assist, one FIR pair, processing lifecycle              |
+| `processing::Settings`           | A block's parameter and channel-enable values                                                              |
+| `processing::DelayPlanner`       | Pure conversion from relative arrivals to non-negative delay targets                                       |
+| `processing::OutputStage`        | Dry input scratch, gain/polarity ramps, compensation crossfades                                            |
+| `processing::TelemetryCollector` | Audio-thread measurements and summary calculations                                                         |
+| `core::AtomicSnapshot`           | Coherent fixed-size publication without making the audio thread wait                                       |
 
 The correlator estimates arrivals. It no longer reads parameter pointers or
 writes another object's delay history. The engine resolves the effective

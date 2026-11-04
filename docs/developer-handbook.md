@@ -92,7 +92,7 @@ plugin/CMakeLists.txt          libraries, assets, plugin formats, standalone
 plugin/include/DidiCompensator/
   PluginProcessor.h           host adapter and session boundary
   PluginEditor.h              editor composition and event coordination
-  JsonSerializer.h            saved-state boundary
+  JsonSerializer.h            pure saved-state format: SessionState to/from bytes, all migrations
   ProductIdentity.h           persistent identity, including legacy name
   ParameterIds.h              host parameter IDs, also used as session keys
   core/                       buffers and cross-thread primitives
@@ -980,7 +980,12 @@ Current compatibility rules include:
 - Old FIR enabled/mode state is migrated to Off/Auto/Hold semantics.
 - Old measured-only polarity can map to its remembered focus channel when
   per-channel polarity fields are absent.
-- Legacy XML parameter state has a separate fallback path in the processor.
+- Legacy XML parameter state (the `Parameters` tree) is decoded by
+  `JsonSerializer::deserialize` itself. Only exact parameter IDs are read. The
+  threshold is converted from linear gain to dBFS and the FIR state to Off/Auto/Hold.
+  Every parameter absent from the XML, lookahead and tracking response included,
+  is reset to its default. Calibration is cleared; channel names, enables and
+  appearance are left untouched.
 - Version 9 adds FIR calibration. An older Hold preset cannot recover coefficients
   that it never stored.
 - Version 10 adds lookahead; earlier states default to Off.
@@ -992,24 +997,31 @@ tap count, array lengths and coefficient norm. Bad calibration rejects the
 **whole preset**, rather than applying its controls and failing halfway through
 the correction. Missing supported fields use migration/default rules.
 
+Parameter defaults come from `JsonSerializer::SessionState::Parameters`, and the
+parameter layout reads them.
+
 ### Saving And Restoring A Session
 
 ```text
 SAVE (off audio)
   lock session/control boundary
-  read controls + names + appearance
-  obtain coherent live or pending calibration
-  serialize JSON into a replacement MemoryBlock
+  capture the session (controls + names + enables + appearance)
+  obtain coherent live or pending calibration and put it in the session
+  JsonSerializer::serialize into a replacement MemoryBlock
   host owns the resulting bytes, or editor writes a .json file
 
 RESTORE (off audio -> next audio callback)
   begin control transaction
-  parse and validate temporary state; reject before applying if invalid
-  apply parameter values + metadata
+  capture the current session
+  JsonSerializer::deserialize (JSON, else legacy XML) into it;
+    reject before applying if invalid
+  one applySession: parameter values + metadata
   publish reset/calibration requests with new generations
   finish transaction
   audio captures a complete new Settings value and consumes requests
 ```
+
+Default applies the default `SessionState` through the same `applySession` path.
 
 Repeated saves replace the destination; they do not append another JSON object.
 Preset file I/O and native file choosers are kept outside DSP. The processor's
@@ -1033,7 +1045,8 @@ appearance takes precedence when an existing plugin state is restored.
 Do not treat a developer's settings file as a test fixture or overwrite it to
 test a default. Use isolated property sets in tests, as `StandaloneTests` does.
 
-Source: @ref JsonSerializer.cpp, @ref PresetManager.cpp, @ref Preferences.cpp.
+Source: @ref JsonSerializer.cpp, @ref PluginProcessor.cpp, @ref PresetManager.cpp,
+@ref Preferences.cpp.
 
 ## 11. How The Editor Is Composed
 
@@ -1177,9 +1190,15 @@ session reopen, tail draining, zero-length and oversized buffers. These are
 host-like sequences through the processor, not proof that every DAW obeys the
 same sequences or supports every bus arrangement.
 
-The version-7 JSON fixture is a representation of the old schema, not a captured
-commercial DAW project. Keep that distinction when describing compatibility
-coverage. Real sessions and recordings remain useful independent fixtures.
+The fixtures in `test/ReliabilityTests/fixtures/` are `didicompensate-v1-unversioned.json`,
+`didicompensate-v3.json`, `didicompensate-v7.json`, `didicompensate-v9.json` and
+`didicompensate-v10.json` (the v1, v3, v7, v9 and v10 schemas), `didicompensate-v11.json`
+(the golden file of the current schema) and `didicompensate-legacy-parameters.xml`
+(legacy parameter state). They represent the old schemas, not captured commercial DAW
+projects. Keep that distinction when describing compatibility coverage. Real sessions
+and recordings remain useful independent fixtures. `SessionFixtureTest.cpp`
+(`ReliabilityTests`) restores them through the processor, and `SessionSerializerTest.cpp`
+(`PluginProcessorTest`) tests the serializer directly.
 
 ### Running Focused Tests
 
@@ -1403,12 +1422,15 @@ authorization/host cases are in [Release Readiness](release-readiness.md).
 
 ### Add A Parameter
 
-1. Define a stable ID, plain range, default and host-facing text in the processor.
+1. Define a stable ID, plain range and host-facing text in the processor; take the
+   default from `JsonSerializer::SessionState::Parameters`.
 2. Add the captured value to `Settings` if DSP needs it. Keep display-only data
    out of the engine.
 3. Implement its engine behavior without allocating new playback capacity.
    Decide how it changes histories, ramps, readiness and saved calibration.
-4. Add serialization/default/migration handling. Do not reorder choices silently.
+4. Add the field to the `JsonSerializer::SessionState::Parameters` struct, to
+   `visitParameters`/`setParameter`, give it its JSON key at its fixed position, and add
+   any migration there. Extend `SessionSerializerTest.cpp`. Do not reorder choices silently.
 5. Add the control to its component, bind through `ParameterBindings`, and provide
    translated labels/help and correct unit formatting.
 6. Test defaults, automation during playback, round-trip and old-state migration,
