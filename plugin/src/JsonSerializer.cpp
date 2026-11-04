@@ -305,6 +305,41 @@ namespace {
         return juce::Result::ok();
     }
 
+    // Legacy APVTS XML. Starts from the current session, resets every parameter to its default (JUCE's setNewState
+    // does the same for parameters without an XML child), clears the calibration and keeps names, enables and
+    // appearance. Accepted normalisations: when an ID repeats the last entry wins after migration, and
+    // adaptiveFirEnabled stays derived from the mode.
+    auto restoreLegacyXml(const juce::XmlElement& xml, const SessionState& current) -> SessionState
+    {
+        auto restored = current;
+        restored.parameters = SessionState::Parameters {};
+        restored.calibration = {};
+        restored.hasAppearanceMode = false;
+
+        auto legacyFirEnabled = false;
+        auto legacyFirMode = 0;
+        auto hasLegacyFirMode = false;
+        for(const auto* child : xml.getChildIterator()) {
+            const auto parameterId = child->getStringAttribute("id");
+            const auto value = static_cast<float>(child->getDoubleAttribute("value"));
+            if(parameterId == parameter_ids::adaptiveFirEnabled) {
+                legacyFirEnabled = value >= 0.5f;
+            } else if(parameterId == parameter_ids::adaptiveFirMode) {
+                legacyFirMode = juce::roundToInt(value);
+                hasLegacyFirMode = true;
+            } else if(parameterId == parameter_ids::analysisThreshold) {
+                JsonSerializer::setParameter(restored.parameters, parameterId, legacyAnalysisThresholdGainToDb(value));
+            } else {
+                JsonSerializer::setParameter(restored.parameters, parameterId, value);
+            }
+        }
+
+        if(hasLegacyFirMode) {
+            restored.parameters.adaptiveFirModeIndex =
+                migrateLegacyAdaptiveFirModeIndex(legacyFirEnabled, legacyFirMode);
+        }
+        return restored;
+    }
 } // namespace
 
 void JsonSerializer::serialize(const SessionState& session, juce::OutputStream& output)
@@ -321,6 +356,11 @@ auto JsonSerializer::deserialize(const void* data, size_t sizeInBytes, SessionSt
     juce::var parsedResult;
     const auto parseResult = juce::JSON::parse(input.readEntireStreamAsString(), parsedResult);
     if(parseResult.failed()) {
+        if(const auto xmlState = juce::AudioProcessor::getXmlFromBinary(data, static_cast<int>(sizeInBytes));
+           xmlState != nullptr && xmlState->hasTagName(parameterTreeType)) {
+            session = restoreLegacyXml(*xmlState, session);
+            return juce::Result::ok();
+        }
         return parseResult;
     }
 

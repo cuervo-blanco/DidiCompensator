@@ -28,14 +28,6 @@ namespace {
         }
     }
 
-    auto legacyAnalysisThresholdGainToDb(float legacyGain) noexcept -> float
-    {
-        const auto minimumGain = juce::Decibels::decibelsToGain(processing::minimumAnalysisThresholdDb);
-        const auto clampedGain = std::max(minimumGain, legacyGain);
-        return processing::clampAnalysisThresholdDb(
-            juce::Decibels::gainToDecibels(clampedGain, processing::minimumAnalysisThresholdDb));
-    }
-
     auto formatThresholdText(float value, int) noexcept -> juce::String
     {
         return juce::String(processing::clampAnalysisThresholdDb(value), 1) + " dBFS";
@@ -107,59 +99,13 @@ namespace {
 
         return labels;
     }
-
-    auto migrateLegacyAdaptiveFirModeIndex(bool legacyEnabled, int legacyModeIndex) noexcept -> int
-    {
-        if(! legacyEnabled) {
-            return 0;
-        }
-
-        return legacyModeIndex <= 0 ? 1 : 2;
-    }
-
-    void migrateLegacyXmlAnalysisThreshold(juce::ValueTree& state)
-    {
-        for(auto child : state) {
-            if(child["id"].toString() != parameter_ids::analysisThreshold) {
-                continue;
-            }
-
-            const auto legacyThreshold = static_cast<float>(double(child.getProperty("value")));
-            child.setProperty("value", legacyAnalysisThresholdGainToDb(legacyThreshold), nullptr);
-            break;
-        }
-    }
-
-    void migrateLegacyXmlAdaptiveFirMode(juce::ValueTree& state)
-    {
-        juce::ValueTree adaptiveFirModeState;
-        auto adaptiveFirEnabled = false;
-
-        for(auto child : state) {
-            const auto parameterId = child["id"].toString();
-            if(parameterId == parameter_ids::adaptiveFirEnabled) {
-                adaptiveFirEnabled = static_cast<float>(double(child.getProperty("value"))) >= 0.5f;
-            } else if(parameterId == parameter_ids::adaptiveFirMode) {
-                adaptiveFirModeState = child;
-            }
-        }
-
-        if(! adaptiveFirModeState.isValid()) {
-            return;
-        }
-
-        const auto legacyModeIndex =
-            juce::roundToInt(static_cast<float>(double(adaptiveFirModeState.getProperty("value"))));
-        adaptiveFirModeState.setProperty(
-            "value", migrateLegacyAdaptiveFirModeIndex(adaptiveFirEnabled, legacyModeIndex), nullptr);
-    }
 } // namespace
 
 AudioPluginAudioProcessor::AudioPluginAudioProcessor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      parameterState(*this, nullptr, "Parameters", createParameterLayout()),
+      parameterState(*this, nullptr, JsonSerializer::parameterTreeType, createParameterLayout()),
       compensationEnabledParameter(parameterState.getRawParameterValue(parameter_ids::compensationEnabled)),
       referenceChannelParameter(parameterState.getRawParameterValue(parameter_ids::referenceChannel)),
       analysisThresholdParameter(parameterState.getRawParameterValue(parameter_ids::analysisThreshold)),
@@ -409,25 +355,6 @@ void AudioPluginAudioProcessor::setStateInformation(const void* data, int sizeIn
     auto session = captureSession();
     const auto jsonResult = JsonSerializer::deserialize(data, static_cast<size_t>(sizeInBytes), session);
     if(jsonResult.failed()) {
-        if(auto xmlState = getXmlFromBinary(data, sizeInBytes)) {
-            if(xmlState->hasTagName(parameterState.state.getType())) {
-                auto restoredState = juce::ValueTree::fromXml(*xmlState);
-                migrateLegacyXmlAnalysisThreshold(restoredState);
-                migrateLegacyXmlAdaptiveFirMode(restoredState);
-                if(auto* parameter = parameterState.getParameter(parameter_ids::lookahead))
-                    parameter->setValueNotifyingHost(parameter->getDefaultValue());
-                if(auto* parameter = parameterState.getParameter(parameter_ids::trackingResponse))
-                    parameter->setValueNotifyingHost(parameter->getDefaultValue());
-                parameterState.replaceState(restoredState);
-                resetGeneration.fetch_add(1);
-                requestedCalibration.calibration = {};
-                ++requestedCalibration.generation;
-                calibrationRequests.publish(requestedCalibration);
-
-                return;
-            }
-        }
-
         DBG("State restore failed: " + jsonResult.getErrorMessage());
         return;
     }

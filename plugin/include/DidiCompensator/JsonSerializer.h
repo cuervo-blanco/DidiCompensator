@@ -22,6 +22,7 @@ class JsonSerializer
 {
 public:
     static constexpr int maximumSerializedChannels = processing::maximumSupportedChannelCount;
+    static constexpr auto parameterTreeType = "Parameters";
 
     struct SessionState {
         struct Parameters {
