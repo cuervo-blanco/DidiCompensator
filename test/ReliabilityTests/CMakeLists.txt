@@ -9,7 +9,7 @@ else()
     # Sanitizers own malloc interception; exercise our heap guard in normal builds.
     target_compile_definitions(ReliabilityHeapMonitor PUBLIC DIDI_HEAP_MONITOR_ENABLED=0)
 endif()
-add_executable(ReliabilityTests src/ReliabilityTest.cpp src/HostLifecycleTest.cpp)
+add_executable(ReliabilityTests src/ReliabilityTest.cpp src/HostLifecycleTest.cpp src/SessionFixtureTest.cpp)
 target_link_libraries(ReliabilityTests PRIVATE AudioPlugin doctest::doctest_with_main ReliabilityHeapMonitor)
 target_include_directories(ReliabilityTests PRIVATE ${JUCE_SOURCE_DIR}/modules)
 target_compile_definitions(ReliabilityTests PRIVATE

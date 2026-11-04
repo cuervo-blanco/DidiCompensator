@@ -1,0 +1,8 @@
+{
+  "stateVersion": 10,
+  "productId": "com.didisounds.didicompensate",
+  "pluginName": "DidiCompensate",
+  "adaptiveFirModeIndex": 2,
+  "adaptiveFirTapCountIndex": 0,
+  "lookaheadIndex": 2
+}

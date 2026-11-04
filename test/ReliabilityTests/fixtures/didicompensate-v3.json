@@ -1,0 +1,14 @@
+{
+  "stateVersion": 3,
+  "pluginName": "DidiCompensator",
+  "analysisThreshold": 0.1,
+  "invertChannel1Polarity": true,
+  "invertMeasuredPolarity": true,
+  "focusChannel": 4,
+  "adaptiveFirEnabled": false,
+  "adaptiveFirModeIndex": 2,
+  "adaptiveFirTapCountIndex": 2,
+  "channelName1": "  Lav  ",
+  "channelName2": "",
+  "appearanceMode": "system"
+}

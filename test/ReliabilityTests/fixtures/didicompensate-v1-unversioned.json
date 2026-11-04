@@ -1,0 +1,10 @@
+{
+  "pluginName": "DidiCompensate",
+  "analysisThreshold": 0.04,
+  "minimumConfidence": 0.25,
+  "focusChannel": 2,
+  "invertMeasuredPolarity": true,
+  "adaptiveFirEnabled": true,
+  "adaptiveFirModeIndex": 1,
+  "channel1PostGainDb": -2.0
+}

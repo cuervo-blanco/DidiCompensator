@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Parameters>
+  <PARAM id="compensationEnabled" value="1"/>
+  <PARAM id="referenceChannel" value="1"/>
+  <PARAM id="analysisThreshold" value="0.051"/>
+  <PARAM id="minimumConfidence" value="0.42"/>
+  <PARAM id="analysisWindowSize" value="1"/>
+  <PARAM id="framesPerSecond" value="4"/>
+  <PARAM id="invertChannel2Polarity" value="1"/>
+  <PARAM id="channel1PostGainDb" value="-3"/>
+  <PARAM id="phaseAssistMode" value="1"/>
+  <PARAM id="adaptiveFirEnabled" value="1"/>
+  <PARAM id="adaptiveFirMode" value="1"/>
+  <PARAM id="adaptiveFirMix" value="0.57"/>
+  <PARAM id="adaptiveFirIntensity" value="0.73"/>
+</Parameters>

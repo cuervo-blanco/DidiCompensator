@@ -1,0 +1,15 @@
+{
+  "stateVersion": 9,
+  "productId": "com.didisounds.didicompensate",
+  "pluginName": "DidiCompensate",
+  "adaptiveFirModeIndex": 2,
+  "adaptiveFirTapCountIndex": 0,
+  "firCalibration": {
+    "reference": 0,
+    "target": 1,
+    "sampleRate": 48000,
+    "taps": 24,
+    "learned": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    "applied": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  }
+}
