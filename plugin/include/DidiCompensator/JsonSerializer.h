@@ -4,7 +4,7 @@
 #include "DidiCompensator/dsp/AdaptiveFirFilter.h"
 #include "DidiCompensator/processing/Options.h"
 
-#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_core/juce_core.h>
 
 #include <array>
 #include <cstddef>

@@ -1,0 +1,12 @@
+add_executable(PersistenceTests src/SessionSerializerTest.cpp)
+target_compile_definitions(PersistenceTests PRIVATE
+    SESSION_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../ReliabilityTests/fixtures")
+target_link_libraries(PersistenceTests PRIVATE DidiPersistence doctest::doctest_with_main)
+if(MSVC)
+    target_compile_options(PersistenceTests PRIVATE /W4 /WX)
+else()
+    target_compile_options(PersistenceTests PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME PersistenceTests COMMAND PersistenceTests)
+didicompensator_headless_test(PersistenceTests)
+set_property(TEST PersistenceTests APPEND PROPERTY LABELS persistence)

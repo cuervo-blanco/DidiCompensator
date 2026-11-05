@@ -1,7 +1,6 @@
 // Tests the pure JsonSerializer directly on SessionState values and on the JSON fixture files.
 #include "DidiCompensator/JsonSerializer.h"
 #include "DidiCompensator/ParameterIds.h"
-#include "DidiCompensator/PluginProcessor.h"
 #include "DidiCompensator/processing/Options.h"
 #include <doctest/doctest.h>
 
@@ -9,8 +8,6 @@
 #include <array>
 #include <initializer_list>
 #include <limits>
-#include <map>
-#include <set>
 #include <utility>
 #include <vector>
 
@@ -163,6 +160,23 @@ auto visitedValue(const State::Parameters& parameters, const char* parameterId) 
     return 0.0f;
 }
 
+// Wraps XML in AudioProcessor::copyXmlToBinary's container (magic number, little-endian length, single-line UTF-8
+// XML, trailing nul), written out here so this suite needs no AudioProcessor. PluginProcessorTest checks the
+// serializer against JUCE's own encoder and decoder.
+auto legacyBinary(const juce::XmlElement& root) -> juce::MemoryBlock
+{
+    const auto xml = root.toString(juce::XmlElement::TextFormat().singleLine());
+    juce::MemoryBlock bytes;
+    {
+        juce::MemoryOutputStream out {bytes, false};
+        out.writeInt(0x21324356);
+        out.writeInt(static_cast<int>(xml.getNumBytesAsUTF8()));
+        out.write(xml.toRawUTF8(), xml.getNumBytesAsUTF8());
+        out.writeByte(0);
+    }
+    return bytes;
+}
+
 // Builds legacy APVTS XML; a null value leaves out the value attribute.
 auto legacyXml(std::initializer_list<std::pair<const char*, const char*>> children) -> juce::MemoryBlock
 {
@@ -173,9 +187,7 @@ auto legacyXml(std::initializer_list<std::pair<const char*, const char*>> childr
         if(value != nullptr)
             child->setAttribute("value", value);
     }
-    juce::MemoryBlock bytes;
-    juce::AudioProcessor::copyXmlToBinary(root, bytes);
-    return bytes;
+    return legacyBinary(root);
 }
 
 auto restoreLegacyXml(std::initializer_list<std::pair<const char*, const char*>> children) -> State
@@ -284,8 +296,7 @@ TEST_CASE("session serializer: legacy XML child without a value attribute restor
     enabled->setAttribute("id", ids::adaptiveFirEnabled);
     enabled->setAttribute("value", 1.0);
 
-    juce::MemoryBlock bytes;
-    juce::AudioProcessor::copyXmlToBinary(root, bytes);
+    const auto bytes = legacyBinary(root);
 
     auto session = nonDefaultState();
     REQUIRE(JsonSerializer::deserialize(bytes.getData(), bytes.getSize(), session).wasOk());
@@ -439,39 +450,6 @@ TEST_CASE("session serializer: a JSON restore does not inherit the incoming sess
     REQUIRE(parse(productJson, session).wasOk());
     expectSameSession(session, State {});
     CHECK_FALSE(session.hasAppearanceMode);
-}
-
-TEST_CASE("session serializer: the parameter map covers the plugin exactly")
-{
-    juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::AudioPluginAudioProcessor processor;
-
-    std::map<juce::String, const juce::RangedAudioParameter*> plugin;
-    for(auto* parameter : processor.getParameters()) {
-        const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(parameter);
-        REQUIRE(ranged != nullptr);
-        CHECK(plugin.emplace(ranged->paramID, ranged).second);
-    }
-
-    State::Parameters parameters;
-    std::set<juce::String> visitedIds;
-    for(const auto& [id, value] : visitAll(parameters)) {
-        CAPTURE(id);
-        CHECK(visitedIds.insert(id).second);
-        const auto found = plugin.find(id);
-        REQUIRE(found != plugin.end());
-        CHECK(value == doctest::Approx(found->second->convertFrom0to1(found->second->getDefaultValue())));
-        CHECK(JsonSerializer::setParameter(parameters, id, value));
-    }
-    std::set<juce::String> pluginIds;
-    for(const auto& entry : plugin)
-        pluginIds.insert(entry.first);
-    CHECK(visitedIds == pluginIds);
-
-    for(const auto* unknown : {"channel9PostGainDb", "analysisthreshold", ""}) {
-        CAPTURE(unknown);
-        CHECK_FALSE(JsonSerializer::setParameter(parameters, unknown, 0.0f));
-    }
 }
 
 TEST_CASE("session serializer: the parameter visitor and setter are inverses")

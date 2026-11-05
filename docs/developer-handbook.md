@@ -196,24 +196,35 @@ an object created at runtime is a different thing.
 
 @dotfile build-targets.dot "Build dependencies: wrappers reuse the shared processor and engine"
 
-| Target / test family               | Kind                       | Reuses                                      | Does not create                           |
-| ---------------------------------- | -------------------------- | ------------------------------------------- | ----------------------------------------- |
-| `DidiAlignment`                    | Static library             | JUCE audio/core/DSP                         | A window, host processor or audio device  |
-| `AudioPlugin`                      | Shared-code static library | Engine, editor, serializer, embedded assets | A separate DSP implementation per format  |
-| `AudioPlugin_AU`, `_VST3`, `_AAX`  | Format bundles             | Shared processor code                       | Standalone native menus                   |
-| `AudioPlugin_Standalone`           | App bundle                 | Shared processor and shell support          | A DAW track or host routing configuration |
-| `DidiStandaloneSupport`            | Object library             | Shell support implementations               | The top-level application / window itself |
-| Engine / correlator / module tests | Executables                | Headless engine library                     | A plugin editor                           |
-| Processor / reliability tests      | Executables                | Shared processor code                       | A real DAW                                |
-| Standalone tests                   | Executable                 | Shell support and processor                 | Proof of physical device compatibility    |
+| Target / test family               | Kind                       | Reuses                                   | Does not create                           |
+| ---------------------------------- | -------------------------- | ---------------------------------------- | ----------------------------------------- |
+| `DidiAlignment`                    | Static library             | JUCE audio/core/DSP                      | A window, host processor or audio device  |
+| `DidiPersistence`                  | Static library             | Engine (and its compiled JUCE core)      | An `AudioProcessor`, editor or wrapper    |
+| `AudioPlugin`                      | Shared-code static library | Engine, persistence, editor, assets      | A separate DSP implementation per format  |
+| `AudioPlugin_AU`, `_VST3`, `_AAX`  | Format bundles             | Shared processor code                    | Standalone native menus                   |
+| `AudioPlugin_Standalone`           | App bundle                 | Shared processor and shell support       | A DAW track or host routing configuration |
+| `DidiStandaloneSupport`            | Object library             | Shell support implementations            | The top-level application / window itself |
+| Engine / correlator / module tests | Executables                | Headless engine library                  | A plugin editor                           |
+| Persistence tests                  | Executable                 | Persistence library and session fixtures | A processor or plugin wrapper             |
+| Processor / reliability tests      | Executables                | Shared processor code                    | A real DAW                                |
+| Standalone tests                   | Executable                 | Shell support and processor              | Proof of physical device compatibility    |
 
 `DidiAlignment` is a static, position-independent processing library. It has no
 editor, `AudioProcessor`, presets, binary assets or licensing dependency. It
 **still uses JUCE** buffers, FFTs and core facilities. It is the reusable engine
 boundary, not yet a separately packaged, JUCE-free SDK.
 
-`AudioPlugin` is JUCE's shared-code target. It contains the host processor,
-editor and serializer, and links the engine and embedded assets. JUCE generates
+`DidiPersistence` holds `JsonSerializer`: the session JSON format, legacy XML
+decoding and every migration. It needs only `juce_core`, which it takes from
+`DidiAlignment`, so persistence builds and tests without `AudioProcessor`, the
+editor or the plugin wrapper. It decodes `AudioProcessor::copyXmlToBinary`'s
+container itself, the same way JUCE's `getXmlFromBinary` does, and
+`PluginProcessorTest` checks both against each other. The saved `"pluginName"`
+comes from `DIDICOMPENSATOR_PRODUCT_NAME` in `plugin/CMakeLists.txt`, the same
+value that sets the plugin's `PRODUCT_NAME`.
+
+`AudioPlugin` is JUCE's shared-code target. It contains the host processor and
+editor, and links the engine, persistence library and embedded assets. JUCE generates
 the format wrappers around it. For example, a VST3 entry point creates the same
 processor that the standalone uses, but the surrounding host protocol differs.
 
@@ -1235,7 +1246,9 @@ pre-v4 enable+mode migration on v4. Then come `didicompensate-v11.json`
 projects. Keep that distinction when describing compatibility coverage. Real sessions
 and recordings remain useful independent fixtures. `SessionFixtureTest.cpp`
 (`ReliabilityTests`) restores them through the processor, and `SessionSerializerTest.cpp`
-(`PluginProcessorTest`) tests the serializer directly.
+(`PersistenceTests`) tests the serializer directly, without a processor.
+`SessionIntegrationTest.cpp` (`PluginProcessorTest`) checks the serializer against
+the plugin: its parameter map, JUCE's legacy XML container and the plugin name.
 
 ### Running Focused Tests
 
@@ -1243,6 +1256,14 @@ and recordings remain useful independent fixtures. `SessionFixtureTest.cpp`
 ctest --test-dir build -C Release --output-on-failure
 ctest --test-dir build -C Release -R 'EngineTests|ReliabilityTests' --output-on-failure
 build/test/PluginProcessorTests/PluginProcessorTest --test-case='production-style*'
+```
+
+Persistence changes need only the headless persistence suite. It builds without
+the plugin wrapper or GUI modules:
+
+```sh
+cmake --build build --target PersistenceTests --parallel
+ctest --test-dir build -C Release -L persistence --output-on-failure
 ```
 
 Doctest selection syntax applies when running the executable directly; CTest's
@@ -1380,7 +1401,8 @@ AU on its own. CI installs into its disposable runner's user plugin directory.
 ### Current GitHub Workflows
 
 `.github/workflows/headless.yaml` validates pushes to `main` and pull requests.
-It builds `DidiAlignment` and the `HeadlessTests` target, then runs the CTest
+It builds `DidiAlignment` and the `HeadlessTests` target (engine and persistence
+suites), then runs the CTest
 `headless` label. A suite joins both by calling `didicompensator_headless_test`
 in its own `CMakeLists.txt`. It has
 read-only repository access and uses no secrets, repository variables, plugin

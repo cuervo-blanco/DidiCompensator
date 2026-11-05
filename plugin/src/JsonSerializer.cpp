@@ -12,6 +12,10 @@
 #include <limits>
 #include <vector>
 
+#ifndef DIDICOMPENSATOR_PRODUCT_NAME
+    #error "DIDICOMPENSATOR_PRODUCT_NAME must be defined by the DidiPersistence target"
+#endif
+
 namespace didi_compensator {
 namespace {
     constexpr int currentStateVersion = 11;
@@ -25,6 +29,24 @@ namespace {
     constexpr auto stateVersionId = "stateVersion";
     constexpr auto channelAlignmentEnabledPrefix = "channelAlignmentEnabled";
     constexpr auto channelNamePrefix = "channelName";
+    constexpr auto productName = DIDICOMPENSATOR_PRODUCT_NAME;
+
+    // Decodes the container written by juce::AudioProcessor::copyXmlToBinary (magic number, little-endian
+    // length, UTF-8 XML), exactly as juce::AudioProcessor::getXmlFromBinary in JUCE 8.0.13 does, so persistence
+    // needs only juce_core. A processor test checks both decoders agree.
+    auto getXmlFromBinary(const void* data, const int sizeInBytes) -> std::unique_ptr<juce::XmlElement>
+    {
+        constexpr juce::uint32 magicXmlNumber = 0x21324356;
+        if(sizeInBytes > 8 && juce::ByteOrder::littleEndianInt(data) == magicXmlNumber) {
+            const auto stringLength =
+                static_cast<int>(juce::ByteOrder::littleEndianInt(juce::addBytesToPointer(data, 4)));
+            if(stringLength > 0) {
+                return juce::parseXML(juce::String::fromUTF8(static_cast<const char*>(data) + 8,
+                                                             juce::jmin(sizeInBytes - 8, stringLength)));
+            }
+        }
+        return {};
+    }
 
     auto legacyAnalysisThresholdGainToDb(float legacyGain) noexcept -> float
     {
@@ -105,7 +127,7 @@ namespace {
         auto serializedState = juce::DynamicObject::Ptr(new juce::DynamicObject());
         serializedState->setProperty(stateVersionId, currentStateVersion);
         serializedState->setProperty("productId", product_identity::id);
-        serializedState->setProperty("pluginName", JucePlugin_Name);
+        serializedState->setProperty("pluginName", productName);
         serializedState->setProperty(parameter_ids::compensationEnabled, parameters.compensationEnabled);
         serializedState->setProperty(parameter_ids::referenceChannel, parameters.referenceChannel);
         serializedState->setProperty(parameter_ids::analysisThreshold, parameters.analysisThreshold);
@@ -198,10 +220,10 @@ namespace {
             return juce::Result::fail("Unsupported state version");
         }
         const auto hasProductId = object->hasProperty("productId");
-        const auto pluginName = readPropertyOrDefault(object, "pluginName", JucePlugin_Name).toString();
+        const auto pluginName = readPropertyOrDefault(object, "pluginName", productName).toString();
         if(hasProductId
                ? object->getProperty("productId").toString() != product_identity::id
-               : (stateVersion >= 8 || (pluginName != JucePlugin_Name && pluginName != product_identity::legacyName))) {
+               : (stateVersion >= 8 || (pluginName != productName && pluginName != product_identity::legacyName))) {
             return juce::Result::fail("State belongs to a different plugin");
         }
 
@@ -389,7 +411,7 @@ auto JsonSerializer::deserialize(const void* data, size_t sizeInBytes, SessionSt
     juce::var parsedResult;
     const auto parseResult = juce::JSON::parse(input.readEntireStreamAsString(), parsedResult);
     if(parseResult.failed()) {
-        if(const auto xmlState = juce::AudioProcessor::getXmlFromBinary(data, static_cast<int>(sizeInBytes));
+        if(const auto xmlState = getXmlFromBinary(data, static_cast<int>(sizeInBytes));
            xmlState != nullptr && xmlState->hasTagName(parameterTreeType)) {
             session = restoreLegacyXml(*xmlState, session);
             return juce::Result::ok();

@@ -1,12 +1,13 @@
 enable_testing()
 
-# Marks a suite that needs only the headless DidiAlignment library, not the plugin wrapper.
+# Marks a suite that needs only the headless libraries (DidiAlignment, DidiPersistence), not the plugin wrapper.
 function(didicompensator_headless_test name)
     set_tests_properties(${name} PROPERTIES LABELS headless)
     set_property(GLOBAL APPEND PROPERTY DIDICOMPENSATOR_HEADLESS_TESTS ${name})
 endfunction()
 
 add_subdirectory(EngineTests)
+add_subdirectory(PersistenceTests)
 add_subdirectory(RecordedAudioTests)
 add_subdirectory(PluginProcessorTests)
 add_subdirectory(RingBufferTests)

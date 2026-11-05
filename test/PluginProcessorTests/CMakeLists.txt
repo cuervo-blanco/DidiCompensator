@@ -12,11 +12,10 @@ add_executable(${PROJECT_NAME}
     src/LookaheadHostTest.cpp
     src/OptionSessionTest.cpp
     src/ParameterIdTest.cpp
-    src/SessionSerializerTest.cpp)
+    src/SessionIntegrationTest.cpp)
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
-    RECORDED_AUDIO_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../TestFiles/voice-for-audio-recording-test-comparison.wav"
-    SESSION_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../ReliabilityTests/fixtures")
+    RECORDED_AUDIO_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../TestFiles/voice-for-audio-recording-test-comparison.wav")
 
 target_include_directories(${PROJECT_NAME}
     PRIVATE

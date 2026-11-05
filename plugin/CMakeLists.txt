@@ -25,6 +25,16 @@ target_compile_definitions(DidiAlignment PUBLIC JUCE_GLOBAL_MODULE_SETTINGS_INCL
 target_link_libraries(DidiAlignment PRIVATE juce::juce_audio_basics juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
+# Product display name: the plugin's JucePlugin_Name and the "pluginName" persisted in saved sessions.
+set(DIDICOMPENSATOR_PRODUCT_NAME "DidiCompensator")
+
+# Session persistence: JSON format, legacy XML decoding and migrations. It needs only juce_core, which DidiAlignment
+# already compiles, so it builds and tests without AudioProcessor, the editor or the plugin wrapper.
+add_library(DidiPersistence STATIC src/JsonSerializer.cpp)
+set_target_properties(DidiPersistence PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_definitions(DidiPersistence PRIVATE DIDICOMPENSATOR_PRODUCT_NAME="${DIDICOMPENSATOR_PRODUCT_NAME}")
+target_link_libraries(DidiPersistence PUBLIC DidiAlignment)
+
 juce_add_binary_data(DidiCompensatorGuideData
     SOURCES
         ${DIDICOMPENSATOR_HEADER_LOGO_LIGHT}
@@ -63,7 +73,7 @@ juce_add_plugin(${PROJECT_NAME}
     PLUGIN_MANUFACTURER_CODE DIDI
     PLUGIN_CODE DDCP
     FORMATS ${DIDICOMPENSATOR_PLUGIN_FORMATS}
-    PRODUCT_NAME "DidiCompensator"
+    PRODUCT_NAME "${DIDICOMPENSATOR_PRODUCT_NAME}"
     ${DIDICOMPENSATOR_PLATFORM_ARGS}
 )
 
@@ -94,7 +104,6 @@ target_sources(${PROJECT_NAME}
         ${INCLUDE_DIR}/dsp/CrossCorrelator.h
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginProcessor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/PluginEditor.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/JsonSerializer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/components/AnalysisPanel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/components/ChannelRow.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/components/ChannelTable.cpp
@@ -125,6 +134,7 @@ target_link_libraries(${PROJECT_NAME}
         juce::juce_dsp
         DidiCompensatorGuideData
         DidiAlignment
+        DidiPersistence
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
