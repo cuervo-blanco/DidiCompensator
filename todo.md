@@ -30,9 +30,11 @@ Replace CrossCorrelator’s parallel per-channel arrays with a PathState struct.
 
 Landed as `CrossCorrelator::PathState` in `dsp/CrossCorrelator.h`, one prepared vector of paths with named resets (`clearAll`, `clearTrack`, `becomeReference`, `withdrawLock`, `invalidateLock`, `clearPendingEvidence`); coherence histories stay a separate unit. `getActiveChannelsForAnalysis()` was removed (`analysisEnabled` is published per channel). Bitwise-equivalent to the previous arrays on randomized call sequences and on recorded audio through AlignmentEngine, with one exception: enabling or disabling a channel outside the prepared range is now ignored (debug assert), where `juce::Array::set` appended an entry at index `size()` that a later growing `prepare()` could surface as an enabled channel.
 
-**8. Name correlator policies and thresholds** — [#12](https://github.com/cuervo-blanco/DidiCompensator/issues/12)
+[DONE] **8. Name correlator policies and thresholds** — [#12](https://github.com/cuervo-blanco/DidiCompensator/issues/12)
 
 Extract the repeated held-estimate and confidence-decay calculation into one helper. Name the remaining tuning thresholds and document their units and purpose. Preserve all values, comparison boundaries and update order. Avoid adding public configuration or changing estimator behavior.
+
+Landed as two private helpers, `CrossCorrelator::decayOverAnalysisStep` (per-decay-unit factor raised to the elapsed step; also used for coherence smoothing) and `CrossCorrelator::heldConfidence` (capped, floored decayed confidence), used by all four hold sites; each site keeps its own coherence rule. The tuning literals are named `constexpr` constants in the anonymous namespace of `plugin/src/dsp/CrossCorrelator.cpp`, grouped by purpose with unit comments; the 128-sample decay unit is named separately from the 128-sample analysis cadence. The 48 kHz reference rate, the cadence and the 44.1 kHz fallback are private static members shared with the header defaults. Bitwise-equivalent to the previous code on randomized call sequences and on recorded audio through AlignmentEngine.
 
 **9. Split CrossCorrelator by responsibility** — [#13](https://github.com/cuervo-blanco/DidiCompensator/issues/13)
 

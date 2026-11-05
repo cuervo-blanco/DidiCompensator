@@ -83,6 +83,16 @@ private:
         bool held {false};
     };
 
+    // Rate at which the analysis cadence, the decay unit and the pending-lag
+    // tolerance are stated; each is rescaled to the running rate.
+    static constexpr double referenceSampleRate = 48000.0;
+    // Nominal estimate cadence (samples at referenceSampleRate, 2.67 ms): a
+    // single measured pair is estimated once per step; several measured pairs
+    // share it, down to the minimum quantum in the .cpp.
+    static constexpr double analysisCadenceSamples = 128.0;
+    // Used before initialize() and whenever it receives a non-positive rate.
+    static constexpr double fallbackSampleRate = 44100.0;
+
     [[nodiscard]] auto estimateLagGccPhat(int referenceChannel, int targetChannel) -> LagEstimate;
     [[nodiscard]] auto estimateLagFromDominantPhase() const -> LagEstimate;
     [[nodiscard]] auto clampReferenceChannel() const -> int;
@@ -97,6 +107,11 @@ private:
     [[nodiscard]] auto refineMatchingDelay(const float* reference, const float* target, float lag) const -> float;
     [[nodiscard]] auto estimateSubSampleOffset(const std::vector<float>& curve, int peakIndex) const -> float;
     [[nodiscard]] auto stabilizeLagEstimate(int targetChannel, const LagEstimate& rawEstimate) -> LagEstimate;
+    // Per-decay-unit factor base raised to the elapsed analysis step (.cpp).
+    [[nodiscard]] auto decayOverAnalysisStep(float base) const -> float;
+    // Confidence of a held estimate: previous decayed by holdConfidenceDecay
+    // over the step, at least floor, at most maximumHeldConfidence (.cpp).
+    [[nodiscard]] auto heldConfidence(float previous, float floor) const -> float;
     void resetCoherenceState();
     void resetTrackingState();
     auto getLinearSamples(int channel) noexcept -> const float*;
@@ -112,7 +127,7 @@ private:
     int maxDelayInSamples {0};
     int fftSize {0};
     int fftOrder {0};
-    double sampleRate {44100.0};
+    double sampleRate {fallbackSampleRate};
 
     /**
      * Analysis state of one input path, owned by the audio thread.
@@ -215,7 +230,9 @@ private:
     int nextAnalysisChannel {0};
     int estimatesLastAnalysis {0};
     int samplesSinceAnalysis {0};
-    double analysisStepSeconds {128.0 / 48000.0};
+    // Elapsed time since this pair's last estimate; one nominal cadence step
+    // until analyze() measures one.
+    double analysisStepSeconds {analysisCadenceSamples / referenceSampleRate};
     core::AnalysisBuffer analysisBuffer;
     juce::AudioBuffer<float> linearAnalysis;
     std::vector<std::unique_ptr<juce::dsp::FFT>> fftPlans;

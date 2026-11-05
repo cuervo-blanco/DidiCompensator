@@ -5,16 +5,123 @@
 
 namespace didi_compensator::dsp {
 namespace {
+    // Private tuning. Each value and its literal type (float or double) is
+    // part of the estimator's behaviour; change them only to retune.
+    // referenceSampleRate, the analysis cadence and the fallback sample rate
+    // are private CrossCorrelator members, shared with the header defaults.
+
+    // Per-step factors (coherenceSmoothing, holdConfidenceDecay) are stated
+    // per decay unit: this many samples at referenceSampleRate (2.67 ms), and
+    // are raised to the elapsed step measured in that unit. Shares its value
+    // with the analysis cadence but is a separate policy.
+    constexpr double decayReferenceSamples = 128.0;
+
+    // Analysis cadence.
+    // Shortest pair quantum in samples at referenceSampleRate: with many
+    // measured paths the one-pair-per-quantum sweep never runs faster than this.
+    constexpr double minimumAnalysisQuantumSamples = 32.0;
+
+    // Analysis window: Hamming times an exponential taper over the window.
+    // Taper gain = windowTaperFloor + windowTaperDepth * exp(-windowTaperRate * progress),
+    // progress 0..1 across the window (rate in 1/window length).
+    constexpr float windowTaperFloor = 0.25f;
+    constexpr float windowTaperDepth = 0.75f;
+    constexpr float windowTaperRate = 3.5f;
+
+    // GCC-PHAT and tonal estimation.
+    // Float magnitude/energy/peak below which a value counts as silence (linear).
     constexpr float spectrumEpsilon = 1.0e-9f;
+    // Coherence history retention per decay unit (0..1, higher = slower).
     constexpr float coherenceSmoothing = 0.85f;
-    constexpr float polarityInversionThreshold = -0.35f;
+    // PHAT bin weight = floor + depth * coherence^2: incoherent bins keep 12 %.
+    constexpr float coherenceWeightFloor = 0.12f;
+    constexpr float coherenceWeightDepth = 0.88f;
+    // Spectral weight (summed magnitudes, their products, or one bin's float
+    // magnitude promoted to double) treated as none; compared in double.
+    constexpr double negligibleSpectralWeight = 1.0e-9;
+    // Dominant-bin share of total spectral weight (0..1) needed for a tonal estimate.
+    constexpr double minimumDominantBinShare = 1.0e-3;
+    // Dominant-bin angular frequency (radians/sample) too low to unwrap a lag.
+    constexpr double negligibleAngularFrequency = 1.0e-9;
+    // Parabolic peak fit: curvature below which the peak is taken as flat.
+    constexpr float negligibleCurvature = 1.0e-9f;
+    // Lags (curve bins) either side of a peak excluded from its runner-up.
+    constexpr int peakExclusionRadius = 1;
+
+    // Waveform matching (aligned correlation and two-tap refinement).
+    // Aligned correlation needs at least 1/minimumOverlapDivisor of the window.
+    constexpr int minimumOverlapDivisor = 4;
+    // Interpolation fraction (samples) below which the earlier sample is used as is.
+    constexpr float interpolationSnapSamples = 1.0e-6f;
+    // Correlation rounding tolerance: ties and "exact" integer matches.
+    constexpr double correlationRoundingTolerance = 1.0e-12;
+    // Two-tap fit: determinant <= ratio * aa * bb is singular (relative).
+    constexpr double twoTapSingularityRatio = 1e-8;
+    // Two-tap fit: summed tap gain below this (linear) is no match.
+    constexpr double minimumTwoTapGain = 1e-9;
+    // Two-tap fit: residual energy above this fraction of the target's is no match.
+    constexpr double twoTapResidualRatio = 1e-8;
+
+    // Local tracking around the committed lag inside the GCC stage.
+    // Tracking radius = maxDelay / divisor, clamped to [minimum, maximum] (samples).
+    constexpr int minimumTrackingRadiusSamples = 16;
+    constexpr int maximumTrackingRadiusSamples = 48;
+    constexpr int trackingRadiusDivisor = 64;
+    // A local peak this fraction of the global one keeps the track (linear).
     constexpr float localPeakCompetitiveRatio = 0.30f;
+    // A global jump needs this multiple of the local peak (linear).
     constexpr float jumpPeakStrengthRatio = 1.60f;
+    // A global jump needs confidence >= max(minimum, floor + bias) (0..1).
     constexpr float jumpConfidenceBias = 0.20f;
     constexpr float minimumJumpConfidence = 0.55f;
-    constexpr float holdConfidenceDecay = 0.85f;
+
+    // Stabilization of committed lags and jump confirmation.
+    // Change (samples) treated as no change at all.
+    constexpr float unchangedLagToleranceSamples = 1.0e-6f;
+    // Jump classes (samples at the running rate, not rescaled): up to
+    // immediate is filtered without confirmation; larger jumps need more.
     constexpr float immediateJumpThresholdSamples = 6.0f;
+    constexpr float mediumJumpThresholdSamples = 24.0f;
+    constexpr float largeJumpThresholdSamples = 96.0f;
+    // Confirmation weight per jump class; the far class takes a tracking
+    // profile's full confirmationSeconds, the others a proportional share.
+    // immediateJumpConfirmations is defensive (see getRequiredJumpConfirmations).
+    constexpr int immediateJumpConfirmations = 1;
+    constexpr int mediumJumpConfirmations = 2;
+    constexpr int largeJumpConfirmations = 4;
+    constexpr int farJumpConfirmations = 6;
+    constexpr double fullConfirmationCount = static_cast<double>(farJumpConfirmations);
+    // Pending proposals within this many samples at referenceSampleRate
+    // (rescaled to the running rate) count as the same proposal.
     constexpr float pendingLagToleranceSamples = 10.0f;
+    // |Aligned correlation| (0..1) thresholds for comparing old and new lags:
+    // a pending lag above exact replaces an old lag that is no longer strong;
+    // an old lag above strong survives any worse proposal; a jump below
+    // minimumJump shares no audio; above convincing, a jump must improve the
+    // fit by more than minimumJumpMatchImprovement.
+    constexpr double exactWaveformMatch = 0.99999;
+    constexpr double strongWaveformMatch = 0.95;
+    constexpr double minimumJumpWaveformMatch = 0.5;
+    constexpr double convincingWaveformMatch = 0.8;
+    constexpr double minimumJumpMatchImprovement = 0.01;
+
+    // Held estimates (see CrossCorrelator::heldConfidence).
+    // Held confidence and coherence retention per decay unit (0..1).
+    constexpr float holdConfidenceDecay = 0.85f;
+    // A held estimate never reports more confidence than this (0..1).
+    constexpr float maximumHeldConfidence = 0.99f;
+
+    // Polarity and tonal fallback (aligned correlation, -1..1).
+    // At or below: the aligned paths look polarity-inverted.
+    constexpr float polarityInversionThreshold = -0.35f;
+    // The tonal estimate replaces a GCC one weaker than weakGccCorrelation (or
+    // inverted) when it is stronger than strongTonalCorrelation and beats the
+    // GCC correlation by more than tonalCorrelationAdvantage; it keeps at
+    // least tonalOverrideConfidenceScale of the GCC confidence.
+    constexpr float weakGccCorrelation = 0.5f;
+    constexpr float strongTonalCorrelation = 0.75f;
+    constexpr float tonalCorrelationAdvantage = 0.25f;
+    constexpr float tonalOverrideConfidenceScale = 0.85f;
 
     auto spectralMagnitude(const std::complex<float>& value) noexcept -> float
     {
@@ -27,25 +134,27 @@ namespace {
 
     auto getRequiredJumpConfirmations(float jumpMagnitudeSamples) -> int
     {
+        // Defensive: not reached through stabilizeLagEstimate, which handles
+        // these jumps before asking for a count.
         if(jumpMagnitudeSamples <= immediateJumpThresholdSamples) {
-            return 1;
+            return immediateJumpConfirmations;
         }
 
-        if(jumpMagnitudeSamples <= 24.0f) {
-            return 2;
+        if(jumpMagnitudeSamples <= mediumJumpThresholdSamples) {
+            return mediumJumpConfirmations;
         }
 
-        if(jumpMagnitudeSamples <= 96.0f) {
-            return 4;
+        if(jumpMagnitudeSamples <= largeJumpThresholdSamples) {
+            return largeJumpConfirmations;
         }
 
-        return 6;
+        return farJumpConfirmations;
     }
 } // namespace
 
 void CrossCorrelator::initialize(double newSampleRate)
 {
-    sampleRate = newSampleRate > 0.0 ? newSampleRate : 44100.0;
+    sampleRate = newSampleRate > 0.0 ? newSampleRate : fallbackSampleRate;
 }
 
 void CrossCorrelator::prepare(int maximumWindowSize, int channelCount)
@@ -97,7 +206,7 @@ void CrossCorrelator::setAnalysisSize(int newBlockSize, int windowSize, int chan
         const auto progress = windowSize > 1 ? static_cast<float>(sample) / static_cast<float>(windowSize - 1) : 0.0f;
         windowWeights[static_cast<size_t>(sample)] =
             (0.54f - 0.46f * std::cos(juce::MathConstants<float>::twoPi * progress))
-            * (0.25f + 0.75f * std::exp(-3.5f * progress));
+            * (windowTaperFloor + windowTaperDepth * std::exp(-windowTaperRate * progress));
     }
     analysisBuffer.setWindowSize(windowSize);
     fftSize = static_cast<int>(core::nextPowerOfTwo(static_cast<uint32_t>(windowSize * 2)));
@@ -236,7 +345,7 @@ auto CrossCorrelator::sampleFromLinearBuffer(const float* samples, int numSample
     const auto fraction = static_cast<float>(sampleIndex - static_cast<double>(baseIndex));
     const auto firstSample = samples[baseIndex];
 
-    if(fraction <= 1.0e-6f) {
+    if(fraction <= interpolationSnapSamples) {
         return firstSample;
     }
 
@@ -273,7 +382,7 @@ auto CrossCorrelator::calculateAlignedCorrelation(const float* referenceSamples,
     }
 
     const auto denominator = std::sqrt(referencePower * targetPower);
-    if(overlapCount < numSamples / 4 || denominator <= spectrumEpsilon) {
+    if(overlapCount < numSamples / minimumOverlapDivisor || denominator <= spectrumEpsilon) {
         return 0.0f;
     }
 
@@ -296,7 +405,7 @@ auto CrossCorrelator::refineMatchingDelay(const float* reference, const float* t
         yy += y * y;
     }
     const auto determinant = aa * bb - ab * ab;
-    if(yy <= spectrumEpsilon || determinant <= 1e-8 * aa * bb)
+    if(yy <= spectrumEpsilon || determinant <= twoTapSingularityRatio * aa * bb)
         return lag;
 
     // Fit y = gain * ((1-f) * a + f * b). Only a near-exact two-tap
@@ -304,11 +413,11 @@ auto CrossCorrelator::refineMatchingDelay(const float* reference, const float* t
     const auto aWeight = (ay * bb - by * ab) / determinant;
     const auto bWeight = (by * aa - ay * ab) / determinant;
     const auto gain = aWeight + bWeight;
-    if(std::abs(gain) < 1e-9)
+    if(std::abs(gain) < minimumTwoTapGain)
         return lag;
     const auto fraction = bWeight / gain;
     const auto residual = yy - aWeight * ay - bWeight * by;
-    if(! std::isfinite(fraction) || fraction < 0 || fraction > 1 || residual > yy * 1e-8)
+    if(! std::isfinite(fraction) || fraction < 0 || fraction > 1 || residual > yy * twoTapResidualRatio)
         return lag;
     return std::copysign(std::min(static_cast<float>(maxDelayInSamples), static_cast<float>(whole + fraction)), lag);
 }
@@ -324,7 +433,7 @@ auto CrossCorrelator::estimateSubSampleOffset(const std::vector<float>& curve, i
     const auto right = curve[static_cast<size_t>(peakIndex + 1)];
 
     const auto denominator = 2.0f * (left - (2.0f * center) + right);
-    if(std::abs(denominator) < 1.0e-9f) {
+    if(std::abs(denominator) < negligibleCurvature) {
         return 0.0f;
     }
 
@@ -350,6 +459,16 @@ void CrossCorrelator::resetTrackingState()
 {
     for(int channel = 0; channel < inputChannelCount; ++channel)
         pathStates[static_cast<size_t>(channel)].clearTrack();
+}
+
+auto CrossCorrelator::decayOverAnalysisStep(float base) const -> float
+{
+    return static_cast<float>(std::pow(base, analysisStepSeconds * referenceSampleRate / decayReferenceSamples));
+}
+
+auto CrossCorrelator::heldConfidence(float previous, float floor) const -> float
+{
+    return std::min(maximumHeldConfidence, std::max(floor, previous * decayOverAnalysisStep(holdConfidenceDecay)));
 }
 
 auto CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate& incoming)
@@ -381,21 +500,17 @@ auto CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate&
         const auto pendingMatch =
             std::abs(calculateAlignedCorrelation(reference, target, analysisWindowSize, memory.proposal()));
         const auto oldMatch = std::abs(calculateAlignedCorrelation(reference, target, analysisWindowSize, previousLag));
-        if(pendingMatch > 0.99999 && oldMatch < 0.95)
+        if(pendingMatch > exactWaveformMatch && oldMatch < strongWaveformMatch)
             rawEstimate = {memory.proposal(), memory.proposalConfidence(), rawEstimate.coherence, true, false};
     }
 
+    // Unlike the GCC stage's holds, this hold decays coherence too, and never
+    // below the fresh observation's.
     const auto holdPrevious = [&]() -> LagEstimate {
         return {.lagSamples = previousLag,
-                .confidence = std::min(0.99f,
-                                       std::max(getCurrentMinimumConfidence(),
-                                                previousConfidence
-                                                    * static_cast<float>(std::pow(
-                                                        holdConfidenceDecay, analysisStepSeconds * 48000.0 / 128.0)))),
-                .coherence = std::max(
-                    previousCoherence
-                        * static_cast<float>(std::pow(holdConfidenceDecay, analysisStepSeconds * 48000.0 / 128.0)),
-                    rawEstimate.coherence),
+                .confidence = heldConfidence(previousConfidence, getCurrentMinimumConfidence()),
+                .coherence =
+                    std::max(previousCoherence * decayOverAnalysisStep(holdConfidenceDecay), rawEstimate.coherence),
                 .valid = true,
                 .held = true};
     };
@@ -404,7 +519,7 @@ auto CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate&
         return holdPrevious();
     }
 
-    if(std::abs(rawEstimate.lagSamples - previousLag) < 1.0e-6f) {
+    if(std::abs(rawEstimate.lagSamples - previousLag) < unchangedLagToleranceSamples) {
         path.clearPendingEvidence();
         return rawEstimate;
     }
@@ -420,11 +535,11 @@ auto CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate&
     const auto jumpMagnitude = std::abs(rawEstimate.lagSamples - previousLag);
     // Peak contrast alone is not proof of common audio. Repeating an unrelated
     // peak must not eventually pass the large-jump confirmation counter.
-    if(jumpMagnitude > immediateJumpThresholdSamples && proposedMatch < 0.5) {
+    if(jumpMagnitude > immediateJumpThresholdSamples && proposedMatch < minimumJumpWaveformMatch) {
         path.clearPendingEvidence();
         return holdPrevious();
     }
-    if(previousMatch > 0.95 && proposedMatch + 1.0e-12 < previousMatch) {
+    if(previousMatch > strongWaveformMatch && proposedMatch + correlationRoundingTolerance < previousMatch) {
         path.clearPendingEvidence();
         // This is a fresh validation of the old timing, not an uncertain hold.
         return {previousLag, rawEstimate.confidence, rawEstimate.coherence, true, false};
@@ -432,7 +547,8 @@ auto CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate&
 
     // Periodic voices can support several equally strong delays. A different
     // peak needs to improve on an already convincing fit, not merely equal it.
-    if(jumpMagnitude > immediateJumpThresholdSamples && previousMatch > 0.8 && proposedMatch <= previousMatch + 0.01) {
+    if(jumpMagnitude > immediateJumpThresholdSamples && previousMatch > convincingWaveformMatch
+       && proposedMatch <= previousMatch + minimumJumpMatchImprovement) {
         path.clearPendingEvidence();
         return holdPrevious();
     }
@@ -444,11 +560,12 @@ auto CrossCorrelator::stabilizeLagEstimate(int targetChannel, const LagEstimate&
         return filtered;
     }
 
-    const auto required = profile.confirmationSeconds * getRequiredJumpConfirmations(jumpMagnitude) / 6.0;
+    const auto required =
+        profile.confirmationSeconds * getRequiredJumpConfirmations(jumpMagnitude) / fullConfirmationCount;
     if(! memory.confirm(rawEstimate.lagSamples,
                         analysisStepSeconds,
                         required,
-                        pendingLagToleranceSamples * static_cast<float>(sampleRate / 48000.0),
+                        pendingLagToleranceSamples * static_cast<float>(sampleRate / referenceSampleRate),
                         rawEstimate.confidence)) {
         return holdPrevious();
     }
@@ -478,20 +595,20 @@ auto CrossCorrelator::estimateLagFromDominantPhase() const -> CrossCorrelator::L
         }
     }
 
-    if(dominantBin <= 0 || dominantWeight <= 1.0e-9 || totalWeight <= 1.0e-9) {
+    if(dominantBin <= 0 || dominantWeight <= negligibleSpectralWeight || totalWeight <= negligibleSpectralWeight) {
         return {};
     }
 
     const auto crossPower = referenceSpectrum[static_cast<size_t>(dominantBin)]
                             * std::conj(targetSpectrum[static_cast<size_t>(dominantBin)]);
     const auto confidence = dominantWeight / totalWeight;
-    if(spectralMagnitude(crossPower) <= 1.0e-9 || confidence <= 1.0e-3) {
+    if(spectralMagnitude(crossPower) <= negligibleSpectralWeight || confidence <= minimumDominantBinShare) {
         return {};
     }
 
     const auto angularFrequency =
         (juce::MathConstants<double>::twoPi * static_cast<double>(dominantBin)) / static_cast<double>(fftSize);
-    if(angularFrequency <= 1.0e-9) {
+    if(angularFrequency <= negligibleAngularFrequency) {
         return {};
     }
 
@@ -506,8 +623,7 @@ auto CrossCorrelator::estimateLagFromDominantPhase() const -> CrossCorrelator::L
 
 auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel) -> CrossCorrelator::LagEstimate
 {
-    const auto timeCoherenceSmoothing =
-        static_cast<float>(std::pow(coherenceSmoothing, analysisStepSeconds * 48000.0 / 128.0));
+    const auto timeCoherenceSmoothing = decayOverAnalysisStep(coherenceSmoothing);
     if(referenceChannel == targetChannel || analysisWindowSize <= 0 || fft == nullptr) {
         return {};
     }
@@ -586,7 +702,7 @@ auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel
             coherenceWeightTotal += multiplicity * static_cast<double>(magnitude);
 
             if(robustModeEnabled) {
-                coherenceWeight = 0.12f + (0.88f * clampedCoherence * clampedCoherence);
+                coherenceWeight = coherenceWeightFloor + (coherenceWeightDepth * clampedCoherence * clampedCoherence);
             }
         }
 
@@ -595,8 +711,9 @@ auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel
         correlationFftData[2 * index + 1] = weighted.imag();
     }
 
-    const auto averageCoherence =
-        coherenceWeightTotal > 1.0e-9 ? static_cast<float>(coherenceWeightedSum / coherenceWeightTotal) : 0.0f;
+    const auto averageCoherence = coherenceWeightTotal > negligibleSpectralWeight
+                                      ? static_cast<float>(coherenceWeightedSum / coherenceWeightTotal)
+                                      : 0.0f;
 
     fft->performRealOnlyInverseTransform(correlationFftData.get());
 
@@ -642,7 +759,7 @@ auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel
 
         auto secondBestValue = 0.0f;
         for(int index = 0; index < curveSize; ++index) {
-            if(std::abs(index - candidate.curveIndex) <= 1) {
+            if(std::abs(index - candidate.curveIndex) <= peakExclusionRadius) {
                 continue;
             }
 
@@ -669,7 +786,10 @@ auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel
         const auto& path = pathStates[static_cast<size_t>(targetChannel)];
         const auto previousLag = path.committedLagSamples;
         const auto previousConfidence = path.confidence;
-        const auto trackingRadius = juce::jlimit(16, 48, std::max(16, maxDelayInSamples / 64));
+        const auto trackingRadius =
+            juce::jlimit(minimumTrackingRadiusSamples,
+                         maximumTrackingRadiusSamples,
+                         std::max(minimumTrackingRadiusSamples, maxDelayInSamples / trackingRadiusDivisor));
         const auto trackedIndex = juce::jlimit(
             0, static_cast<int>(correlationCurve.size()) - 1, maxDelayInSamples - juce::roundToInt(previousLag));
         const auto localCandidate = evaluateCandidate(trackedIndex - trackingRadius, trackedIndex + trackingRadius);
@@ -693,20 +813,11 @@ auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel
             selectedCandidate = localCandidate;
             selectedCandidate.valid = true;
             selectedCandidate.confidence =
-                std::max(localCandidate.confidence,
-                         std::min(0.99f,
-                                  std::max(minimumConfidence,
-                                           previousConfidence
-                                               * static_cast<float>(std::pow(holdConfidenceDecay,
-                                                                             analysisStepSeconds * 48000.0 / 128.0)))));
+                std::max(localCandidate.confidence, heldConfidence(previousConfidence, minimumConfidence));
         } else if(! allowJump) {
+            // Hold the committed lag; its coherence stays undecayed here.
             return {.lagSamples = previousLag,
-                    .confidence =
-                        std::min(0.99f,
-                                 std::max(minimumConfidence,
-                                          previousConfidence
-                                              * static_cast<float>(std::pow(holdConfidenceDecay,
-                                                                            analysisStepSeconds * 48000.0 / 128.0)))),
+                    .confidence = heldConfidence(previousConfidence, minimumConfidence),
                     .coherence = path.coherence,
                     .valid = true,
                     .held = true};
@@ -729,7 +840,7 @@ auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel
         const auto integerLag = static_cast<float>(maxDelayInSamples - selectedCandidate.curveIndex);
         const auto integerMatch =
             std::abs(calculateAlignedCorrelation(referenceSamples, targetSamples, analysisWindowSize, integerLag));
-        if(integerMatch >= 1.0 - 1.0e-12)
+        if(integerMatch >= 1.0 - correlationRoundingTolerance)
             selectedCandidate.lagSamples = integerLag;
         else
             selectedCandidate.lagSamples =
@@ -750,13 +861,13 @@ auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel
             const auto tonalAlignedCorrelation = calculateAlignedCorrelation(
                 referenceSamples, targetSamples, analysisWindowSize, tonalEstimate.lagSamples);
             const auto gccLooksPhaseInverted = gccAlignedCorrelation <= polarityInversionThreshold;
-            const auto gccLooksWeak = std::abs(gccAlignedCorrelation) < 0.5f;
-            const auto tonalLooksStrong = tonalAlignedCorrelation > 0.75f;
-            const auto tonalLooksBetter = tonalAlignedCorrelation > (gccAlignedCorrelation + 0.25f);
+            const auto gccLooksWeak = std::abs(gccAlignedCorrelation) < weakGccCorrelation;
+            const auto tonalLooksStrong = tonalAlignedCorrelation > strongTonalCorrelation;
+            const auto tonalLooksBetter = tonalAlignedCorrelation > (gccAlignedCorrelation + tonalCorrelationAdvantage);
 
             if((gccLooksPhaseInverted || gccLooksWeak) && tonalLooksStrong && tonalLooksBetter) {
                 return {tonalEstimate.lagSamples,
-                        std::max(tonalEstimate.confidence, gccEstimate.confidence * 0.85f),
+                        std::max(tonalEstimate.confidence, gccEstimate.confidence * tonalOverrideConfidenceScale),
                         averageCoherence,
                         true};
             }
@@ -774,12 +885,9 @@ auto CrossCorrelator::estimateLagGccPhat(int referenceChannel, int targetChannel
         const auto& path = pathStates[static_cast<size_t>(targetChannel)];
         const auto previousLag = path.committedLagSamples;
         const auto previousConfidence = path.confidence;
+        // Hold the committed lag; its coherence stays undecayed here too.
         return {.lagSamples = previousLag,
-                .confidence = std::min(0.99f,
-                                       std::max(minimumConfidence,
-                                                previousConfidence
-                                                    * static_cast<float>(std::pow(
-                                                        holdConfidenceDecay, analysisStepSeconds * 48000.0 / 128.0)))),
+                .confidence = heldConfidence(previousConfidence, minimumConfidence),
                 .coherence = path.coherence,
                 .valid = true,
                 .held = true};
@@ -841,8 +949,10 @@ auto CrossCorrelator::analyze() -> bool
     // At most one FFT pair per quantum. A stereo pair keeps its 2.67 ms cadence;
     // eight channels complete a sweep in 4.67 ms instead of bursting all seven
     // pairs into one short callback. Elapsed time is tracked separately per pair.
-    const auto quantum =
-        std::max(1, juce::roundToInt(sampleRate / 48000.0 * std::max(32.0, 128.0 / std::max(1, measuredChannels))));
+    const auto quantum = std::max(1,
+                                  juce::roundToInt(sampleRate / referenceSampleRate
+                                                   * std::max(minimumAnalysisQuantumSamples,
+                                                              analysisCadenceSamples / std::max(1, measuredChannels))));
     if(samplesSinceAnalysis < quantum)
         return false;
     const auto elapsedSamples = samplesSinceAnalysis;
