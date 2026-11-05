@@ -1,7 +1,9 @@
 # UI Glossary
 
 This page maps on-screen terms to current processing behavior. For measurement
-points, formulas and limitations, see the [Developer Handbook](developer-handbook.md).
+points and limits, see [Processing Architecture](processing-architecture.md);
+the correlation readout formula and its silence contract are in
+`plugin/include/DidiCompensator/dsp/NormalizedCorrelation.h`.
 
 ## Main Controls
 

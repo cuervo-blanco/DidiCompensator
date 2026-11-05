@@ -95,21 +95,9 @@ Explicit form:
 
 ## Developer Docs
 
-Start with [Audio And Object Concepts](docs/developer-concepts.md). The illustrated
-[Developer Handbook](docs/developer-handbook.md) then covers ownership, audio flow,
-threading, saved state, UI, build targets, testing and releases.
-
-Build the browsable HTML docs with Doxygen and Graphviz installed (on macOS,
-`brew install doxygen graphviz`; rerun configuration after installing tools):
-
-```bash
-cmake --build build --target docs
-```
-
-Open `build/docs/html/index.html`. This is separate from the bundled user guide.
-Diagrams render locally as SVG; the generated site needs no network connection.
-The target also checks diagram inputs and generated links. See
-[documentation tooling](docs/documentation-site.md).
+Start with [AGENTS.md](AGENTS.md): layout, build targets, test suites, invariants
+and recipes, with an index of the focused notes in [docs](docs/). The bundled
+user guide is `docs/UserGuide.html`.
 
 ## Test
 
@@ -154,7 +142,7 @@ The automated tests cover these scenarios:
 - installer rejection of empty artifact directories
 
 The heap monitor is a test-only library. It is not linked into the app or plugins.
-The version-7 JSON fixture represents the previous state schema; it is not a captured DAW session.
+The session fixtures in `test/ReliabilityTests/fixtures/` are synthetic files for older state schemas and the current one; they are not captured DAW sessions.
 
 These tests do not replace host validation. Before calling a release reliable, still check:
 

@@ -18,9 +18,11 @@ Move duplicated parameter ID construction and parsing into ParameterIds.h. Updat
 
 Give the serializer one authoritative implementation of legacy migrations and persistence transformations. Reduce the processor to capturing and applying state through that interface. Preserve existing schemas, defaults and unknown-field behavior. Test current round trips and supported legacy fixtures.
 
-**6. Unify normalized correlation** — [#10](https://github.com/cuervo-blanco/DidiCompensator/issues/10)
+[DONE] **6. Unify normalized correlation** — [#10](https://github.com/cuervo-blanco/DidiCompensator/issues/10)
 
 Compare the three normalized-correlation implementations and their call-site requirements. Consolidate shared computation into Statistics.h with explicit silence and near-zero-energy behavior. Preserve intentional differences through named policies. Test silent inputs, near-silence, polarity inversion and bounded finite results. Identify any resulting estimator behavior change.
+
+Landed as `dsp/NormalizedCorrelation.h` (commit 9499b87) instead of Statistics.h: one shared zero-lag kernel with an explicit measured/unmeasured contract; each caller (AdaptiveFirFilter, TelemetryCollector, PhaseAssist) passes its own silence threshold and decides what an unmeasured window reports.
 
 **7. Consolidate per-channel correlator state** — [#11](https://github.com/cuervo-blanco/DidiCompensator/issues/11)
 

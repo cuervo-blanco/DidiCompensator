@@ -1,8 +1,10 @@
 # Architecture Audit
 
+> Snapshot as of 2026-09-20, version 0.5.15, commit `7b462e4`; not current.
+
 Baseline: `7b462e4`, main, version 0.5.15. Audit date: 2026-09-20.
 This records the pre-fix assessment. Implementation follow-up is summarized below;
-see [Processing Architecture](processing-architecture.md) for the current contracts.
+see [Processing Architecture](../processing-architecture.md) for the current contracts.
 
 ## Decision
 
@@ -314,8 +316,8 @@ Estimator/delay-history ownership and test-definition discrepancies were also
 removed. The headless library and its tests build without the plugin adapter.
 
 Follow-up: local ASan and TSan now run with the isolated upstream runtime fix
-described in [Sanitizer Builds](sanitizers.md); the instrumented suites pass.
+described in [Sanitizer Builds](../sanitizers.md); the instrumented suites pass.
 No ownership workaround or sanitizer suppression was needed. The expanded
-[performance matrix](performance.md) records the operating envelope by sample
+[performance matrix](../performance.md) records the operating envelope by sample
 rate and buffer size, rather than treating 64 samples as one universal budget.
 Tiny-buffer overloads and actual DAW validation remain separate concerns.

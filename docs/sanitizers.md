@@ -66,20 +66,15 @@ callback allocations/deallocations. These checks complement each other.
 
 ## Scope
 
-Historical local verification on 2026-09-21, before the release-tool suites were
-added: all eight then-registered CTest suites passed three consecutive
-runs in Release, ASan and TSan builds. All eight also passed under UBSan.
-The known-bug controls correctly reported a heap overflow, data race and signed
-overflow. No sanitizer suppression was used.
-
-The current working-tree macOS build registers eleven suites. The commands above build all
-targets, including StandaloneTests, before running the full registered suite;
-the historical eight-suite result is not a claim that every later addition was
-rerun under each sanitizer.
+The commands above build all targets, including `StandaloneTests`, then run
+every registered suite. Dated sanitizer results are in the
+[release log](history/release-log.md); they do not cover suites added later.
 
 The manual-only `Sanitizers` GitHub workflow tests address, thread and undefined
 builds on macOS 14. It does not run on release tags or pushes to main. The local
-backport is not needed there. This workflow has not been dispatched during this pass.
+backport is not needed there. Its build step names a target list without
+`PersistenceTests` and `RecordedAudioTests`, while its test step runs every
+registered suite, so those two have no executable in that job.
 
 ASan detects memory-access errors; TSan checks instrumented concurrent accesses;
 UBSan checks undefined operations. Passing tests is evidence for exercised

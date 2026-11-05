@@ -44,9 +44,7 @@ correlation number alone is not the acceptance criterion.
 ```sh
 cmake -S . -B build-ubsan -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DDIDICOMPENSATOR_SANITIZER=undefined
-cmake --build build-ubsan --parallel 4 --target EngineTests ReliabilityTests \
-  PluginProcessorTest RingBufferTest CrossCorrelatorTests ModuleBehaviorTests PerformanceSummaryTests
-cmake --build build-ubsan --parallel 4 --target StandaloneTests
+cmake --build build-ubsan --parallel 4
 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
   ctest --test-dir build-ubsan --output-on-failure --timeout 240
 ```
@@ -62,15 +60,9 @@ system toolchain. See [Sanitizer Builds](sanitizers.md) for the pinned recipe.
 Configuration checks both successful startup and detection of a known bug.
 
 The `Sanitizers` GitHub workflow runs all three configurations on macOS 14 and
-uploads diagnostics. It is manual-only and has not been executed as part of
-this change. Release triggers are unchanged. Do not sign off race or memory
-safety until the corresponding instrumented suites actually pass.
-
-The earlier instrumentation pass covered eight CTest suites with Release, ASan,
-TSan and UBSan. The standalone refactor added a ninth suite, verified with Release,
-ASan and TSan. Release-readiness tooling adds a tenth, Python-only suite that tests
-the evidence checks, not PACE enforcement. These are separate from actual host
-wrapper or device validation.
+uploads diagnostics. It is manual-only. Release triggers do not run it. Do not
+sign off race or memory safety until the corresponding instrumented suites
+actually pass. Wrapper and device validation are separate.
 
 ## Processing Budget
 
@@ -86,7 +78,7 @@ wall and thread CPU times, deadline misses and workload validation in CSV.
 See [Processing Budget](performance.md) for methodology and results.
 Ordinary tests assert bounded work and fair service, not hardware-specific timing.
 
-## DAW Checklist {#daw-checklist}
+## DAW Checklist
 
 - Scan and load the newly built AU/VST3, checking its version and binary path.
 - Exercise stereo, quad and eight-channel tracks with several instances.

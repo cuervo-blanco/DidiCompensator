@@ -1,5 +1,7 @@
 # Code Audit, 2026-11-03
 
+> Snapshot as of 2026-11-03, version 0.7.0, commit `b8ce7c2`; not current.
+
 Baseline: `b8ce7c2`, main, version 0.7.0. Scope: `plugin/`, `test/`, CMake, CI,
 scripts and docs. This is a follow-up to [the September audit](architecture-audit.md),
 whose nine findings (A1-A9) are all resolved in the current tree. The focus here

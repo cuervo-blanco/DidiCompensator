@@ -1,5 +1,7 @@
 # Local Performance Results: 2026-09-21
 
+> Snapshot as of 2026-09-21, version 0.5.15, commit `40ab868`; not current.
+
 Apple M1 Max, 10 cores, 32 GB RAM, macOS 26.5.1. Release build with Apple Clang
 17, product 0.5.15, processing code at `40ab868`. Benchmark/tooling changes were
 not yet committed. No concurrent builds or test runs; normal desktop applications
@@ -53,9 +55,9 @@ That distinction matters: these are compute-budget observations, not certified
 safe host settings. Scheduling outliers also make wall results non-monotonic.
 
 Raw measurements:
-[broadband](performance-data/2026-09-21-m1-max-broadband.csv),
-[phase skew](performance-data/2026-09-21-m1-max-phase.csv).
-See [methodology and reproduction commands](performance.md).
+[broadband](../performance-data/2026-09-21-m1-max-broadband.csv),
+[phase skew](../performance-data/2026-09-21-m1-max-phase.csv).
+See [methodology and reproduction commands](../performance.md).
 
 ## Larger 192 kHz Buffers
 
@@ -63,14 +65,14 @@ The phase-skewed profile was also measured at 512 samples, three repeats,
 31,692 callbacks. It still had 92 CPU overruns and 162 wall overruns. The worst
 CPU p99.9 was 2.878 ms against a 2.667 ms deadline. One repeat had no misses;
 another failed. A single clean run would have given the wrong conclusion.
-[Raw 512-sample measurements](performance-data/2026-09-21-m1-max-phase-512.csv).
+[Raw 512-sample measurements](../performance-data/2026-09-21-m1-max-phase-512.csv).
 
 At 1024 samples, 30,846 callbacks had **zero CPU overruns**, but four wall
 overruns. Worst CPU p99.9 was 2.396 ms against a 5.333 ms deadline. Maximum CPU
 time was 5.298 ms, leaving almost no reserve in that single worst observation.
 The largest wall stall was 89.510 ms with substantially less CPU time; this
 normal-priority desktop loop cannot establish real device deadline safety.
-[Raw 1024-sample measurements](performance-data/2026-09-21-m1-max-phase-1024.csv).
+[Raw 1024-sample measurements](../performance-data/2026-09-21-m1-max-phase-1024.csv).
 
 For maximum correction settings on this machine, the first **tested** CPU-overrun-free
 points were therefore 32/32/128/1024 samples at 44.1/48/96/192 kHz. Intermediate
@@ -90,7 +92,7 @@ Turning off the correction stages helps, but does not remove the FFT-pair
 cost in the estimator. Smaller-buffer support should address those bounded
 bursts as well as correction-stage cost, rather than hiding deadline misses
 or silently reducing analysis quality.
-[Raw alignment-only measurements](performance-data/2026-09-21-m1-max-alignment.csv).
+[Raw alignment-only measurements](../performance-data/2026-09-21-m1-max-alignment.csv).
 
 All recorded profiles total **2,484,051 callbacks**. Re-run them on the intended
 release machine, then use the DAW overload counter with actual device scheduling,
@@ -117,9 +119,9 @@ buffer. This is not enough headroom to declare maximum correction reliable in a
 production DAW. The unit-test successes and numerical alignment checks do not
 erase timing failures.
 
-Raw data: [48 kHz broadband](performance-data/2026-09-21-current-48k-128-broadband.csv),
-[48 kHz phase](performance-data/2026-09-21-current-48k-128-phase.csv),
-[96 kHz broadband](performance-data/2026-09-21-current-96k-256-broadband.csv),
-[96 kHz phase](performance-data/2026-09-21-current-96k-256-phase.csv),
-[192 kHz broadband](performance-data/2026-09-21-current-192k-1024-broadband.csv),
-[192 kHz phase](performance-data/2026-09-21-current-192k-1024-phase.csv).
+Raw data: [48 kHz broadband](../performance-data/2026-09-21-current-48k-128-broadband.csv),
+[48 kHz phase](../performance-data/2026-09-21-current-48k-128-phase.csv),
+[96 kHz broadband](../performance-data/2026-09-21-current-96k-256-broadband.csv),
+[96 kHz phase](../performance-data/2026-09-21-current-96k-256-phase.csv),
+[192 kHz broadband](../performance-data/2026-09-21-current-192k-1024-broadband.csv),
+[192 kHz phase](../performance-data/2026-09-21-current-192k-1024-phase.csv).

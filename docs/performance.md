@@ -1,6 +1,6 @@
 # Processing Budget
 
-[Recorded M1 Max results](performance-results.md) include the full grid and raw CSVs.
+[Recorded M1 Max results](history/performance-results.md) (0.5.15 snapshot) include the full grid and raw CSVs.
 
 ## Run the Matrix
 
@@ -85,5 +85,5 @@ DIDI_BENCHMARK=1 build/test/EngineTests/EngineTests --test-case='eight-channel*'
 ```
 
 Use the full processor matrix, not this microbenchmark, for the operating-envelope
-report. Keep the [DAW checklist](@ref daw-checklist) as a separate
+report. Keep the [DAW checklist](host-validation.md#daw-checklist) as a separate
 release requirement.
