@@ -1,0 +1,38 @@
+# Build targets and links, DidiCompensator 0.7.1. Render from docs/diagrams/ with:
+# d2 --layout elk --elk-nodeNodeBetweenLayers 40 --elk-edgeNodeBetweenLayers 20 --elk-padding '[top=20,left=20,bottom=20,right=20]' --theme 0 --dark-theme 200 --pad 20 build-targets-0.7.1.d2 build-targets-0.7.1.svg
+
+direction: up
+
+juce: JUCE 8 modules
+
+alignment: DidiAlignment\n(static: core, dsp, processing)
+persistence: DidiPersistence\n(static: JsonSerializer)
+guide: DidiCompensatorGuideData\n(logos, UserGuide.html)
+shared: AudioPlugin\n(shared code: processor, editor)
+support: DidiStandaloneSupport\n(object lib: menus, prefs, theme)
+
+wrappers: Format wrappers {
+  standalone: Standalone\n(+ StandaloneApp, Window)
+  plugins: VST3 / AU / AAX\n(LV2, VST2 elsewhere)
+}
+
+tests: Tests {
+  headless: Headless suites\n(Engine, Persistence, DSP, Recorded)
+  host: Processor suites\n(PluginProcessor, Reliability)
+  shell: StandaloneTests
+}
+
+alignment -> juce: audio_basics, dsp
+persistence -> alignment: links
+shared -> alignment: links
+shared -> persistence: links
+shared -> guide: embeds
+shared -> juce: gui, devices, utils
+support -> shared: links
+wrappers.standalone -> support: links
+wrappers.standalone -> shared: wraps
+wrappers.plugins -> shared: wraps
+tests.headless -> alignment: links
+tests.headless -> persistence: PersistenceTests
+tests.host -> shared: links
+tests.shell -> support: links

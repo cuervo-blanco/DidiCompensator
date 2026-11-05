@@ -4,6 +4,10 @@ Ownership, threads and processing order of the shared processor and engine.
 Saved state is in [Persistence](persistence.md); the standalone shell is in
 [Standalone Shell](standalone-architecture.md).
 
+![Runtime structure, 0.7.1](diagrams/runtime-structure-0.7.1.svg)
+
+Build targets and what links them: [build-targets-0.7.1.svg](diagrams/build-targets-0.7.1.svg).
+
 ## Boundaries
 
 `DidiAlignment` is a static processing library. It uses JUCE audio buffers, DSP,

@@ -74,6 +74,10 @@ optional Phase Assist and one adaptive FIR pair.
 - `docs/performance.md` — callback benchmark; data in `docs/performance-data/`.
 - `docs/release-readiness.md` — release procedure.
 - `docs/history/` — dated snapshots (audits, results, release log); not current.
+- `docs/diagrams/` — runtime structure and build targets as D2 source plus SVG;
+  the version in each file name is the release it describes. Each `.d2` starts
+  with the exact `d2` command that reproduces its SVG; redraw when the
+  structure changes.
 
 ## Layout
 

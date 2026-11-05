@@ -1,0 +1,44 @@
+# Plugin runtime structure, DidiCompensator 0.7.1. Render from docs/diagrams/ with:
+# d2 --layout elk --elk-nodeNodeBetweenLayers 90 --elk-edgeNodeBetweenLayers 50 --elk-padding '[top=60,left=60,bottom=60,right=60]' --theme 303 --dark-theme 200 --pad 60 runtime-structure-0.7.1.d2 runtime-structure-0.7.1.svg
+
+direction: down
+
+host: Host\n(DAW or standalone shell)
+
+processor: AudioPluginAudioProcessor\n(parameters, sessions, publication)
+
+serializer: JsonSerializer\n(schema, all migrations)
+
+engine: AlignmentEngine (audio thread only) {
+  correlator: CrossCorrelator\n+ LagTrackingMemory
+  planner: DelayPlanner
+  lookahead: LookaheadBuffer
+  delay: RingBuffer + DelayHistory\n(fractional delay)
+  phase: PhaseAssist x8
+  fir: AdaptiveFirFilter\n(one pair)
+  output: OutputStage\n(blend, gain, polarity)
+  telemetry: TelemetryCollector\n(input + output meters)
+
+  correlator -> planner: arrival lags
+  planner -> delay: targets
+  lookahead -> delay: audio
+  delay -> phase: delayed paths
+  phase -> fir: wet paths
+  fir -> output: corrected wet
+  output -> telemetry: output audio
+}
+
+snapshot: AtomicSnapshot<UiState>
+
+editor: Editor (message thread) {
+  bindings: ParameterBindings
+  presenter: EditorTelemetryPresenter
+}
+
+host -> processor: audio, automation, state bytes
+processor <-> serializer: SessionState
+processor -> engine.correlator: Settings + raw input
+processor -> engine.lookahead
+engine.telemetry -> snapshot: UiState frame
+snapshot -> editor.presenter: getUiState, 30 Hz
+editor.bindings -> processor: parameter edits
