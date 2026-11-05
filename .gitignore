@@ -11,6 +11,7 @@ xcode-build/
 release-build/
 out/
 vs-build/
+dist/
 
 # Prerequisites
 *.d

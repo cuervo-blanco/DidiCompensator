@@ -34,24 +34,48 @@ CheckOptions:
     value: 'x|y|z'
   - key: readability-identifier-length.IgnoredParameterNames
     value: 'x|y|z'
+  # Naming describes the code as written: types and template parameters
+  # CamelCase, everything else camelBack, constants included (a `k` prefix,
+  # used in the CrossCorrelator tests, is valid camelBack).
   - key: readability-identifier-naming.NamespaceCase
     value: 'lower_case'
   - key: readability-identifier-naming.ClassCase
     value: 'CamelCase'
   - key: readability-identifier-naming.StructCase
     value: 'CamelCase'
+  - key: readability-identifier-naming.UnionCase
+    value: 'CamelCase'
+  - key: readability-identifier-naming.EnumCase
+    value: CamelCase
+  - key: readability-identifier-naming.TypeAliasCase
+    value: 'CamelCase'
+  - key: readability-identifier-naming.TypedefCase
+    value: 'CamelCase'
+  - key: readability-identifier-naming.TemplateParameterCase
+    value: 'CamelCase'
   - key: readability-identifier-naming.FunctionCase
+    value: 'camelBack'
+  # JUCE requires this entry-point name.
+  - key: readability-identifier-naming.FunctionIgnoredRegexp
+    value: '^juce_CreateApplication$'
+  - key: readability-identifier-naming.MethodCase
     value: 'camelBack'
   - key: readability-identifier-naming.VariableCase
     value: 'camelBack'
+  - key: readability-identifier-naming.ParameterCase
+    value: 'camelBack'
+  - key: readability-identifier-naming.MemberCase
+    value: 'camelBack'
+  - key: readability-identifier-naming.ConstantCase
+    value: 'camelBack'
   - key: readability-identifier-naming.GlobalConstantCase
-    value: 'UPPER_CASE'
-  - key: readability-identifier-naming.EnumCase
-    value: CamelCase
+    value: 'camelBack'
+  - key: readability-identifier-naming.ConstexprVariableCase
+    value: 'camelBack'
   - key: readability-identifier-naming.EnumConstantCase
     value: camelBack
-  - key: readability-identifier-naming.ConstexprVariableCase
-    value: UPPER_CASE
+  - key: readability-identifier-naming.MacroDefinitionCase
+    value: 'UPPER_CASE'
   - key: readability-identifier-naming.PrivateMemberSuffix
     value: ''
   - key: readability-identifier-naming.ProtectedMemberSuffix

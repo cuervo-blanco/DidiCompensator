@@ -4,6 +4,8 @@ import io
 import json
 from pathlib import Path
 import plistlib
+import re
+import shlex
 import sys
 import tempfile
 import unittest
@@ -454,6 +456,93 @@ class WorkflowPolicy(unittest.TestCase):
         cmake = (ROOT / "test/CMakeLists.txt").read_text()
         self.assertIn("LABELS headless", cmake)
         self.assertIn("add_custom_target(HeadlessTests", cmake)
+
+    def test_sanitizers_build_every_suite_they_run(self):
+        sanitizers = (ROOT / ".github/workflows/sanitizers.yaml").read_text()
+        executables, suites = registered_suites()
+        commands = [
+            shlex.split(line.split("run:", 1)[1])
+            for line in sanitizers.splitlines()
+            if line.strip().startswith(("run: cmake --build", "run: ctest"))
+        ]
+        build = [c for c in commands if c[:2] == ["cmake", "--build"]]
+        test = [c for c in commands if c[0] == "ctest"]
+        self.assertEqual(
+            (len(build), len(test)), (1, 1), "one build and one ctest step"
+        )
+        built = set(build[0][build[0].index("--target") + 1 :])
+        filters = dict(zip(test[0], test[0][1:]))
+        for unsupported in ("-L", "-LE", "--label-regex", "--label-exclude", "-I"):
+            self.assertNotIn(unsupported, test[0], "teach this test that filter")
+        include = filters.get("-R", filters.get("--tests-regex", ""))
+        exclude = filters.get("-E", filters.get("--exclude-regex"))
+        run = {
+            name
+            for name in suites
+            if re.search(include, name) and not (exclude and re.search(exclude, name))
+        }
+        run_executables = {suites[name] for name in run} & executables
+        self.assertTrue(run_executables, "no test executable selected or parsed")
+        self.assertEqual(
+            sorted(run_executables - built),
+            [],
+            "sanitizer ctest runs suites whose executable it does not build",
+        )
+        self.assertEqual(
+            sorted((built & executables) - run_executables),
+            [],
+            "sanitizer job builds test executables it does not run",
+        )
+
+    def test_suite_parser_reads_every_add_test_form(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "test/A").mkdir(parents=True)
+            (root / "test/A/CMakeLists.txt").write_text(
+                "project(Alpha)\n"
+                "add_executable (${PROJECT_NAME} a.cpp)\n"
+                "add_executable(\n    Beta b.cpp)\n"
+                "add_test (NAME ${PROJECT_NAME} COMMAND ${PROJECT_NAME})\n"
+                "add_test(\n    NAME Beta\n    COMMAND $<TARGET_FILE:Beta> --flag)\n"
+                "add_test(NAME Script COMMAND ${Python3_EXECUTABLE} x.py)\n"
+                "# add_test(commented out)\n"
+            )
+            self.assertEqual(
+                registered_suites(root),
+                (
+                    {"Alpha", "Beta"},
+                    {
+                        "Alpha": "Alpha",
+                        "Beta": "Beta",
+                        "Script": "${Python3_EXECUTABLE}",
+                    },
+                ),
+            )
+            (root / "test/A/CMakeLists.txt").write_text("add_test(Old Old)\n")
+            with self.assertRaisesRegex(ValueError, "unparsed add_test"):
+                registered_suites(root)
+
+
+def registered_suites(root=ROOT):
+    """Test executables and CTest name -> command, read from test/**/CMakeLists.txt."""
+    token = r"([^\s)]+)"
+    test_call = re.compile(
+        rf"\badd_test\s*\(\s*NAME\s+{token}\s+COMMAND\s+"
+        rf"(?:\$<TARGET_FILE:([^>\s]+)>|{token})"
+    )
+    executables, suites = set(), {}
+    for path in sorted((root / "test").glob("**/CMakeLists.txt")):
+        text = re.sub(r"#.*", "", path.read_text())
+        project = re.search(r"\bproject\s*\(\s*(\w+)", text)
+        if project:
+            text = text.replace("${PROJECT_NAME}", project.group(1))
+        executables |= set(re.findall(rf"\badd_executable\s*\(\s*{token}", text))
+        calls = test_call.findall(text)
+        if len(calls) != len(re.findall(r"\badd_test\s*\(", text)):
+            raise ValueError(f"unparsed add_test call in {path}")
+        for name, target_file, command in calls:
+            suites[name] = target_file or command
+    return executables, suites
 
 
 if __name__ == "__main__":

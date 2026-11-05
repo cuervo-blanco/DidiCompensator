@@ -11,7 +11,8 @@ jobs:
   test:
     name: macOS ${{ matrix.sanitizer }}
     runs-on: macos-14
-    timeout-minutes: 30
+    # Local Debug TSan (M1 Max): tests 17.5 minutes, PluginProcessorTest alone 714 s.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -25,10 +26,13 @@ jobs:
       - uses: actions/checkout@v6
       - name: Configure and check sanitizer runtime
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DDIDICOMPENSATOR_SANITIZER=${{ matrix.sanitizer }}
+      # WorkflowPolicy (test/ReleaseReadinessTests/test_release.py) checks that these two steps select the same suites.
       - name: Build tests
-        run: cmake --build build --parallel 3 --target EngineTests ReliabilityTests PluginProcessorTest RingBufferTest CrossCorrelatorTests ModuleBehaviorTests PerformanceSummaryTests StandaloneTests
+        run: cmake --build build --parallel 3 --target EngineTests PersistenceTests ReliabilityTests PluginProcessorTest RingBufferTest CrossCorrelatorTests ModuleBehaviorTests PerformanceSummaryTests StandaloneTests
+      # Excluded: RecordedAudioTests (165 s in Release; a local Debug ASan run was still in its fourth of nine
+      # cases after 34 minutes) and the Python/bash suites, which run no instrumented code.
       - name: Run tests
-        run: ctest --test-dir build --output-on-failure --timeout 240
+        run: ctest --test-dir build --output-on-failure --timeout 1200 --no-tests=error -E '^(RecordedAudioTests|DocumentationTests|ReleaseReadinessTests|ReleasePackagingTests)$'
       - name: Upload diagnostics
         if: always()
         uses: actions/upload-artifact@v6

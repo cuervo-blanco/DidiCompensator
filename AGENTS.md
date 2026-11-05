@@ -155,6 +155,8 @@ cmake --build build --target PersistenceTests && ctest --test-dir build -L persi
 build/test/PluginProcessorTests/PluginProcessorTest --test-case='production-style*'  # doctest filter
 ctest --test-dir build --output-on-failure --timeout 400                      # everything
 ctest --test-dir build -N                                                     # what is registered
+./run_all_tests.sh                                                            # configure + build + everything
+/opt/homebrew/opt/llvm/bin/clang-tidy -p build --quiet --checks='-*,readability-identifier-naming' --header-filter="^$PWD/(plugin|test)/" --extra-arg=-isysroot"$(xcrun --show-sdk-path)" $(git ls-files 'plugin/src/*.cpp')  # naming lint
 ```
 
 - `RecordedAudioTests` takes about 165 s in Release; everything else is
@@ -165,9 +167,12 @@ ctest --test-dir build -N                                                     # 
 - PR/main CI (`.github/workflows/headless.yaml`) builds `DidiAlignment` and
   `HeadlessTests`, then runs `ctest -L headless`. Tag/dispatch CI
   (`.github/workflows/ci.yaml`) runs every suite, pluginval, auval and
-  packaging. `WorkflowPolicy` in `test/ReleaseReadinessTests/test_release.py`
-  enforces that headless/release split. `.github/workflows/sanitizers.yaml` is
-  manual-only; no test checks its trigger.
+  packaging. `.github/workflows/sanitizers.yaml` is manual-only (no test
+  checks its trigger) and builds and runs every C++ suite except
+  `RecordedAudioTests` (too slow instrumented); it skips the Python/bash
+  suites. `WorkflowPolicy` in `test/ReleaseReadinessTests/test_release.py`
+  enforces the headless/release split and that the sanitizer job builds
+  exactly the suites it runs.
 - Sanitizers: separate build dir with `-DDIDICOMPENSATOR_SANITIZER=address|thread|undefined`;
   see `docs/sanitizers.md`.
 
@@ -252,9 +257,13 @@ add Spanish (PR) and French (CA) entries. `StandaloneTests` fails otherwise.
 - `pre-commit run --files <changed>`: clang-format 17.0.6 (C/C++), black
   (Python), prettier 3.1.0 (Markdown/HTML).
 - `.clang-format`: 4 spaces, 120 columns, `if(x)`, `! x`.
-- Code convention (not enforced by a tool): trailing return types
-  (`auto f() -> T`), camelCase constants; tests use camelCase constants too (a
-  `k` prefix appears only in the CrossCorrelator tests).
+- Naming (`.clang-tidy`, not run in CI or pre-commit; command above): types
+  and template parameters CamelCase, everything else camelBack, constants
+  included (a `k` prefix appears only in the CrossCorrelator tests). Known
+  deviations, left as findings: `chooseRingSize_pow2Blocks`, template
+  parameter `size` in `plugin/src/PluginProcessor.cpp`, `EPS` in two tests.
+  Do not rename to satisfy the linter. Trailing return types
+  (`auto f() -> T`) are a convention no tool checks.
 - Tests assert behaviour (audio, saved bytes, thread effects), not wiring.
 - Private access: the production class declares
   `friend struct didi_compensator::testing::<Name>Access`; the struct lives in
@@ -264,13 +273,6 @@ add Spanish (PR) and French (CA) entries. `StandaloneTests` fails otherwise.
 
 Documented, not fixed:
 
-- `.clang-tidy` asks for UPPER_CASE constants; the code uses camelCase. Do not
-  rename to satisfy it (not run in CI or pre-commit).
-- `.clang-format` says `Standard: c++20`; the project compiles C++23.
-- `.github/workflows/sanitizers.yaml` builds a target list without
-  `PersistenceTests`/`RecordedAudioTests` but runs unfiltered `ctest`.
-- `run_all_tests.sh` sets no build type and no timeout.
-- `dist/` (installer output) is not in `.gitignore`.
 - A local, ignored docs/html/ (old Doxygen output) and `build-*` sanitizer
   directories may exist; ignore them when searching. Keep local-only paths out
   of backticks: `DocumentationTests` checks backticked paths.

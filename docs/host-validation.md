@@ -60,9 +60,11 @@ system toolchain. See [Sanitizer Builds](sanitizers.md) for the pinned recipe.
 Configuration checks both successful startup and detection of a known bug.
 
 The `Sanitizers` GitHub workflow runs all three configurations on macOS 14 and
-uploads diagnostics. It is manual-only. Release triggers do not run it. Do not
-sign off race or memory safety until the corresponding instrumented suites
-actually pass. Wrapper and device validation are separate.
+uploads diagnostics. It is manual-only. Release triggers do not run it. It
+skips `RecordedAudioTests` (too slow instrumented) and the Python/bash suites;
+see [Sanitizer Builds](sanitizers.md#scope). Do not sign off race or memory
+safety until the corresponding instrumented suites actually pass. Wrapper and
+device validation are separate.
 
 ## Processing Budget
 

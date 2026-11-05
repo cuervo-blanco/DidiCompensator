@@ -72,9 +72,15 @@ every registered suite. Dated sanitizer results are in the
 
 The manual-only `Sanitizers` GitHub workflow tests address, thread and undefined
 builds on macOS 14. It does not run on release tags or pushes to main. The local
-backport is not needed there. Its build step names a target list without
-`PersistenceTests` and `RecordedAudioTests`, while its test step runs every
-registered suite, so those two have no executable in that job.
+backport is not needed there. It builds and runs every C++ suite except
+`RecordedAudioTests`: a local Debug ASan run of that suite was still in its
+fourth of nine cases after 34 minutes. It skips the Python/bash suites, which
+run no instrumented code. Timeouts follow local Debug TSan on an M1 Max, the
+slowest configuration: `PluginProcessorTest` took 714 s and all selected suites
+17.5 minutes, so the job allows 1200 s per suite and 45 minutes in total.
+`WorkflowPolicy` in `test/ReleaseReadinessTests/test_release.py` fails if the
+test step selects a suite whose executable the build step does not build, or
+the reverse.
 
 ASan detects memory-access errors; TSan checks instrumented concurrent accesses;
 UBSan checks undefined operations. Passing tests is evidence for exercised
