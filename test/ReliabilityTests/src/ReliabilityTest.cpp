@@ -1,3 +1,4 @@
+#include "../../support/HostParameters.h"
 #include "HeapActivity.h"
 #include "DidiCompensator/PluginProcessor.h"
 #include "DidiCompensator/JsonSerializer.h"
@@ -14,16 +15,10 @@
 #include <thread>
 
 using Processor = didi_compensator::AudioPluginAudioProcessor;
+using didi_compensator::testing::set;
 
 namespace {
 [[maybe_unused]] void* volatile allocationSink = nullptr;
-void setParameter(Processor& processor, const char* id, float value)
-{
-    auto* parameter = processor.getValueTreeState().getParameter(id);
-    REQUIRE(parameter != nullptr);
-    parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
-}
-
 auto parameterValue(Processor& processor, const char* id) -> float
 {
     return processor.getValueTreeState().getRawParameterValue(id)->load();
@@ -88,7 +83,7 @@ TEST_CASE("saved state has a stable identity independent of the display name")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
     Processor source;
-    setParameter(source, "channel1PostGainDb", -9.0f);
+    set(source, "channel1PostGainDb", -9.0f);
     auto state = juce::JSON::parse(savedState(source));
     REQUIRE(state.getDynamicObject() != nullptr);
     CHECK(state["productId"].toString() == "com.didisounds.didicompensate");
@@ -102,7 +97,7 @@ TEST_CASE("invalid foreign and future states leave the current session untouched
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
     Processor processor;
-    setParameter(processor, "channel1PostGainDb", -3.0f);
+    set(processor, "channel1PostGainDb", -3.0f);
     processor.setChannelDisplayName(0, "Keep this name");
     const auto before = savedState(processor);
     for(const auto* json : {"{",
@@ -188,19 +183,19 @@ TEST_CASE("playback and parameter changes do not allocate or free heap memory")
         processor.prepareToPlay(48000.0, 128);
         juce::AudioBuffer<float> buffer(channels, 128);
         juce::MidiBuffer midi;
-        setParameter(processor, "analysisThreshold", -80.0f);
+        set(processor, "analysisThreshold", -80.0f);
         bool observedLearning = false;
         for(int block = 0; block < 512; ++block) {
             if(block % 64 == 0) {
-                setParameter(processor, "analysisWindowSize", static_cast<float>((block / 64) % 4));
-                setParameter(processor, "lookahead", static_cast<float>((block / 64) % 10));
-                setParameter(processor, "trackingResponse", static_cast<float>((block / 64) % 5));
-                setParameter(processor, "adaptiveFirTapCount", static_cast<float>((block / 64) % 4));
-                setParameter(processor, "phaseAssistMode", static_cast<float>((block / 64) % 3));
-                setParameter(processor, "adaptiveFirMode", static_cast<float>((block / 64) % 3));
-                setParameter(processor, "referenceChannel", static_cast<float>((block / 64) % channels));
-                setParameter(processor, "channel1PostGainDb", block % 128 == 0 ? 3.0f : -3.0f);
-                setParameter(processor, "minimumConfidence", block % 128 == 0 ? 0.1f : 0.2f);
+                set(processor, "analysisWindowSize", static_cast<float>((block / 64) % 4));
+                set(processor, "lookahead", static_cast<float>((block / 64) % 10));
+                set(processor, "trackingResponse", static_cast<float>((block / 64) % 5));
+                set(processor, "adaptiveFirTapCount", static_cast<float>((block / 64) % 4));
+                set(processor, "phaseAssistMode", static_cast<float>((block / 64) % 3));
+                set(processor, "adaptiveFirMode", static_cast<float>((block / 64) % 3));
+                set(processor, "referenceChannel", static_cast<float>((block / 64) % channels));
+                set(processor, "channel1PostGainDb", block % 128 == 0 ? 3.0f : -3.0f);
+                set(processor, "minimumConfidence", block % 128 == 0 ? 0.1f : 0.2f);
             }
             fillSignal(buffer, block * 128);
             heap_activity::start();
@@ -216,7 +211,7 @@ TEST_CASE("playback and parameter changes do not allocate or free heap memory")
         // Exercise bypass, disabled paths, reset requests and a host oversize callback.
         juce::AudioBuffer<float> largeBuffer(channels, 1537);
         for(int pass = 0; pass < 4; ++pass) {
-            setParameter(processor, "compensationEnabled", pass % 2 == 0 ? 0.0f : 1.0f);
+            set(processor, "compensationEnabled", pass % 2 == 0 ? 0.0f : 1.0f);
             processor.setChannelAlignmentEnabled(channels - 1, pass >= 2);
             fillSignal(largeBuffer, pass * 1537);
             heap_activity::start();
@@ -264,7 +259,7 @@ TEST_CASE("state saving replaces an existing destination instead of appending JS
     Processor processor;
     juce::MemoryBlock data;
     processor.getStateInformation(data);
-    setParameter(processor, "channel1PostGainDb", -12.0f);
+    set(processor, "channel1PostGainDb", -12.0f);
     processor.getStateInformation(data);
     juce::var parsed;
     REQUIRE(juce::JSON::parse(data.toString(), parsed).wasOk());
@@ -286,7 +281,7 @@ TEST_CASE("two through eight channels align with variable and oversized host cal
             CAPTURE(channels);
             Processor processor;
             setChannels(processor, channels);
-            setParameter(processor, "analysisThreshold", -80.0f);
+            set(processor, "analysisThreshold", -80.0f);
             processor.prepareToPlay(sampleRate, 128);
             juce::MidiBuffer midi;
             int offset = 0, iteration = 0;
@@ -321,7 +316,7 @@ TEST_CASE("window changes retain the current compensation while the new analysis
     juce::ScopedJuceInitialiser_GUI juceSystem;
     Processor processor;
     processor.prepareToPlay(48000.0, 128);
-    setParameter(processor, "analysisThreshold", -80.0f);
+    set(processor, "analysisThreshold", -80.0f);
     juce::AudioBuffer<float> buffer(2, 128);
     juce::MidiBuffer midi;
     std::vector<float> signal(161 * 128 + 64);
@@ -341,7 +336,7 @@ TEST_CASE("window changes retain the current compensation while the new analysis
     const auto& state = processor.getUiState();
     const auto previousDelay = state.channels[0].appliedDelaySamples;
     REQUIRE(std::abs(previousDelay - 32.0f) < 1.0f);
-    setParameter(processor, "analysisWindowSize", 2.0f);
+    set(processor, "analysisWindowSize", 2.0f);
     writeBlock(160);
     processor.processBlock(buffer, midi);
     const auto refreshed = processor.getUiState();
@@ -357,7 +352,7 @@ TEST_CASE("disabled selected reference uses one enabled reference without an edi
     Processor processor;
     setChannels(processor, 4);
     processor.prepareToPlay(48000.0, 128);
-    setParameter(processor, "analysisThreshold", -80.0f);
+    set(processor, "analysisThreshold", -80.0f);
     processor.setChannelAlignmentEnabled(0, false);
     juce::AudioBuffer<float> buffer(4, 128);
     juce::MidiBuffer midi;
@@ -386,7 +381,7 @@ TEST_CASE("Default is a request and never mutates published audio state on the c
     juce::ScopedJuceInitialiser_GUI juceSystem;
     Processor processor;
     processor.prepareToPlay(48000.0, 128);
-    setParameter(processor, "analysisThreshold", -80.0f);
+    set(processor, "analysisThreshold", -80.0f);
     juce::AudioBuffer<float> buffer(2, 128);
     juce::MidiBuffer midi;
     for(int block = 0; block < 100; ++block) {
@@ -406,10 +401,10 @@ TEST_CASE("FIR Hold restores the learned sound into a fresh processor")
     juce::ScopedJuceInitialiser_GUI juceSystem;
     Processor source;
     source.prepareToPlay(48000.0, 128);
-    setParameter(source, "analysisThreshold", -80.0f);
-    setParameter(source, "adaptiveFirMode", 1.0f);
-    setParameter(source, "adaptiveFirMix", 1.0f);
-    setParameter(source, "adaptiveFirIntensity", 1.0f);
+    set(source, "analysisThreshold", -80.0f);
+    set(source, "adaptiveFirMode", 1.0f);
+    set(source, "adaptiveFirMix", 1.0f);
+    set(source, "adaptiveFirIntensity", 1.0f);
     juce::AudioBuffer<float> buffer(2, 128);
     juce::MidiBuffer midi;
     const auto fill = [&](int block) {
@@ -425,7 +420,7 @@ TEST_CASE("FIR Hold restores the learned sound into a fresh processor")
         fill(block);
         source.processBlock(buffer, midi);
     }
-    setParameter(source, "adaptiveFirMode", 2.0f);
+    set(source, "adaptiveFirMode", 2.0f);
     fill(400);
     source.processBlock(buffer, midi);
     REQUIRE(source.getUiState().adaptiveFirActive);
@@ -478,12 +473,12 @@ TEST_CASE("preset recall reset and channel metadata can run alongside processing
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
     Processor source;
-    setParameter(source, "analysisThreshold", -30.0f);
-    setParameter(source, "minimumConfidence", 0.3f);
+    set(source, "analysisThreshold", -30.0f);
+    set(source, "minimumConfidence", 0.3f);
     juce::MemoryBlock first, second;
     source.getStateInformation(first);
-    setParameter(source, "analysisThreshold", -60.0f);
-    setParameter(source, "minimumConfidence", 0.6f);
+    set(source, "analysisThreshold", -60.0f);
+    set(source, "minimumConfidence", 0.6f);
     source.getStateInformation(second);
     Processor processor;
     processor.prepareToPlay(48000.0, 128);
@@ -586,7 +581,7 @@ TEST_CASE("invalid learned correction rejects the whole preset")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
     Processor processor;
-    setParameter(processor, "channel1PostGainDb", -3.0f);
+    set(processor, "channel1PostGainDb", -3.0f);
     processor.setChannelDisplayName(0, "Do not replace");
     const auto before = savedState(processor);
     auto parsed = juce::JSON::parse(before);

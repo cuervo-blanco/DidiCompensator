@@ -1,4 +1,4 @@
-#include "../../support/ProcessorAccess.h"
+#include "../../support/HostParameters.h"
 #include <doctest/doctest.h>
 #include <DidiCompensator/PluginEditor.h>
 #include <DidiCompensator/PluginProcessor.h>
@@ -13,6 +13,9 @@
 
 namespace {
 const auto EPS = 0.01f;
+namespace ids = didi_compensator::parameter_ids;
+using didi_compensator::testing::raw;
+using didi_compensator::testing::set;
 
 auto legacyThresholdGainToDb(float gain) -> float
 {
@@ -593,7 +596,7 @@ struct ProductionScenarioMetrics {
     int evaluatedBlocks {0};
 };
 
-auto runStereoProductionScenario(didi_compensator::testing::ProcessorAccess& plugin,
+auto runStereoProductionScenario(didi_compensator::AudioPluginAudioProcessor& plugin,
                                  const std::vector<float>& referenceSignal,
                                  const std::vector<float>& measuredSignal,
                                  double sampleRate,
@@ -672,14 +675,14 @@ auto runStereoProductionScenario(didi_compensator::testing::ProcessorAccess& plu
 
 void writeQuadSignalBlock(
     juce::AudioBuffer<float>& buffer,
-    const std::array<std::vector<float>, didi_compensator::testing::ProcessorAccess::maximumSupportedChannelCount>&
+    const std::array<std::vector<float>, didi_compensator::AudioPluginAudioProcessor::maximumSupportedChannelCount>&
         signals,
     int blockStartSample)
 {
     buffer.clear();
 
     for(int channel = 0; channel < buffer.getNumChannels()
-                         && channel < didi_compensator::testing::ProcessorAccess::maximumSupportedChannelCount;
+                         && channel < didi_compensator::AudioPluginAudioProcessor::maximumSupportedChannelCount;
         ++channel) {
         for(int sample = 0; sample < buffer.getNumSamples(); ++sample) {
             const auto globalSample = blockStartSample + sample;
@@ -702,8 +705,8 @@ struct QuadScenarioMetrics {
 };
 
 auto runQuadProductionScenario(
-    didi_compensator::testing::ProcessorAccess& plugin,
-    const std::array<std::vector<float>, didi_compensator::testing::ProcessorAccess::maximumSupportedChannelCount>&
+    didi_compensator::AudioPluginAudioProcessor& plugin,
+    const std::array<std::vector<float>, didi_compensator::AudioPluginAudioProcessor::maximumSupportedChannelCount>&
         signals,
     double sampleRate,
     int samplesPerBlock,
@@ -720,7 +723,7 @@ auto runQuadProductionScenario(
     juce::AudioBuffer<float> buffer(4, samplesPerBlock);
     juce::MidiBuffer midi;
     QuadScenarioMetrics metrics;
-    std::array<float, didi_compensator::testing::ProcessorAccess::maximumSupportedChannelCount> previousApplied {};
+    std::array<float, didi_compensator::AudioPluginAudioProcessor::maximumSupportedChannelCount> previousApplied {};
     auto previousDelayValid = false;
     auto availableCorrelationBlocks = 0;
     auto fullyLockedBlocks = 0;
@@ -824,34 +827,31 @@ void writeSignalBlock(juce::AudioBuffer<float>& buffer,
 TEST_CASE("constructor sets up cleaned parameter defaults")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
-    CHECK(plugin.compensationEnabledParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
-    CHECK(plugin.referenceChannelParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
-    CHECK(plugin.analysisThresholdParameter->load(std::memory_order_relaxed) == doctest::Approx(-34.0f).epsilon(EPS));
-    CHECK(plugin.minimumConfidenceParameter->load(std::memory_order_relaxed) == doctest::Approx(0.10f).epsilon(EPS));
-    CHECK(plugin.analysisWindowParameter->load(std::memory_order_relaxed) == doctest::Approx(3.0f).epsilon(EPS));
-    CHECK(plugin.framesPerSecondParameter->load(std::memory_order_relaxed) == doctest::Approx(1.0f).epsilon(EPS));
-    for(int channel = 0; channel < didi_compensator::testing::ProcessorAccess::maximumSupportedChannelCount;
+    didi_compensator::AudioPluginAudioProcessor plugin;
+    CHECK(raw(plugin, ids::compensationEnabled) == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(raw(plugin, ids::referenceChannel) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(raw(plugin, ids::analysisThreshold) == doctest::Approx(-34.0f).epsilon(EPS));
+    CHECK(raw(plugin, ids::minimumConfidence) == doctest::Approx(0.10f).epsilon(EPS));
+    CHECK(raw(plugin, ids::analysisWindowSize) == doctest::Approx(3.0f).epsilon(EPS));
+    CHECK(raw(plugin, ids::framesPerSecond) == doctest::Approx(1.0f).epsilon(EPS));
+    for(int channel = 0; channel < didi_compensator::AudioPluginAudioProcessor::maximumSupportedChannelCount;
         ++channel) {
-        REQUIRE(plugin.invertChannelPolarityParameters[static_cast<size_t>(channel)] != nullptr);
-        CHECK(plugin.invertChannelPolarityParameters[static_cast<size_t>(channel)]->load(std::memory_order_relaxed)
-              == doctest::Approx(0.0f).epsilon(EPS));
-        REQUIRE(plugin.channelPostGainParameters[static_cast<size_t>(channel)] != nullptr);
-        CHECK(plugin.channelPostGainParameters[static_cast<size_t>(channel)]->load(std::memory_order_relaxed)
-              == doctest::Approx(0.0f).epsilon(EPS));
+        // raw() requires each channel parameter to exist.
+        CHECK(raw(plugin, ids::invertChannelPolarity(channel)) == doctest::Approx(0.0f).epsilon(EPS));
+        CHECK(raw(plugin, ids::channelPostGain(channel)) == doctest::Approx(0.0f).epsilon(EPS));
     }
-    CHECK(plugin.phaseAssistModeParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
-    CHECK(plugin.adaptiveFirEnabledParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
-    CHECK(plugin.adaptiveFirModeParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
-    CHECK(plugin.adaptiveFirTapCountParameter->load(std::memory_order_relaxed) == doctest::Approx(0.0f).epsilon(EPS));
-    CHECK(plugin.adaptiveFirMixParameter->load(std::memory_order_relaxed) == doctest::Approx(0.35f).epsilon(EPS));
-    CHECK(plugin.adaptiveFirIntensityParameter->load(std::memory_order_relaxed) == doctest::Approx(0.35f).epsilon(EPS));
+    CHECK(raw(plugin, ids::phaseAssistMode) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(raw(plugin, ids::adaptiveFirEnabled) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(raw(plugin, ids::adaptiveFirMode) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(raw(plugin, ids::adaptiveFirTapCount) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(raw(plugin, ids::adaptiveFirMix) == doctest::Approx(0.35f).epsilon(EPS));
+    CHECK(raw(plugin, ids::adaptiveFirIntensity) == doctest::Approx(0.35f).epsilon(EPS));
 }
 
 TEST_CASE("processor supports matched layouts from two to eight channels")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     juce::AudioProcessor::BusesLayout monoLayout;
     monoLayout.inputBuses.add(juce::AudioChannelSet::mono());
@@ -894,7 +894,7 @@ TEST_CASE("standalone processor supports extra analysis inputs over stereo monit
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
     juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
     juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
 
     juce::AudioProcessor::BusesLayout fourInStereoOutLayout;
@@ -922,38 +922,38 @@ TEST_CASE("standalone processor supports extra analysis inputs over stereo monit
 TEST_CASE("prepareToPlay initializes GCC-PHAT analysis and delay line state")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
     auto samplesPerBlock = 512;
     plugin.prepareToPlay(48000.0, samplesPerBlock);
 
-    const auto* activeChannels = &plugin.delayEstimator.getActiveChannelsForAnalysis();
+    // prepareToPlay publishes telemetry. Block size, interpolation and the delay line have
+    // none; the EngineTests case of the same name covers them.
+    const auto uiState = plugin.getUiState();
     auto totalNumInputChannels = plugin.getTotalNumInputChannels();
 
-    CHECK(plugin.expectedBlockSize == samplesPerBlock);
-    CHECK(plugin.analysisWindowSize >= (2 * plugin.maxDelaySamples));
-    CHECK(plugin.maxDelaySamples == 2048);
-    CHECK(plugin.interpolationSamples == 96);
-    CHECK(plugin.inputChannelCount == totalNumInputChannels);
-    CHECK(plugin.delayHistory.targetDelaySamples.size() == totalNumInputChannels);
-    CHECK(plugin.delayHistory.appliedDelaySamples.size() == totalNumInputChannels);
+    CHECK(uiState.analysisWindowSamples >= (2 * uiState.maxDelaySamples));
+    CHECK(uiState.maxDelaySamples == 2048);
+    CHECK(uiState.inputChannelCount == totalNumInputChannels);
 
     for(int ch = 0; ch < 2; ch++) {
-        bool isActive = activeChannels->getReference(ch);
-        CHECK(isActive);
-        CHECK(plugin.delayHistory.targetDelaySamples[ch] == doctest::Approx(0.0f).epsilon(EPS));
-        CHECK(plugin.delayHistory.appliedDelaySamples[ch] == doctest::Approx(0.0f).epsilon(EPS));
+        const auto& channel = uiState.channels[static_cast<size_t>(ch)];
+        CHECK(channel.analysisEnabled);
+        CHECK(channel.targetDelaySamples == doctest::Approx(0.0f).epsilon(EPS));
+        CHECK(channel.appliedDelaySamples == doctest::Approx(0.0f).epsilon(EPS));
     }
-
-    auto expectedDelay =
-        juce::nextPowerOfTwo(plugin.maxDelaySamples + (2 * samplesPerBlock) + plugin.interpolationSamples);
-    CHECK(didi_compensator::testing::RingAccess::bufferSize(plugin.delayLine) == expectedDelay);
-    CHECK(didi_compensator::testing::RingAccess::channels(plugin.delayLine) == totalNumInputChannels);
+    for(int ch = totalNumInputChannels; ch < didi_compensator::AudioPluginAudioProcessor::maximumSupportedChannelCount;
+        ++ch) {
+        const auto& channel = uiState.channels[static_cast<size_t>(ch)];
+        CHECK_FALSE(channel.analysisEnabled);
+        CHECK(channel.targetDelaySamples == doctest::Approx(0.0f));
+        CHECK(channel.appliedDelaySamples == doctest::Approx(0.0f));
+    }
 }
 
 TEST_CASE("prepareToPlay initializes all four channels for quad layouts")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
     const auto samplesPerBlock = 256;
     const auto sampleRate = 48000.0;
 
@@ -964,31 +964,34 @@ TEST_CASE("prepareToPlay initializes all four channels for quad layouts")
     REQUIRE(plugin.setBusesLayout(quadLayout));
     plugin.prepareToPlay(sampleRate, samplesPerBlock);
 
-    const auto* activeChannels = &plugin.delayEstimator.getActiveChannelsForAnalysis();
-    CHECK(plugin.inputChannelCount == 4);
-    CHECK(plugin.delayHistory.targetDelaySamples.size() == 4);
-    CHECK(plugin.delayHistory.appliedDelaySamples.size() == 4);
-    CHECK(plugin.getUiState().inputChannelCount == 4);
+    const auto uiState = plugin.getUiState();
+    CHECK(uiState.inputChannelCount == 4);
 
     for(int channel = 0; channel < 4; ++channel) {
-        CHECK(activeChannels->getReference(channel));
-        CHECK(plugin.delayHistory.targetDelaySamples[channel] == doctest::Approx(0.0f).epsilon(EPS));
-        CHECK(plugin.delayHistory.appliedDelaySamples[channel] == doctest::Approx(0.0f).epsilon(EPS));
+        CHECK(uiState.channels[static_cast<size_t>(channel)].analysisEnabled);
+        CHECK(uiState.channels[static_cast<size_t>(channel)].targetDelaySamples == doctest::Approx(0.0f).epsilon(EPS));
+        CHECK(uiState.channels[static_cast<size_t>(channel)].appliedDelaySamples == doctest::Approx(0.0f).epsilon(EPS));
+    }
+    for(int channel = 4; channel < didi_compensator::AudioPluginAudioProcessor::maximumSupportedChannelCount;
+        ++channel) {
+        CHECK_FALSE(uiState.channels[static_cast<size_t>(channel)].analysisEnabled);
+        CHECK(uiState.channels[static_cast<size_t>(channel)].targetDelaySamples == doctest::Approx(0.0f));
+        CHECK(uiState.channels[static_cast<size_t>(channel)].appliedDelaySamples == doctest::Approx(0.0f));
     }
 }
 
 TEST_CASE("prepareToPlay maps the selected analysis window to compensation range")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
     const auto sampleRate = 48000.0;
     const auto samplesPerBlock = 128;
 
-    plugin.analysisWindowParameter->store(1.0f, std::memory_order_relaxed);
+    set(plugin, ids::analysisWindowSize, 1.0f);
     plugin.prepareToPlay(sampleRate, samplesPerBlock);
 
-    CHECK(plugin.analysisWindowSize == 1024);
-    CHECK(plugin.maxDelaySamples == 512);
+    CHECK(plugin.getUiState().analysisWindowSamples == 1024);
+    CHECK(plugin.getUiState().maxDelaySamples == 512);
 
     auto* windowParameter = plugin.getValueTreeState().getParameter("analysisWindowSize");
     REQUIRE(windowParameter != nullptr);
@@ -998,8 +1001,6 @@ TEST_CASE("prepareToPlay maps the selected analysis window to compensation range
     juce::MidiBuffer midi;
     plugin.processBlock(buffer, midi);
 
-    CHECK(plugin.analysisWindowSize == 512);
-    CHECK(plugin.maxDelaySamples == 256);
     CHECK(plugin.getUiState().analysisWindowSamples == 512);
     CHECK(plugin.getUiState().maxDelaySamples == 256);
 }
@@ -1007,7 +1008,7 @@ TEST_CASE("prepareToPlay maps the selected analysis window to compensation range
 TEST_CASE("raising the signal threshold withdraws confidence without erasing established timing")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -1024,9 +1025,9 @@ TEST_CASE("raising the signal threshold withdraws confidence without erasing est
         plugin.processBlock(buffer, midi);
     }
 
-    CHECK(plugin.delayHistory.targetDelaySamples[0] > 10.0f);
+    CHECK(plugin.getUiState().channels[0].targetDelaySamples > 10.0f);
     CHECK(plugin.getUiState().channels[1].estimateAccepted);
-    const auto establishedDelay = plugin.delayHistory.targetDelaySamples[0];
+    const auto establishedDelay = plugin.getUiState().channels[0].targetDelaySamples;
 
     auto* thresholdParameter = plugin.getValueTreeState().getParameter("analysisThreshold");
     REQUIRE(thresholdParameter != nullptr);
@@ -1038,33 +1039,33 @@ TEST_CASE("raising the signal threshold withdraws confidence without erasing est
 
     CHECK_FALSE(plugin.getUiState().channels[1].signalPresent);
     CHECK_FALSE(plugin.getUiState().channels[1].estimateAccepted);
-    CHECK(plugin.delayHistory.targetDelaySamples[0] == doctest::Approx(establishedDelay).epsilon(EPS));
+    CHECK(plugin.getUiState().channels[0].targetDelaySamples == doctest::Approx(establishedDelay).epsilon(EPS));
     CHECK(plugin.getUiState().channels[1].confidence == doctest::Approx(0));
-    CHECK(plugin.delayHistory.targetDelaySamples[1] == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(plugin.getUiState().channels[1].targetDelaySamples == doctest::Approx(0.0f).epsilon(EPS));
 }
 
 TEST_CASE("plugin state round-trips through JSON serialization")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess sourcePlugin;
-    sourcePlugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
-    sourcePlugin.referenceChannelParameter->store(1.0f, std::memory_order_relaxed);
-    sourcePlugin.analysisThresholdParameter->store(-18.0f, std::memory_order_relaxed);
-    sourcePlugin.minimumConfidenceParameter->store(0.64f, std::memory_order_relaxed);
-    sourcePlugin.analysisWindowParameter->store(2.0f, std::memory_order_relaxed);
-    sourcePlugin.framesPerSecondParameter->store(3.0f, std::memory_order_relaxed);
-    sourcePlugin.invertChannelPolarityParameters[1]->store(1.0f, std::memory_order_relaxed);
-    sourcePlugin.invertChannelPolarityParameters[3]->store(1.0f, std::memory_order_relaxed);
-    sourcePlugin.phaseAssistModeParameter->store(2.0f, std::memory_order_relaxed);
-    sourcePlugin.adaptiveFirEnabledParameter->store(1.0f, std::memory_order_relaxed);
-    sourcePlugin.adaptiveFirModeParameter->store(2.0f, std::memory_order_relaxed);
-    sourcePlugin.adaptiveFirTapCountParameter->store(2.0f, std::memory_order_relaxed);
-    sourcePlugin.adaptiveFirMixParameter->store(0.62f, std::memory_order_relaxed);
-    sourcePlugin.adaptiveFirIntensityParameter->store(0.81f, std::memory_order_relaxed);
+    didi_compensator::AudioPluginAudioProcessor sourcePlugin;
+    set(sourcePlugin, ids::compensationEnabled, 0.0f);
+    set(sourcePlugin, ids::referenceChannel, 1.0f);
+    set(sourcePlugin, ids::analysisThreshold, -18.0f);
+    set(sourcePlugin, ids::minimumConfidence, 0.64f);
+    set(sourcePlugin, ids::analysisWindowSize, 2.0f);
+    set(sourcePlugin, ids::framesPerSecond, 3.0f);
+    set(sourcePlugin, ids::invertChannelPolarity(1), 1.0f);
+    set(sourcePlugin, ids::invertChannelPolarity(3), 1.0f);
+    set(sourcePlugin, ids::phaseAssistMode, 2.0f);
+    set(sourcePlugin, ids::adaptiveFirEnabled, 1.0f);
+    set(sourcePlugin, ids::adaptiveFirMode, 2.0f);
+    set(sourcePlugin, ids::adaptiveFirTapCount, 2.0f);
+    set(sourcePlugin, ids::adaptiveFirMix, 0.62f);
+    set(sourcePlugin, ids::adaptiveFirIntensity, 0.81f);
     sourcePlugin.setAppearanceMode(didi_compensator::AppearanceMode::light);
-    sourcePlugin.channelPostGainParameters[0]->store(3.5f, std::memory_order_relaxed);
-    sourcePlugin.channelPostGainParameters[1]->store(-4.0f, std::memory_order_relaxed);
-    sourcePlugin.channelPostGainParameters[5]->store(1.5f, std::memory_order_relaxed);
+    set(sourcePlugin, ids::channelPostGain(0), 3.5f);
+    set(sourcePlugin, ids::channelPostGain(1), -4.0f);
+    set(sourcePlugin, ids::channelPostGain(5), 1.5f);
     sourcePlugin.setChannelDisplayName(0, "Lav");
     sourcePlugin.setChannelDisplayName(1, "Boom");
     sourcePlugin.setChannelDisplayName(5, "Plant 6");
@@ -1103,44 +1104,27 @@ TEST_CASE("plugin state round-trips through JSON serialization")
     CHECK(parsedState.getDynamicObject()->hasProperty("channelAlignmentEnabled3"));
     CHECK(parsedState.getDynamicObject()->hasProperty("channelAlignmentEnabled6"));
 
-    didi_compensator::testing::ProcessorAccess restoredPlugin;
+    didi_compensator::AudioPluginAudioProcessor restoredPlugin;
     restoredPlugin.setStateInformation(stateData.getData(), (int) stateData.getSize());
 
-    CHECK(restoredPlugin.compensationEnabledParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(0.0f).epsilon(EPS));
-    CHECK(restoredPlugin.referenceChannelParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(1.0f).epsilon(EPS));
-    CHECK(restoredPlugin.analysisThresholdParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(-18.0f).epsilon(EPS));
-    CHECK(restoredPlugin.minimumConfidenceParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(0.64f).epsilon(EPS));
-    CHECK(restoredPlugin.analysisWindowParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(2.0f).epsilon(EPS));
-    CHECK(restoredPlugin.framesPerSecondParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(3.0f).epsilon(EPS));
-    CHECK(restoredPlugin.invertChannelPolarityParameters[1]->load(std::memory_order_relaxed)
-          == doctest::Approx(1.0f).epsilon(EPS));
-    CHECK(restoredPlugin.invertChannelPolarityParameters[3]->load(std::memory_order_relaxed)
-          == doctest::Approx(1.0f).epsilon(EPS));
-    CHECK(restoredPlugin.phaseAssistModeParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(2.0f).epsilon(EPS));
-    CHECK(restoredPlugin.adaptiveFirEnabledParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(1.0f).epsilon(EPS));
-    CHECK(restoredPlugin.adaptiveFirModeParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(2.0f).epsilon(EPS));
-    CHECK(restoredPlugin.adaptiveFirTapCountParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(2.0f).epsilon(EPS));
-    CHECK(restoredPlugin.adaptiveFirMixParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(0.62f).epsilon(EPS));
-    CHECK(restoredPlugin.adaptiveFirIntensityParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(0.81f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::compensationEnabled) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::referenceChannel) == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::analysisThreshold) == doctest::Approx(-18.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::minimumConfidence) == doctest::Approx(0.64f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::analysisWindowSize) == doctest::Approx(2.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::framesPerSecond) == doctest::Approx(3.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::invertChannelPolarity(1)) == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::invertChannelPolarity(3)) == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::phaseAssistMode) == doctest::Approx(2.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::adaptiveFirEnabled) == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::adaptiveFirMode) == doctest::Approx(2.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::adaptiveFirTapCount) == doctest::Approx(2.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::adaptiveFirMix) == doctest::Approx(0.62f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::adaptiveFirIntensity) == doctest::Approx(0.81f).epsilon(EPS));
     CHECK(restoredPlugin.getAppearanceMode() == didi_compensator::AppearanceMode::light);
-    CHECK(restoredPlugin.channelPostGainParameters[0]->load(std::memory_order_relaxed)
-          == doctest::Approx(3.5f).epsilon(EPS));
-    CHECK(restoredPlugin.channelPostGainParameters[1]->load(std::memory_order_relaxed)
-          == doctest::Approx(-4.0f).epsilon(EPS));
-    CHECK(restoredPlugin.channelPostGainParameters[5]->load(std::memory_order_relaxed)
-          == doctest::Approx(1.5f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::channelPostGain(0)) == doctest::Approx(3.5f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::channelPostGain(1)) == doctest::Approx(-4.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::channelPostGain(5)) == doctest::Approx(1.5f).epsilon(EPS));
     CHECK(restoredPlugin.getChannelDisplayName(0) == "Lav");
     CHECK(restoredPlugin.getChannelDisplayName(1) == "Boom");
     CHECK(restoredPlugin.getChannelDisplayName(5) == "Plant 6");
@@ -1168,29 +1152,22 @@ TEST_CASE("legacy JSON maps measured polarity fallback onto the remembered focus
     juce::MemoryOutputStream output(stateData, true);
     juce::JSON::writeToStream(output, juce::var(legacyState.get()));
 
-    didi_compensator::testing::ProcessorAccess restoredPlugin;
+    didi_compensator::AudioPluginAudioProcessor restoredPlugin;
     restoredPlugin.setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
 
-    CHECK(restoredPlugin.analysisThresholdParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(legacyThresholdGainToDb(0.04f)).epsilon(EPS));
-    CHECK(restoredPlugin.minimumConfidenceParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(0.25f).epsilon(EPS));
-    CHECK(restoredPlugin.invertChannelPolarityParameters[0]->load(std::memory_order_relaxed)
-          == doctest::Approx(0.0f).epsilon(EPS));
-    CHECK(restoredPlugin.invertChannelPolarityParameters[1]->load(std::memory_order_relaxed)
-          == doctest::Approx(0.0f).epsilon(EPS));
-    CHECK(restoredPlugin.invertChannelPolarityParameters[2]->load(std::memory_order_relaxed)
-          == doctest::Approx(0.0f).epsilon(EPS));
-    CHECK(restoredPlugin.invertChannelPolarityParameters[3]->load(std::memory_order_relaxed)
-          == doctest::Approx(1.0f).epsilon(EPS));
-    CHECK(restoredPlugin.adaptiveFirModeParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::analysisThreshold) == doctest::Approx(legacyThresholdGainToDb(0.04f)).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::minimumConfidence) == doctest::Approx(0.25f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::invertChannelPolarity(0)) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::invertChannelPolarity(1)) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::invertChannelPolarity(2)) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::invertChannelPolarity(3)) == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::adaptiveFirMode) == doctest::Approx(1.0f).epsilon(EPS));
 }
 
 TEST_CASE("plugin state still restores from legacy XML")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess sourcePlugin;
+    didi_compensator::AudioPluginAudioProcessor sourcePlugin;
 
     auto legacyState = sourcePlugin.getValueTreeState().copyState();
     const auto setLegacyValue = [&](juce::StringRef parameterId, const juce::var& value) {
@@ -1223,40 +1200,28 @@ TEST_CASE("plugin state still restores from legacy XML")
 
     REQUIRE(legacyStateData.getSize() > 0);
 
-    didi_compensator::testing::ProcessorAccess restoredPlugin;
+    didi_compensator::AudioPluginAudioProcessor restoredPlugin;
     restoredPlugin.setStateInformation(legacyStateData.getData(), (int) legacyStateData.getSize());
 
-    CHECK(restoredPlugin.compensationEnabledParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(1.0f).epsilon(EPS));
-    CHECK(restoredPlugin.referenceChannelParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(1.0f).epsilon(EPS));
-    CHECK(restoredPlugin.analysisThresholdParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(legacyThresholdGainToDb(0.051f)).epsilon(EPS));
-    CHECK(restoredPlugin.minimumConfidenceParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(0.42f).epsilon(EPS));
-    CHECK(restoredPlugin.analysisWindowParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(1.0f).epsilon(EPS));
-    CHECK(restoredPlugin.framesPerSecondParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(4.0f).epsilon(EPS));
-    CHECK(restoredPlugin.phaseAssistModeParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(1.0f).epsilon(EPS));
-    CHECK(restoredPlugin.adaptiveFirEnabledParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(1.0f).epsilon(EPS));
-    CHECK(restoredPlugin.adaptiveFirModeParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(2.0f).epsilon(EPS));
-    CHECK(restoredPlugin.adaptiveFirTapCountParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(0.0f).epsilon(EPS));
-    CHECK(restoredPlugin.adaptiveFirMixParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(0.57f).epsilon(EPS));
-    CHECK(restoredPlugin.adaptiveFirIntensityParameter->load(std::memory_order_relaxed)
-          == doctest::Approx(0.73f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::compensationEnabled) == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::referenceChannel) == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::analysisThreshold) == doctest::Approx(legacyThresholdGainToDb(0.051f)).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::minimumConfidence) == doctest::Approx(0.42f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::analysisWindowSize) == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::framesPerSecond) == doctest::Approx(4.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::phaseAssistMode) == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::adaptiveFirEnabled) == doctest::Approx(1.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::adaptiveFirMode) == doctest::Approx(2.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::adaptiveFirTapCount) == doctest::Approx(0.0f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::adaptiveFirMix) == doctest::Approx(0.57f).epsilon(EPS));
+    CHECK(raw(restoredPlugin, ids::adaptiveFirIntensity) == doctest::Approx(0.73f).epsilon(EPS));
 }
 
 TEST_CASE("legacy XML restore keeps the pre-JSON host parameter values")
 {
     namespace ids = didi_compensator::parameter_ids;
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
     const auto restore = [&plugin](std::initializer_list<std::pair<const char*, const char*>> children) {
         juce::XmlElement root {"Parameters"};
         for(const auto& [id, value] : children) {
@@ -1269,9 +1234,6 @@ TEST_CASE("legacy XML restore keeps the pre-JSON host parameter values")
         juce::AudioProcessor::copyXmlToBinary(root, data);
         plugin.setStateInformation(data.getData(), static_cast<int>(data.getSize()));
     };
-    const auto raw = [&plugin](const char* id) {
-        return plugin.getValueTreeState().getRawParameterValue(id)->load(std::memory_order_relaxed);
-    };
     const auto rangeEnd = [&plugin](const char* id, float normalised) {
         const auto* parameter = plugin.getValueTreeState().getParameter(id);
         REQUIRE(parameter != nullptr);
@@ -1281,13 +1243,13 @@ TEST_CASE("legacy XML restore keeps the pre-JSON host parameter values")
     SUBCASE("adaptiveFirEnabled without a mode child")
     {
         restore({{ids::adaptiveFirEnabled, "1"}});
-        CHECK(raw(ids::adaptiveFirEnabled) == doctest::Approx(1.0f));
-        CHECK(raw(ids::adaptiveFirMode) == doctest::Approx(0.0f));
+        CHECK(raw(plugin, ids::adaptiveFirEnabled) == doctest::Approx(1.0f));
+        CHECK(raw(plugin, ids::adaptiveFirMode) == doctest::Approx(0.0f));
     }
     SUBCASE("a value-less child repeating an earlier ID")
     {
         restore({{ids::minimumConfidence, "0.42"}, {ids::minimumConfidence, nullptr}});
-        CHECK(raw(ids::minimumConfidence) == doctest::Approx(0.10f));
+        CHECK(raw(plugin, ids::minimumConfidence) == doctest::Approx(0.10f));
     }
     SUBCASE("huge choice values clamp to the choice range")
     {
@@ -1304,24 +1266,24 @@ TEST_CASE("legacy XML restore keeps the pre-JSON host parameter values")
                               ids::phaseAssistMode,
                               ids::lookahead}) {
             CAPTURE(id);
-            CHECK(raw(id) == doctest::Approx(rangeEnd(id, 1.0f)));
+            CHECK(raw(plugin, id) == doctest::Approx(rangeEnd(id, 1.0f)));
         }
-        CHECK(raw(ids::trackingResponse) == doctest::Approx(rangeEnd(ids::trackingResponse, 0.0f)));
-        CHECK(raw(ids::adaptiveFirTapCount) == doctest::Approx(rangeEnd(ids::adaptiveFirTapCount, 0.0f)));
-        CHECK(raw(ids::referenceChannel) == doctest::Approx(7.0f));
+        CHECK(raw(plugin, ids::trackingResponse) == doctest::Approx(rangeEnd(ids::trackingResponse, 0.0f)));
+        CHECK(raw(plugin, ids::adaptiveFirTapCount) == doctest::Approx(rangeEnd(ids::adaptiveFirTapCount, 0.0f)));
+        CHECK(raw(plugin, ids::referenceChannel) == doctest::Approx(7.0f));
     }
 }
 
 TEST_CASE("processBlock preserves the dry input when compensation is disabled")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
     const auto sampleRate = 48000.0;
 
-    plugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
+    set(plugin, ids::compensationEnabled, 0.0f);
     plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
     plugin.prepareToPlay(sampleRate, samplesPerBlock);
 
@@ -1344,13 +1306,13 @@ TEST_CASE("processBlock preserves the dry input when compensation is disabled")
 TEST_CASE("ui state keeps output skew separate from added delay")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
     const auto sampleRate = 48000.0;
 
-    plugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
+    set(plugin, ids::compensationEnabled, 0.0f);
     plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
     plugin.prepareToPlay(sampleRate, samplesPerBlock);
 
@@ -1366,7 +1328,7 @@ TEST_CASE("ui state keeps output skew separate from added delay")
     CHECK(uiState.alignmentErrorSamples > 11.5f);
     CHECK(uiState.maximumAppliedDelaySamples == doctest::Approx(0.0f).epsilon(EPS));
 
-    plugin.compensationEnabledParameter->store(1.0f, std::memory_order_relaxed);
+    set(plugin, ids::compensationEnabled, 1.0f);
     for(int pass = 0; pass < 4; ++pass) {
         writeImpulsePair(buffer, 32, 44);
         plugin.processBlock(buffer, midi);
@@ -1380,15 +1342,15 @@ TEST_CASE("ui state keeps output skew separate from added delay")
 TEST_CASE("processBlock applies per-channel post gain after alignment stages")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
     const auto sampleRate = 48000.0;
 
-    plugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
-    plugin.channelPostGainParameters[0]->store(6.0f, std::memory_order_relaxed);
-    plugin.channelPostGainParameters[1]->store(-6.0f, std::memory_order_relaxed);
+    set(plugin, ids::compensationEnabled, 0.0f);
+    set(plugin, ids::channelPostGain(0), 6.0f);
+    set(plugin, ids::channelPostGain(1), -6.0f);
     plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
     plugin.prepareToPlay(sampleRate, samplesPerBlock);
 
@@ -1413,7 +1375,7 @@ TEST_CASE("processBlock applies per-channel post gain after alignment stages")
 TEST_CASE("processBlock learns delay and aligns the reference channel when target is late")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -1431,8 +1393,8 @@ TEST_CASE("processBlock learns delay and aligns the reference channel when targe
         plugin.processBlock(buffer, midi);
     }
 
-    CHECK(plugin.delayHistory.targetDelaySamples[0] == doctest::Approx(12.0f).epsilon(0.05f));
-    CHECK(plugin.delayHistory.targetDelaySamples[1] == doctest::Approx(0.0f).epsilon(0.05f));
+    CHECK(plugin.getUiState().channels[0].targetDelaySamples == doctest::Approx(12.0f).epsilon(0.05f));
+    CHECK(plugin.getUiState().channels[1].targetDelaySamples == doctest::Approx(0.0f).epsilon(0.05f));
 
     writeImpulsePair(buffer, 32, 44);
     plugin.processBlock(buffer, midi);
@@ -1444,7 +1406,7 @@ TEST_CASE("processBlock learns delay and aligns the reference channel when targe
 TEST_CASE("processBlock tracks delay targets for all non-reference channels in quad")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 4;
     const int samplesPerBlock = 128;
@@ -1465,16 +1427,16 @@ TEST_CASE("processBlock tracks delay targets for all non-reference channels in q
         plugin.processBlock(buffer, midi);
     }
 
-    CHECK(plugin.delayHistory.targetDelaySamples[0] == doctest::Approx(36.0f).epsilon(0.1f));
-    CHECK(plugin.delayHistory.targetDelaySamples[1] == doctest::Approx(24.0f).epsilon(0.1f));
-    CHECK(plugin.delayHistory.targetDelaySamples[2] == doctest::Approx(12.0f).epsilon(0.1f));
-    CHECK(plugin.delayHistory.targetDelaySamples[3] == doctest::Approx(0.0f).epsilon(0.1f));
+    CHECK(plugin.getUiState().channels[0].targetDelaySamples == doctest::Approx(36.0f).epsilon(0.1f));
+    CHECK(plugin.getUiState().channels[1].targetDelaySamples == doctest::Approx(24.0f).epsilon(0.1f));
+    CHECK(plugin.getUiState().channels[2].targetDelaySamples == doctest::Approx(12.0f).epsilon(0.1f));
+    CHECK(plugin.getUiState().channels[3].targetDelaySamples == doctest::Approx(0.0f).epsilon(0.1f));
 }
 
 TEST_CASE("processBlock can exclude a measured channel from multichannel alignment")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 4;
     const int samplesPerBlock = 128;
@@ -1496,16 +1458,16 @@ TEST_CASE("processBlock can exclude a measured channel from multichannel alignme
         plugin.processBlock(buffer, midi);
     }
 
-    const auto* activeChannels = &plugin.delayEstimator.getActiveChannelsForAnalysis();
-    REQUIRE(activeChannels != nullptr);
-    CHECK(activeChannels->getReference(0));
-    CHECK_FALSE(activeChannels->getReference(1));
-    CHECK(activeChannels->getReference(2));
-    CHECK(activeChannels->getReference(3));
-    CHECK(plugin.delayHistory.targetDelaySamples[0] == doctest::Approx(36.0f).epsilon(0.1f));
-    CHECK(plugin.delayHistory.targetDelaySamples[1] == doctest::Approx(0.0f).epsilon(0.1f));
-    CHECK(plugin.delayHistory.targetDelaySamples[2] == doctest::Approx(12.0f).epsilon(0.1f));
-    CHECK(plugin.delayHistory.targetDelaySamples[3] == doctest::Approx(0.0f).epsilon(0.1f));
+    const auto uiState = plugin.getUiState();
+    REQUIRE(uiState.inputChannelCount == 4);
+    CHECK(uiState.channels[0].analysisEnabled);
+    CHECK_FALSE(uiState.channels[1].analysisEnabled);
+    CHECK(uiState.channels[2].analysisEnabled);
+    CHECK(uiState.channels[3].analysisEnabled);
+    CHECK(uiState.channels[0].targetDelaySamples == doctest::Approx(36.0f).epsilon(0.1f));
+    CHECK(uiState.channels[1].targetDelaySamples == doctest::Approx(0.0f).epsilon(0.1f));
+    CHECK(uiState.channels[2].targetDelaySamples == doctest::Approx(12.0f).epsilon(0.1f));
+    CHECK(uiState.channels[3].targetDelaySamples == doctest::Approx(0.0f).epsilon(0.1f));
     CHECK_FALSE(plugin.getUiState().channels[1].channelAlignmentEnabled);
     CHECK_FALSE(plugin.getUiState().channels[1].postCorrelationAvailable);
 }
@@ -1513,7 +1475,7 @@ TEST_CASE("processBlock can exclude a measured channel from multichannel alignme
 TEST_CASE("processBlock compensates a long delayed impulse train")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -1533,7 +1495,8 @@ TEST_CASE("processBlock compensates a long delayed impulse train")
         plugin.processBlock(buffer, midi);
     }
 
-    CHECK((plugin.delayHistory.targetDelaySamples[0] + plugin.delayHistory.targetDelaySamples[1]) > 0);
+    CHECK((plugin.getUiState().channels[0].targetDelaySamples + plugin.getUiState().channels[1].targetDelaySamples)
+          > 0);
 
     auto foundAlignedImpulse = false;
     for(int pass = 96; pass < 128; ++pass) {
@@ -1555,70 +1518,10 @@ TEST_CASE("processBlock compensates a long delayed impulse train")
     CHECK(foundAlignedImpulse);
 }
 
-TEST_CASE("processBlock applies fractional delay without rounding to a full sample")
-{
-    juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
-
-    const int channels = 2;
-    const int samplesPerBlock = 32;
-    const auto sampleRate = 48000.0;
-
-    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
-    plugin.prepareToPlay(sampleRate, samplesPerBlock);
-
-    plugin.delayHistory.targetDelaySamples.set(0, 4.5f);
-    plugin.delayHistory.appliedDelaySamples.set(0, 4.5f);
-    plugin.delayHistory.targetDelaySamples.set(1, 0.0f);
-    plugin.delayHistory.appliedDelaySamples.set(1, 0.0f);
-
-    juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
-    fillRamp(buffer);
-    juce::MidiBuffer midi;
-    plugin.processBlock(buffer, midi);
-
-    CHECK(buffer.getSample(0, 10) == doctest::Approx(5.5f).epsilon(EPS));
-    CHECK(buffer.getSample(1, 10) == doctest::Approx(10.0f).epsilon(EPS));
-}
-
-TEST_CASE("processor slews large delay changes across multiple blocks instead of snapping")
-{
-    juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
-
-    const int channels = 2;
-    const int samplesPerBlock = 128;
-    const auto sampleRate = 48000.0;
-
-    plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
-    plugin.prepareToPlay(sampleRate, samplesPerBlock);
-
-    juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
-    fillRamp(buffer);
-    juce::MidiBuffer midi;
-
-    plugin.delayHistory.targetDelaySamples.set(0, 0.0f);
-    plugin.delayHistory.appliedDelaySamples.set(0, 700.0f);
-    plugin.delayHistory.targetDelaySamples.set(1, 0.0f);
-    plugin.delayHistory.appliedDelaySamples.set(1, 0.0f);
-
-    plugin.processBlock(buffer, midi);
-    const auto firstStep = plugin.delayHistory.appliedDelaySamples.getUnchecked(0);
-
-    fillRamp(buffer);
-    plugin.processBlock(buffer, midi);
-    const auto secondStep = plugin.delayHistory.appliedDelaySamples.getUnchecked(0);
-
-    CHECK(firstStep == doctest::Approx(657.76f).epsilon(0.001f));
-    CHECK(secondStep == doctest::Approx(615.52f).epsilon(0.001f));
-    CHECK(firstStep > 0.0f);
-    CHECK(secondStep < firstStep);
-}
-
 TEST_CASE("processBlock phase-aligns a steady delayed sine")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -1647,7 +1550,7 @@ TEST_CASE("processBlock phase-aligns a steady delayed sine")
 
     CHECK(channelDifference < 0.05f);
     CHECK(computeRms(monoSum, 0) > 0.7f);
-    CHECK(plugin.delayHistory.targetDelaySamples[0] > 0);
+    CHECK(plugin.getUiState().channels[0].targetDelaySamples > 0);
     CHECK(uiState.postCorrelationAvailable);
     CHECK(uiState.postCorrelation > 0.9f);
 }
@@ -1655,7 +1558,7 @@ TEST_CASE("processBlock phase-aligns a steady delayed sine")
 TEST_CASE("processor flags likely inverse polarity and can flip the measured path")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -1676,7 +1579,7 @@ TEST_CASE("processor flags likely inverse polarity and can flip the measured pat
     CHECK(uiState.channels[1].potentialPolarityInversion);
     CHECK(uiState.channels[1].polarityCorrelation < -0.8f);
 
-    plugin.invertChannelPolarityParameters[1]->store(1.0f, std::memory_order_relaxed);
+    set(plugin, ids::invertChannelPolarity(1), 1.0f);
     // Polarity changes cross zero over 5 ms rather than discontinuously flipping a sample.
     for(int pass = 0; pass < 3; ++pass) {
         writeImpulsePair(buffer, 32, 44, -1.0f);
@@ -1690,16 +1593,16 @@ TEST_CASE("processor flags likely inverse polarity and can flip the measured pat
 TEST_CASE("processor can invert the reference channel in stereo")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 64;
     const auto sampleRate = 48000.0;
 
-    plugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
-    plugin.referenceChannelParameter->store(0.0f, std::memory_order_relaxed);
-    plugin.invertChannelPolarityParameters[0]->store(1.0f, std::memory_order_relaxed);
-    plugin.invertChannelPolarityParameters[1]->store(0.0f, std::memory_order_relaxed);
+    set(plugin, ids::compensationEnabled, 0.0f);
+    set(plugin, ids::referenceChannel, 0.0f);
+    set(plugin, ids::invertChannelPolarity(0), 1.0f);
+    set(plugin, ids::invertChannelPolarity(1), 0.0f);
     plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
     plugin.prepareToPlay(sampleRate, samplesPerBlock);
 
@@ -1717,16 +1620,16 @@ TEST_CASE("processor can invert the reference channel in stereo")
 TEST_CASE("processor can invert the measured channel in stereo with the per-channel toggle")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 64;
     const auto sampleRate = 48000.0;
 
-    plugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
-    plugin.referenceChannelParameter->store(0.0f, std::memory_order_relaxed);
-    plugin.invertChannelPolarityParameters[0]->store(0.0f, std::memory_order_relaxed);
-    plugin.invertChannelPolarityParameters[1]->store(1.0f, std::memory_order_relaxed);
+    set(plugin, ids::compensationEnabled, 0.0f);
+    set(plugin, ids::referenceChannel, 0.0f);
+    set(plugin, ids::invertChannelPolarity(0), 0.0f);
+    set(plugin, ids::invertChannelPolarity(1), 1.0f);
     plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
     plugin.prepareToPlay(sampleRate, samplesPerBlock);
 
@@ -1744,7 +1647,7 @@ TEST_CASE("processor can invert the measured channel in stereo with the per-chan
 TEST_CASE("stereo editor only shows the active host channels")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 64;
@@ -1767,13 +1670,13 @@ TEST_CASE("stereo editor only shows the active host channels")
 TEST_CASE("channel gain knob reaches maximum gain and drives the processor")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
     const auto sampleRate = 48000.0;
 
-    plugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
+    set(plugin, ids::compensationEnabled, 0.0f);
     plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
     plugin.prepareToPlay(sampleRate, samplesPerBlock);
 
@@ -1804,7 +1707,7 @@ TEST_CASE("channel gain knob reaches maximum gain and drives the processor")
     REQUIRE(gainSlider != nullptr);
 
     gainSlider->setValue(24.0, juce::sendNotificationSync);
-    CHECK(plugin.channelPostGainParameters[0]->load(std::memory_order_relaxed) == doctest::Approx(24.0f).epsilon(EPS));
+    CHECK(raw(plugin, ids::channelPostGain(0)) == doctest::Approx(24.0f).epsilon(EPS));
 
     juce::AudioBuffer<float> buffer(channels, samplesPerBlock);
     fillRamp(buffer);
@@ -1820,7 +1723,7 @@ TEST_CASE("channel gain knob reaches maximum gain and drives the processor")
 TEST_CASE("robust delay tracking holds the direct-path delay when wet reflections get stronger")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -1829,7 +1732,7 @@ TEST_CASE("robust delay tracking holds the direct-path delay when wet reflection
     constexpr int impulsePeriod = 768;
     constexpr int firstImpulseSample = 256;
 
-    plugin.minimumConfidenceParameter->store(0.12f, std::memory_order_relaxed);
+    set(plugin, ids::minimumConfidence, 0.12f);
     plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
     plugin.prepareToPlay(sampleRate, samplesPerBlock);
 
@@ -1841,7 +1744,7 @@ TEST_CASE("robust delay tracking holds the direct-path delay when wet reflection
         plugin.processBlock(buffer, midi);
     }
 
-    CHECK(plugin.delayHistory.targetDelaySamples[0]
+    CHECK(plugin.getUiState().channels[0].targetDelaySamples
           == doctest::Approx(static_cast<float>(directDelaySamples)).epsilon(0.05f));
 
     for(int pass = 80; pass < 160; ++pass) {
@@ -1855,16 +1758,16 @@ TEST_CASE("robust delay tracking holds the direct-path delay when wet reflection
         plugin.processBlock(buffer, midi);
     }
 
-    CHECK(plugin.delayHistory.targetDelaySamples[0]
+    CHECK(plugin.getUiState().channels[0].targetDelaySamples
           == doctest::Approx(static_cast<float>(directDelaySamples)).epsilon(0.15f));
-    CHECK(plugin.delayHistory.targetDelaySamples[1] == doctest::Approx(0.0f).epsilon(0.05f));
+    CHECK(plugin.getUiState().channels[1].targetDelaySamples == doctest::Approx(0.0f).epsilon(0.05f));
 }
 
 TEST_CASE("broad phase assist stays neutral when it cannot prove a better correction")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess pluginWithoutAssist;
-    didi_compensator::testing::ProcessorAccess pluginWithAssist;
+    didi_compensator::AudioPluginAudioProcessor pluginWithoutAssist;
+    didi_compensator::AudioPluginAudioProcessor pluginWithAssist;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -1877,7 +1780,7 @@ TEST_CASE("broad phase assist stays neutral when it cannot prove a better correc
     const auto measuredSignal =
         createPhaseSkewedDelayedSignal(referenceSignal, delaySamples, sampleRate, {{0.35f, 1500.0f}});
 
-    pluginWithAssist.phaseAssistModeParameter->store(1.0f, std::memory_order_relaxed);
+    set(pluginWithAssist, ids::phaseAssistMode, 1.0f);
 
     for(auto* plugin : {&pluginWithoutAssist, &pluginWithAssist}) {
         plugin->setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
@@ -1921,7 +1824,7 @@ TEST_CASE("broad phase assist stays neutral when it cannot prove a better correc
     const auto averageCorrelationWithAssist = accumulatedCorrelationWithAssist / static_cast<float>(evaluationBlocks);
 
     CHECK(pluginWithAssist.getUiState().phaseAssistModeIndex == 1);
-    CHECK(pluginWithAssist.delayHistory.targetDelaySamples[0] > 90.0f);
+    CHECK(pluginWithAssist.getUiState().channels[0].targetDelaySamples > 90.0f);
     CHECK(averageDifferenceWithAssist <= averageDifferenceWithoutAssist + 0.005f);
     CHECK(averageCorrelationWithAssist >= averageCorrelationWithoutAssist - 0.01f);
 }
@@ -1929,8 +1832,8 @@ TEST_CASE("broad phase assist stays neutral when it cannot prove a better correc
 TEST_CASE("cascade phase assist stays neutral when it cannot prove a better correction")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess pluginWithoutAssist;
-    didi_compensator::testing::ProcessorAccess pluginWithAssist;
+    didi_compensator::AudioPluginAudioProcessor pluginWithoutAssist;
+    didi_compensator::AudioPluginAudioProcessor pluginWithAssist;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -1943,7 +1846,7 @@ TEST_CASE("cascade phase assist stays neutral when it cannot prove a better corr
     const auto measuredSignal =
         createPhaseSkewedDelayedSignal(referenceSignal, delaySamples, sampleRate, {{0.28f, 700.0f}, {0.24f, 2600.0f}});
 
-    pluginWithAssist.phaseAssistModeParameter->store(2.0f, std::memory_order_relaxed);
+    set(pluginWithAssist, ids::phaseAssistMode, 2.0f);
 
     for(auto* plugin : {&pluginWithoutAssist, &pluginWithAssist}) {
         plugin->setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
@@ -1987,7 +1890,7 @@ TEST_CASE("cascade phase assist stays neutral when it cannot prove a better corr
     const auto averageCorrelationWithAssist = accumulatedCorrelationWithAssist / static_cast<float>(evaluationBlocks);
 
     CHECK(pluginWithAssist.getUiState().phaseAssistModeIndex == 2);
-    CHECK(pluginWithAssist.delayHistory.targetDelaySamples[0] > 75.0f);
+    CHECK(pluginWithAssist.getUiState().channels[0].targetDelaySamples > 75.0f);
     CHECK(averageDifferenceWithAssist <= averageDifferenceWithoutAssist + 0.005f);
     CHECK(averageCorrelationWithAssist >= averageCorrelationWithoutAssist - 0.01f);
 }
@@ -1995,8 +1898,8 @@ TEST_CASE("cascade phase assist stays neutral when it cannot prove a better corr
 TEST_CASE("adaptive FIR learn mode improves a mild reference tone mismatch")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess pluginWithoutAdaptive;
-    didi_compensator::testing::ProcessorAccess pluginWithAdaptive;
+    didi_compensator::AudioPluginAudioProcessor pluginWithoutAdaptive;
+    didi_compensator::AudioPluginAudioProcessor pluginWithAdaptive;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -2009,9 +1912,9 @@ TEST_CASE("adaptive FIR learn mode improves a mild reference tone mismatch")
     const auto referenceSignal = applyFir(drySignal, {0.78f, 0.18f, -0.05f});
     const auto measuredSignal = createDelayedSignal(drySignal, delaySamples);
 
-    pluginWithAdaptive.adaptiveFirEnabledParameter->store(1.0f, std::memory_order_relaxed);
-    pluginWithAdaptive.adaptiveFirModeParameter->store(1.0f, std::memory_order_relaxed);
-    pluginWithAdaptive.adaptiveFirMixParameter->store(1.0f, std::memory_order_relaxed);
+    set(pluginWithAdaptive, ids::adaptiveFirEnabled, 1.0f);
+    set(pluginWithAdaptive, ids::adaptiveFirMode, 1.0f);
+    set(pluginWithAdaptive, ids::adaptiveFirMix, 1.0f);
 
     for(auto* plugin : {&pluginWithoutAdaptive, &pluginWithAdaptive}) {
         plugin->setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
@@ -2066,7 +1969,7 @@ TEST_CASE("adaptive FIR learn mode improves a mild reference tone mismatch")
 TEST_CASE("adaptive FIR learn mode freezes immediately on low-level sections")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const int channels = 2;
     const int samplesPerBlock = 128;
@@ -2079,9 +1982,9 @@ TEST_CASE("adaptive FIR learn mode freezes immediately on low-level sections")
     const auto referenceSignal = applyFir(drySignal, {0.84f, 0.16f});
     const auto measuredSignal = createDelayedSignal(drySignal, delaySamples);
 
-    plugin.adaptiveFirEnabledParameter->store(1.0f, std::memory_order_relaxed);
-    plugin.adaptiveFirModeParameter->store(1.0f, std::memory_order_relaxed);
-    plugin.adaptiveFirMixParameter->store(0.8f, std::memory_order_relaxed);
+    set(plugin, ids::adaptiveFirEnabled, 1.0f);
+    set(plugin, ids::adaptiveFirMode, 1.0f);
+    set(plugin, ids::adaptiveFirMix, 0.8f);
     plugin.setPlayConfigDetails(channels, channels, sampleRate, samplesPerBlock);
     plugin.prepareToPlay(sampleRate, samplesPerBlock);
 
@@ -2109,8 +2012,8 @@ TEST_CASE("adaptive FIR learn mode freezes immediately on low-level sections")
 TEST_CASE("production-style lav and boom mismatch improves once compensation is enabled")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess bypassPlugin;
-    didi_compensator::testing::ProcessorAccess compensatedPlugin;
+    didi_compensator::AudioPluginAudioProcessor bypassPlugin;
+    didi_compensator::AudioPluginAudioProcessor compensatedPlugin;
 
     const auto sampleRate = 48000.0;
     const auto samplesPerBlock = 128;
@@ -2129,10 +2032,10 @@ TEST_CASE("production-style lav and boom mismatch improves once compensation is 
     measuredSignal = mixDeterministicNoise(measuredSignal, 0.006f);
     measuredSignal = normalizePeak(measuredSignal, 0.66f);
 
-    bypassPlugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
-    bypassPlugin.analysisThresholdParameter->store(-65.0f, std::memory_order_relaxed);
-    compensatedPlugin.compensationEnabledParameter->store(1.0f, std::memory_order_relaxed);
-    compensatedPlugin.analysisThresholdParameter->store(-65.0f, std::memory_order_relaxed);
+    set(bypassPlugin, ids::compensationEnabled, 0.0f);
+    set(bypassPlugin, ids::analysisThreshold, -65.0f);
+    set(compensatedPlugin, ids::compensationEnabled, 1.0f);
+    set(compensatedPlugin, ids::analysisThreshold, -65.0f);
 
     const auto bypassMetrics = runStereoProductionScenario(
         bypassPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 180, &directDelayCurve);
@@ -2148,8 +2051,8 @@ TEST_CASE("production-style lav and boom mismatch improves once compensation is 
 TEST_CASE("production-style moving boom tracks changing arrival time without abrupt delay jumps")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess bypassPlugin;
-    didi_compensator::testing::ProcessorAccess compensatedPlugin;
+    didi_compensator::AudioPluginAudioProcessor bypassPlugin;
+    didi_compensator::AudioPluginAudioProcessor compensatedPlugin;
 
     const auto sampleRate = 48000.0;
     const auto samplesPerBlock = 128;
@@ -2168,10 +2071,10 @@ TEST_CASE("production-style moving boom tracks changing arrival time without abr
     measuredSignal = mixDeterministicNoise(measuredSignal, 0.005f);
     measuredSignal = normalizePeak(measuredSignal, 0.68f);
 
-    bypassPlugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
-    bypassPlugin.analysisThresholdParameter->store(-62.0f, std::memory_order_relaxed);
-    compensatedPlugin.compensationEnabledParameter->store(1.0f, std::memory_order_relaxed);
-    compensatedPlugin.analysisThresholdParameter->store(-62.0f, std::memory_order_relaxed);
+    set(bypassPlugin, ids::compensationEnabled, 0.0f);
+    set(bypassPlugin, ids::analysisThreshold, -62.0f);
+    set(compensatedPlugin, ids::compensationEnabled, 1.0f);
+    set(compensatedPlugin, ids::analysisThreshold, -62.0f);
 
     const auto bypassMetrics = runStereoProductionScenario(
         bypassPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 200, &directDelayCurve);
@@ -2188,8 +2091,8 @@ TEST_CASE("production-style moving boom tracks changing arrival time without abr
 TEST_CASE("phase assist and adaptive FIR remain conservative in a production-style phase and tone mismatch")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess alignedOnlyPlugin;
-    didi_compensator::testing::ProcessorAccess assistedPlugin;
+    didi_compensator::AudioPluginAudioProcessor alignedOnlyPlugin;
+    didi_compensator::AudioPluginAudioProcessor assistedPlugin;
 
     const auto sampleRate = 48000.0;
     const auto samplesPerBlock = 128;
@@ -2208,13 +2111,13 @@ TEST_CASE("phase assist and adaptive FIR remain conservative in a production-sty
     measuredSignal = mixDeterministicNoise(measuredSignal, 0.001f);
     measuredSignal = normalizePeak(measuredSignal, 0.69f);
 
-    alignedOnlyPlugin.analysisThresholdParameter->store(-62.0f, std::memory_order_relaxed);
-    assistedPlugin.analysisThresholdParameter->store(-62.0f, std::memory_order_relaxed);
-    assistedPlugin.minimumConfidenceParameter->store(0.05f, std::memory_order_relaxed);
-    assistedPlugin.phaseAssistModeParameter->store(2.0f, std::memory_order_relaxed);
-    assistedPlugin.adaptiveFirEnabledParameter->store(1.0f, std::memory_order_relaxed);
-    assistedPlugin.adaptiveFirModeParameter->store(1.0f, std::memory_order_relaxed);
-    assistedPlugin.adaptiveFirMixParameter->store(0.70f, std::memory_order_relaxed);
+    set(alignedOnlyPlugin, ids::analysisThreshold, -62.0f);
+    set(assistedPlugin, ids::analysisThreshold, -62.0f);
+    set(assistedPlugin, ids::minimumConfidence, 0.05f);
+    set(assistedPlugin, ids::phaseAssistMode, 2.0f);
+    set(assistedPlugin, ids::adaptiveFirEnabled, 1.0f);
+    set(assistedPlugin, ids::adaptiveFirMode, 1.0f);
+    set(assistedPlugin, ids::adaptiveFirMix, 0.70f);
 
     const auto alignedOnlyMetrics = runStereoProductionScenario(
         alignedOnlyPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 180, &directDelayCurve);
@@ -2247,8 +2150,8 @@ TEST_CASE("phase assist and adaptive FIR remain conservative in a production-sty
 TEST_CASE("production-style level mismatch still locks and aligns a much quieter measured path")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess bypassPlugin;
-    didi_compensator::testing::ProcessorAccess compensatedPlugin;
+    didi_compensator::AudioPluginAudioProcessor bypassPlugin;
+    didi_compensator::AudioPluginAudioProcessor compensatedPlugin;
 
     const auto sampleRate = 48000.0;
     const auto samplesPerBlock = 128;
@@ -2267,10 +2170,10 @@ TEST_CASE("production-style level mismatch still locks and aligns a much quieter
     measuredSignal = mixDeterministicNoise(measuredSignal, 0.0045f);
     measuredSignal = normalizePeak(measuredSignal, 0.24f);
 
-    bypassPlugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
-    bypassPlugin.analysisThresholdParameter->store(-76.0f, std::memory_order_relaxed);
-    compensatedPlugin.compensationEnabledParameter->store(1.0f, std::memory_order_relaxed);
-    compensatedPlugin.analysisThresholdParameter->store(-76.0f, std::memory_order_relaxed);
+    set(bypassPlugin, ids::compensationEnabled, 0.0f);
+    set(bypassPlugin, ids::analysisThreshold, -76.0f);
+    set(compensatedPlugin, ids::compensationEnabled, 1.0f);
+    set(compensatedPlugin, ids::analysisThreshold, -76.0f);
 
     const auto bypassMetrics = runStereoProductionScenario(
         bypassPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 180, &directDelayCurve);
@@ -2286,7 +2189,7 @@ TEST_CASE("production-style level mismatch still locks and aligns a much quieter
 TEST_CASE("short speech gaps keep the last good delay and reacquire when dialogue returns")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const auto sampleRate = 48000.0;
     const auto samplesPerBlock = 128;
@@ -2305,7 +2208,7 @@ TEST_CASE("short speech gaps keep the last good delay and reacquire when dialogu
     silenceBlockRange(referenceSignal, samplesPerBlock, gapStartBlock, gapBlockCount);
     silenceBlockRange(measuredSignal, samplesPerBlock, gapStartBlock, gapBlockCount);
 
-    plugin.analysisThresholdParameter->store(-60.0f, std::memory_order_relaxed);
+    set(plugin, ids::analysisThreshold, -60.0f);
     plugin.setPlayConfigDetails(2, 2, sampleRate, samplesPerBlock);
     plugin.prepareToPlay(sampleRate, samplesPerBlock);
 
@@ -2347,8 +2250,8 @@ TEST_CASE("short speech gaps keep the last good delay and reacquire when dialogu
 TEST_CASE("different dominant speakers retain stable bleed timing without becoming a strong match")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess bypassPlugin;
-    didi_compensator::testing::ProcessorAccess compensatedPlugin;
+    didi_compensator::AudioPluginAudioProcessor bypassPlugin;
+    didi_compensator::AudioPluginAudioProcessor compensatedPlugin;
 
     const auto sampleRate = 48000.0;
     const auto samplesPerBlock = 128;
@@ -2386,13 +2289,13 @@ TEST_CASE("different dominant speakers retain stable bleed timing without becomi
     measuredSignal = mixDeterministicNoise(measuredSignal, 0.003f);
     measuredSignal = normalizePeak(measuredSignal, 0.63f);
 
-    bypassPlugin.compensationEnabledParameter->store(0.0f, std::memory_order_relaxed);
-    bypassPlugin.analysisThresholdParameter->store(-72.0f, std::memory_order_relaxed);
-    bypassPlugin.minimumConfidenceParameter->store(0.35f, std::memory_order_relaxed);
+    set(bypassPlugin, ids::compensationEnabled, 0.0f);
+    set(bypassPlugin, ids::analysisThreshold, -72.0f);
+    set(bypassPlugin, ids::minimumConfidence, 0.35f);
 
-    compensatedPlugin.compensationEnabledParameter->store(1.0f, std::memory_order_relaxed);
-    compensatedPlugin.analysisThresholdParameter->store(-72.0f, std::memory_order_relaxed);
-    compensatedPlugin.minimumConfidenceParameter->store(0.35f, std::memory_order_relaxed);
+    set(compensatedPlugin, ids::compensationEnabled, 1.0f);
+    set(compensatedPlugin, ids::analysisThreshold, -72.0f);
+    set(compensatedPlugin, ids::minimumConfidence, 0.35f);
 
     const auto bypassMetrics =
         runStereoProductionScenario(bypassPlugin, referenceSignal, measuredSignal, sampleRate, samplesPerBlock, 180);
@@ -2422,7 +2325,7 @@ TEST_CASE("different dominant speakers retain stable bleed timing without becomi
 TEST_CASE("shared boom with alternating speakers still supports separate lav alignment")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const auto sampleRate = 48000.0;
     const auto samplesPerBlock = 128;
@@ -2458,7 +2361,7 @@ TEST_CASE("shared boom with alternating speakers still supports separate lav ali
     const auto plantB =
         applyVariableDelay(speakerB, createDelayCurve(totalSamples, sampleRate, 58.0f, 58.0f, 0.0f, 0.1));
 
-    std::array<std::vector<float>, didi_compensator::testing::ProcessorAccess::maximumSupportedChannelCount> signals;
+    std::array<std::vector<float>, didi_compensator::AudioPluginAudioProcessor::maximumSupportedChannelCount> signals;
     signals[0] = mixWeightedSignals({{&boomA, 0.98f}, {&boomB, 0.93f}});
     signals[0] = applyFir(signals[0], {0.60f, 0.23f, 0.11f, 0.06f});
     signals[0] = addReflections(signals[0], {{22, 0.08f}, {49, 0.05f}});
@@ -2490,8 +2393,8 @@ TEST_CASE("shared boom with alternating speakers still supports separate lav ali
     quadLayout.outputBuses.add(juce::AudioChannelSet::quadraphonic());
 
     REQUIRE(plugin.setBusesLayout(quadLayout));
-    plugin.analysisThresholdParameter->store(-72.0f, std::memory_order_relaxed);
-    plugin.minimumConfidenceParameter->store(0.10f, std::memory_order_relaxed);
+    set(plugin, ids::analysisThreshold, -72.0f);
+    set(plugin, ids::minimumConfidence, 0.10f);
     plugin.setPlayConfigDetails(4, 4, sampleRate, samplesPerBlock);
     plugin.prepareToPlay(sampleRate, samplesPerBlock);
 
@@ -2515,7 +2418,7 @@ TEST_CASE("shared boom with alternating speakers still supports separate lav ali
     auto lavBPostCorrelationBlocks = 0;
     auto lavBPostCorrelationSum = 0.0f;
     auto maxAppliedDelayStepSamples = 0.0f;
-    std::array<float, didi_compensator::testing::ProcessorAccess::maximumSupportedChannelCount> previousApplied {};
+    std::array<float, didi_compensator::AudioPluginAudioProcessor::maximumSupportedChannelCount> previousApplied {};
     auto previousAppliedValid = false;
 
     for(int block = 0; block < totalBlocks; ++block) {
@@ -2606,7 +2509,7 @@ TEST_CASE("shared boom with alternating speakers still supports separate lav ali
 TEST_CASE("production-style quad session aligns three measured paths against the reference")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     const auto sampleRate = 48000.0;
     const auto samplesPerBlock = 128;
@@ -2615,7 +2518,7 @@ TEST_CASE("production-style quad session aligns three measured paths against the
 
     const auto drySpeech = createSpeechLikeSignal(totalSamples, sampleRate);
 
-    std::array<std::vector<float>, didi_compensator::testing::ProcessorAccess::maximumSupportedChannelCount> signals;
+    std::array<std::vector<float>, didi_compensator::AudioPluginAudioProcessor::maximumSupportedChannelCount> signals;
     signals[0] = normalizePeak(
         applyGainEnvelope(applyFir(drySpeech, {0.86f, 0.14f, -0.03f}), sampleRate, 0.95f, 0.02f, 0.16), 0.72f);
 
@@ -2643,23 +2546,23 @@ TEST_CASE("production-style quad session aligns three measured paths against the
     signals[3] = mixDeterministicNoise(signals[3], 0.004f);
     signals[3] = normalizePeak(signals[3], 0.56f);
 
-    plugin.analysisThresholdParameter->store(-72.0f, std::memory_order_relaxed);
+    set(plugin, ids::analysisThreshold, -72.0f);
     const auto metrics = runQuadProductionScenario(plugin, signals, sampleRate, samplesPerBlock, 180);
 
     CHECK(metrics.averageWorstPostCorrelation > 0.78f);
     CHECK(metrics.averageResidualSkewSamples < 6.0f);
     CHECK(metrics.allChannelsLockedRatio > 0.75f);
     CHECK(metrics.maxAppliedDelayStepSamples <= 43.0f);
-    CHECK(plugin.delayHistory.targetDelaySamples[0] == doctest::Approx(72.0f).epsilon(0.20f));
-    CHECK(plugin.delayHistory.targetDelaySamples[1] == doctest::Approx(48.0f).epsilon(0.20f));
-    CHECK(plugin.delayHistory.targetDelaySamples[2] == doctest::Approx(24.0f).epsilon(0.20f));
-    CHECK(plugin.delayHistory.targetDelaySamples[3] == doctest::Approx(0.0f).epsilon(0.20f));
+    CHECK(plugin.getUiState().channels[0].targetDelaySamples == doctest::Approx(72.0f).epsilon(0.20f));
+    CHECK(plugin.getUiState().channels[1].targetDelaySamples == doctest::Approx(48.0f).epsilon(0.20f));
+    CHECK(plugin.getUiState().channels[2].targetDelaySamples == doctest::Approx(24.0f).epsilon(0.20f));
+    CHECK(plugin.getUiState().channels[3].targetDelaySamples == doctest::Approx(0.0f).epsilon(0.20f));
 }
 
 TEST_CASE("createEditor constructs the dashboard safely")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     plugin.setPlayConfigDetails(2, 2, 48000.0, 512);
     plugin.prepareToPlay(48000.0, 512);
@@ -2680,7 +2583,7 @@ TEST_CASE("createEditor constructs the dashboard safely")
 TEST_CASE("createEditor keeps the fixed multichannel dashboard for quad layouts")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     juce::AudioProcessor::BusesLayout quadLayout;
     quadLayout.inputBuses.add(juce::AudioChannelSet::quadraphonic());
@@ -2703,7 +2606,7 @@ TEST_CASE("createEditor keeps the fixed multichannel dashboard for quad layouts"
 TEST_CASE("createEditor keeps the channel area scrollable for eight-channel layouts")
 {
     juce::ScopedJuceInitialiser_GUI juceSystem;
-    didi_compensator::testing::ProcessorAccess plugin;
+    didi_compensator::AudioPluginAudioProcessor plugin;
 
     juce::AudioProcessor::BusesLayout eightChannelLayout;
     eightChannelLayout.inputBuses.add(juce::AudioChannelSet::discreteChannels(8));

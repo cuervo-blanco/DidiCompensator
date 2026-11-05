@@ -1,6 +1,8 @@
-#include "../../support/ProcessorAccess.h"
+#include "../../support/HostParameters.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <doctest/doctest.h>
+
+using didi_compensator::testing::set;
 
 TEST_CASE("host parameters preserve recorded voice timing with variable callbacks and either reference")
 {
@@ -24,16 +26,11 @@ TEST_CASE("host parameters preserve recorded voice timing with variable callback
                 CAPTURE(delay);
                 CAPTURE(reference);
                 CAPTURE(preview);
-                didi_compensator::testing::ProcessorAccess processor;
-                const auto parameter = [&](const char* id, float value) {
-                    auto* p = processor.getValueTreeState().getParameter(id);
-                    REQUIRE(p != nullptr);
-                    p->setValueNotifyingHost(p->convertTo0to1(value));
-                };
-                parameter("minimumConfidence", 0);
-                parameter("analysisThreshold", -80);
-                parameter("referenceChannel", static_cast<float>(reference));
-                parameter("lookahead", static_cast<float>(preview));
+                didi_compensator::AudioPluginAudioProcessor processor;
+                set(processor, "minimumConfidence", 0);
+                set(processor, "analysisThreshold", -80);
+                set(processor, "referenceChannel", static_cast<float>(reference));
+                set(processor, "lookahead", static_cast<float>(preview));
                 processor.prepareToPlay(44100, 128);
                 const auto latency = didi_compensator::processing::lookaheadSamples(preview, 44100);
                 CHECK(processor.getLatencySamples() == latency);

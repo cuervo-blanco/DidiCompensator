@@ -32,7 +32,7 @@ TEST_CASE("tracking response is visible bound and saved in every mode")
     CHECK(box->getSelectedId() == 2);
     CHECK(warning->getText().isEmpty());
     juce::MemoryBlock state;
-    didi_compensator::testing::ProcessorAccess restored;
+    didi_compensator::AudioPluginAudioProcessor restored;
     for(int mode = 0; mode < 5; ++mode) {
         box->setSelectedId(mode + 1, juce::sendNotificationSync);
         CHECK(processor.getValueTreeState().getRawParameterValue("trackingResponse")->load() == doctest::Approx(mode));
@@ -47,8 +47,8 @@ TEST_CASE("tracking response is visible bound and saved in every mode")
         block.clear();
         juce::MidiBuffer midi;
         processor.processBlock(block, midi);
-        CHECK(didi_compensator::testing::CorrelatorAccess::response(processor.delayEstimator)
-              == didi_compensator::dsp::trackingResponseFromIndex(mode));
+        // No telemetry reports the tracking response the engine runs with.
+        CHECK(processor.trackingResponse() == didi_compensator::dsp::trackingResponseFromIndex(mode));
         CHECK(processor.getLatencySamples() == 0);
     }
     auto oldState = juce::JSON::parse(state.toString());

@@ -1,7 +1,7 @@
 #include "DidiCompensator/processing/AlignmentEngine.h"
 #include "DidiCompensator/processing/DelayPlanner.h"
 #include "DidiCompensator/core/AtomicSnapshot.h"
-#include "../../support/DspAccess.h"
+#include "../../support/EngineAccess.h"
 #include <doctest/doctest.h>
 #include <chrono>
 #include <cstdlib>
@@ -22,6 +22,12 @@ void fill(juce::AudioBuffer<float>& buffer, int offset)
     for(int channel = 0; channel < buffer.getNumChannels(); ++channel)
         for(int i = 0; i < buffer.getNumSamples(); ++i)
             buffer.setSample(channel, i, noise(offset + i - channel * 7));
+}
+void fillRamp(juce::AudioBuffer<float>& buffer)
+{
+    for(int channel = 0; channel < buffer.getNumChannels(); ++channel)
+        for(int i = 0; i < buffer.getNumSamples(); ++i)
+            buffer.setSample(channel, i, static_cast<float>(i));
 }
 } // namespace
 
@@ -405,4 +411,77 @@ TEST_CASE("stale calibration requests cannot overwrite a newer correction")
     engine.process(block, settings, request);
     CHECK(engine.calibration().generation == 2);
     CHECK(engine.calibration().calibration.valid);
+}
+
+// Moved from PluginProcessorTest with their names kept. They drive AlignmentEngine directly
+// with default Settings, which default host parameters produce, and inspect or seed delay
+// state that no telemetry or host control exposes. The first holds the internal sizing
+// checks split out of the PluginProcessorTest case of the same name.
+TEST_CASE("prepareToPlay initializes GCC-PHAT analysis and delay line state")
+{
+    using testing::EngineAccess;
+    for(const auto& [samplesPerBlock, channels] : {std::pair {512, 2}, std::pair {256, 4}}) {
+        CAPTURE(samplesPerBlock);
+        CAPTURE(channels);
+        processing::AlignmentEngine engine;
+        engine.prepare(48000.0, samplesPerBlock, channels, processing::Settings {});
+
+        CHECK(EngineAccess::expectedBlockSize(engine) == samplesPerBlock);
+        CHECK(EngineAccess::interpolationSamples(engine) == 96);
+        CHECK(EngineAccess::delayHistory(engine).targetDelaySamples.size() == channels);
+        CHECK(EngineAccess::delayHistory(engine).appliedDelaySamples.size() == channels);
+        const auto expectedDelay = juce::nextPowerOfTwo(engine.telemetry().maxDelaySamples + (2 * samplesPerBlock)
+                                                        + EngineAccess::interpolationSamples(engine));
+        CHECK(testing::RingAccess::bufferSize(EngineAccess::delayLine(engine)) == expectedDelay);
+        CHECK(testing::RingAccess::channels(EngineAccess::delayLine(engine)) == channels);
+    }
+}
+
+TEST_CASE("processBlock applies fractional delay without rounding to a full sample")
+{
+    const processing::Settings settings;
+    processing::AlignmentEngine engine;
+    engine.prepare(48000.0, 32, 2, settings);
+
+    auto& delayHistory = testing::EngineAccess::delayHistory(engine);
+    delayHistory.targetDelaySamples.set(0, 4.5f);
+    delayHistory.appliedDelaySamples.set(0, 4.5f);
+    delayHistory.targetDelaySamples.set(1, 0.0f);
+    delayHistory.appliedDelaySamples.set(1, 0.0f);
+
+    juce::AudioBuffer<float> buffer(2, 32);
+    fillRamp(buffer);
+    engine.process(buffer, settings);
+
+    CHECK(buffer.getSample(0, 10) == doctest::Approx(5.5f).epsilon(0.01f));
+    CHECK(buffer.getSample(1, 10) == doctest::Approx(10.0f).epsilon(0.01f));
+}
+
+TEST_CASE("processor slews large delay changes across multiple blocks instead of snapping")
+{
+    const processing::Settings settings;
+    REQUIRE(settings.compensationEnabled);
+    processing::AlignmentEngine engine;
+    engine.prepare(48000.0, 128, 2, settings);
+
+    juce::AudioBuffer<float> buffer(2, 128);
+    fillRamp(buffer);
+
+    auto& delayHistory = testing::EngineAccess::delayHistory(engine);
+    delayHistory.targetDelaySamples.set(0, 0.0f);
+    delayHistory.appliedDelaySamples.set(0, 700.0f);
+    delayHistory.targetDelaySamples.set(1, 0.0f);
+    delayHistory.appliedDelaySamples.set(1, 0.0f);
+
+    engine.process(buffer, settings);
+    const auto firstStep = engine.telemetry().channels[0].appliedDelaySamples;
+
+    fillRamp(buffer);
+    engine.process(buffer, settings);
+    const auto secondStep = engine.telemetry().channels[0].appliedDelaySamples;
+
+    CHECK(firstStep == doctest::Approx(657.76f).epsilon(0.001f));
+    CHECK(secondStep == doctest::Approx(615.52f).epsilon(0.001f));
+    CHECK(firstStep > 0.0f);
+    CHECK(secondStep < firstStep);
 }

@@ -1,5 +1,6 @@
 // Pins the host-facing contract of the analysis-window, FIR-tap and channel-limit
 // options. Sessions store option indices, so order and values must never change.
+#include "../../support/HostParameters.h"
 #include "../../support/ProcessorAccess.h"
 #include "DidiCompensator/JsonSerializer.h"
 #include "DidiCompensator/PluginEditor.h"
@@ -13,6 +14,8 @@
 namespace {
 using Processor = didi_compensator::testing::ProcessorAccess;
 using didi_compensator::JsonSerializer;
+using didi_compensator::testing::raw;
+using didi_compensator::testing::set;
 
 struct IndexCase {
     int stored;
@@ -22,16 +25,6 @@ constexpr std::array windowSamples {512, 1024, 2048, 4096};
 constexpr std::array tapCounts {24, 48, 96, 192};
 constexpr std::array invalidIndices {IndexCase {-1, 0}, IndexCase {-100, 0}, IndexCase {4, 3}, IndexCase {99, 3}};
 
-void set(Processor& p, const char* name, float value)
-{
-    auto* parameter = p.getValueTreeState().getParameter(name);
-    REQUIRE(parameter != nullptr);
-    parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
-}
-auto raw(Processor& p, const char* name) -> float
-{
-    return p.getValueTreeState().getRawParameterValue(name)->load();
-}
 auto save(Processor& p) -> juce::var
 {
     juce::MemoryBlock state;
@@ -212,6 +205,7 @@ TEST_CASE("every FIR tap option survives a session round trip as its index")
         CHECK(raw(restored, "adaptiveFirTapCount") == doctest::Approx(index));
         CHECK(int(save(restored)["adaptiveFirTapCountIndex"]) == index);
         restored.prepareToPlay(48000.0, 256);
+        // No telemetry reports the FIR tap count.
         CHECK(restored.firTapCount() == tapCounts[static_cast<size_t>(index)]);
     }
 }

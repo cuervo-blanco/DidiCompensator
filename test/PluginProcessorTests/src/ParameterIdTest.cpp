@@ -1,5 +1,6 @@
 // Pins the identifiers hosts and saved sessions depend on. Every expectation is
 // spelled out literally, so renaming an ID in ParameterIds.h fails these tests.
+#include "../../support/HostParameters.h"
 #include "../../support/ProcessorAccess.h"
 #include "DidiCompensator/ParameterIds.h"
 #include "DidiCompensator/editor/ParameterBindings.h"
@@ -11,6 +12,8 @@
 
 namespace {
 using Processor = didi_compensator::testing::ProcessorAccess;
+using didi_compensator::testing::raw;
+using didi_compensator::testing::set;
 
 constexpr auto channelCount = 8;
 constexpr std::array malformedChannelIds {"channel0PostGainDb",
@@ -39,18 +42,6 @@ auto gainId(int number) -> juce::String
 auto polarityId(int number) -> juce::String
 {
     return "invertChannel" + juce::String(number) + "Polarity";
-}
-void set(Processor& p, juce::StringRef id, float plainValue)
-{
-    auto* parameter = p.getValueTreeState().getParameter(id);
-    REQUIRE(parameter != nullptr);
-    parameter->setValueNotifyingHost(parameter->convertTo0to1(plainValue));
-}
-auto raw(Processor& p, juce::StringRef id) -> float
-{
-    auto* value = p.getValueTreeState().getRawParameterValue(id);
-    REQUIRE(value != nullptr);
-    return value->load();
 }
 auto save(Processor& p) -> juce::var
 {
@@ -178,6 +169,8 @@ TEST_CASE("the processor reads each host parameter through its own ID")
     Processor p;
     auto& state = p.getValueTreeState();
 
+    // White-box: tracking response, FIR taps and intensity, and frame rate have no
+    // telemetry, so the binding of every member pointer is pinned directly.
     CHECK(p.compensationEnabledParameter == state.getRawParameterValue("compensationEnabled"));
     CHECK(p.referenceChannelParameter == state.getRawParameterValue("referenceChannel"));
     CHECK(p.analysisThresholdParameter == state.getRawParameterValue("analysisThreshold"));

@@ -1,14 +1,18 @@
-#include "../../support/ProcessorAccess.h"
+#include "../../support/HostParameters.h"
 #include "DidiCompensator/PluginEditor.h"
 #include <doctest/doctest.h>
 
 namespace {
-using Processor = didi_compensator::testing::ProcessorAccess;
-void set(Processor& p, const char* name, float value)
+using Processor = didi_compensator::AudioPluginAudioProcessor;
+using didi_compensator::testing::set;
+// Services due timers on this thread, the message thread, as its event loop would.
+void runTimersUntilLatency(Processor& p, int latency)
 {
-    auto* param = p.getValueTreeState().getParameter(name);
-    REQUIRE(param != nullptr);
-    param->setValueNotifyingHost(param->convertTo0to1(value));
+    const auto deadline = juce::Time::getMillisecondCounter() + 2000;
+    while(p.getLatencySamples() != latency && juce::Time::getMillisecondCounter() < deadline) {
+        juce::Thread::sleep(5);
+        juce::Timer::callPendingTimersSynchronously();
+    }
 }
 auto find(juce::Component& parent, const juce::String& id) -> juce::Component*
 {
@@ -75,7 +79,7 @@ TEST_CASE("lookahead updates audio immediately but notifies host latency off the
     p.processBlock(block, midi);
     CHECK(p.getUiState().lookaheadSamples == 221);
     CHECK(p.getLatencySamples() == 0);
-    p.timerCallback();
+    runTimersUntilLatency(p, 221);
     CHECK(p.getLatencySamples() == 221);
     p.prepareToPlay(192000, 128);
     CHECK(p.getLatencySamples() == 960);

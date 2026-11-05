@@ -1,3 +1,4 @@
+#include "../../support/HostParameters.h"
 #include "DidiCompensator/PluginProcessor.h"
 #include "HeapActivity.h"
 #include <doctest/doctest.h>
@@ -9,13 +10,7 @@
 
 namespace {
 using Processor = didi_compensator::AudioPluginAudioProcessor;
-
-void parameter(Processor& p, const char* id, float value)
-{
-    auto* control = p.getValueTreeState().getParameter(id);
-    REQUIRE(control != nullptr);
-    control->setValueNotifyingHost(control->convertTo0to1(value));
-}
+using didi_compensator::testing::set;
 
 void layout(Processor& p, int channels)
 {
@@ -43,11 +38,11 @@ void fill(juce::AudioBuffer<float>& buffer, int offset, int seed = 0)
 void configure(Processor& p, int channels, double rate, int block, bool offline, int seed = 0)
 {
     layout(p, channels);
-    parameter(p, "analysisThreshold", -80);
-    parameter(p, "phaseAssistMode", 2);
-    parameter(p, "adaptiveFirMode", 1);
-    parameter(p, "adaptiveFirTapCount", 3);
-    parameter(p, "channel1PostGainDb", -static_cast<float>(seed));
+    set(p, "analysisThreshold", -80);
+    set(p, "phaseAssistMode", 2);
+    set(p, "adaptiveFirMode", 1);
+    set(p, "adaptiveFirTapCount", 3);
+    set(p, "channel1PostGainDb", -static_cast<float>(seed));
     p.setNonRealtime(offline);
     p.prepareToPlay(rate, block);
 }
@@ -144,10 +139,10 @@ TEST_CASE("host: device changes and repeated prepare discard old audio but prese
             reused.releaseResources();
         }
         configure(reused, channels, rate, size, cycle % 2 == 0, cycle);
-        parameter(reused, "adaptiveFirMode", 0);
+        set(reused, "adaptiveFirMode", 0);
         Processor fresh;
         configure(fresh, channels, rate, size, cycle % 2 == 0, cycle);
-        parameter(fresh, "adaptiveFirMode", 0);
+        set(fresh, "adaptiveFirMode", 0);
         const auto actual = render(reused, channels, size, 8192);
         CHECK(actual == render(fresh, channels, size, 8192));
         checkFinite(actual);
@@ -175,7 +170,7 @@ TEST_CASE("host: lookahead recall and repeated device changes match a fresh offl
     for(const auto rate : {44100.0, 48000.0, 96000.0, 192000.0}) {
         CAPTURE(rate);
         configure(live, 8, rate, 128, false);
-        parameter(live, "lookahead", 4);
+        set(live, "lookahead", 4);
         juce::MemoryBlock saved;
         live.getStateInformation(saved);
         Processor offline;
@@ -198,8 +193,8 @@ TEST_CASE("host: zero-length callbacks do not advance gain ramps or audio histor
     configure(continuous, 2, 48000, 64, false);
     configure(interrupted, 2, 48000, 64, false);
     CHECK(render(continuous, 2, 64, 8192) == render(interrupted, 2, 64, 8192));
-    parameter(continuous, "channel1PostGainDb", -12);
-    parameter(interrupted, "channel1PostGainDb", -12);
+    set(continuous, "channel1PostGainDb", -12);
+    set(interrupted, "channel1PostGainDb", -12);
     juce::AudioBuffer<float> empty(2, 0);
     juce::MidiBuffer midi;
     for(int i = 0; i < 100; ++i)
@@ -225,7 +220,7 @@ TEST_CASE("host: empty variable and oversized callbacks preserve buffer guards w
         uint64_t elapsed = 0;
         for(int cycle = 0; cycle < 12; ++cycle)
             for(int size : {0, 1, 3, 31, 64, 257, capacity}) {
-                parameter(p, "lookahead", static_cast<float>(cycle % 10));
+                set(p, "lookahead", static_cast<float>(cycle % 10));
                 for(auto& row : storage)
                     row.fill(guard);
                 juce::AudioBuffer<float> block(pointers.data(), channels, size);
@@ -261,10 +256,10 @@ TEST_CASE("host: session recall survives repeated construction and release")
     configure(source, 8, 48000, 128, true);
     source.setChannelDisplayName(7, "Room");
     source.setChannelAlignmentEnabled(6, false);
-    parameter(source, "channel8PostGainDb", -6);
-    parameter(source, "invertChannel8Polarity", 1);
+    set(source, "channel8PostGainDb", -6);
+    set(source, "invertChannel8Polarity", 1);
     render(source, 8, 128, 16384);
-    parameter(source, "adaptiveFirMode", 2);
+    set(source, "adaptiveFirMode", 2);
     juce::MemoryBlock state;
     source.getStateInformation(state);
     for(int cycle = 0; cycle < 12; ++cycle) {

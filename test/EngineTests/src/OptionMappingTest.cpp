@@ -1,27 +1,11 @@
 // Pins how option indices reach the engine and DSP. The expected values are written
 // out rather than read from the option tables, because saved sessions store indices.
+#include "../../support/EngineAccess.h"
 #include "DidiCompensator/processing/AlignmentEngine.h"
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <array>
-
-namespace didi_compensator::testing {
-struct EngineAccess {
-    static auto firTaps(const processing::AlignmentEngine& engine) -> int
-    {
-        return engine.adaptiveFirFilter.getTapCount();
-    }
-    static auto channels(const processing::AlignmentEngine& engine) -> int
-    {
-        return engine.inputChannelCount;
-    }
-    static auto maxDelay(const processing::AlignmentEngine& engine) -> int
-    {
-        return engine.maxDelaySamples;
-    }
-};
-} // namespace didi_compensator::testing
 
 using namespace didi_compensator;
 using didi_compensator::testing::EngineAccess;
@@ -100,7 +84,7 @@ TEST_CASE("engine maps analysis window indices in order and clamps invalid ones"
         processing::AlignmentEngine engine;
         engine.prepare(48000.0, 256, 2, settings);
         CHECK(engine.telemetry().analysisWindowSamples == testCase.expected);
-        CHECK(EngineAccess::maxDelay(engine) == testCase.expected / 2);
+        CHECK(engine.telemetry().maxDelaySamples == testCase.expected / 2);
     }
 }
 
@@ -169,7 +153,7 @@ TEST_CASE("engine limits prepared channels to between two and eight")
         CAPTURE(testCase.index);
         processing::AlignmentEngine engine;
         engine.prepare(48000.0, 256, testCase.index);
-        CHECK(EngineAccess::channels(engine) == testCase.expected);
+        CHECK(engine.telemetry().inputChannelCount == testCase.expected);
     }
 }
 
