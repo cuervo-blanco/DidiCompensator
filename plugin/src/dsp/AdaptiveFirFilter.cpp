@@ -1,4 +1,5 @@
 #include "DidiCompensator/dsp/AdaptiveFirFilter.h"
+#include "DidiCompensator/dsp/NormalizedCorrelation.h"
 #include "DidiCompensator/processing/Timing.h"
 
 #include <algorithm>
@@ -43,6 +44,13 @@ namespace {
     auto getErrorClamp(float aggression) noexcept -> float
     {
         return juce::jmap(juce::jlimit(0.0f, 1.0f, aggression), 0.0f, 1.0f, 0.20f, 0.60f);
+    }
+
+    // Before/after readouts: a window too quiet to measure reads as 0.
+    auto readoutCorrelation(const float* referenceSamples, const float* measuredSamples, int numSamples) noexcept
+        -> float
+    {
+        return normalizedCorrelation(referenceSamples, measuredSamples, numSamples, energyEpsilon).valueOr(0.0f);
     }
 } // namespace
 
@@ -206,7 +214,7 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
         extendedInput[static_cast<size_t>(activeTapCount - 1 + sample)] = drySample;
     }
 
-    const auto beforeCorrelation = calculateCorrelation(referenceSamples, dryInput.data(), numSamples);
+    const auto beforeCorrelation = readoutCorrelation(referenceSamples, dryInput.data(), numSamples);
 
     for(int sample = 0; sample < numSamples; ++sample) {
         const auto baseIndex = activeTapCount - 1 + sample;
@@ -244,7 +252,7 @@ void AdaptiveFirFilter::processBlock(juce::AudioBuffer<float>& buffer,
     smoothAppliedCoefficients();
     copyHistoryFromBlock(extendedInput, numSamples);
 
-    const auto afterCorrelation = calculateCorrelation(referenceSamples, targetSamples, numSamples);
+    const auto afterCorrelation = readoutCorrelation(referenceSamples, targetSamples, numSamples);
     const auto telemetrySmoothing =
         processing::smoothingForSamples(getCoefficientSmoothingAmount(currentAggression), numSamples, sampleRate);
     smoothedBeforeCorrelation += telemetrySmoothing * (beforeCorrelation - smoothedBeforeCorrelation);
@@ -441,34 +449,6 @@ auto AdaptiveFirFilter::calculateCoefficientGapNorm() const noexcept -> float
     }
 
     return std::sqrt(gapNormSquared);
-}
-
-auto AdaptiveFirFilter::calculateCorrelation(const float* referenceSamples,
-                                             const float* measuredSamples,
-                                             int numSamples) const noexcept -> float
-{
-    if(referenceSamples == nullptr || measuredSamples == nullptr || numSamples <= 0) {
-        return 0.0f;
-    }
-
-    double crossSum = 0.0;
-    double referencePower = 0.0;
-    double measuredPower = 0.0;
-
-    for(int sample = 0; sample < numSamples; ++sample) {
-        const auto referenceValue = referenceSamples[sample];
-        const auto measuredValue = measuredSamples[sample];
-        crossSum += static_cast<double>(referenceValue) * static_cast<double>(measuredValue);
-        referencePower += static_cast<double>(referenceValue) * static_cast<double>(referenceValue);
-        measuredPower += static_cast<double>(measuredValue) * static_cast<double>(measuredValue);
-    }
-
-    const auto denominator = std::sqrt(referencePower * measuredPower);
-    if(denominator <= energyEpsilon) {
-        return 0.0f;
-    }
-
-    return juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
 }
 
 void AdaptiveFirFilter::copyHistoryFromBlock(const std::vector<float>& currentExtendedInput, int numSamples)

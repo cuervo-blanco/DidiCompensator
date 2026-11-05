@@ -1,4 +1,5 @@
 #include "DidiCompensator/dsp/PhaseAssist.h"
+#include "DidiCompensator/dsp/NormalizedCorrelation.h"
 #include "DidiCompensator/processing/Timing.h"
 
 #include <algorithm>
@@ -21,6 +22,19 @@ namespace {
         return mode == PhaseAssist::Mode::broad
                    ? static_cast<int>(broadPhaseCandidates.size())
                    : static_cast<int>(cascadePhaseCandidates.size() * cascadePhaseCandidates.size());
+    }
+
+    // Search score and before/after readout. A window too quiet to measure
+    // scores as the worst correlation: it can never beat the base score or a
+    // measured candidate, so silence never counts as an improvement.
+    constexpr float unmeasuredScore = -1.0f;
+    auto correlationScore(const NormalizedCorrelation& correlation) noexcept -> float
+    {
+        return correlation.result(epsilon).valueOr(unmeasuredScore);
+    }
+    auto correlationScore(const float* referenceSamples, const float* measuredSamples, int numSamples) noexcept -> float
+    {
+        return normalizedCorrelation(referenceSamples, measuredSamples, numSamples, epsilon).valueOr(unmeasuredScore);
     }
 } // namespace
 
@@ -108,33 +122,6 @@ void PhaseAssist::reset()
     }
 }
 
-auto PhaseAssist::calculateCorrelation(const float* referenceSamples,
-                                       const float* measuredSamples,
-                                       int numSamples) const noexcept -> float
-{
-    if(referenceSamples == nullptr || measuredSamples == nullptr || numSamples <= 0) {
-        return -1.0f;
-    }
-
-    double crossSum = 0.0;
-    double referencePower = 0.0;
-    double measuredPower = 0.0;
-    for(int sample = 0; sample < numSamples; ++sample) {
-        const auto referenceValue = referenceSamples[sample];
-        const auto measuredValue = measuredSamples[sample];
-        crossSum += static_cast<double>(referenceValue) * static_cast<double>(measuredValue);
-        referencePower += static_cast<double>(referenceValue) * static_cast<double>(referenceValue);
-        measuredPower += static_cast<double>(measuredValue) * static_cast<double>(measuredValue);
-    }
-
-    const auto denominator = std::sqrt(referencePower * measuredPower);
-    if(denominator <= epsilon) {
-        return -1.0f;
-    }
-
-    return juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
-}
-
 auto PhaseAssist::evaluateCandidate(const float* referenceSamples,
                                     const float* measuredSamples,
                                     int numSamples,
@@ -142,7 +129,7 @@ auto PhaseAssist::evaluateCandidate(const float* referenceSamples,
                                     Mode mode) const -> float
 {
     if(referenceSamples == nullptr || measuredSamples == nullptr || numSamples <= 0) {
-        return -1.0f;
+        return unmeasuredScore;
     }
 
     std::array<AllPassSection, 2> candidateSections;
@@ -151,17 +138,13 @@ auto PhaseAssist::evaluateCandidate(const float* referenceSamples,
     candidateSections[1].setPhaseLag(
         mode == Mode::cascade ? phaseLagsRad[1] : 0.0f, highCenterFrequencyHz, sampleRateHz);
 
-    double crossSum = 0.0, referencePower = 0.0, measuredPower = 0.0;
+    NormalizedCorrelation correlation;
     for(int sample = 0; sample < numSamples; ++sample) {
         const auto filtered =
             candidateSections[1].processSample(candidateSections[0].processSample(measuredSamples[sample]));
-        const auto reference = referenceSamples[sample];
-        crossSum += static_cast<double>(reference) * filtered;
-        referencePower += static_cast<double>(reference) * reference;
-        measuredPower += static_cast<double>(filtered) * filtered;
+        correlation.add(referenceSamples[sample], filtered);
     }
-    const auto denominator = std::sqrt(referencePower * measuredPower);
-    return denominator <= epsilon ? -1.0f : juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
+    return correlationScore(correlation);
 }
 
 void PhaseAssist::advanceSearch(Mode mode, int candidateBudget)
@@ -174,7 +157,7 @@ void PhaseAssist::advanceSearch(Mode mode, int candidateBudget)
             std::copy(recentReferenceSamples.begin(), recentReferenceSamples.end(), searchReferenceSamples.begin());
             std::copy(recentMeasuredSamples.begin(), recentMeasuredSamples.end(), searchMeasuredSamples.begin());
             searchBaseScore =
-                calculateCorrelation(searchReferenceSamples.data(), searchMeasuredSamples.data(), searchSampleCount);
+                correlationScore(searchReferenceSamples.data(), searchMeasuredSamples.data(), searchSampleCount);
             pendingSearch = {};
         }
         const auto index = static_cast<size_t>(nextCandidate);
@@ -254,7 +237,7 @@ void PhaseAssist::processBlock(juce::AudioBuffer<float>& buffer,
 
     const auto* referenceSamples = buffer.getReadPointer(referenceChannel);
     const auto* measuredSamples = buffer.getReadPointer(measuredChannel);
-    const auto beforeCorrelation = calculateCorrelation(referenceSamples, measuredSamples, buffer.getNumSamples());
+    const auto beforeCorrelation = correlationScore(referenceSamples, measuredSamples, buffer.getNumSamples());
 
     const auto appendHistory = [this](std::vector<float>& history, const float* samples, int count) {
         const auto kept = std::min(count, historyLimitSamples);
@@ -288,7 +271,7 @@ void PhaseAssist::processBlock(juce::AudioBuffer<float>& buffer,
         outputSamples[sample] = value;
     }
 
-    const auto afterCorrelation = calculateCorrelation(referenceSamples, outputSamples, buffer.getNumSamples());
+    const auto afterCorrelation = correlationScore(referenceSamples, outputSamples, buffer.getNumSamples());
     smoothedBeforeCorrelation += timeSmoothing * (beforeCorrelation - smoothedBeforeCorrelation);
     smoothedAfterCorrelation += timeSmoothing * (afterCorrelation - smoothedAfterCorrelation);
 }

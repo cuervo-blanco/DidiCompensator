@@ -1,10 +1,13 @@
 #include "DidiCompensator/processing/TelemetryCollector.h"
+#include "DidiCompensator/dsp/NormalizedCorrelation.h"
 #include "DidiCompensator/processing/LookaheadBuffer.h"
 #include <limits>
 namespace didi_compensator::processing {
 namespace {
     constexpr float clipDetectionThreshold = 0.999f;
     constexpr double clipHoldSeconds = 0.25;
+    // A path below this is silent: its correlation is unavailable, not 0.
+    constexpr double correlationSilenceThreshold = 1.0e-9;
     void updateClipIndicatorHold(int& holdCounter, bool clipped, int samples, double sampleRate) noexcept
     {
         if(clipped) {
@@ -29,36 +32,15 @@ auto TelemetryCollector::correlation(const juce::AudioBuffer<float>& buffer,
         return 0.0f;
     }
 
-    const auto numSamples = buffer.getNumSamples();
-    if(numSamples <= 0) {
-        return 0.0f;
-    }
-
-    const auto* firstSamples = buffer.getReadPointer(firstChannel);
-    const auto* secondSamples = buffer.getReadPointer(secondChannel);
-
-    double crossSum = 0.0;
-    double firstPower = 0.0;
-    double secondPower = 0.0;
-
-    for(int sample = 0; sample < numSamples; ++sample) {
-        const auto firstValue = firstSamples[sample];
-        const auto secondValue = secondSamples[sample];
-        crossSum += static_cast<double>(firstValue) * static_cast<double>(secondValue);
-        firstPower += static_cast<double>(firstValue) * static_cast<double>(firstValue);
-        secondPower += static_cast<double>(secondValue) * static_cast<double>(secondValue);
-    }
-
-    const auto denominator = std::sqrt(firstPower * secondPower);
-    if(denominator <= 1.0e-9) {
-        return 0.0f;
-    }
-
+    const auto result = dsp::normalizedCorrelation(buffer.getReadPointer(firstChannel),
+                                                   buffer.getReadPointer(secondChannel),
+                                                   buffer.getNumSamples(),
+                                                   correlationSilenceThreshold);
     if(valid != nullptr) {
-        *valid = true;
+        *valid = result.measured;
     }
 
-    return juce::jlimit(-1.0f, 1.0f, static_cast<float>(crossSum / denominator));
+    return result.valueOr(0.0f);
 }
 void TelemetryCollector::captureInput(const juce::AudioBuffer<float>& buffer,
                                       int inputChannelCount,

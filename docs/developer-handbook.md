@@ -820,6 +820,13 @@ stage-local similarity measure at the displayed precision, not "100% learned."
 A change from 0.70 to 0.80 is +0.10 correlation units, not a 10 dB improvement.
 Correlation alone is not an audio-quality score.
 
+One implementation, @ref NormalizedCorrelation.h, serves the post readouts,
+FIR and Phase Assist. Each stage passes its own energy floor, and a window at or
+below it is unmeasured rather than uncorrelated: the post readouts mark that path
+unavailable, FIR reads 0, and Phase Assist scores it -1 so that silence can never
+win its search or count as an improvement. The polarity detector's aligned
+correlation is separate: it interpolates a fractional lag and gates on overlap.
+
 The main meter uses the available enabled non-reference paths. If all their
 confidence weights are zero it falls back to their arithmetic mean. The
 reference's own 1.0 marker is not counted as an extra success. Phase Assist's

@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <thread>
+#include <tuple>
 
 using namespace didi_compensator;
 namespace {
@@ -115,6 +116,49 @@ TEST_CASE("silence withdraws the lock indication without retiming the audio")
             CHECK_FALSE(engine.telemetry().channels[1].estimateAccepted);
             CHECK(engine.telemetry().channels[1].confidence == doctest::Approx(0.0f));
         }
+}
+
+TEST_CASE("telemetry reports a silent measured path's correlation as unavailable, not as 0")
+{
+    for(const int channels : {2, 3}) {
+        CAPTURE(channels);
+        processing::AlignmentEngine engine;
+        processing::Settings settings;
+        settings.analysisThreshold = -80.0f;
+        engine.prepare(48000.0, 128, channels, settings);
+        juce::AudioBuffer<float> block(channels, 128);
+        const auto silentPath = channels - 1;
+        for(int offset = 0; offset < 8192; offset += block.getNumSamples()) {
+            fill(block, offset);
+            block.clear(silentPath, 0, block.getNumSamples());
+            engine.process(block, settings);
+        }
+
+        const auto& state = engine.telemetry();
+        CHECK_FALSE(state.channels[static_cast<size_t>(silentPath)].postCorrelationAvailable);
+        CHECK(state.channels[static_cast<size_t>(silentPath)].postCorrelation == 0.0f);
+        // Other measured paths still report, and the overall figure leaves the silent path out.
+        for(int channel = 1; channel < silentPath; ++channel)
+            CHECK(state.channels[static_cast<size_t>(channel)].postCorrelationAvailable);
+        CHECK(state.postCorrelationAvailable == (channels > 2));
+    }
+}
+
+TEST_CASE("telemetry treats a path as silent at its own threshold (1e-9)")
+{
+    // A constant level on both channels keeps every sum exact: the denominator is
+    // 128 * 2^-36 = 2^-29 (~1.9e-9) at 2^-18 and 128 * 2^-38 = 2^-31 (~4.7e-10) at 2^-19.
+    juce::AudioBuffer<float> buffer(2, 128);
+    for(const auto& [exponent, expectedValue, expectedValid] :
+        {std::tuple {-18, 1.0f, true}, std::tuple {-19, 0.0f, false}}) {
+        CAPTURE(exponent);
+        for(int channel = 0; channel < buffer.getNumChannels(); ++channel)
+            for(int i = 0; i < buffer.getNumSamples(); ++i)
+                buffer.setSample(channel, i, std::ldexp(1.0f, exponent));
+        bool valid = ! expectedValid;
+        CHECK(processing::TelemetryCollector::correlation(buffer, 0, 1, &valid) == expectedValue);
+        CHECK(valid == expectedValid);
+    }
 }
 
 TEST_CASE("delay planner excludes disabled paths and never changes applied audio state")

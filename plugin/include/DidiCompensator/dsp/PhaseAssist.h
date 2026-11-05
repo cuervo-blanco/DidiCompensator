@@ -68,9 +68,6 @@ private:
                                          int numSamples,
                                          const std::array<float, 2>& phaseLagsRad,
                                          Mode mode) const -> float;
-    [[nodiscard]] auto calculateCorrelation(const float* referenceSamples,
-                                            const float* measuredSamples,
-                                            int numSamples) const noexcept -> float;
     void updateTargetsFromSearch(const SearchResult& searchResult, Mode mode, bool allowUpdate) noexcept;
 
     double sampleRateHz {44100.0};

@@ -96,9 +96,6 @@ private:
     void constrainCoefficientDeviation(std::vector<float>& coefficients) const;
     [[nodiscard]] auto calculateDeviationNorm(const std::vector<float>& coefficients) const noexcept -> float;
     [[nodiscard]] auto calculateCoefficientGapNorm() const noexcept -> float;
-    [[nodiscard]] auto calculateCorrelation(const float* referenceSamples,
-                                            const float* measuredSamples,
-                                            int numSamples) const noexcept -> float;
     void copyHistoryFromBlock(const std::vector<float>& extendedInput, int numSamples);
 
     double sampleRate {44100.0};
