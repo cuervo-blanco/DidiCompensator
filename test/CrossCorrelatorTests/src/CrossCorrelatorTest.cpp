@@ -72,9 +72,9 @@ TEST_CASE("CrossCorrelator configures GCC-PHAT analysis buffers")
 
     CHECK(estimator.analysisWindowSize == kWindowSize);
     CHECK(estimator.fftSize >= (2 * kWindowSize));
-    CHECK(estimator.getActiveChannelsForAnalysis().size() == kChannelCount);
-    CHECK(estimator.getActiveChannelsForAnalysis().getUnchecked(0));
-    CHECK(estimator.getActiveChannelsForAnalysis().getUnchecked(1));
+    CHECK(static_cast<int>(estimator.pathStates.size()) == kChannelCount);
+    CHECK(estimator.getChannelAnalysisState(0).analysisEnabled);
+    CHECK(estimator.getChannelAnalysisState(1).analysisEnabled);
 }
 
 TEST_CASE("enableAnalysisForChannel / disableAnalysisForChannel toggles channel state")
@@ -87,10 +87,10 @@ TEST_CASE("enableAnalysisForChannel / disableAnalysisForChannel toggles channel 
 
     initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
     estimator.disableAnalysisForChannel(1);
-    CHECK_FALSE(estimator.getActiveChannelsForAnalysis().getUnchecked(1));
+    CHECK_FALSE(estimator.getChannelAnalysisState(1).analysisEnabled);
 
     estimator.enableAnalysisForChannel(1);
-    CHECK(estimator.getActiveChannelsForAnalysis().getUnchecked(1));
+    CHECK(estimator.getChannelAnalysisState(1).analysisEnabled);
 }
 
 TEST_CASE("GCC-PHAT estimates a late target channel and delays the reference")
@@ -202,10 +202,10 @@ TEST_CASE("CrossCorrelator requires repeated confirmation before committing a la
         estimator.pushBuffer(&block);
     }
 
-    estimator.committedLagSamples.set(trackedChannel, previousLagSamples);
-    estimator.lastConfidenceByChannel.set(trackedChannel, 0.9f);
-    estimator.lastCoherenceByChannel.set(trackedChannel, 0.8f);
-    estimator.trackedLagInitializedByChannel.set(trackedChannel, true);
+    estimator.path(trackedChannel).committedLagSamples = previousLagSamples;
+    estimator.path(trackedChannel).confidence = 0.9f;
+    estimator.path(trackedChannel).coherence = 0.8f;
+    estimator.path(trackedChannel).trackedLagInitialized = true;
     estimator.lastReferenceChannel = 0;
 
     // Confirmation advances with elapsed audio, not calls with no new samples.
@@ -215,12 +215,12 @@ TEST_CASE("CrossCorrelator requires repeated confirmation before committing a la
     for(int attempt = 0; attempt < 5; ++attempt) {
         const auto held = estimator.stabilizeLagEstimate(trackedChannel, candidate);
         CHECK(held.lagSamples == doctest::Approx(previousLagSamples));
-        CHECK(estimator.trackingMemoryByChannel[trackedChannel].observations() == attempt + 1);
+        CHECK(estimator.path(trackedChannel).trackingMemory.observations() == attempt + 1);
     }
     const auto accepted = estimator.stabilizeLagEstimate(trackedChannel, candidate);
     CHECK(accepted.lagSamples == doctest::Approx(0.0f));
     CHECK(accepted.valid);
-    CHECK(estimator.trackingMemoryByChannel[trackedChannel].observations() == 0);
+    CHECK(estimator.path(trackedChannel).trackingMemory.observations() == 0);
 }
 
 TEST_CASE("interrupted proposals and reacquisition cannot bypass tracking confirmation")
@@ -238,10 +238,10 @@ TEST_CASE("interrupted proposals and reacquisition cannot bypass tracking confir
             audio.setSample(0, 500, 1);
             audio.setSample(1, 500, 1);
             estimator.pushBuffer(&audio);
-            estimator.committedLagSamples.set(1, 120);
-            estimator.lastConfidenceByChannel.set(1, 0.9f);
-            estimator.trackedLagInitializedByChannel.set(1, true);
-            estimator.reacquiringByChannel.set(1, true);
+            estimator.path(1).committedLagSamples = 120;
+            estimator.path(1).confidence = 0.9f;
+            estimator.path(1).trackedLagInitialized = true;
+            estimator.path(1).reacquiring = true;
             estimator.analysisStepSeconds = 128.0 / 48000.0;
             const auto required = didi_compensator::dsp::trackingProfile(response).confirmationSeconds;
             const int attempts = std::max(2, static_cast<int>(std::ceil(required / estimator.analysisStepSeconds)));
@@ -264,8 +264,8 @@ TEST_CASE("interrupted proposals and reacquisition cannot bypass tracking confir
                     estimator.invalidateTracking();
                     break;
             }
-            CHECK(estimator.trackingMemoryByChannel[1].observations() == 0);
-            CHECK(estimator.committedLagSamples[1] == doctest::Approx(120));
+            CHECK(estimator.path(1).trackingMemory.observations() == 0);
+            CHECK(estimator.path(1).committedLagSamples == doctest::Approx(120));
             audio.setSample(0, 500, 1);
             audio.setSample(1, 500, 1);
             estimator.pushBuffer(&audio);
@@ -289,8 +289,8 @@ TEST_CASE("an equally convincing periodic alias does not replace established tim
             audio.setSample(1, n, value);
         }
         estimator.pushBuffer(&audio);
-        estimator.committedLagSamples.set(1, 343);
-        estimator.trackedLagInitializedByChannel.set(1, true);
+        estimator.path(1).committedLagSamples = 343;
+        estimator.path(1).trackedLagInitialized = true;
         for(int attempt = 0; attempt < 200; ++attempt)
             CHECK(estimator.stabilizeLagEstimate(1, {0, 0.9f, 1, true, false}).lagSamples == doctest::Approx(343));
     }
@@ -307,8 +307,8 @@ TEST_CASE("fresh waveform evidence can confirm a pending delay when peak contras
     audio.setSample(0, 500, 1);
     audio.setSample(1, 500, 1);
     estimator.pushBuffer(&audio);
-    estimator.committedLagSamples.set(1, 120);
-    estimator.trackedLagInitializedByChannel.set(1, true);
+    estimator.path(1).committedLagSamples = 120;
+    estimator.path(1).trackedLagInitialized = true;
     estimator.analysisStepSeconds = 128.0 / 48000.0;
     CHECK(estimator.stabilizeLagEstimate(1, {0, 0.8f, 1, true, false}).lagSamples == doctest::Approx(120));
     for(int n = 0; n < 4; ++n) {
@@ -327,11 +327,11 @@ TEST_CASE("changing tracking speed discards pending evidence but retains known d
     CrossCorrelator estimator;
     estimator.prepare(1024, 2);
     estimator.setAnalysisSize(128, 1024, 2);
-    estimator.committedLagSamples.set(1, 120);
-    estimator.trackedLagInitializedByChannel.set(1, true);
-    CHECK_FALSE(estimator.trackingMemoryByChannel[1].confirm(0, 0.01, 0.5, 10));
+    estimator.path(1).committedLagSamples = 120;
+    estimator.path(1).trackedLagInitialized = true;
+    CHECK_FALSE(estimator.path(1).trackingMemory.confirm(0, 0.01, 0.5, 10));
     estimator.setConfiguration(0, -80, 0.1f, didi_compensator::dsp::TrackingResponse::slow);
-    CHECK(estimator.trackingMemoryByChannel[1].observations() == 0);
+    CHECK(estimator.path(1).trackingMemory.observations() == 0);
     CHECK(estimator.getChannelAnalysisState(1).trackedLagSamples == doctest::Approx(120));
 }
 
@@ -341,10 +341,10 @@ TEST_CASE("held lag reports real coherence instead of manufacturing a perfect me
     estimator.prepare(1024, 2);
     estimator.setAnalysisSize(128, 1024, 2);
     estimator.setConfiguration(0, -80.0f, 0.1f);
-    estimator.committedLagSamples.set(1, 42.0f);
-    estimator.lastConfidenceByChannel.set(1, 0.6f);
-    estimator.lastCoherenceByChannel.set(1, 0.4f);
-    estimator.trackedLagInitializedByChannel.set(1, true);
+    estimator.path(1).committedLagSamples = 42.0f;
+    estimator.path(1).confidence = 0.6f;
+    estimator.path(1).coherence = 0.4f;
+    estimator.path(1).trackedLagInitialized = true;
     const auto held = estimator.stabilizeLagEstimate(1, {});
     CHECK(held.valid);
     CHECK(held.held);
@@ -365,15 +365,15 @@ TEST_CASE("a repeated strong peak without a waveform match cannot erase known ti
         for(int n = 0; n < 1024; ++n)
             audio.setSample(ch, n, random.nextFloat() - 0.5f);
     estimator.pushBuffer(&audio);
-    estimator.committedLagSamples.set(1, 120);
-    estimator.lastConfidenceByChannel.set(1, 0.6f);
-    estimator.trackedLagInitializedByChannel.set(1, true);
+    estimator.path(1).committedLagSamples = 120;
+    estimator.path(1).confidence = 0.6f;
+    estimator.path(1).trackedLagInitialized = true;
     estimator.analysisStepSeconds = 128.0 / 48000.0;
     const CrossCorrelator::LagEstimate misleading {0.0f, 0.65f, 0.5f, true, false};
     for(int attempt = 0; attempt < 20; ++attempt) {
         const auto result = estimator.stabilizeLagEstimate(1, misleading);
         CHECK(result.lagSamples == doctest::Approx(120));
         CHECK(result.held);
-        CHECK(estimator.trackingMemoryByChannel[1].observations() == 0);
+        CHECK(estimator.path(1).trackingMemory.observations() == 0);
     }
 }

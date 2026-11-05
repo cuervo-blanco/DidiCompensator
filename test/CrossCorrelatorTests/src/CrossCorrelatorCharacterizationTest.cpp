@@ -125,32 +125,32 @@ void lock(CrossCorrelator& estimator, Feed& feed, const std::vector<Path>& paths
         REQUIRE(state.confidence > 0.0f);
         REQUIRE(state.coherence > 0.0f);
         REQUIRE(state.trackedLagSamples == approx(paths[channel].delay));
-        REQUIRE(estimator.trackedLagInitializedByChannel[static_cast<int>(channel)]);
+        REQUIRE(estimator.path(static_cast<int>(channel)).trackedLagInitialized);
     }
 }
 
 // Places one channel in a known tracked state over primed, silent analysis audio.
 void seedTrack(CrossCorrelator& estimator, float lag, float confidence, float coherence, double step = kOneDecayStep)
 {
-    estimator.committedLagSamples.set(1, lag);
-    estimator.lastConfidenceByChannel.set(1, confidence);
-    estimator.lastCoherenceByChannel.set(1, coherence);
-    estimator.trackedLagInitializedByChannel.set(1, true);
-    estimator.reacquiringByChannel.set(1, false);
+    estimator.path(1).committedLagSamples = lag;
+    estimator.path(1).confidence = confidence;
+    estimator.path(1).coherence = coherence;
+    estimator.path(1).trackedLagInitialized = true;
+    estimator.path(1).reacquiring = false;
     estimator.lastReferenceChannel = 0;
     estimator.analysisStepSeconds = step;
 }
 
 void addPendingProposal(CrossCorrelator& estimator, int channel, float proposal)
 {
-    auto& memory = estimator.trackingMemoryByChannel[static_cast<size_t>(channel)];
+    auto& memory = estimator.path(channel).trackingMemory;
     (void) memory.confirm(proposal, 0.001, 1.0, 10.0f, 0.5f);
     REQUIRE(memory.observations() == 1);
 }
 
 auto pendingObservations(CrossCorrelator& estimator, int channel) -> int
 {
-    return estimator.trackingMemoryByChannel[static_cast<size_t>(channel)].observations();
+    return estimator.path(channel).trackingMemory.observations();
 }
 
 auto hasCoherenceHistory(const CrossCorrelator& estimator) -> bool
@@ -198,7 +198,7 @@ TEST_SUITE("characterization: resets")
         configure(estimator, 2, kMinimumConfidence, TrackingResponse::slow);
         lock(estimator, feed, {Path {}, Path {.delay = 40}});
         addPendingProposal(estimator, 1, 90.0f);
-        estimator.reacquiringByChannel.set(1, true);
+        estimator.path(1).reacquiring = true;
         estimator.analysisStepSeconds = 0.125;
         feed.push(estimator, {Path {}, Path {.delay = 40}}, 64);
         REQUIRE(estimator.samplesSinceAnalysis > 0);
@@ -221,9 +221,9 @@ TEST_SUITE("characterization: resets")
             CHECK_FALSE(state.estimateAccepted);
             CHECK_FALSE(state.estimateHeld);
             CHECK_FALSE(state.potentialPolarityInversion);
-            CHECK_FALSE(estimator.trackedLagInitializedByChannel[channel]);
-            CHECK_FALSE(estimator.reacquiringByChannel[channel]);
-            CHECK(estimator.samplesSinceEstimateByChannel[channel] == 0);
+            CHECK_FALSE(estimator.path(channel).trackedLagInitialized);
+            CHECK_FALSE(estimator.path(channel).reacquiring);
+            CHECK(estimator.path(channel).samplesSinceEstimate == 0);
             CHECK(pendingObservations(estimator, channel) == 0);
         }
         CHECK_FALSE(hasCoherenceHistory(estimator));
@@ -250,7 +250,7 @@ TEST_SUITE("characterization: resets")
         const auto state = estimator.getChannelAnalysisState(1);
         CHECK_FALSE(state.analysisEnabled);
         CHECK(state.trackedLagSamples == 0.0f);
-        CHECK_FALSE(estimator.trackedLagInitializedByChannel[1]);
+        CHECK_FALSE(estimator.path(1).trackedLagInitialized);
         CHECK_FALSE(estimator.isAnalysisPrimed());
         CHECK_FALSE(hasCoherenceHistory(estimator));
         CHECK(estimator.lastReferenceChannel == -1);
@@ -271,7 +271,7 @@ TEST_SUITE("characterization: resets")
         REQUIRE(before.polarityCorrelation < -0.9f);
         REQUIRE(before.rms > 0.0f);
         const auto sinceAnalysis = estimator.samplesSinceAnalysis;
-        const auto sinceEstimate = estimator.samplesSinceEstimateByChannel[1];
+        const auto sinceEstimate = estimator.path(1).samplesSinceEstimate;
         REQUIRE(sinceAnalysis == 64);
         REQUIRE(hasCoherenceHistory(estimator));
 
@@ -287,18 +287,18 @@ TEST_SUITE("characterization: resets")
             CHECK(state.analysisEnabled);
             CHECK(pendingObservations(estimator, channel) == 0);
             // The reference is flagged too, until the next analyze() restores it.
-            CHECK(estimator.reacquiringByChannel[channel]);
+            CHECK(estimator.path(channel).reacquiring);
         }
 
         const auto after = estimator.getChannelAnalysisState(1);
         CHECK(after.trackedLagSamples == approx(40.0f));
-        CHECK(estimator.trackedLagInitializedByChannel[1]);
+        CHECK(estimator.path(1).trackedLagInitialized);
         CHECK(after.rms == approx(before.rms));
         CHECK(after.signalPresent);
         CHECK(after.polarityCorrelation == approx(before.polarityCorrelation));
         CHECK(after.potentialPolarityInversion);
         CHECK(estimator.samplesSinceAnalysis == sinceAnalysis);
-        CHECK(estimator.samplesSinceEstimateByChannel[1] == sinceEstimate);
+        CHECK(estimator.path(1).samplesSinceEstimate == sinceEstimate);
         CHECK(hasCoherenceHistory(estimator));
         CHECK(estimator.isAnalysisPrimed());
         CHECK(estimator.lastReferenceChannel == 0);
@@ -320,13 +320,13 @@ TEST_SUITE("characterization: resets")
         CHECK(reference.confidence == 1.0f);
         CHECK(reference.coherence == 1.0f);
         CHECK(reference.estimateAccepted);
-        CHECK_FALSE(estimator.reacquiringByChannel[0]);
+        CHECK_FALSE(estimator.path(0).reacquiring);
 
         const auto target = estimator.getChannelAnalysisState(1);
         CHECK(target.estimateAccepted);
         CHECK_FALSE(target.estimateHeld);
         CHECK(target.trackedLagSamples == approx(40.0f));
-        CHECK_FALSE(estimator.reacquiringByChannel[1]);
+        CHECK_FALSE(estimator.path(1).reacquiring);
     }
 
     TEST_CASE("a reference change resets tracking of every channel before silence can retain it")
@@ -356,15 +356,15 @@ TEST_SUITE("characterization: resets")
         CHECK(reference.polarityCorrelation == 1.0f);
         CHECK_FALSE(reference.estimateAccepted); // Follows signal presence, and there is none.
         CHECK_FALSE(reference.estimateHeld);
-        CHECK_FALSE(estimator.trackedLagInitializedByChannel[1]);
-        CHECK_FALSE(estimator.reacquiringByChannel[1]);
+        CHECK_FALSE(estimator.path(1).trackedLagInitialized);
+        CHECK_FALSE(estimator.path(1).reacquiring);
 
         // Silence alone would keep this lag; the reference change discarded it first.
         const auto measured = estimator.getChannelAnalysisState(2);
         CHECK(measured.trackedLagSamples == 0.0f);
         CHECK(measured.confidence == 0.0f);
-        CHECK_FALSE(estimator.trackedLagInitializedByChannel[2]);
-        CHECK(estimator.reacquiringByChannel[2]);
+        CHECK_FALSE(estimator.path(2).trackedLagInitialized);
+        CHECK(estimator.path(2).reacquiring);
         CHECK(pendingObservations(estimator, 2) == 0);
     }
 
@@ -413,7 +413,7 @@ TEST_SUITE("characterization: resets")
         CHECK(disabled.coherence == 0.0f);
         CHECK(disabled.polarityCorrelation == 0.0f);
         CHECK_FALSE(disabled.analysisEnabled);
-        CHECK_FALSE(estimator.reacquiringByChannel[0]);
+        CHECK_FALSE(estimator.path(0).reacquiring);
     }
 
     TEST_CASE("analysis with every channel disabled zeroes tracking but keeps reference and coherence history")
@@ -424,7 +424,7 @@ TEST_SUITE("characterization: resets")
         const std::vector<Path> paths {Path {}, Path {.delay = 40}};
         lock(estimator, feed, paths);
         addPendingProposal(estimator, 1, 90.0f);
-        estimator.reacquiringByChannel.set(1, true);
+        estimator.path(1).reacquiring = true;
 
         estimator.disableAnalysisForChannel(0);
         estimator.disableAnalysisForChannel(1);
@@ -441,8 +441,8 @@ TEST_SUITE("characterization: resets")
             CHECK_FALSE(state.estimateAccepted);
             CHECK_FALSE(state.estimateHeld);
             CHECK_FALSE(state.potentialPolarityInversion);
-            CHECK_FALSE(estimator.trackedLagInitializedByChannel[channel]);
-            CHECK_FALSE(estimator.reacquiringByChannel[channel]);
+            CHECK_FALSE(estimator.path(channel).trackedLagInitialized);
+            CHECK_FALSE(estimator.path(channel).reacquiring);
             CHECK(pendingObservations(estimator, channel) == 0);
             // Levels are still measured for disabled channels.
             CHECK(state.rms > 0.0f);
@@ -451,6 +451,8 @@ TEST_SUITE("characterization: resets")
         CHECK(estimator.estimatesLastAnalysis == 0);
         CHECK(estimator.lastReferenceChannel == 0);
         CHECK(hasCoherenceHistory(estimator));
+        // Elapsed time keeps counting, as it does for one disabled channel.
+        CHECK(estimator.path(1).samplesSinceEstimate == kBufferSize);
     }
 
     TEST_CASE("a disabled measured channel forgets its timing, unlike a silent one")
@@ -473,8 +475,8 @@ TEST_SUITE("characterization: resets")
         CHECK(disabled.polarityCorrelation == 0.0f);
         CHECK_FALSE(disabled.estimateAccepted);
         CHECK_FALSE(disabled.estimateHeld);
-        CHECK_FALSE(estimator.trackedLagInitializedByChannel[1]);
-        CHECK_FALSE(estimator.reacquiringByChannel[1]);
+        CHECK_FALSE(estimator.path(1).trackedLagInitialized);
+        CHECK_FALSE(estimator.path(1).reacquiring);
         CHECK(pendingObservations(estimator, 1) == 0);
         CHECK(disabled.rms > 0.0f);
         CHECK(disabled.signalPresent);
@@ -485,7 +487,7 @@ TEST_SUITE("characterization: resets")
 
         // Coherence history and the elapsed-time counter are not reset by disabling.
         CHECK(hasCoherenceHistory(estimator));
-        CHECK(estimator.samplesSinceEstimateByChannel[1] == kBufferSize);
+        CHECK(estimator.path(1).samplesSinceEstimate == kBufferSize);
     }
 
     TEST_CASE("silence keeps timing and withdraws lock indicators until a fresh estimate")
@@ -520,8 +522,8 @@ TEST_SUITE("characterization: resets")
 
         const auto state = estimator.getChannelAnalysisState(1);
         CHECK(state.trackedLagSamples == approx(40.0f));
-        CHECK(estimator.trackedLagInitializedByChannel[1]);
-        CHECK(estimator.reacquiringByChannel[1]);
+        CHECK(estimator.path(1).trackedLagInitialized);
+        CHECK(estimator.path(1).reacquiring);
         CHECK(state.confidence == 0.0f);
         CHECK(state.coherence == 0.0f);
         CHECK(state.polarityCorrelation == 0.0f);
@@ -529,16 +531,19 @@ TEST_SUITE("characterization: resets")
         CHECK_FALSE(state.estimateHeld);
         CHECK_FALSE(state.potentialPolarityInversion);
         CHECK(state.signalPresent == targetSignal);
+        CHECK((state.rms > 0.0f) == targetSignal); // The level is still published.
         CHECK(pendingObservations(estimator, 1) == 0);
 
         const auto reference = estimator.getChannelAnalysisState(0);
         CHECK(reference.signalPresent == referenceSignal);
         CHECK(reference.estimateAccepted == referenceSignal);
         CHECK(reference.confidence == 1.0f);
+        CHECK((reference.rms > 0.0f) == referenceSignal);
+        CHECK_FALSE(reference.potentialPolarityInversion);
 
         // No estimate ran, but its elapsed time was consumed.
         CHECK(estimator.estimatesLastAnalysis == 0);
-        CHECK(estimator.samplesSinceEstimateByChannel[1] == 0);
+        CHECK(estimator.path(1).samplesSinceEstimate == 0);
         CHECK(estimator.analysisStepSeconds == approx(kWindowSize / kSampleRate));
         CHECK(hasCoherenceHistory(estimator));
     }
@@ -551,7 +556,7 @@ TEST_SUITE("characterization: resets")
         lock(estimator, feed, {Path {}, Path {.delay = 40}});
         feed.push(estimator, {silent, silent}, kWindowSize);
         REQUIRE(estimator.analyze());
-        REQUIRE(estimator.reacquiringByChannel[1]);
+        REQUIRE(estimator.path(1).reacquiring);
 
         SUBCASE("audio returns at the retained delay")
         {
@@ -562,7 +567,7 @@ TEST_SUITE("characterization: resets")
             CHECK_FALSE(state.estimateHeld);
             CHECK(state.estimateAccepted);
             CHECK(state.trackedLagSamples == approx(40.0f));
-            CHECK_FALSE(estimator.reacquiringByChannel[1]);
+            CHECK_FALSE(estimator.path(1).reacquiring);
         }
         SUBCASE("audio returns at a different delay")
         {
@@ -577,7 +582,7 @@ TEST_SUITE("characterization: resets")
             CHECK(first.trackedLagSamples == approx(40.0f));
             CHECK(first.confidence == approx(kMinimumConfidence));
             CHECK(first.coherence > 0.0f);
-            CHECK(estimator.reacquiringByChannel[1]);
+            CHECK(estimator.path(1).reacquiring);
             CHECK(pendingObservations(estimator, 1) == 1);
 
             auto committed = false;
@@ -587,13 +592,13 @@ TEST_SUITE("characterization: resets")
                 const auto state = estimator.getChannelAnalysisState(1);
                 committed = ! state.estimateHeld;
                 if(! committed) {
-                    CHECK(estimator.reacquiringByChannel[1]);
+                    CHECK(estimator.path(1).reacquiring);
                     CHECK(state.trackedLagSamples == approx(40.0f));
                 }
             }
             REQUIRE(committed);
             CHECK(estimator.getChannelAnalysisState(1).trackedLagSamples == approx(80.0f));
-            CHECK_FALSE(estimator.reacquiringByChannel[1]);
+            CHECK_FALSE(estimator.path(1).reacquiring);
         }
     }
 
@@ -606,11 +611,11 @@ TEST_SUITE("characterization: resets")
         const std::vector<Path> paths {Path {}, Path {.delay = 40}};
         feed.push(estimator, paths, kWindowSize);
         estimator.lastReferenceChannel = 0;
-        estimator.committedLagSamples.set(1, 33.0f);
-        estimator.lastCoherenceByChannel.set(1, 0.7f);
-        estimator.lastPolarityCorrelationByChannel.set(1, -0.7f);
-        estimator.potentialPolarityInversionByChannel.set(1, true);
-        estimator.reacquiringByChannel.set(1, true);
+        estimator.path(1).committedLagSamples = 33.0f;
+        estimator.path(1).coherence = 0.7f;
+        estimator.path(1).polarityCorrelation = -0.7f;
+        estimator.path(1).potentialPolarityInversion = true;
+        estimator.path(1).reacquiring = true;
 
         REQUIRE(estimator.analyze());
 
@@ -622,8 +627,8 @@ TEST_SUITE("characterization: resets")
         CHECK(state.polarityCorrelation == 0.0f);
         CHECK_FALSE(state.potentialPolarityInversion);
         CHECK(state.trackedLagSamples == approx(33.0f));
-        CHECK_FALSE(estimator.trackedLagInitializedByChannel[1]);
-        CHECK(estimator.reacquiringByChannel[1]);
+        CHECK_FALSE(estimator.path(1).trackedLagInitialized);
+        CHECK(estimator.path(1).reacquiring);
         // Unlike every other reset path, confidence is not zeroed here.
         CHECK(state.confidence > 0.0f);
     }
@@ -640,7 +645,7 @@ TEST_SUITE("characterization: resets")
         REQUIRE_FALSE(estimator.isAnalysisPrimed());
         CHECK_FALSE(estimator.analyze());
         CHECK(estimator.samplesSinceAnalysis == 0);
-        CHECK(estimator.samplesSinceEstimateByChannel[1] == 0);
+        CHECK(estimator.path(1).samplesSinceEstimate == 0);
 
         feed.push(estimator, paths, kWindowSize);
         REQUIRE(estimator.analyze());
@@ -650,17 +655,17 @@ TEST_SUITE("characterization: resets")
         feed.push(estimator, paths, 127);
         CHECK_FALSE(estimator.analyze());
         CHECK(estimator.samplesSinceAnalysis == 127);
-        CHECK(estimator.samplesSinceEstimateByChannel[1] == 127);
+        CHECK(estimator.path(1).samplesSinceEstimate == 127);
 
         estimator.disableAnalysisForChannel(1);
         feed.push(estimator, paths, 96000, 4096);
         CHECK(estimator.samplesSinceAnalysis == 48000);
-        CHECK(estimator.samplesSinceEstimateByChannel[1] == 48000);
+        CHECK(estimator.path(1).samplesSinceEstimate == 48000);
 
         estimator.enableAnalysisForChannel(1);
         REQUIRE(estimator.analyze());
         CHECK(estimator.analysisStepSeconds == approx(1.0));
-        CHECK(estimator.samplesSinceEstimateByChannel[1] == 0);
+        CHECK(estimator.path(1).samplesSinceEstimate == 0);
     }
 
     TEST_CASE("each measured path decays over its own elapsed time when analysis takes turns")
@@ -685,6 +690,108 @@ TEST_SUITE("characterization: resets")
             CHECK(estimator.estimatesLastAnalysis == 1);
             CHECK(estimator.analysisStepSeconds == approx(128.0 / kSampleRate));
         }
+    }
+
+    TEST_CASE("every reset that withdraws a lock also clears held estimates and polarity warnings")
+    {
+        // Path 1 returns from silence to a fresh inverted lock and path 2 to a held
+        // one at a moved delay; path 3 can take over as reference.
+        CrossCorrelator estimator;
+        Feed feed;
+        configure(estimator, 4);
+        const Path inverted {.noise = -1.0f, .delay = 20};
+        lock(estimator, feed, {Path {}, inverted, Path {.delay = 50}, Path {.delay = 10}});
+        feed.push(estimator, {silent, silent, silent, silent}, kWindowSize);
+        REQUIRE(estimator.analyze());
+        const std::vector<Path> moved {Path {}, inverted, Path {.delay = 90}, Path {.delay = 10}};
+        feed.push(estimator, moved, kWindowSize);
+        REQUIRE(estimator.analyze());
+        REQUIRE(estimator.getChannelAnalysisState(1).potentialPolarityInversion);
+        REQUIRE_FALSE(estimator.getChannelAnalysisState(1).estimateHeld);
+        REQUIRE(estimator.getChannelAnalysisState(2).estimateAccepted);
+        REQUIRE(estimator.getChannelAnalysisState(2).estimateHeld);
+        REQUIRE_FALSE(estimator.getChannelAnalysisState(2).potentialPolarityInversion);
+
+        auto keepsPolarityWarning = false;
+        SUBCASE("clear()")
+        {
+            estimator.clear();
+        }
+        SUBCASE("invalidateTracking() clears the hold but keeps the polarity warning")
+        {
+            estimator.invalidateTracking();
+            keepsPolarityWarning = true;
+        }
+        SUBCASE("silence")
+        {
+            feed.push(estimator, {silent, silent, silent, silent}, kWindowSize);
+            REQUIRE(estimator.analyze());
+        }
+        SUBCASE("disabling the measured paths")
+        {
+            estimator.disableAnalysisForChannel(1);
+            estimator.disableAnalysisForChannel(2);
+            feed.push(estimator, moved, kBufferSize);
+            REQUIRE(estimator.analyze());
+        }
+        SUBCASE("disabling every path")
+        {
+            for(int channel = 0; channel < 4; ++channel)
+                estimator.disableAnalysisForChannel(channel);
+            feed.push(estimator, moved, kBufferSize);
+            REQUIRE(estimator.analyze());
+        }
+        SUBCASE("a reference change, before either path is measured again")
+        {
+            estimator.setConfiguration(3, kThresholdDb, kMinimumConfidence, TrackingResponse::fast);
+            estimator.nextAnalysisChannel = 0;
+            // One quantum for three measured paths: only path 0 gets an estimate.
+            feed.push(estimator, moved, 43);
+            REQUIRE(estimator.analyze());
+            REQUIRE(estimator.estimatesLastAnalysis == 1);
+            REQUIRE(estimator.nextAnalysisChannel == 1);
+        }
+
+        CHECK(estimator.getChannelAnalysisState(1).potentialPolarityInversion == keepsPolarityWarning);
+        CHECK_FALSE(estimator.getChannelAnalysisState(2).estimateHeld);
+    }
+
+    TEST_CASE("disabling a reacquiring path also ends its reacquisition")
+    {
+        CrossCorrelator estimator;
+        Feed feed;
+        configure(estimator, 2);
+        const std::vector<Path> paths {Path {}, Path {.delay = 40}};
+        lock(estimator, feed, paths);
+        estimator.invalidateTracking();
+        REQUIRE(estimator.path(1).reacquiring);
+
+        estimator.disableAnalysisForChannel(1);
+        feed.push(estimator, paths, kBufferSize);
+        REQUIRE(estimator.analyze());
+
+        CHECK_FALSE(estimator.path(1).reacquiring);
+        CHECK_FALSE(estimator.path(1).trackedLagInitialized);
+        CHECK(estimator.getChannelAnalysisState(1).trackedLagSamples == 0.0f);
+    }
+
+    TEST_CASE("a former reference's first estimate spans all the time it spent as the reference")
+    {
+        CrossCorrelator estimator;
+        Feed feed;
+        configure(estimator, 2);
+        const std::vector<Path> paths {Path {}, Path {.delay = 40}};
+        lock(estimator, feed, paths);
+        // The reference's elapsed time is never consumed while it is the reference.
+        REQUIRE(estimator.path(0).samplesSinceEstimate == kWindowSize + 2 * kBufferSize);
+
+        estimator.setConfiguration(1, kThresholdDb, kMinimumConfidence, TrackingResponse::fast);
+        feed.push(estimator, paths, kBufferSize);
+        REQUIRE(estimator.analyze());
+
+        CHECK(estimator.estimatesLastAnalysis == 1);
+        CHECK(estimator.analysisStepSeconds == approx((kWindowSize + 3 * kBufferSize) / kSampleRate));
+        CHECK(estimator.path(0).samplesSinceEstimate == 0);
     }
 }
 
@@ -773,8 +880,8 @@ TEST_SUITE("characterization: confidence decay")
             expectedCoherence *= 0.85;
             expectedConfidence = std::max(0.1, expectedConfidence * 0.85);
             checkHoldsPrevious(estimate, 42.0f, expectedConfidence, expectedCoherence);
-            estimator.lastConfidenceByChannel.set(1, estimate.confidence);
-            estimator.lastCoherenceByChannel.set(1, estimate.coherence);
+            estimator.path(1).confidence = estimate.confidence;
+            estimator.path(1).coherence = estimate.coherence;
         }
         CHECK(expectedConfidence == approx(0.1));
         CHECK(expectedCoherence < 0.01);
@@ -816,8 +923,8 @@ TEST_SUITE("characterization: held estimates")
         configure(estimator, 2);
         feed.push(estimator, {silent, silent}, kWindowSize);
         addPendingProposal(estimator, 1, 90.0f);
-        estimator.committedLagSamples.set(1, 42.0f);
-        estimator.lastConfidenceByChannel.set(1, 0.9f);
+        estimator.path(1).committedLagSamples = 42.0f;
+        estimator.path(1).confidence = 0.9f;
 
         CrossCorrelator::LagEstimate raw;
         SUBCASE("invalid")
@@ -961,7 +1068,7 @@ TEST_SUITE("characterization: held estimates")
 
         checkHoldsPrevious(estimator.stabilizeLagEstimate(1, {40.0f, 0.95f, 0.9f, true, false}), 0.0f, 0.51, 0.9);
         CHECK(pendingObservations(estimator, 1) == 1);
-        CHECK(estimator.trackingMemoryByChannel[1].proposal() == approx(40.0f));
+        CHECK(estimator.path(1).trackingMemory.proposal() == approx(40.0f));
     }
 
     TEST_CASE("the GCC stage holds with decayed confidence but undecayed coherence")
@@ -988,7 +1095,7 @@ TEST_SUITE("characterization: held estimates")
         SUBCASE("through analyze(), confidence decays while coherence never does")
         {
             estimator.samplesSinceAnalysis = 0;
-            estimator.samplesSinceEstimateByChannel.set(1, 0);
+            estimator.path(1).samplesSinceEstimate = 0;
             for(const auto expectedConfidence : {0.8415, 0.8, 0.8}) {
                 CAPTURE(expectedConfidence);
                 feed.push(estimator, paths, 128);
@@ -999,7 +1106,7 @@ TEST_SUITE("characterization: held estimates")
                 CHECK(state.trackedLagSamples == approx(0.0f));
                 CHECK(state.confidence == approx(expectedConfidence));
                 CHECK(state.coherence == approx(0.6));
-                CHECK(estimator.trackedLagInitializedByChannel[1]);
+                CHECK(estimator.path(1).trackedLagInitialized);
             }
         }
     }
@@ -1011,7 +1118,7 @@ TEST_SUITE("characterization: held estimates")
         configure(estimator, 2, 0.8f);
         feed.push(estimator, {Path {}, Path {.delay = 100}}, kWindowSize);
         seedTrack(estimator, 0.0f, 0.99f, 0.6f);
-        estimator.reacquiringByChannel.set(1, true);
+        estimator.path(1).reacquiring = true;
 
         const auto raw = estimator.estimateLagGccPhat(0, 1);
         CHECK_FALSE(raw.held);
@@ -1049,7 +1156,7 @@ TEST_SUITE("characterization: held estimates")
             expected = 0.5;
         }
         seedTrack(estimator, 42.0f, previous, 0.6f);
-        estimator.reacquiringByChannel.set(1, true);
+        estimator.path(1).reacquiring = true;
 
         checkHoldsPrevious(estimator.estimateLagGccPhat(0, 1), 42.0f, expected, 0.6);
     }
@@ -1062,9 +1169,9 @@ TEST_SUITE("characterization: held estimates")
         const std::vector<Path> paths {Path {}, Path {.delay = 40}};
         feed.push(estimator, paths, kWindowSize);
         seedTrack(estimator, 0.0f, 0.6f, 0.8f);
-        estimator.reacquiringByChannel.set(1, true);
+        estimator.path(1).reacquiring = true;
         estimator.samplesSinceAnalysis = 0;
-        estimator.samplesSinceEstimateByChannel.set(1, 0);
+        estimator.path(1).samplesSinceEstimate = 0;
 
         feed.push(estimator, paths, 128);
         REQUIRE(estimator.analyze());
@@ -1075,7 +1182,7 @@ TEST_SUITE("characterization: held estimates")
         CHECK(state.estimateAccepted);
         CHECK(state.trackedLagSamples == approx(0.0f));
         CHECK(state.confidence == approx(0.51));
-        CHECK(estimator.reacquiringByChannel[1]);
-        CHECK(estimator.trackedLagInitializedByChannel[1]);
+        CHECK(estimator.path(1).reacquiring);
+        CHECK(estimator.path(1).trackedLagInitialized);
     }
 }

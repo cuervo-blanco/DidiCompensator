@@ -24,9 +24,11 @@ Compare the three normalized-correlation implementations and their call-site req
 
 Landed as `dsp/NormalizedCorrelation.h` (commit 9499b87) instead of Statistics.h: one shared zero-lag kernel with an explicit measured/unmeasured contract; each caller (AdaptiveFirFilter, TelemetryCollector, PhaseAssist) passes its own silence threshold and decides what an unmeasured window reports.
 
-**7. Consolidate per-channel correlator state** — [#11](https://github.com/cuervo-blanco/DidiCompensator/issues/11)
+[DONE] **7. Consolidate per-channel correlator state** — [#11](https://github.com/cuervo-blanco/DidiCompensator/issues/11)
 
 Replace CrossCorrelator’s parallel per-channel arrays with a PathState struct. Map all seven reset paths to explicit named reset operations, preserving exactly which state each clears. Do not change tuning or algorithm order. Validate against reset characterization and recorded-audio regressions.
+
+Landed as `CrossCorrelator::PathState` in `dsp/CrossCorrelator.h`, one prepared vector of paths with named resets (`clearAll`, `clearTrack`, `becomeReference`, `withdrawLock`, `invalidateLock`, `clearPendingEvidence`); coherence histories stay a separate unit. `getActiveChannelsForAnalysis()` was removed (`analysisEnabled` is published per channel). Bitwise-equivalent to the previous arrays on randomized call sequences and on recorded audio through AlignmentEngine, with one exception: enabling or disabling a channel outside the prepared range is now ignored (debug assert), where `juce::Array::set` appended an entry at index `size()` that a later growing `prepare()` could surface as an enabled channel.
 
 **8. Name correlator policies and thresholds** — [#12](https://github.com/cuervo-blanco/DidiCompensator/issues/12)
 

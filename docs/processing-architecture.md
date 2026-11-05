@@ -39,7 +39,7 @@ reference and owns both target and applied delays.
 | ----------------------------------------------- | ---------------------------- | --------------------------------------- | ------------------------------------------------------------------- |
 | `AlignmentEngine`                               | Processor                    | 1 per instance                          | Prepare/release with processing stopped; process on the audio owner |
 | `CrossCorrelator`                               | Engine                       | 1, with per-channel histories           | Audio owner changes estimates and accepted lags                     |
-| `LagTrackingMemory`                             | Correlator's prepared vector | 1 per configured channel                | Pending evidence; not serialized                                    |
+| `CrossCorrelator::PathState`                    | Correlator's prepared vector | 1 per configured channel                | Lag, lock, levels and pending `LagTrackingMemory`; not serialized   |
 | `PhaseAssist`                                   | Engine array                 | 8 slots                                 | Runs on wet-active non-reference paths; only eligible ones search   |
 | `AdaptiveFirFilter`                             | Engine                       | 1 selected pair                         | Learned/applied coefficients; compatible calibration is saved       |
 | `LookaheadBuffer`, `RingBuffer`, `DelayHistory` | Engine                       | Shared objects with per-channel storage | Audio history, target and applied delays                            |

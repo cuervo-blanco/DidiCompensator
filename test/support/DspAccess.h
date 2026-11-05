@@ -25,29 +25,29 @@ struct CorrelatorAccess : dsp::CrossCorrelator {
     {
         return correlator.trackingResponse;
     }
+    auto path(int channel) -> PathState&
+    {
+        return pathStates.at(static_cast<size_t>(channel));
+    }
+    [[nodiscard]] auto path(int channel) const -> const PathState&
+    {
+        return pathStates.at(static_cast<size_t>(channel));
+    }
     using dsp::CrossCorrelator::analysisWindowSize;
     using dsp::CrossCorrelator::inputChannelCount;
 
     using dsp::CrossCorrelator::analysisStepSeconds;
-    using dsp::CrossCorrelator::committedLagSamples;
     using dsp::CrossCorrelator::estimatesLastAnalysis;
     using dsp::CrossCorrelator::fftSize;
     using dsp::CrossCorrelator::LagEstimate;
-    using dsp::CrossCorrelator::lastCoherenceByChannel;
-    using dsp::CrossCorrelator::lastConfidenceByChannel;
     using dsp::CrossCorrelator::lastReferenceChannel;
-    using dsp::CrossCorrelator::trackedLagInitializedByChannel;
-
-    using dsp::CrossCorrelator::reacquiringByChannel;
+    using dsp::CrossCorrelator::PathState;
+    using dsp::CrossCorrelator::pathStates;
     using dsp::CrossCorrelator::stabilizeLagEstimate;
-    using dsp::CrossCorrelator::trackingMemoryByChannel;
 
     using dsp::CrossCorrelator::estimateLagGccPhat;
-    using dsp::CrossCorrelator::lastPolarityCorrelationByChannel;
     using dsp::CrossCorrelator::nextAnalysisChannel;
-    using dsp::CrossCorrelator::potentialPolarityInversionByChannel;
     using dsp::CrossCorrelator::samplesSinceAnalysis;
-    using dsp::CrossCorrelator::samplesSinceEstimateByChannel;
     using dsp::CrossCorrelator::smoothedCrossPowerByChannel;
     using dsp::CrossCorrelator::smoothedReferenceAutoPowerByChannel;
     using dsp::CrossCorrelator::smoothedTargetAutoPowerByChannel;

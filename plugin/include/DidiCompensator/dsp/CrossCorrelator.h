@@ -67,7 +67,6 @@ public:
     void pushBuffer(juce::AudioBuffer<float>* buffer);
     auto analyze() -> bool;
     void invalidateTracking();
-    auto getActiveChannelsForAnalysis() const -> const juce::Array<bool>&;
     [[nodiscard]] auto estimateLagForChannel(int referenceChannel, int targetChannel, float* confidence = nullptr)
         -> float;
     [[nodiscard]] auto getChannelAnalysisState(int channel) const -> ChannelAnalysisState;
@@ -98,7 +97,6 @@ private:
     [[nodiscard]] auto refineMatchingDelay(const float* reference, const float* target, float lag) const -> float;
     [[nodiscard]] auto estimateSubSampleOffset(const std::vector<float>& curve, int peakIndex) const -> float;
     [[nodiscard]] auto stabilizeLagEstimate(int targetChannel, const LagEstimate& rawEstimate) -> LagEstimate;
-    void clearPendingLagState(int channel);
     void resetCoherenceState();
     void resetTrackingState();
     auto getLinearSamples(int channel) noexcept -> const float*;
@@ -116,24 +114,108 @@ private:
     int fftOrder {0};
     double sampleRate {44100.0};
 
-    juce::Array<bool> activeChannelsForAnalysis;
-    juce::Array<float> committedLagSamples;
-    juce::Array<float> lastConfidenceByChannel;
-    juce::Array<float> lastCoherenceByChannel;
-    juce::Array<float> lastRmsByChannel;
-    juce::Array<float> lastPolarityCorrelationByChannel;
-    std::vector<LagTrackingMemory> trackingMemoryByChannel;
-    juce::Array<int> samplesSinceEstimateByChannel;
+    /**
+     * Analysis state of one input path, owned by the audio thread.
+     *
+     * Every reset goes through one named operation, which states what it keeps:
+     * clear() uses clearAll(); a reference change, a disabled measured path and
+     * analysis with every path disabled use clearTrack(); the reference uses
+     * becomeReference(); a silent pair uses withdrawLock(); invalidateTracking()
+     * uses invalidateLock(). Coherence histories are not path state: they are
+     * reset together by resetCoherenceState().
+     */
+    struct PathState {
+        float committedLagSamples {0.0f};
+        float confidence {0.0f};
+        float coherence {0.0f};
+        float rms {0.0f};
+        float polarityCorrelation {0.0f};
+        int samplesSinceEstimate {0};
+        LagTrackingMemory trackingMemory;
+        bool analysisEnabled {false};
+        bool signalDetected {false};
+        bool estimateAccepted {false};
+        bool estimateHeld {false};
+        bool potentialPolarityInversion {false};
+        bool trackedLagInitialized {false};
+        bool reacquiring {false};
+
+        // Pending jump evidence only; keeps everything else.
+        void clearPendingEvidence() noexcept
+        {
+            trackingMemory.reset();
+        }
+
+        // Forget the track (lag, lock, polarity, evidence); keeps the enable
+        // flag, levels and the elapsed-time counter.
+        void clearTrack() noexcept
+        {
+            committedLagSamples = 0.0f;
+            confidence = 0.0f;
+            coherence = 0.0f;
+            estimateAccepted = false;
+            estimateHeld = false;
+            polarityCorrelation = 0.0f;
+            potentialPolarityInversion = false;
+            trackedLagInitialized = false;
+            reacquiring = false;
+            clearPendingEvidence();
+        }
+
+        // clearTrack() plus the enable flag, levels and elapsed time: keeps nothing.
+        void clearAll() noexcept
+        {
+            clearTrack();
+            rms = 0.0f;
+            samplesSinceEstimate = 0;
+            analysisEnabled = false;
+            signalDetected = false;
+        }
+
+        // The reference measures itself: zero lag, full confidence and polarity,
+        // accepted when it has signal; keeps the enable flag, levels and elapsed time.
+        void becomeReference() noexcept
+        {
+            committedLagSamples = 0.0f;
+            confidence = 1.0f;
+            coherence = 1.0f;
+            estimateAccepted = signalDetected;
+            estimateHeld = false;
+            polarityCorrelation = 1.0f;
+            potentialPolarityInversion = false;
+            trackedLagInitialized = false;
+            reacquiring = false;
+            clearPendingEvidence();
+        }
+
+        // Confidence no longer holds: withdraw the lock and reacquire; keeps
+        // lag, track, polarity, the enable flag, levels and elapsed time.
+        void invalidateLock() noexcept
+        {
+            clearPendingEvidence();
+            confidence = 0.0f;
+            coherence = 0.0f;
+            estimateAccepted = false;
+            estimateHeld = false;
+            reacquiring = true;
+        }
+
+        // invalidateLock() plus polarity, for a silent pair; keeps lag and
+        // track, the enable flag, levels and elapsed time.
+        void withdrawLock() noexcept
+        {
+            invalidateLock();
+            polarityCorrelation = 0.0f;
+            potentialPolarityInversion = false;
+        }
+    };
+
+    // Sized to the prepared channel count; loops stop at inputChannelCount.
+    std::vector<PathState> pathStates;
     int nextAnalysisChannel {0};
     int estimatesLastAnalysis {0};
     int samplesSinceAnalysis {0};
     double analysisStepSeconds {128.0 / 48000.0};
-    juce::Array<bool> signalDetectedByChannel;
-    juce::Array<bool> acceptedEstimateByChannel;
-    juce::Array<bool> heldEstimateByChannel;
-    juce::Array<bool> potentialPolarityInversionByChannel;
-    juce::Array<bool> trackedLagInitializedByChannel;
-    juce::Array<bool> reacquiringByChannel;
     core::AnalysisBuffer analysisBuffer;
     juce::AudioBuffer<float> linearAnalysis;
     std::vector<std::unique_ptr<juce::dsp::FFT>> fftPlans;
