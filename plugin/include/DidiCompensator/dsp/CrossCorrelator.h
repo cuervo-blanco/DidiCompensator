@@ -2,6 +2,7 @@
 
 #include "DidiCompensator/core/AnalysisBuffer.h"
 #include "DidiCompensator/core/Utils.h"
+#include "DidiCompensator/processing/Options.h"
 #include "LagTracking.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -58,7 +59,7 @@ public:
     void setConfiguration(int reference,
                           float thresholdDb,
                           float confidence,
-                          TrackingResponse response = TrackingResponse::fast) noexcept;
+                          TrackingResponse response = defaultTrackingResponse) noexcept;
     void clear();
 
     void enableAnalysisForChannel(int channel);
@@ -102,10 +103,10 @@ private:
     void resetTrackingState();
     auto getLinearSamples(int channel) noexcept -> const float*;
 
-    float defaultAnalysisThresholdDb {-34.0f};
-    float defaultMinimumConfidence {0.1f};
-    int defaultReferenceChannel {0};
-    TrackingResponse trackingResponse {TrackingResponse::fast};
+    float defaultAnalysisThresholdDb {processing::defaultAnalysisThresholdDb};
+    float defaultMinimumConfidence {processing::defaultMinimumConfidence};
+    int defaultReferenceChannel {processing::defaultReferenceChannel};
+    TrackingResponse trackingResponse {defaultTrackingResponse};
 
     int blockSize {0};
     int analysisWindowSize {0};

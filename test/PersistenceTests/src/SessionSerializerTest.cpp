@@ -6,6 +6,9 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cmath>
+#include <cstdint>
 #include <initializer_list>
 #include <limits>
 #include <utility>
@@ -16,6 +19,7 @@ using didi_compensator::AppearanceMode;
 using didi_compensator::JsonSerializer;
 using State = JsonSerializer::SessionState;
 namespace ids = didi_compensator::parameter_ids;
+namespace options = didi_compensator::processing;
 
 constexpr auto productJson = R"({"stateVersion":11,"productId":"com.didisounds.didicompensate"})";
 
@@ -197,6 +201,127 @@ auto restoreLegacyXml(std::initializer_list<std::pair<const char*, const char*>>
     REQUIRE(JsonSerializer::deserialize(bytes.getData(), bytes.getSize(), session).wasOk());
     return session;
 }
+
+// The first threshold child of legacy XML holds a linear gain; this one (unity) makes `parameterId` a plain value
+// even when it is the threshold.
+auto restoreLegacyValue(const juce::String& parameterId, const juce::String& value) -> State
+{
+    return restoreLegacyXml({{ids::analysisThreshold, "1"}, {parameterId.toRawUTF8(), value.toRawUTF8()}});
+}
+
+// Restores the default session's JSON after `edit` changed its top-level object.
+template <typename Edit>
+auto restoreEditedJson(Edit&& edit) -> State
+{
+    const auto text = editedJson(State {}, [&edit](juce::var& json) { edit(*json.getDynamicObject()); });
+    auto session = nonDefaultState();
+    REQUIRE(parse(text, session).wasOk());
+    return session;
+}
+
+auto restoreJsonText(const juce::String& text) -> State
+{
+    auto session = nonDefaultState();
+    REQUIRE(parse(text, session).wasOk());
+    return session;
+}
+
+struct IndexField {
+    const char* jsonKey;
+    const char* parameterId;
+    int State::Parameters::*member;
+    int maximumIndex;
+};
+
+const std::array<IndexField, 8> indexFields {{
+    {ids::referenceChannel,
+     ids::referenceChannel,
+     &State::Parameters::referenceChannel,
+     options::maximumSupportedChannelCount - 1},
+    {"analysisWindowIndex",
+     ids::analysisWindowSize,
+     &State::Parameters::analysisWindowIndex,
+     options::maximumAnalysisWindowIndex},
+    {"lookaheadIndex", ids::lookahead, &State::Parameters::lookaheadIndex, options::maximumLookaheadIndex},
+    {"trackingResponseIndex",
+     ids::trackingResponse,
+     &State::Parameters::trackingResponseIndex,
+     options::maximumTrackingResponseIndex},
+    {"framesPerSecondIndex",
+     ids::framesPerSecond,
+     &State::Parameters::framesPerSecondIndex,
+     options::maximumFramesPerSecondIndex},
+    {"phaseAssistModeIndex",
+     ids::phaseAssistMode,
+     &State::Parameters::phaseAssistModeIndex,
+     options::maximumPhaseAssistModeIndex},
+    {"adaptiveFirModeIndex",
+     ids::adaptiveFirMode,
+     &State::Parameters::adaptiveFirModeIndex,
+     options::maximumAdaptiveFirModeIndex},
+    {"adaptiveFirTapCountIndex",
+     ids::adaptiveFirTapCount,
+     &State::Parameters::adaptiveFirTapCountIndex,
+     options::maximumAdaptiveFirTapIndex},
+}};
+
+// The JSON key equals the parameter ID for every continuous parameter.
+struct FloatField {
+    juce::String parameterId;
+    float& (*value)(State::Parameters&);
+    options::ParameterRange range;
+};
+
+auto floatFields() -> std::vector<FloatField>
+{
+    using P = State::Parameters;
+    return {
+        {ids::analysisThreshold, [](P& p) -> float& { return p.analysisThreshold; }, options::analysisThresholdRangeDb},
+        {ids::minimumConfidence, [](P& p) -> float& { return p.minimumConfidence; }, options::minimumConfidenceRange},
+        {ids::adaptiveFirMix, [](P& p) -> float& { return p.adaptiveFirMix; }, options::adaptiveFirMixRange},
+        {ids::adaptiveFirIntensity,
+         [](P& p) -> float& { return p.adaptiveFirIntensity; },
+         options::adaptiveFirIntensityRange},
+        {ids::channelPostGain(0),
+         [](P& p) -> float& { return p.postGainDbByChannel.front(); },
+         options::channelPostGainRangeDb},
+        {ids::channelPostGain(options::maximumSupportedChannelCount - 1),
+         [](P& p) -> float& { return p.postGainDbByChannel.back(); },
+         options::channelPostGainRangeDb},
+    };
+}
+
+auto valueOf(const FloatField& field, State session) -> float
+{
+    return field.value(session.parameters);
+}
+
+// Restored floats are compared bit for bit: the contract leaves in-range values unaltered.
+auto bits(float value) -> std::uint32_t
+{
+    return std::bit_cast<std::uint32_t>(value);
+}
+
+// A value strictly inside the range and off its step grid, which must pass through unchanged.
+auto inRangeValue(const options::ParameterRange& range) -> float
+{
+    return range.minimum + (range.maximum - range.minimum) * 0.3712f;
+}
+
+struct IndexCase {
+    int stored;
+    int restored;
+};
+
+struct FloatCase {
+    double stored;
+    float restored;
+};
+
+struct TextCase {
+    juce::String stored;
+    int restored;
+};
 } // namespace
 
 TEST_CASE("session serializer: round trip of a fully non-default session")
@@ -364,7 +489,7 @@ TEST_CASE("session serializer: legacy XML children apply in document order")
     }
 }
 
-TEST_CASE("session serializer: huge legacy XML choice values convert as the pre-JSON restore did")
+TEST_CASE("session serializer: huge legacy XML choice values land on the end the host parameter reached")
 {
     const auto session = restoreLegacyXml({{ids::referenceChannel, "4294967297"},
                                            {ids::lookahead, "1e12"},
@@ -373,12 +498,12 @@ TEST_CASE("session serializer: huge legacy XML choice values convert as the pre-
                                            {ids::adaptiveFirTapCount, "-1e300"},
                                            {ids::adaptiveFirEnabled, "1"},
                                            {ids::adaptiveFirMode, "4294967296"}});
-    // The host parameters clamp to their ranges; the serializer must keep the sign so they reach the right end.
-    CHECK(session.parameters.referenceChannel == std::numeric_limits<int>::max());
-    CHECK(session.parameters.lookaheadIndex == std::numeric_limits<int>::max());
-    CHECK(session.parameters.framesPerSecondIndex == std::numeric_limits<int>::max());
-    CHECK(session.parameters.trackingResponseIndex == std::numeric_limits<int>::min());
-    CHECK(session.parameters.adaptiveFirTapCountIndex == std::numeric_limits<int>::min());
+    // Rounding saturates instead of wrapping, so the sign survives and the clamp picks the matching end.
+    CHECK(session.parameters.referenceChannel == options::maximumSupportedChannelCount - 1);
+    CHECK(session.parameters.lookaheadIndex == options::maximumLookaheadIndex);
+    CHECK(session.parameters.framesPerSecondIndex == options::maximumFramesPerSecondIndex);
+    CHECK(session.parameters.trackingResponseIndex == 0);
+    CHECK(session.parameters.adaptiveFirTapCountIndex == 0);
     // The legacy FIR mode migration keeps the base's juce::roundToInt: 4294967296 wraps to index 0, and an enabled
     // legacy index 0 migrates to Auto.
     CHECK(session.parameters.adaptiveFirModeIndex == 1);
@@ -400,7 +525,7 @@ TEST_CASE("session serializer: rejected input leaves the session untouched")
         CHECK(session.hasAppearanceMode);
     };
 
-    SUBCASE("invalid, foreign and future JSON")
+    SUBCASE("invalid, foreign, future and non-finite JSON")
     {
         for(const auto* json :
             {"{",
@@ -409,7 +534,10 @@ TEST_CASE("session serializer: rejected input leaves the session untouched")
              R"({"pluginName":"DidiCompensator","productId":"other.product","channel1PostGainDb":12})",
              R"({"pluginName":"DidiCompensator","stateVersion":999,"channel1PostGainDb":12})",
              R"({"pluginName":"DidiCompensator","stateVersion":7,"minimumConfidence":"invalid"})",
-             R"({"pluginName":"DidiCompensator","stateVersion":7,"channel1PostGainDb":1e309})"})
+             R"({"pluginName":"DidiCompensator","stateVersion":7,"channel1PostGainDb":1e309})",
+             R"({"productId":"com.didisounds.didicompensate","stateVersion":11,"minimumConfidence":1e309})",
+             R"({"productId":"com.didisounds.didicompensate","stateVersion":11,"adaptiveFirMix":-1e309})",
+             R"({"productId":"com.didisounds.didicompensate","stateVersion":11,"lookaheadIndex":1e10})"})
             expectRejected(json, nullptr);
     }
     SUBCASE("v8 state without productId")
@@ -461,4 +589,176 @@ TEST_CASE("session serializer: the parameter visitor and setter are inverses")
         CHECK(JsonSerializer::setParameter(rebuilt, id, value));
     }
     expectSameParameters(rebuilt, source);
+}
+
+TEST_CASE("session serializer: JSON parameters clamp to their host parameter domain")
+{
+    for(const auto& field : indexFields) {
+        CAPTURE(field.jsonKey);
+        for(const auto testCase : {IndexCase {std::numeric_limits<int>::min(), 0},
+                                   IndexCase {-1, 0},
+                                   IndexCase {field.maximumIndex, field.maximumIndex},
+                                   IndexCase {field.maximumIndex + 1, field.maximumIndex},
+                                   IndexCase {std::numeric_limits<int>::max(), field.maximumIndex}}) {
+            CAPTURE(testCase.stored);
+            const auto session = restoreEditedJson(
+                [&field, testCase](juce::DynamicObject& json) { json.setProperty(field.jsonKey, testCase.stored); });
+            CHECK(session.parameters.*field.member == testCase.restored);
+        }
+    }
+    for(const auto& field : floatFields()) {
+        CAPTURE(field.parameterId);
+        const auto& range = field.range;
+        const auto inside = inRangeValue(range);
+        for(const auto testCase : {FloatCase {-1.0e9, range.minimum},
+                                   FloatCase {range.minimum - 0.01, range.minimum},
+                                   FloatCase {inside, inside},
+                                   FloatCase {range.maximum + 0.01, range.maximum},
+                                   FloatCase {1.0e9, range.maximum}}) {
+            CAPTURE(testCase.stored);
+            const auto session = restoreEditedJson([&field, testCase](juce::DynamicObject& json) {
+                json.setProperty(field.parameterId, testCase.stored);
+            });
+            CHECK(bits(valueOf(field, session)) == bits(testCase.restored));
+        }
+    }
+}
+
+TEST_CASE("session serializer: legacy XML parameters clamp to their host parameter domain")
+{
+    for(const auto& field : indexFields) {
+        if(juce::String(field.parameterId) == ids::adaptiveFirMode)
+            continue; // always migrated from the legacy enable flag, see the migration case
+        CAPTURE(field.parameterId);
+        const auto maximum = field.maximumIndex;
+        for(const auto& testCase : {TextCase {"-1e300", 0},
+                                    TextCase {"-1", 0},
+                                    TextCase {juce::String(maximum), maximum},
+                                    TextCase {juce::String(maximum + 1), maximum},
+                                    TextCase {"1e300", maximum}}) {
+            CAPTURE(testCase.stored);
+            CHECK(restoreLegacyValue(field.parameterId, testCase.stored).parameters.*field.member == testCase.restored);
+        }
+    }
+    for(const auto& field : floatFields()) {
+        CAPTURE(field.parameterId);
+        const auto& range = field.range;
+        const auto inside = inRangeValue(range);
+        CHECK(bits(valueOf(field, restoreLegacyValue(field.parameterId, "-1e300"))) == bits(range.minimum));
+        CHECK(bits(valueOf(field, restoreLegacyValue(field.parameterId, juce::String(range.minimum - 1.0f))))
+              == bits(range.minimum));
+        CHECK(bits(valueOf(field, restoreLegacyValue(field.parameterId, juce::String(inside, 12)))) == bits(inside));
+        CHECK(bits(valueOf(field, restoreLegacyValue(field.parameterId, juce::String(range.maximum + 1.0f))))
+              == bits(range.maximum));
+        CHECK(bits(valueOf(field, restoreLegacyValue(field.parameterId, "1e300"))) == bits(range.maximum));
+    }
+}
+
+TEST_CASE("session serializer: JSON truncates fractional choice indices and legacy XML rounds them")
+{
+    struct FractionCase {
+        double stored;
+        int json;
+        int xml;
+    };
+    for(const auto testCase : {FractionCase {2.3, 2, 2},
+                               FractionCase {2.7, 2, 3},
+                               FractionCase {8.6, 8, 9},
+                               FractionCase {9.6, 9, 9}, // XML rounds to 10 first, then clamps
+                               FractionCase {-0.7, 0, 0}}) {
+        CAPTURE(testCase.stored);
+        const auto json = restoreEditedJson(
+            [testCase](juce::DynamicObject& object) { object.setProperty("lookaheadIndex", testCase.stored); });
+        CHECK(json.parameters.lookaheadIndex == testCase.json);
+        CHECK(restoreLegacyValue(ids::lookahead, juce::String(testCase.stored)).parameters.lookaheadIndex
+              == testCase.xml);
+    }
+}
+
+TEST_CASE("session serializer: migrations read the stored values before the domain clamp")
+{
+    SUBCASE("a legacy linear threshold gain converts to dB, then clamps")
+    {
+        for(const auto& [gain, db] : {std::pair<const char*, float> {"2", 0.0f},
+                                      {"0", options::minimumAnalysisThresholdDb},
+                                      {"1e-9", options::minimumAnalysisThresholdDb},
+                                      {"-3", options::minimumAnalysisThresholdDb}}) {
+            CAPTURE(gain);
+            const auto json = restoreJsonText(
+                juce::String(R"({"stateVersion":3,"pluginName":"DidiCompensator","analysisThreshold":)") + gain + "}");
+            CHECK(json.parameters.analysisThreshold == doctest::Approx(db));
+            CHECK(restoreLegacyXml({{ids::analysisThreshold, gain}}).parameters.analysisThreshold
+                  == doctest::Approx(db));
+        }
+        CHECK(restoreLegacyXml({{ids::analysisThreshold, "0.5"}}).parameters.analysisThreshold
+              == doctest::Approx(-6.0206f));
+        CHECK(restoreLegacyXml({{ids::analysisThreshold, "nan"}}).parameters.analysisThreshold
+              == doctest::Approx(options::minimumAnalysisThresholdDb));
+        CHECK(bits(restoreLegacyXml({{ids::analysisThreshold, "inf"}}).parameters.analysisThreshold) == bits(0.0f));
+    }
+    SUBCASE("pre-version-4 JSON migrates the raw FIR enable flag and mode")
+    {
+        const auto migrated = [](bool enabled, int mode) {
+            return restoreJsonText(juce::String(R"({"stateVersion":3,"pluginName":"DidiCompensator",)")
+                                   + R"("adaptiveFirEnabled":)" + (enabled ? "true" : "false")
+                                   + R"(,"adaptiveFirModeIndex":)" + juce::String(mode) + "}")
+                .parameters;
+        };
+        CHECK(migrated(true, std::numeric_limits<int>::max()).adaptiveFirModeIndex == 2);
+        CHECK(migrated(true, std::numeric_limits<int>::min()).adaptiveFirModeIndex == 1);
+        CHECK(migrated(true, std::numeric_limits<int>::min()).adaptiveFirEnabled);
+        CHECK(migrated(false, 99).adaptiveFirModeIndex == 0);
+        CHECK_FALSE(migrated(false, 99).adaptiveFirEnabled);
+    }
+    SUBCASE("JSON derives the FIR enable flag from the stored mode, before it clamps")
+    {
+        for(const auto& [stored, restored] : {std::pair {-3, 0}, std::pair {7, 2}}) {
+            CAPTURE(stored);
+            const auto session = restoreEditedJson(
+                [value = stored](juce::DynamicObject& json) { json.setProperty("adaptiveFirModeIndex", value); });
+            CHECK(session.parameters.adaptiveFirModeIndex == restored);
+            CHECK(session.parameters.adaptiveFirEnabled); // as the host flag was set before the clamp existed
+        }
+    }
+    SUBCASE("a huge legacy XML FIR mode wraps, then migrates")
+    {
+        const auto session = restoreLegacyXml({{ids::adaptiveFirEnabled, "1"}, {ids::adaptiveFirMode, "4294967808"}});
+        // 2^32 + 512 (exact as a float) wraps to legacy index 512; enabled with a positive index is Hold.
+        CHECK(session.parameters.adaptiveFirModeIndex == 2);
+    }
+    SUBCASE("measured polarity falls back to the clamped focus channel")
+    {
+        for(const auto& [focus, channel] :
+            {std::pair {99, options::maximumSupportedChannelCount - 1}, std::pair {-5, 0}}) {
+            CAPTURE(focus);
+            const auto session =
+                restoreJsonText(juce::String(R"({"stateVersion":3,"pluginName":"DidiCompensator",)")
+                                + R"("invertMeasuredPolarity":true,"focusChannel":)" + juce::String(focus) + "}");
+            for(size_t i = 0; i < session.parameters.invertPolarityByChannel.size(); ++i) {
+                CAPTURE(i);
+                CHECK(session.parameters.invertPolarityByChannel[i] == (static_cast<int>(i) == channel));
+            }
+        }
+    }
+}
+
+TEST_CASE("session serializer: legacy XML non-finite values")
+{
+    // JSON rejects non-finite numbers (see the rejected-input case); JUCE's XML number parser reads "inf" and "nan".
+    for(const auto& field : floatFields()) {
+        CAPTURE(field.parameterId);
+        CHECK(bits(valueOf(field, restoreLegacyValue(field.parameterId, "-inf"))) == bits(field.range.minimum));
+        CHECK(bits(valueOf(field, restoreLegacyValue(field.parameterId, "inf"))) == bits(field.range.maximum));
+        // The host parameter stores a NaN plain value as NaN; the session holds what the host would.
+        CHECK(std::isnan(valueOf(field, restoreLegacyValue(field.parameterId, "nan"))));
+    }
+    for(const auto& field : indexFields) {
+        if(juce::String(field.parameterId) == ids::adaptiveFirMode)
+            continue;
+        CAPTURE(field.parameterId);
+        CHECK(restoreLegacyValue(field.parameterId, "-inf").parameters.*field.member == 0);
+        CHECK(restoreLegacyValue(field.parameterId, "inf").parameters.*field.member == field.maximumIndex);
+        CHECK(restoreLegacyValue(field.parameterId, "nan").parameters.*field.member == 0);
+    }
+    CHECK_FALSE(restoreLegacyValue(ids::compensationEnabled, "nan").parameters.compensationEnabled);
 }

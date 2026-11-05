@@ -9,7 +9,9 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <thread>
 
@@ -62,17 +64,22 @@ namespace {
     auto createFramesPerSecondChoices() -> juce::StringArray
     {
         juce::StringArray labels;
-        labels.add("23.976 fps");
-        labels.add("24 fps");
-        labels.add("25 fps");
-        labels.add("29.97 fps");
-        labels.add("30 fps");
+        for(const auto& option : processing::framesPerSecondOptions) {
+            labels.add(juce::String(option.label) + " fps");
+        }
+
         return labels;
     }
 
-    auto createPhaseAssistChoices() -> juce::StringArray
+    template <std::size_t size>
+    auto createNameChoices(const std::array<const char*, size>& names) -> juce::StringArray
     {
-        return {"Off", "Broad", "Cascade"};
+        juce::StringArray labels;
+        for(const auto* name : names) {
+            labels.add(name);
+        }
+
+        return labels;
     }
 
     auto createChannelChoices() -> juce::StringArray
@@ -85,11 +92,6 @@ namespace {
         return labels;
     }
 
-    auto createAdaptiveFirModeChoices() -> juce::StringArray
-    {
-        return {"Off", "Auto", "Hold"};
-    }
-
     auto createAdaptiveFirTapChoices() -> juce::StringArray
     {
         juce::StringArray labels;
@@ -98,6 +100,21 @@ namespace {
         }
 
         return labels;
+    }
+
+    auto createLookaheadChoices() -> juce::StringArray
+    {
+        juce::StringArray labels;
+        for(const auto milliseconds : processing::lookaheadMilliseconds) {
+            labels.add(milliseconds == 0 ? "Off" : juce::String(milliseconds) + " ms");
+        }
+
+        return labels;
+    }
+
+    auto createRange(const processing::ParameterRange& range) -> juce::NormalisableRange<float>
+    {
+        return juce::NormalisableRange<float>(range.minimum, range.maximum, range.step);
     }
 } // namespace
 
@@ -516,18 +533,18 @@ auto AudioPluginAudioProcessor::createParameterLayout() -> juce::AudioProcessorV
                                                      "Reference Channel",
                                                      createChannelChoices(),
                                                      defaults.referenceChannel));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID {parameter_ids::analysisThreshold, 3},
-        "Signal Threshold",
-        juce::NormalisableRange<float>(processing::minimumAnalysisThresholdDb, 0.0f, 0.5f),
-        defaults.analysisThreshold,
-        juce::AudioParameterFloatAttributes()
-            .withStringFromValueFunction(formatThresholdText)
-            .withValueFromStringFunction(parseThresholdText)));
+    params.push_back(
+        std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {parameter_ids::analysisThreshold, 3},
+                                                    "Signal Threshold",
+                                                    createRange(processing::analysisThresholdRangeDb),
+                                                    defaults.analysisThreshold,
+                                                    juce::AudioParameterFloatAttributes()
+                                                        .withStringFromValueFunction(formatThresholdText)
+                                                        .withValueFromStringFunction(parseThresholdText)));
     params.push_back(
         std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {parameter_ids::minimumConfidence, 4},
                                                     "Confidence Floor",
-                                                    juce::NormalisableRange<float>(0.0f, 0.95f, 0.01f),
+                                                    createRange(processing::minimumConfidenceRange),
                                                     defaults.minimumConfidence,
                                                     juce::AudioParameterFloatAttributes()
                                                         .withStringFromValueFunction(formatPercentText)
@@ -549,12 +566,12 @@ auto AudioPluginAudioProcessor::createParameterLayout() -> juce::AudioProcessorV
         params.push_back(std::make_unique<juce::AudioParameterFloat>(
             juce::ParameterID {parameter_ids::channelPostGain(channel), 30 + channel},
             "Channel " + juce::String(channel + 1) + " Post Gain",
-            juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f),
+            createRange(processing::channelPostGainRangeDb),
             defaults.postGainDbByChannel[static_cast<size_t>(channel)]));
     }
     params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {parameter_ids::phaseAssistMode, 9},
                                                                   "Phase Assist",
-                                                                  createPhaseAssistChoices(),
+                                                                  createNameChoices(processing::phaseAssistModeNames),
                                                                   defaults.phaseAssistModeIndex));
     params.push_back(
         std::make_unique<juce::AudioParameterBool>(juce::ParameterID {parameter_ids::adaptiveFirEnabled, 10},
@@ -563,7 +580,7 @@ auto AudioPluginAudioProcessor::createParameterLayout() -> juce::AudioProcessorV
     params.push_back(
         std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {parameter_ids::adaptiveFirMode, 11},
                                                      "Adaptive FIR Mode",
-                                                     createAdaptiveFirModeChoices(),
+                                                     createNameChoices(processing::adaptiveFirModeNames),
                                                      defaults.adaptiveFirModeIndex));
     params.push_back(
         std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {parameter_ids::adaptiveFirTapCount, 18},
@@ -572,7 +589,7 @@ auto AudioPluginAudioProcessor::createParameterLayout() -> juce::AudioProcessorV
                                                      defaults.adaptiveFirTapCountIndex));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {parameter_ids::adaptiveFirMix, 12},
                                                                  "Adaptive FIR Mix",
-                                                                 juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+                                                                 createRange(processing::adaptiveFirMixRange),
                                                                  defaults.adaptiveFirMix,
                                                                  juce::AudioParameterFloatAttributes()
                                                                      .withStringFromValueFunction(formatPercentText)
@@ -580,29 +597,23 @@ auto AudioPluginAudioProcessor::createParameterLayout() -> juce::AudioProcessorV
     params.push_back(
         std::make_unique<juce::AudioParameterFloat>(juce::ParameterID {parameter_ids::adaptiveFirIntensity, 13},
                                                     "Adaptive FIR Strength",
-                                                    juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+                                                    createRange(processing::adaptiveFirIntensityRange),
                                                     defaults.adaptiveFirIntensity,
                                                     juce::AudioParameterFloatAttributes()
                                                         .withStringFromValueFunction(formatPercentText)
                                                         .withValueFromStringFunction(parsePercentText)));
 
-    juce::StringArray lookaheadChoices;
-    for(const auto milliseconds : processing::lookaheadMilliseconds)
-        lookaheadChoices.add(milliseconds == 0 ? "Off" : juce::String(milliseconds) + " ms");
     params.push_back(
         std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {parameter_ids::lookahead, 38},
                                                      "Lookahead",
-                                                     lookaheadChoices,
+                                                     createLookaheadChoices(),
                                                      defaults.lookaheadIndex,
                                                      juce::AudioParameterChoiceAttributes().withAutomatable(false)));
 
-    juce::StringArray responseChoices;
-    for(const auto* name : dsp::trackingResponseNames)
-        responseChoices.add(name);
     params.push_back(
         std::make_unique<juce::AudioParameterChoice>(juce::ParameterID {parameter_ids::trackingResponse, 39},
                                                      "Tracking response",
-                                                     responseChoices,
+                                                     createNameChoices(processing::trackingResponseNames),
                                                      defaults.trackingResponseIndex));
 
     return {params.begin(), params.end()};

@@ -7,7 +7,7 @@ namespace {
     constexpr float maximumDelayStepPerBlockFactor = 0.33f;
     auto analysisThresholdDbToGain(float value) -> float
     {
-        return juce::Decibels::decibelsToGain(juce::jlimit(-96.0f, 0.0f, value));
+        return juce::Decibels::decibelsToGain(clampAnalysisThresholdDb(value));
     }
 } // namespace
 void AlignmentEngine::prepare(double sampleRate, int samplesPerBlock, int channels, const Settings& settings)

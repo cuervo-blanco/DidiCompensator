@@ -1,5 +1,7 @@
 #pragma once
 
+#include "DidiCompensator/processing/Options.h"
+
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <array>
@@ -93,5 +95,7 @@ private:
     float smoothedBeforeCorrelation {0.0f};
     float smoothedAfterCorrelation {0.0f};
 };
+static_assert(static_cast<int>(PhaseAssist::Mode::cascade) == processing::maximumPhaseAssistModeIndex,
+              "PhaseAssist::Mode must follow processing::phaseAssistModeNames");
 
 } // namespace didi_compensator::dsp

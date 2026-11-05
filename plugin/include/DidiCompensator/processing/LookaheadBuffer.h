@@ -1,13 +1,11 @@
 #pragma once
 
 #include "DidiCompensator/core/RingBuffer.h"
+#include "Options.h"
 #include <array>
 #include <cmath>
 
 namespace didi_compensator::processing {
-inline constexpr std::array<int, 10> lookaheadMilliseconds {0, 5, 10, 20, 40, 80, 120, 160, 250, 500};
-inline constexpr int maximumLookaheadIndex = static_cast<int>(lookaheadMilliseconds.size()) - 1;
-
 inline auto lookaheadSamples(int index, double sampleRate) noexcept -> int
 {
     return static_cast<int>(std::lround(

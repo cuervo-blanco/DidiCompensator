@@ -5,6 +5,8 @@
 #include "DidiCompensator/PluginProcessor.h"
 #include <doctest/doctest.h>
 
+#include <bit>
+#include <cstdint>
 #include <map>
 #include <set>
 #include <utility>
@@ -34,6 +36,34 @@ auto withStoredLength(juce::MemoryBlock bytes, juce::uint32 length) -> juce::Mem
 {
     static_cast<juce::uint32*>(bytes.getData())[1] = juce::ByteOrder::swapIfBigEndian(length);
     return bytes;
+}
+
+auto bits(float value) -> std::uint32_t
+{
+    return std::bit_cast<std::uint32_t>(value);
+}
+
+// The plain value a host parameter holds after applySession hands it `plain`, exactly as before restored sessions
+// were clamped: JUCE snaps and bounds it on the way in and out.
+auto hostValueFor(const juce::RangedAudioParameter& parameter, float plain) -> float
+{
+    return parameter.convertFrom0to1(parameter.convertTo0to1(plain));
+}
+
+auto hostValue(const juce::RangedAudioParameter& parameter) -> float
+{
+    return parameter.convertFrom0to1(parameter.getValue());
+}
+
+auto pluginParameters(juce::AudioProcessor& processor) -> std::map<juce::String, const juce::RangedAudioParameter*>
+{
+    std::map<juce::String, const juce::RangedAudioParameter*> plugin;
+    for(auto* parameter : processor.getParameters()) {
+        const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(parameter);
+        REQUIRE(ranged != nullptr);
+        plugin.emplace(ranged->paramID, ranged);
+    }
+    return plugin;
 }
 } // namespace
 
@@ -127,4 +157,44 @@ TEST_CASE("session serializer: the saved plugin name is the plugin's JucePlugin_
 {
     const auto json = juce::JSON::parse(serializeToString(State {}));
     CHECK(json["pluginName"].toString() == juce::String(JucePlugin_Name));
+}
+
+TEST_CASE("session serializer: the restored session domain is the host parameter domain")
+{
+    juce::ScopedJuceInitialiser_GUI juceSystem;
+    for(const auto plain : {-1.0e6f, 1.0e6f}) {
+        CAPTURE(plain);
+        // Every parameter far outside its range; serialize writes the session as it is.
+        State outOfRange;
+        for(const auto& [id, value] : visitAll(outOfRange.parameters))
+            CHECK(JsonSerializer::setParameter(outOfRange.parameters, id, plain));
+        // JSON restores this flag from the stored mode, so expect what it restores.
+        outOfRange.parameters.adaptiveFirEnabled = outOfRange.parameters.adaptiveFirModeIndex != 0;
+        const auto json = serializeToString(outOfRange);
+
+        State restored;
+        REQUIRE(JsonSerializer::deserialize(json.toRawUTF8(), json.getNumBytesAsUTF8(), restored).wasOk());
+        const auto restoredValues = visitAll(restored.parameters);
+
+        didi_compensator::AudioPluginAudioProcessor processor;
+        processor.setStateInformation(json.toRawUTF8(), static_cast<int>(json.getNumBytesAsUTF8()));
+        const auto plugin = pluginParameters(processor);
+
+        size_t index = 0;
+        for(const auto& [id, unclamped] : visitAll(outOfRange.parameters)) {
+            CAPTURE(id);
+            REQUIRE(restoredValues[index].first == id);
+            const auto restoredValue = restoredValues[index++].second;
+            const auto found = plugin.find(id);
+            REQUIRE(found != plugin.end());
+            const auto& parameter = *found->second;
+            // The host ends where it ended before the serializer clamped.
+            CHECK(bits(hostValue(parameter)) == bits(hostValueFor(parameter, unclamped)));
+            if(dynamic_cast<const juce::AudioParameterBool*>(&parameter) == nullptr) {
+                // The serializer's domain ends are the host range ends (choice: 0 and count - 1).
+                const auto& range = parameter.getNormalisableRange();
+                CHECK(bits(restoredValue) == bits(plain < 0.0f ? range.start : range.end));
+            }
+        }
+    }
 }

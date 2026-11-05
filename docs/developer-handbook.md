@@ -843,7 +843,10 @@ controls. `Settings` is a fixed-size audio-facing value object; it contains no
 widgets, strings, parameter pointers or file handles.
 
 Indices in the following table are zero-based. Channel numbers in parameter IDs
-are one-based. Choice ordering is part of session compatibility.
+are one-based. Choice ordering is part of session compatibility. Option tables,
+choice names, plain ranges and defaults are defined once in
+`processing/Options.h`; the parameter layout, `SessionState`, `Settings`,
+`UiState` and the editor's selectors all read them from there.
 
 | Parameter ID             | Plain values / choices                        | Default                                |
 | ------------------------ | --------------------------------------------- | -------------------------------------- |
@@ -1023,7 +1026,7 @@ Current compatibility rules include:
   linear gain to dBFS, and the last FIR mode entry to Off/Auto/Hold using the last
   enable flag. Entries then apply in document order: a `value` sets the parameter
   and an entry without one restores its default, so with repeated IDs the last
-  entry wins. Out-of-range values clamp to the parameter range. The
+  entry wins. Out-of-range values clamp to the parameter range (see below). The
   `adaptiveFirEnabled` flag keeps its XML value even without a mode entry; JSON
   derives it from the mode. Every parameter absent from the XML, lookahead and
   tracking response included, is reset to its default. Calibration is cleared;
@@ -1040,8 +1043,24 @@ tap count, array lengths and coefficient norm. Bad calibration rejects the
 **whole preset**, rather than applying its controls and failing halfway through
 the correction. Missing supported fields use migration/default rules.
 
-Parameter defaults come from `JsonSerializer::SessionState::Parameters`, and the
-parameter layout reads them.
+A successful `deserialize` returns parameters inside their host parameter's
+domain: every choice index lies in `[0, count - 1]` and every continuous value in
+its `[minimum, maximum]`. Both restore paths first read and migrate the stored
+values (JSON truncates a fractional index, legacy XML rounds it and saturates
+huge values; the legacy XML FIR mode entry instead uses wrapping
+`juce::roundToInt` before its Off/Auto/Hold migration), then one shared step
+clamps every parameter. The clamp does not snap to the parameter step; the host
+parameter quantizes as before, and in-range values pass through bit for bit.
+JSON rejects non-finite numbers. Legacy XML can spell `inf` and `nan`:
+infinities land on the range ends and a NaN choice index becomes 0. The first
+legacy `analysisThreshold` entry is a linear gain, whose migration turns NaN
+into -96 dB; any other NaN continuous value stays NaN because the host parameter
+has always stored it that way. JSON derives `adaptiveFirEnabled` from the stored
+(pre-clamp) mode, so a restored session may hold the flag on with mode Off, as
+the host did before; `serialize()` writes the flag from the mode.
+
+Parameter defaults come from `processing/Options.h` through
+`JsonSerializer::SessionState::Parameters`, and the parameter layout reads them.
 
 ### Saving And Restoring A Session
 
@@ -1481,14 +1500,15 @@ authorization/host cases are in [Release Readiness](release-readiness.md).
 
 ### Add A Parameter
 
-1. Define a stable ID, plain range and host-facing text in the processor; take the
-   default from `JsonSerializer::SessionState::Parameters`.
+1. Define a stable ID and host-facing text in the processor. Add its plain range or
+   option table and its default to `processing/Options.h`.
 2. Add the captured value to `Settings` if DSP needs it. Keep display-only data
    out of the engine.
 3. Implement its engine behavior without allocating new playback capacity.
    Decide how it changes histories, ramps, readiness and saved calibration.
 4. Add the field to the `JsonSerializer::SessionState::Parameters` struct, to
-   `visitParameters`/`setParameter`, give it its JSON key at its fixed position, and add
+   `visitParameters`/`setParameter` and to the shared clamp in
+   `normalizeRestoredParameters`, give it its JSON key at its fixed position, and add
    any migration there. Extend `SessionSerializerTest.cpp`. Do not reorder choices silently.
 5. Add the control to its component, bind through `ParameterBindings`, and provide
    translated labels/help and correct unit formatting.

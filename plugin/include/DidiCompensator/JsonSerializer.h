@@ -26,24 +26,29 @@ public:
 
     struct SessionState {
         struct Parameters {
-            bool compensationEnabled {true};
-            int referenceChannel {0};
+            bool compensationEnabled {processing::defaultCompensationEnabled};
+            int referenceChannel {processing::defaultReferenceChannel};
             float analysisThreshold {processing::defaultAnalysisThresholdDb};
-            float minimumConfidence {0.10f};
+            float minimumConfidence {processing::defaultMinimumConfidence};
             int analysisWindowIndex {processing::defaultAnalysisWindowIndex};
-            int lookaheadIndex {0};
-            int trackingResponseIndex {1};
-            int framesPerSecondIndex {1};
+            int lookaheadIndex {processing::defaultLookaheadIndex};
+            int trackingResponseIndex {processing::defaultTrackingResponseIndex};
+            int framesPerSecondIndex {processing::defaultFramesPerSecondIndex};
             std::array<bool, maximumSerializedChannels> invertPolarityByChannel {};
-            std::array<float, maximumSerializedChannels> postGainDbByChannel {};
-            int phaseAssistModeIndex {0};
-            /** Host value of the legacy adaptiveFirEnabled parameter. JSON derives it from adaptiveFirModeIndex
-                (and saves it that way); only legacy XML can set it on its own. */
-            bool adaptiveFirEnabled {false};
-            int adaptiveFirModeIndex {0};
+            std::array<float, maximumSerializedChannels> postGainDbByChannel = [] {
+                std::array<float, maximumSerializedChannels> gains {};
+                gains.fill(processing::defaultChannelPostGainDb);
+                return gains;
+            }();
+            int phaseAssistModeIndex {processing::defaultPhaseAssistModeIndex};
+            /** Host value of the legacy adaptiveFirEnabled parameter. JSON derives it from the stored (pre-clamp)
+                adaptiveFirModeIndex, so a restored session may hold enabled with mode 0; serialize() writes the
+                flag from the mode. Only legacy XML sets it on its own. */
+            bool adaptiveFirEnabled {processing::defaultAdaptiveFirModeIndex != 0};
+            int adaptiveFirModeIndex {processing::defaultAdaptiveFirModeIndex};
             int adaptiveFirTapCountIndex {processing::defaultAdaptiveFirTapIndex};
-            float adaptiveFirMix {0.35f};
-            float adaptiveFirIntensity {0.35f};
+            float adaptiveFirMix {processing::defaultAdaptiveFirMix};
+            float adaptiveFirIntensity {processing::defaultAdaptiveFirIntensity};
         };
 
         Parameters parameters;
@@ -64,6 +69,18 @@ public:
      * On success `session` holds the restored state; on failure it is untouched.
      * JSON replaces the whole session. Legacy APVTS XML replaces the parameters,
      * clears the calibration and keeps the channel names, enables and appearance.
+     *
+     * Restored parameters lie in their host parameter's domain (processing/Options.h): each
+     * choice index is in [0, option count - 1] and each continuous value in [minimum, maximum].
+     * Both restore paths read and migrate their stored values first (JSON truncates fractional
+     * indices, legacy XML rounds them with saturation; the legacy XML FIR mode child instead uses
+     * wrapping juce::roundToInt before its Off/Auto/Hold migration), then clamp every parameter in
+     * one shared step. Values are not snapped to the parameter step; the host parameter quantizes
+     * as it always has, and in-range values pass through bit-exact. JSON rejects non-finite
+     * numbers. Legacy XML can hold "inf" and "nan": infinities clamp to the range ends and a NaN
+     * choice index rounds to 0. The first legacy analysisThreshold child is a linear gain, whose
+     * migration turns NaN into -96 dB; any other NaN continuous value stays NaN, as the host
+     * parameter stores it. adaptiveFirEnabled is derived before clamping.
      */
     static auto deserialize(const void* data, size_t sizeInBytes, SessionState& session) -> juce::Result;
 

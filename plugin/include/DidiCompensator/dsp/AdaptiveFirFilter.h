@@ -109,7 +109,7 @@ private:
     int stableSamples {0};
     int requiredStableSamples {10};
     int currentBlockSamples {128};
-    float currentAggression {0.35f};
+    float currentAggression {processing::defaultAdaptiveFirIntensity};
     float currentMaxDeviationNorm {1.10f};
     float smoothedWetDry {0.0f};
     bool gateOpen {false};
@@ -124,5 +124,7 @@ private:
     std::vector<float> learnedCoefficients;
     std::vector<float> appliedCoefficients;
 };
+static_assert(static_cast<int>(AdaptiveFirFilter::Mode::hold) == processing::maximumAdaptiveFirModeIndex,
+              "AdaptiveFirFilter::Mode must follow processing::adaptiveFirModeNames");
 
 } // namespace didi_compensator::dsp

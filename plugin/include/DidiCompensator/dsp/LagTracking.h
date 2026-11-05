@@ -1,20 +1,20 @@
 #pragma once
 
+#include "DidiCompensator/processing/Options.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 
 namespace didi_compensator::dsp {
 enum class TrackingResponse { ultraFast, fast, medium, slow, ultraSlow };
-inline constexpr std::array<const char*, 5> trackingResponseNames {"Ultra Fast",
-                                                                   "Fast",
-                                                                   "Medium",
-                                                                   "Slow",
-                                                                   "Ultra Slow"};
+static_assert(static_cast<int>(TrackingResponse::ultraSlow) == processing::maximumTrackingResponseIndex,
+              "TrackingResponse must follow processing::trackingResponseNames");
+inline constexpr auto defaultTrackingResponse = static_cast<TrackingResponse>(processing::defaultTrackingResponseIndex);
 
 inline auto trackingResponseFromIndex(int index) noexcept -> TrackingResponse
 {
-    return static_cast<TrackingResponse>(std::clamp(index, 0, 4));
+    return static_cast<TrackingResponse>(std::clamp(index, 0, processing::maximumTrackingResponseIndex));
 }
 
 struct TrackingProfile {
@@ -25,7 +25,7 @@ struct TrackingProfile {
 
 inline auto trackingProfile(TrackingResponse response) noexcept -> TrackingProfile
 {
-    constexpr std::array<TrackingProfile, 5> profiles {
+    constexpr std::array<TrackingProfile, processing::trackingResponseNames.size()> profiles {
         TrackingProfile {0.004, 0.8f, 1}, {0.016, 0.35f, 1}, {0.080, 0.35f, 3}, {0.250, 0.35f, 5}, {0.500, 0.35f, 7}};
     return profiles[static_cast<size_t>(trackingResponseFromIndex(static_cast<int>(response)))];
 }

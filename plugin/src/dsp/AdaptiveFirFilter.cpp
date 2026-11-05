@@ -328,7 +328,7 @@ void AdaptiveFirFilter::resetRuntimeState()
     std::fill(extendedInput.begin(), extendedInput.end(), 0.0f);
     stableSamples = 0;
     requiredStableSamples = 10;
-    currentAggression = 0.35f;
+    currentAggression = processing::defaultAdaptiveFirIntensity;
     currentMaxDeviationNorm = getMaxDeviationNorm(currentAggression);
     smoothedWetDry = 0.0f;
     gateOpen = false;

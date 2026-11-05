@@ -1,5 +1,6 @@
 #include "DidiCompensator/PluginEditor.h"
 #include "DidiCompensator/PluginProcessor.h"
+#include "DidiCompensator/processing/Options.h"
 #include "editor/EditorSupport.h"
 
 #include <algorithm>
@@ -695,20 +696,10 @@ auto AudioPluginAudioProcessorEditor::getVisibleChannelCount() const -> int
 
 auto AudioPluginAudioProcessorEditor::getSelectedFramesPerSecond() const -> double
 {
-    switch(analysisSection.selectedFramesPerSecondId()) {
-        case 1:
-            return 23.976;
-        case 2:
-            return 24.0;
-        case 3:
-            return 25.0;
-        case 4:
-            return 29.97;
-        case 5:
-            return 30.0;
-        default:
-            return 24.0;
-    }
+    auto index = analysisSection.selectedFramesPerSecondId() - 1;
+    if(index < 0 || index > processing::maximumFramesPerSecondIndex)
+        index = processing::defaultFramesPerSecondIndex;
+    return processing::framesPerSecondOptions[static_cast<size_t>(index)].framesPerSecond;
 }
 
 void AudioPluginAudioProcessorEditor::refreshTelemetry()

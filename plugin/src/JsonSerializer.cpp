@@ -1,7 +1,6 @@
 #include "DidiCompensator/JsonSerializer.h"
 #include "DidiCompensator/ParameterIds.h"
 #include "DidiCompensator/ProductIdentity.h"
-#include "DidiCompensator/processing/LookaheadBuffer.h"
 #include "DidiCompensator/processing/Options.h"
 
 #include <juce_core/juce_core.h>
@@ -48,12 +47,12 @@ namespace {
         return {};
     }
 
+    // A migration, not a bound: normalizeRestoredParameters() clamps the result to the parameter range.
     auto legacyAnalysisThresholdGainToDb(float legacyGain) noexcept -> float
     {
         const auto minimumGain = juce::Decibels::decibelsToGain(processing::minimumAnalysisThresholdDb);
         const auto clampedGain = std::max(minimumGain, legacyGain);
-        return processing::clampAnalysisThresholdDb(
-            juce::Decibels::gainToDecibels(clampedGain, processing::minimumAnalysisThresholdDb));
+        return juce::Decibels::gainToDecibels(clampedGain, processing::minimumAnalysisThresholdDb);
     }
 
     auto getChannelAlignmentEnabledId(int channel) -> juce::String
@@ -237,20 +236,16 @@ namespace {
         const auto storedThreshold = static_cast<float>(
             double(readPropertyOrDefault(object, parameter_ids::analysisThreshold, defaults.analysisThreshold)));
         parameters.analysisThreshold = stateVersion >= thresholdStoredAsDbSinceStateVersion
-                                           ? processing::clampAnalysisThresholdDb(storedThreshold)
+                                           ? storedThreshold
                                            : legacyAnalysisThresholdGainToDb(storedThreshold);
         parameters.minimumConfidence = static_cast<float>(
             double(readPropertyOrDefault(object, parameter_ids::minimumConfidence, defaults.minimumConfidence)));
         parameters.analysisWindowIndex =
             static_cast<int>(readPropertyOrDefault(object, "analysisWindowIndex", defaults.analysisWindowIndex));
         parameters.lookaheadIndex =
-            juce::jlimit(0,
-                         processing::maximumLookaheadIndex,
-                         static_cast<int>(readPropertyOrDefault(object, "lookaheadIndex", defaults.lookaheadIndex)));
-        parameters.trackingResponseIndex = juce::jlimit(
-            0,
-            4,
-            static_cast<int>(readPropertyOrDefault(object, "trackingResponseIndex", defaults.trackingResponseIndex)));
+            static_cast<int>(readPropertyOrDefault(object, "lookaheadIndex", defaults.lookaheadIndex));
+        parameters.trackingResponseIndex =
+            static_cast<int>(readPropertyOrDefault(object, "trackingResponseIndex", defaults.trackingResponseIndex));
         parameters.framesPerSecondIndex =
             static_cast<int>(readPropertyOrDefault(object, "framesPerSecondIndex", defaults.framesPerSecondIndex));
         const auto invertMeasuredPolarity =
@@ -264,8 +259,10 @@ namespace {
 
             parameters.invertPolarityByChannel[static_cast<size_t>(channel)] =
                 static_cast<bool>(readPropertyOrDefault(object, propertyId, false));
-            parameters.postGainDbByChannel[static_cast<size_t>(channel)] =
-                static_cast<float>(double(readPropertyOrDefault(object, parameter_ids::channelPostGain(channel), 0.0)));
+            parameters.postGainDbByChannel[static_cast<size_t>(channel)] = static_cast<float>(
+                double(readPropertyOrDefault(object,
+                                             parameter_ids::channelPostGain(channel),
+                                             defaults.postGainDbByChannel[static_cast<size_t>(channel)])));
         }
 
         if(! foundPerChannelInvertState && invertMeasuredPolarity) {
@@ -395,6 +392,28 @@ namespace {
         }
         return restored;
     }
+
+    // The restored-session contract in JsonSerializer.h: one clamp to every host parameter's domain, applied by
+    // both restore paths after all migrations and derivations. Never snaps to the parameter step.
+    void normalizeRestoredParameters(SessionState::Parameters& parameters) noexcept
+    {
+        const auto clampIndex = [](int& index, int maximumIndex) { index = std::clamp(index, 0, maximumIndex); };
+        clampIndex(parameters.referenceChannel, processing::maximumSupportedChannelCount - 1);
+        clampIndex(parameters.analysisWindowIndex, processing::maximumAnalysisWindowIndex);
+        clampIndex(parameters.lookaheadIndex, processing::maximumLookaheadIndex);
+        clampIndex(parameters.trackingResponseIndex, processing::maximumTrackingResponseIndex);
+        clampIndex(parameters.framesPerSecondIndex, processing::maximumFramesPerSecondIndex);
+        clampIndex(parameters.phaseAssistModeIndex, processing::maximumPhaseAssistModeIndex);
+        clampIndex(parameters.adaptiveFirModeIndex, processing::maximumAdaptiveFirModeIndex);
+        clampIndex(parameters.adaptiveFirTapCountIndex, processing::maximumAdaptiveFirTapIndex);
+        // std::clamp keeps a NaN, which only legacy XML can carry, as NaN: the host parameter stores it too.
+        parameters.analysisThreshold = processing::analysisThresholdRangeDb.clamp(parameters.analysisThreshold);
+        parameters.minimumConfidence = processing::minimumConfidenceRange.clamp(parameters.minimumConfidence);
+        parameters.adaptiveFirMix = processing::adaptiveFirMixRange.clamp(parameters.adaptiveFirMix);
+        parameters.adaptiveFirIntensity = processing::adaptiveFirIntensityRange.clamp(parameters.adaptiveFirIntensity);
+        for(auto& gainDb : parameters.postGainDbByChannel)
+            gainDb = processing::channelPostGainRangeDb.clamp(gainDb);
+    }
 } // namespace
 
 void JsonSerializer::serialize(const SessionState& session, juce::OutputStream& output)
@@ -413,7 +432,9 @@ auto JsonSerializer::deserialize(const void* data, size_t sizeInBytes, SessionSt
     if(parseResult.failed()) {
         if(const auto xmlState = getXmlFromBinary(data, static_cast<int>(sizeInBytes));
            xmlState != nullptr && xmlState->hasTagName(parameterTreeType)) {
-            session = restoreLegacyXml(*xmlState, session);
+            auto restored = restoreLegacyXml(*xmlState, session);
+            normalizeRestoredParameters(restored.parameters);
+            session = std::move(restored);
             return juce::Result::ok();
         }
         return parseResult;
@@ -425,6 +446,7 @@ auto JsonSerializer::deserialize(const void* data, size_t sizeInBytes, SessionSt
         return stateResult;
     }
 
+    normalizeRestoredParameters(parsedSession.parameters);
     session = std::move(parsedSession);
     return juce::Result::ok();
 }

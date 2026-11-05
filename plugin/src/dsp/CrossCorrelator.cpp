@@ -6,7 +6,6 @@
 namespace didi_compensator::dsp {
 namespace {
     constexpr float spectrumEpsilon = 1.0e-9f;
-    constexpr float minimumAnalysisThresholdDb = -96.0f;
     constexpr float coherenceSmoothing = 0.85f;
     constexpr float polarityInversionThreshold = -0.35f;
     constexpr float localPeakCompetitiveRatio = 0.30f;
@@ -234,7 +233,7 @@ auto CrossCorrelator::clampReferenceChannel() const -> int
 auto CrossCorrelator::getCurrentAnalysisThreshold() const -> float
 {
     const auto thresholdDb = defaultAnalysisThresholdDb;
-    return juce::Decibels::decibelsToGain(juce::jlimit(minimumAnalysisThresholdDb, 0.0f, thresholdDb));
+    return juce::Decibels::decibelsToGain(processing::clampAnalysisThresholdDb(thresholdDb));
 }
 
 auto CrossCorrelator::getCurrentMinimumConfidence() const -> float

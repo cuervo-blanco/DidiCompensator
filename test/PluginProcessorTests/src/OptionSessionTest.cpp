@@ -7,6 +7,7 @@
 
 #include <array>
 #include <memory>
+#include <set>
 #include <vector>
 
 namespace {
@@ -90,6 +91,65 @@ TEST_CASE("option parameters keep their choice order, labels and defaults")
     CHECK(choices(p, "adaptiveFirTapCount") == juce::StringArray {"24 taps", "48 taps", "96 taps", "192 taps"});
     CHECK(raw(p, "analysisWindowSize") == doctest::Approx(3));
     CHECK(raw(p, "adaptiveFirTapCount") == doctest::Approx(0));
+}
+
+// Literal snapshot of every other host parameter, so a typo in a shared option table cannot pass the tests that
+// derive their expectations from it. The window, tap and channel labels are pinned by the cases around this one.
+TEST_CASE("every host parameter keeps its literal choices, ranges and defaults")
+{
+    Processor p;
+    auto& tree = p.getValueTreeState();
+    std::set<juce::String> pinned {"analysisWindowSize", "adaptiveFirTapCount"};
+
+    const auto choice = [&](const juce::String& id, const juce::StringArray& labels, int defaultIndex) {
+        CAPTURE(id);
+        auto* parameter = dynamic_cast<juce::AudioParameterChoice*>(tree.getParameter(id));
+        REQUIRE(parameter != nullptr);
+        if(! labels.isEmpty())
+            CHECK(parameter->choices == labels);
+        CHECK(parameter->getIndex() == defaultIndex);
+        pinned.insert(id);
+    };
+    const auto range = [&](const juce::String& id, float minimum, float maximum, float interval, float defaultValue) {
+        CAPTURE(id);
+        auto* parameter = dynamic_cast<juce::AudioParameterFloat*>(tree.getParameter(id));
+        REQUIRE(parameter != nullptr);
+        CHECK(parameter->range.start == doctest::Approx(minimum));
+        CHECK(parameter->range.end == doctest::Approx(maximum));
+        CHECK(parameter->range.interval == doctest::Approx(interval));
+        CHECK(parameter->get() == doctest::Approx(defaultValue));
+        pinned.insert(id);
+    };
+    const auto toggle = [&](const juce::String& id, bool defaultValue) {
+        CAPTURE(id);
+        auto* parameter = dynamic_cast<juce::AudioParameterBool*>(tree.getParameter(id));
+        REQUIRE(parameter != nullptr);
+        CHECK(parameter->get() == defaultValue);
+        pinned.insert(id);
+    };
+
+    toggle("compensationEnabled", true);
+    choice("referenceChannel", {}, 0); // labels pinned by the channel limit case
+    range("analysisThreshold", -96.0f, 0.0f, 0.5f, -34.0f);
+    range("minimumConfidence", 0.0f, 0.95f, 0.01f, 0.10f);
+    choice("lookahead", {"Off", "5 ms", "10 ms", "20 ms", "40 ms", "80 ms", "120 ms", "160 ms", "250 ms", "500 ms"}, 0);
+    choice("trackingResponse", {"Ultra Fast", "Fast", "Medium", "Slow", "Ultra Slow"}, 1);
+    choice("framesPerSecond", {"23.976 fps", "24 fps", "25 fps", "29.97 fps", "30 fps"}, 1);
+    for(int channel = 1; channel <= 8; ++channel) {
+        toggle("invertChannel" + juce::String(channel) + "Polarity", false);
+        range("channel" + juce::String(channel) + "PostGainDb", -24.0f, 24.0f, 0.1f, 0.0f);
+    }
+    choice("phaseAssistMode", {"Off", "Broad", "Cascade"}, 0);
+    toggle("adaptiveFirEnabled", false);
+    choice("adaptiveFirMode", {"Off", "Auto", "Hold"}, 0);
+    range("adaptiveFirMix", 0.0f, 1.0f, 0.01f, 0.35f);
+    range("adaptiveFirIntensity", 0.0f, 1.0f, 0.01f, 0.35f);
+
+    std::set<juce::String> all;
+    for(const auto* parameter : p.getParameters())
+        if(const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(parameter))
+            all.insert(ranged->paramID);
+    CHECK(pinned == all);
 }
 
 TEST_CASE("channel limit keeps eight channel parameters and session fields")
