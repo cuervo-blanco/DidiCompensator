@@ -1,6 +1,7 @@
 #include "DidiCompensator/standalone/Window.h"
 #include "DidiCompensator/PluginEditor.h"
 #include "DidiCompensator/PluginProcessor.h"
+#include "DidiCompensator/editor/EditorTheme.h"
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
 namespace didi_compensator::standalone {
@@ -64,7 +65,7 @@ Window::Window(const juce::String& title,
                                           });
     };
 #endif
-    AudioPluginAudioProcessorEditor::setGlobalAppearanceMode(appearance);
+    plugin_editor::setCurrentAppearanceMode(appearance);
     holder = std::make_unique<juce::StandalonePluginHolder>(
         &settings, false, juce::String(), nullptr, preferredChannels(), false);
     if(auto* processor = dynamic_cast<AudioPluginAudioProcessor*>(holder->processor.get())) {
@@ -73,7 +74,7 @@ Window::Window(const juce::String& title,
         else
             appearance = processor->getAppearanceMode();
     }
-    AudioPluginAudioProcessorEditor::setGlobalAppearanceMode(appearance);
+    plugin_editor::setCurrentAppearanceMode(appearance);
     theme.refreshColours();
     audioSettings = std::make_unique<AudioSettingsDialog>(holder->deviceManager,
                                                           holder->getMuteInputValue(),
@@ -86,6 +87,9 @@ Window::Window(const juce::String& title,
                                                 [this] { showAudioSettings(); });
     constrainer.attach(content.get());
     setContentOwned(content.release(), true);
+    // Header toggles and preset loads change the processor's mode; apply them like a menu selection.
+    if(auto* editor = dashboard())
+        editor->onAppearanceChanged = [this](AppearanceMode mode) { selectAppearance(mode); };
     setBackgroundColour(Theme::backgroundColour());
     setBoundsConstrained(restoredBounds(settings, getWidth(), getHeight()));
 #if JUCE_MAC
@@ -209,7 +213,7 @@ void Window::setAppearanceMode(AppearanceMode appearance)
 {
     if(auto* processor = dynamic_cast<AudioPluginAudioProcessor*>(holder->processor.get()))
         processor->setAppearanceMode(appearance);
-    AudioPluginAudioProcessorEditor::setGlobalAppearanceMode(appearance);
+    plugin_editor::setCurrentAppearanceMode(appearance);
     theme.refreshColours();
     if(auto* editor = dashboard())
         editor->refreshAppearance();

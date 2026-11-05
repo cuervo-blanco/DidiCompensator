@@ -3,6 +3,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include <array>
+#include <functional>
 
 namespace didi_compensator::editor::components {
 struct StageComparisonState {
@@ -43,11 +44,14 @@ struct OverviewPanelState {
 class OverviewPanel final : public juce::Component
 {
 public:
+    using HelpRegistrar = std::function<void(juce::Component&, const juce::String&)>;
+
     OverviewPanel();
 
     void applyTheme();
     void refreshStaticText();
     void setState(const OverviewPanelState& newState);
+    void registerHelpTargets(const HelpRegistrar& registerHelp);
 
     void resized() override;
     void paint(juce::Graphics& g) override;

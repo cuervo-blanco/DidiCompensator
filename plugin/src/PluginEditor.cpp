@@ -20,16 +20,6 @@ namespace {
     }
 } // namespace
 
-void AudioPluginAudioProcessorEditor::setGlobalAppearanceMode(AppearanceMode mode) noexcept
-{
-    setCurrentAppearanceMode(mode);
-}
-
-auto AudioPluginAudioProcessorEditor::getGlobalAppearanceMode() noexcept -> AppearanceMode
-{
-    return getCurrentAppearanceMode();
-}
-
 void AudioPluginAudioProcessorEditor::openUserGuide()
 {
     const auto guideFile = createBundledUserGuideFile();
@@ -167,33 +157,13 @@ void AudioPluginAudioProcessorEditor::initialiseChannelComponents(juce::AudioPro
 
 void AudioPluginAudioProcessorEditor::initialiseHelpEntries()
 {
-    const auto addSharedHelp = [this](const juce::String& text, auto&... components) {
-        (hoverHelp.registerTarget(components, text), ...);
+    const auto registerHelp = [this](juce::Component& component, const juce::String& key) {
+        hoverHelp.registerTarget(component, key);
     };
 
-    headerSection.registerHelpTargets(
-        [this](juce::Component& component, const juce::String& key) { hoverHelp.registerTarget(component, key); });
-    analysisSection.registerHelpTargets(
-        [this](juce::Component& component, const juce::String& key) { hoverHelp.registerTarget(component, key); });
-    addSharedHelp("help.compensation", overviewSection.statusValueLabel(), overviewSection.statusTitleLabel());
-    addSharedHelp(
-        "help.phaseAssist.status", overviewSection.phaseAssistTitleLabel(), overviewSection.phaseAssistValueLabel());
-    addSharedHelp("help.addedDelay", overviewSection.addedDelayTitleLabel(), overviewSection.addedDelayValueLabel());
-    addSharedHelp("help.outputSkew", overviewSection.outputSkewTitleLabel(), overviewSection.outputSkewValueLabel());
-    addSharedHelp(
-        "help.adaptiveFir.status", overviewSection.adaptiveFirTitleLabel(), overviewSection.adaptiveFirValueLabel());
-    addSharedHelp(
-        "help.correlationSummary", overviewSection.weakestPathTitleLabel(), overviewSection.weakestPathValueLabel());
-    addSharedHelp("help.correlationSummary", overviewSection.weakestPathDetailLabel());
-    addSharedHelp(
-        "help.correlationSummary", overviewSection.correlationTitleLabel(), overviewSection.correlationValueLabel());
-    addSharedHelp("help.overview",
-                  overviewSection.statusTitleLabel(),
-                  overviewSection.addedDelayTitleLabel(),
-                  overviewSection.outputSkewTitleLabel(),
-                  overviewSection.polaritySummaryTitleLabel(),
-                  overviewSection.weakestPathTitleLabel(),
-                  overviewSection.correlationTitleLabel());
+    headerSection.registerHelpTargets(registerHelp);
+    analysisSection.registerHelpTargets(registerHelp);
+    overviewSection.registerHelpTargets(registerHelp);
 
     hoverHelp.resetToDefault();
     analysisSection.setHelpText(hoverHelp.displayedText());
@@ -356,6 +326,8 @@ void AudioPluginAudioProcessorEditor::resetToDefaultState()
 
 void AudioPluginAudioProcessorEditor::refreshAppearance()
 {
+    // The host changed the processor's mode itself, so this is applied without being reported back.
+    lastAppliedAppearanceMode = processorRef.getAppearanceMode();
     syncAppearanceFromProcessor(true);
 }
 
@@ -363,9 +335,9 @@ void AudioPluginAudioProcessorEditor::syncAppearanceFromProcessor(bool force)
 {
     const auto processorAppearance = processorRef.getAppearanceMode();
     const auto resolvedDarkAppearance = resolveAppearanceMode(processorAppearance) == ResolvedAppearance::dark;
+    const auto modeChanged = processorAppearance != lastAppliedAppearanceMode;
 
-    if(! force && processorAppearance == lastAppliedAppearanceMode
-       && resolvedDarkAppearance == lastResolvedDarkAppearance) {
+    if(! force && ! modeChanged && resolvedDarkAppearance == lastResolvedDarkAppearance) {
         return;
     }
 
@@ -373,6 +345,10 @@ void AudioPluginAudioProcessorEditor::syncAppearanceFromProcessor(bool force)
     lastResolvedDarkAppearance = resolvedDarkAppearance;
 
     applyAppearance();
+
+    if(modeChanged && onAppearanceChanged) {
+        onAppearanceChanged(processorAppearance);
+    }
 }
 
 void AudioPluginAudioProcessorEditor::toggleAppearanceMode()
@@ -488,6 +464,7 @@ void AudioPluginAudioProcessorEditor::refreshChannelTitleLabels()
 
 void AudioPluginAudioProcessorEditor::refreshUiAfterStateChange(bool shouldResizeEditor)
 {
+    syncAppearanceFromProcessor();
     const ScopedTheme theme(processorRef.getAppearanceMode());
     refreshReferenceChannelChoices();
     refreshChannelTitleLabels();
@@ -706,7 +683,10 @@ void AudioPluginAudioProcessorEditor::refreshTelemetry()
 {
     const ScopedTheme theme(processorRef.getAppearanceMode());
     const auto framesPerSecond = getSelectedFramesPerSecond();
-    const auto presentation = telemetryPresenter.build(processorRef, framesPerSecond, timeDisplayModeIndex);
+    editor::TelemetryInput input;
+    input.state = processorRef.getUiState();
+    processorRef.getPersistentChannelState(input.channelNames, input.channelAlignmentEnabled);
+    const auto presentation = telemetryPresenter.build(input, framesPerSecond, timeDisplayModeIndex);
 
     analysisSection.setMinimumConfidenceAccent(presentation.confidenceFloorColour);
 

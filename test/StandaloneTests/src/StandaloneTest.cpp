@@ -1,10 +1,17 @@
 #include <doctest/doctest.h>
 #include <DidiCompensator/PluginEditor.h>
 #include <DidiCompensator/PluginProcessor.h>
+#include <DidiCompensator/editor/EditorTheme.h>
+#include <DidiCompensator/editor/HoverHelp.h>
 #include <DidiCompensator/standalone/AudioSettings.h>
 #include <DidiCompensator/standalone/EditorHost.h>
 #include <DidiCompensator/standalone/MenuModel.h>
 #include <DidiCompensator/standalone/Preferences.h>
+
+#include <array>
+#include <functional>
+#include <set>
+#include <vector>
 
 using namespace didi_compensator;
 using namespace didi_compensator::standalone;
@@ -12,7 +19,7 @@ using namespace didi_compensator::standalone;
 namespace {
 struct Environment {
     juce::ScopedJuceInitialiser_GUI gui;
-    AppearanceMode previousAppearance = AudioPluginAudioProcessorEditor::getGlobalAppearanceMode();
+    AppearanceMode previousAppearance = plugin_editor::getCurrentAppearanceMode();
     Environment()
     {
         Localization::apply(Language::englishUs);
@@ -20,7 +27,7 @@ struct Environment {
     ~Environment()
     {
         Localization::apply(Language::englishUs);
-        AudioPluginAudioProcessorEditor::setGlobalAppearanceMode(previousAppearance);
+        plugin_editor::setCurrentAppearanceMode(previousAppearance);
     }
 };
 
@@ -83,6 +90,15 @@ void setMute(juce::Value& value, bool muted)
 {
     value = muted;
     value.getValueSource().sendChangeMessage(true);
+}
+auto findById(juce::Component& root, const juce::String& id) -> juce::Component*
+{
+    if(root.getComponentID() == id)
+        return &root;
+    for(auto* child : root.getChildren())
+        if(auto* found = findById(*child, id))
+            return found;
+    return nullptr;
 }
 } // namespace
 
@@ -243,14 +259,95 @@ TEST_CASE("editor host detaches the active editor and mute listener across repea
 TEST_CASE("standalone theme preserves dark light and system colours")
 {
     Environment environment;
+    struct Expected {
+        int id;
+        juce::uint32 dark, light;
+    };
+    // Every colour Theme::refreshColours() sets, as ARGB.
+    const std::array<Expected, 35> colours {{
+        {juce::PopupMenu::backgroundColourId, 0xff15191b, 0xffebeeee},
+        {juce::PopupMenu::textColourId, 0xffe1e5e5, 0xff121517},
+        {juce::PopupMenu::highlightedBackgroundColourId, 0xff682fb1, 0xff6e58f4},
+        {juce::PopupMenu::highlightedTextColourId, 0xfff0f5f5, 0xfff0f5f5},
+        {juce::ComboBox::backgroundColourId, 0xff1b2023, 0xfffafafa},
+        {juce::ComboBox::textColourId, 0xffe1e5e5, 0xff121517},
+        {juce::ComboBox::outlineColourId, 0xff354045, 0xff949da2},
+        {juce::ComboBox::focusedOutlineColourId, 0xff682fb1, 0xff8773ff},
+        {juce::ComboBox::arrowColourId, 0xffaeb6b8, 0xff475055},
+        {juce::Label::textColourId, 0xffe1e5e5, 0xff121517},
+        {juce::Label::backgroundColourId, 0x00000000, 0x00000000},
+        {juce::Label::outlineColourId, 0x00000000, 0x00000000},
+        {juce::TextEditor::backgroundColourId, 0xff1b2023, 0xfffafafa},
+        {juce::TextEditor::textColourId, 0xffe1e5e5, 0xff121517},
+        {juce::TextEditor::outlineColourId, 0xff354045, 0xff949da2},
+        {juce::TextEditor::focusedOutlineColourId, 0xff682fb1, 0xff8773ff},
+        {juce::TextEditor::highlightColourId, 0xff682fb1, 0xff6e58f4},
+        {juce::TextEditor::highlightedTextColourId, 0xfff0f5f5, 0xfff0f5f5},
+        {juce::TextButton::buttonColourId, 0xff252c30, 0xfff5f7f7},
+        {juce::TextButton::textColourOffId, 0xffe1e5e5, 0xff121517},
+        {juce::TextButton::textColourOnId, 0xfff0f5f5, 0xfff0f5f5},
+        {juce::ToggleButton::textColourId, 0xffe1e5e5, 0xff121517},
+        {juce::ToggleButton::tickColourId, 0xff682fb1, 0xff6e58f4},
+        {juce::ToggleButton::tickDisabledColourId, 0xff3a4449, 0xffa0a9ae},
+        {juce::ListBox::backgroundColourId, 0xff1b2023, 0xfffafafa},
+        {juce::ListBox::outlineColourId, 0xff354045, 0xff949da2},
+        {juce::ListBox::textColourId, 0xffe1e5e5, 0xff121517},
+        {juce::ScrollBar::backgroundColourId, 0xff15191b, 0xffebeeee},
+        {juce::ScrollBar::trackColourId, 0xff15191b, 0xffebeeee},
+        {juce::ScrollBar::thumbColourId, 0xff2e363a, 0xffcdd3d5},
+        {juce::GroupComponent::outlineColourId, 0xff424b50, 0xff97a0a5},
+        {juce::GroupComponent::textColourId, 0xffaeb6b8, 0xff475055},
+        {juce::AlertWindow::backgroundColourId, 0xff15191b, 0xffebeeee},
+        {juce::AlertWindow::textColourId, 0xffe1e5e5, 0xff121517},
+        {juce::AlertWindow::outlineColourId, 0xff424b50, 0xff97a0a5},
+    }};
+    // Fills that only the draw methods use; each pixel is inside the filled shape.
+    const auto pixel =
+        [](int width, int height, juce::Point<int> at, const std::function<void(juce::Graphics&)>& draw) {
+            juce::Image image(juce::Image::ARGB, width, height, true);
+            {
+                juce::Graphics g(image);
+                draw(g);
+            }
+            return image.getPixelAt(at.x, at.y);
+        };
     Theme theme;
+    juce::TextButton button;
+    button.setBounds(0, 0, 40, 20);
+    juce::ToggleButton toggle;
+    toggle.setBounds(0, 0, 120, 24);
+    toggle.setEnabled(false);
     for(const auto mode : {AppearanceMode::dark, AppearanceMode::light, AppearanceMode::system}) {
-        AudioPluginAudioProcessorEditor::setGlobalAppearanceMode(mode);
+        plugin_editor::setCurrentAppearanceMode(mode);
         theme.refreshColours();
         const auto dark = mode == AppearanceMode::dark
                           || (mode == AppearanceMode::system && juce::Desktop::getInstance().isDarkModeActive());
-        CHECK(Theme::backgroundColour() == juce::Colour(dark ? 0xff121517 : 0xfff4f6f6));
-        CHECK(theme.findColour(juce::ComboBox::textColourId) == juce::Colour(dark ? 0xffe1e5e5 : 0xff121517));
+        const auto expect = [dark](juce::uint32 darkArgb, juce::uint32 lightArgb) {
+            return juce::Colour(dark ? darkArgb : lightArgb);
+        };
+        INFO("mode " << static_cast<int>(mode));
+        CHECK(Theme::backgroundColour() == expect(0xff121517, 0xfff4f6f6));
+        for(const auto& colour : colours) {
+            INFO("colour id 0x" << juce::String::toHexString(colour.id));
+            CHECK(theme.findColour(colour.id) == expect(colour.dark, colour.light));
+        }
+        const auto buttonFill = [&](bool highlighted, bool down) {
+            return pixel(40, 20, {20, 10}, [&](juce::Graphics& g) {
+                theme.drawButtonBackground(g, button, {}, highlighted, down);
+            });
+        };
+        CHECK(buttonFill(true, false) == expect(0xff30393e, 0xffe8ecec));
+        CHECK(buttonFill(false, true) == expect(0xff101415, 0xffd7ddde));
+        button.setEnabled(false);
+        CHECK(buttonFill(false, false) == expect(0xff20262a, 0xffe1e5e5));
+        button.setEnabled(true);
+        // The disabled switch knob is centred at (10, 12).
+        CHECK(pixel(120, 24, {10, 12}, [&](juce::Graphics& g) { theme.drawToggleButton(g, toggle, false, false); })
+              == expect(0xff626b70, 0xff90979b));
+        CHECK(pixel(60, 30, {30, 15}, [&](juce::Graphics& g) { theme.drawPopupMenuBackground(g, 60, 30); })
+              == expect(0xff15191b, 0xffebeeee));
+        CHECK(pixel(60, 30, {0, 15}, [&](juce::Graphics& g) { theme.drawPopupMenuBackground(g, 60, 30); })
+              == expect(0xff424b50, 0xff97a0a5));
     }
 }
 
@@ -273,7 +370,7 @@ TEST_CASE("audio settings owns no device and closes before its dependencies")
         settings.show(parent);
         CHECK(juce::Component::getCurrentlyModalComponent() == first);
         CHECK(devices.getCurrentAudioDevice() == nullptr);
-        AudioPluginAudioProcessorEditor::setGlobalAppearanceMode(AppearanceMode::light);
+        plugin_editor::setCurrentAppearanceMode(AppearanceMode::light);
         settings.refreshAppearance();
         CHECK(observed->getBackgroundColour() == Theme::backgroundColour());
         settings.close();
@@ -286,4 +383,93 @@ TEST_CASE("audio settings owns no device and closes before its dependencies")
     CHECK(observed == nullptr);
     CHECK(devices.getCurrentAudioDevice() == nullptr);
     setMute(muted, false);
+}
+
+TEST_CASE("editor reports header and preset appearance changes to the standalone host once")
+{
+    Environment environment;
+    plugin_editor::setCurrentAppearanceMode(AppearanceMode::dark);
+    AudioPluginAudioProcessor processor;
+    processor.setAppearanceMode(AppearanceMode::dark);
+    juce::Value muted(false);
+    EditorHost host(processor, muted, false, [] {});
+    auto* editor = dynamic_cast<AudioPluginAudioProcessorEditor*>(processor.getActiveEditor());
+    REQUIRE(editor != nullptr);
+    auto* toggle = dynamic_cast<juce::Button*>(findById(*editor, "appearance-toggle"));
+    REQUIRE(toggle != nullptr);
+    std::vector<AppearanceMode> reported;
+    // Like the standalone window, apply a reported mode as a menu selection, which refreshes the editor again.
+    editor->onAppearanceChanged = [&](AppearanceMode mode) {
+        reported.push_back(mode);
+        processor.setAppearanceMode(mode);
+        editor->refreshAppearance();
+    };
+
+    toggle->setToggleState(true, juce::sendNotificationSync);
+    CHECK(processor.getAppearanceMode() == AppearanceMode::light);
+    CHECK(reported == std::vector {AppearanceMode::light});
+
+    // A mode the host applied itself is not reported back.
+    processor.setAppearanceMode(AppearanceMode::dark);
+    editor->refreshAppearance();
+    CHECK_FALSE(toggle->getToggleState());
+    CHECK(reported.size() == 1);
+
+    toggle->setToggleState(true, juce::sendNotificationSync);
+    CHECK(reported == std::vector {AppearanceMode::light, AppearanceMode::light});
+
+    // Resetting restores the default session appearance (dark) and reports it without waiting for the timer.
+    editor->handlePresetMenuSelection(plugin_editor::presetResetItemId);
+    CHECK(processor.getAppearanceMode() == AppearanceMode::dark);
+    CHECK_FALSE(toggle->getToggleState());
+    CHECK(reported == std::vector {AppearanceMode::light, AppearanceMode::light, AppearanceMode::dark});
+}
+
+TEST_CASE("every hover help text has its own translation in each non-English catalog")
+{
+    Environment environment;
+    for(const auto& choice : Localization::choices()) {
+        if(choice.language == Language::englishUs)
+            continue;
+        Localization::apply(choice.language);
+        const auto* mappings = juce::LocalisedStrings::getCurrentMappings();
+        REQUIRE(mappings != nullptr);
+        const auto keys = mappings->getMappings().getAllKeys();
+        const auto values = mappings->getMappings().getAllValues();
+        for(const auto& help : editor::helpTexts()) {
+            INFO(choice.code << " " << help.key);
+            const juce::String english(help.english);
+            const auto index = keys.indexOf(english); // exact match; a stale English key does not count
+            REQUIRE(index >= 0);
+            CHECK(values[index].isNotEmpty());
+            CHECK(values[index] != english);
+            CHECK(editor::translateHelpKey(help.key) == values[index]);
+        }
+    }
+}
+
+TEST_CASE("hover help keys registered by editor components resolve to their English text")
+{
+    Environment environment;
+    editor::components::Header header;
+    editor::components::AnalysisPanel analysis;
+    editor::components::OverviewPanel overview;
+    editor::components::ChannelTable channels;
+    std::set<juce::String> registered;
+    const auto collect = [&registered](juce::Component&, const juce::String& key) { registered.insert(key); };
+    header.registerHelpTargets(collect);
+    analysis.registerHelpTargets(collect);
+    overview.registerHelpTargets(collect);
+    channels.registerHelpTargets(collect);
+
+    std::set<juce::String> unregistered;
+    for(const auto& help : editor::helpTexts()) {
+        INFO(help.key);
+        CHECK(editor::translateHelpKey(help.key) == juce::String(help.english));
+        if(registered.erase(help.key) == 0)
+            CHECK(unregistered.insert(help.key).second);
+    }
+    CHECK(registered.empty()); // every registered key has a table entry
+    CHECK(unregistered == std::set<juce::String> {"help.channel.delayBar"}); // the delay bar has no hover target
+    CHECK(editor::translateHelpKey("help.unknown") == "help.unknown");
 }

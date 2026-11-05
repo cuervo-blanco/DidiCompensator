@@ -1,5 +1,5 @@
 #include "DidiCompensator/ProductIdentity.h"
-#include "DidiCompensator/PluginEditor.h"
+#include "DidiCompensator/editor/EditorTheme.h"
 #include "DidiCompensator/standalone/Preferences.h"
 #include "DidiCompensator/standalone/Window.h"
 
@@ -58,7 +58,7 @@ namespace {
             const auto currentLanguage = preferences.language();
             const auto currentAppearance = preferences.appearance();
             Localization::apply(currentLanguage);
-            AudioPluginAudioProcessorEditor::setGlobalAppearanceMode(currentAppearance);
+            plugin_editor::setCurrentAppearanceMode(currentAppearance);
 
             mainWindow = std::make_unique<Window>(
                 getApplicationName(),

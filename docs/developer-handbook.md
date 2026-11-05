@@ -1102,7 +1102,10 @@ to preserve the previous installation's preferences.
 `Preferences` preserves the `standaloneLanguage` and `standaloneAppearance` keys.
 The holder stores plugin state under `filterState` and maintains device settings.
 The window stores position keys `windowX` and `windowY`. A remembered plugin
-appearance takes precedence when an existing plugin state is restored.
+appearance takes precedence when an existing plugin state is restored. An
+appearance change made in the editor (header toggle, loaded or reset preset) is
+reported through `AudioPluginAudioProcessorEditor::onAppearanceChanged` and applied
+like a Window > Appearance selection, so it updates `standaloneAppearance` too.
 
 Do not treat a developer's settings file as a test fixture or overwrite it to
 test a default. Use isolated property sets in tests, as `StandaloneTests` does.
@@ -1133,9 +1136,11 @@ Source: @ref JsonSerializer.cpp, @ref PluginProcessor.cpp, @ref PresetManager.cp
 
 The components are more self-contained than the former editor fragments, but
 not entirely independent libraries. Some expose controls for bindings and
-callbacks, and the presenter still takes the concrete processor. The editor
-also retains asynchronous file chooser orchestration. These are visible
-couplings to evaluate in future refactors, not hidden proof of complete reuse.
+callbacks. The presenter does not see the processor: each refresh, the editor
+gathers a `TelemetryInput` (the published `UiState` plus channel names and Align
+flags, read under one session lock) and passes it to `build`. The editor also
+retains asynchronous file chooser orchestration. These are visible couplings to
+evaluate in future refactors, not hidden proof of complete reuse.
 
 ### Construction And Updates
 
@@ -1189,9 +1194,12 @@ another in the wrong palette. System mode resolves the operating system's
 appearance; the sun/moon control reflects that resolved mode. Selecting a mode
 must not recreate or discard the processor.
 
-The standalone has a separate `Theme` for device settings and shell controls.
-Sharing the intended palette does not mean these controls are drawn by the
-plugin's `EditorTheme`. Update and test both when changing application-wide style.
+The standalone has a separate `Theme` look-and-feel for device settings and shell
+controls. It draws with the `EditorTheme` palette functions, which resolve the
+process-wide mode set with `plugin_editor::setCurrentAppearanceMode` when no
+`ScopedTheme` is active, so a palette change applies to both. The window applies
+that mode whenever the processor's appearance changes, whether from the menu, the
+editor's header toggle or a preset.
 
 `standalone::Localization` contains English (US), Spanish (Puerto Rico) and
 French (Canada) mappings. JUCE's current translation mapping is process-wide.
@@ -1199,6 +1207,12 @@ Standalone language selection installs it and refreshes existing labels and
 menus. The plugin editor uses translated strings, but it does not have an
 independent per-instance language preference/menu. Appearance isolation should
 not be mistaken for language isolation.
+
+Hover help keys and their English texts form one table, `editor::helpTexts()` in
+`HoverHelp`. Catalogs are keyed by the English text, so rewording a help text
+needs new Spanish and French entries; `StandaloneTests` fails when a help text
+has no exact translation in either catalog or when a component registers a key
+that the table lacks.
 
 The Help action extracts embedded `UserGuide.html` to a temporary file and opens
 it in the default browser. It does not navigate to README. Updating that bundled

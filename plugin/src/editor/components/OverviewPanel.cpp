@@ -136,6 +136,32 @@ void OverviewPanel::setState(const OverviewPanelState& newState)
     repaint();
 }
 
+void OverviewPanel::registerHelpTargets(const HelpRegistrar& registerHelp)
+{
+    registerHelp(statusValue, "help.compensation");
+    registerHelp(statusTitle, "help.compensation");
+    registerHelp(phaseAssistTitle, "help.phaseAssist.status");
+    registerHelp(phaseAssistValue, "help.phaseAssist.status");
+    registerHelp(addedDelayTitle, "help.addedDelay");
+    registerHelp(addedDelayValue, "help.addedDelay");
+    registerHelp(outputSkewTitle, "help.outputSkew");
+    registerHelp(outputSkewValue, "help.outputSkew");
+    registerHelp(adaptiveFirTitle, "help.adaptiveFir.status");
+    registerHelp(adaptiveFirValue, "help.adaptiveFir.status");
+    registerHelp(weakestPathTitle, "help.correlationSummary");
+    registerHelp(weakestPathValue, "help.correlationSummary");
+    registerHelp(weakestPathDetail, "help.correlationSummary");
+    registerHelp(correlationTitle, "help.correlationSummary");
+    registerHelp(correlationValue, "help.correlationSummary");
+    // Registered last so the titles show the overview explanation.
+    registerHelp(statusTitle, "help.overview");
+    registerHelp(addedDelayTitle, "help.overview");
+    registerHelp(outputSkewTitle, "help.overview");
+    registerHelp(polaritySummaryTitle, "help.overview");
+    registerHelp(weakestPathTitle, "help.overview");
+    registerHelp(correlationTitle, "help.overview");
+}
+
 void OverviewPanel::resized()
 {
     auto overviewBounds = getLocalBounds().reduced(16, 14);

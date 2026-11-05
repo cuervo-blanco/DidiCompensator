@@ -14,6 +14,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include <array>
+#include <functional>
 #include <memory>
 namespace didi_compensator {
 class AudioPluginAudioProcessor;
@@ -31,10 +32,13 @@ public:
     explicit AudioPluginAudioProcessorEditor(AudioPluginAudioProcessor&);
     ~AudioPluginAudioProcessorEditor() override;
 
-    static void setGlobalAppearanceMode(AppearanceMode mode) noexcept;
-    [[nodiscard]] static auto getGlobalAppearanceMode() noexcept -> AppearanceMode;
     static void openUserGuide();
+    // Re-applies the processor's appearance after the host changed it; does not call onAppearanceChanged.
     void refreshAppearance();
+
+    // Called on the message thread after the editor applies an appearance mode that did not come from
+    // refreshAppearance(): the header toggle, a loaded or reset preset, or processor state restored elsewhere.
+    std::function<void(AppearanceMode)> onAppearanceChanged;
 
     void paint(juce::Graphics&) override;
     void resized() override;

@@ -72,12 +72,11 @@ auto EditorTelemetryPresenter::smoothVisualProgress(double currentValue,
     return juce::jlimit(0.0, 1.0, nextValue);
 }
 
-auto EditorTelemetryPresenter::build(const AudioPluginAudioProcessor& processor,
-                                     double framesPerSecond,
-                                     int timeDisplayModeIndex) -> TelemetryPresentation
+auto EditorTelemetryPresenter::build(const TelemetryInput& input, double framesPerSecond, int timeDisplayModeIndex)
+    -> TelemetryPresentation
 {
     TelemetryPresentation result;
-    const auto& state = processor.getUiState();
+    const auto& state = input.state;
     const auto tr = [](const char* text) { return juce::translate(text); };
     const auto formatCompactMilliseconds = [](float samples, float sampleRate, int decimals = 2) {
         const auto milliseconds = sampleRate > 0.0f ? (1000.0f * samples / sampleRate) : 0.0f;
@@ -124,9 +123,9 @@ auto EditorTelemetryPresenter::build(const AudioPluginAudioProcessor& processor,
     auto statusText = juce::String(tr("Waiting"));
     auto statusColour = textSecondaryColour();
 
-    for(int channel = 0; channel < AudioPluginAudioProcessor::maximumSupportedChannelCount; ++channel) {
+    for(int channel = 0; channel < processing::maximumSupportedChannelCount; ++channel) {
         const auto activeInLayout = channel < inputChannelCount;
-        const auto storedAlignmentEnabled = processor.isChannelAlignmentEnabled(channel);
+        const auto storedAlignmentEnabled = input.channelAlignmentEnabled[static_cast<size_t>(channel)];
         result.referenceChannelSelectable[static_cast<size_t>(channel)] =
             activeInLayout && (storedAlignmentEnabled || channel == referenceChannel);
     }
@@ -152,15 +151,15 @@ auto EditorTelemetryPresenter::build(const AudioPluginAudioProcessor& processor,
     auto weakestMeasuredCorrelationAvailable = false;
     auto weakestMeasuredChannel = -1;
 
-    for(int channel = 0; channel < AudioPluginAudioProcessor::maximumSupportedChannelCount; ++channel) {
+    for(int channel = 0; channel < processing::maximumSupportedChannelCount; ++channel) {
         const auto index = static_cast<size_t>(channel);
         const auto activeInLayout = channel < inputChannelCount;
-        const auto storedAlignmentEnabled = processor.isChannelAlignmentEnabled(channel);
+        const auto storedAlignmentEnabled = input.channelAlignmentEnabled[index];
         const auto effectiveAlignmentEnabled = activeInLayout && storedAlignmentEnabled;
         const auto isReferenceChannel = channel == referenceChannel;
         auto& rowState = result.channelRows[index];
 
-        rowState.titleText = processor.getChannelDisplayName(channel);
+        rowState.titleText = input.channelNames[index];
         rowState.titleColour = activeInLayout ? titleColour : mutedColour;
         rowState.numberColour = activeInLayout ? titleColour : dimmedColour;
         rowState.roleColour = activeInLayout ? mutedColour : dimmedColour;
@@ -411,7 +410,7 @@ auto EditorTelemetryPresenter::build(const AudioPluginAudioProcessor& processor,
 
     correlationText = correlationEstimateAvailable ? juce::String(postCorrelation, 2) : "--";
     if(weakestMeasuredCorrelationAvailable && weakestMeasuredChannel >= 0) {
-        auto weakestLabel = processor.getChannelDisplayName(weakestMeasuredChannel).trim();
+        auto weakestLabel = input.channelNames[static_cast<size_t>(weakestMeasuredChannel)].trim();
         if(weakestLabel.isEmpty()) {
             weakestLabel = tr("Channel") + " " + juce::String(weakestMeasuredChannel + 1);
         }
