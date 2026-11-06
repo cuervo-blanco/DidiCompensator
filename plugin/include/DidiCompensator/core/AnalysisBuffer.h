@@ -8,7 +8,7 @@ namespace didi_compensator::core {
  * Rolling multi-block buffer used by the lag estimator.
  *
  * Incoming process blocks are pushed here until enough history exists for one
- * analysis window. CrossCorrelator then reads a linearized copy per channel.
+ * analysis window. The correlator's AnalysisHistory then reads a linearized copy per channel.
  */
 class AnalysisBuffer
 {

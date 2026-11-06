@@ -16,6 +16,10 @@ add_library(DidiAlignment STATIC
     src/dsp/AdaptiveFirFilter.cpp
     src/dsp/PhaseAssist.cpp
     src/dsp/CrossCorrelator.cpp
+    src/dsp/correlator/AnalysisHistory.cpp
+    src/dsp/correlator/GccPhatCorrelation.cpp
+    src/dsp/correlator/LagTracker.cpp
+    src/dsp/correlator/WaveformMatching.cpp
     src/processing/AlignmentEngine.cpp
     src/processing/TelemetryCollector.cpp)
 set_target_properties(DidiAlignment PROPERTIES POSITION_INDEPENDENT_CODE ON)

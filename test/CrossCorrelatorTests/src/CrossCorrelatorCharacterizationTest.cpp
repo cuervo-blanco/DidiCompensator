@@ -11,7 +11,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <complex>
 #include <cstdint>
 #include <limits>
 #include <vector>
@@ -155,19 +154,7 @@ auto pendingObservations(CrossCorrelator& estimator, int channel) -> int
 
 auto hasCoherenceHistory(const CrossCorrelator& estimator) -> bool
 {
-    for(const auto& curve : estimator.smoothedReferenceAutoPowerByChannel)
-        for(const auto value : curve)
-            if(value != 0.0f)
-                return true;
-    for(const auto& curve : estimator.smoothedTargetAutoPowerByChannel)
-        for(const auto value : curve)
-            if(value != 0.0f)
-                return true;
-    for(const auto& curve : estimator.smoothedCrossPowerByChannel)
-        for(const auto& value : curve)
-            if(value != std::complex<float> {})
-                return true;
-    return false;
+    return didi_compensator::testing::GccPhatCorrelationAccess::hasCoherenceHistory(estimator.correlation);
 }
 
 void checkHoldsPrevious(const CrossCorrelator::LagEstimate& estimate, float lag, double confidence, double coherence)

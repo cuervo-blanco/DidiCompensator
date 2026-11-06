@@ -100,6 +100,12 @@ Headers in `plugin/include/DidiCompensator/`, implementations mirrored in
   correlation: `CrossCorrelator`, `LagTrackingMemory`, `PhaseAssist`,
   `AdaptiveFirFilter`, `NormalizedCorrelation` — `CrossCorrelatorTests`,
   `ModuleBehaviorTests`, `EngineTests`, `RecordedAudioTests`.
+  `dsp/correlator/` holds `CrossCorrelator`'s internal components, used by
+  nothing else: `correlator::PathState`, `correlator::AnalysisHistory`,
+  `correlator::GccPhatCorrelation`, the lag tracker
+  (`correlator::stabilizeLagEstimate`) and waveform matching
+  (`correlator::alignedCorrelation`). Tests reach private state through
+  `test/support/DspAccess.h` and call the free functions directly.
 - `processing/` — headless engine: `AlignmentEngine`, `Settings`, `UiState`,
   `DelayPlanner`, `OutputStage`, `LookaheadBuffer`, `TelemetryCollector`,
   options — `EngineTests`, `RecordedAudioTests`.

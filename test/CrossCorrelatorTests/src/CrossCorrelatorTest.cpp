@@ -5,7 +5,11 @@
 
 #include "DidiCompensator/core/DelayHistory.h"
 #include "DidiCompensator/dsp/CrossCorrelator.h"
+#include "DidiCompensator/dsp/correlator/WaveformMatching.h"
 #include "Global.h"
+
+#include <cmath>
+#include <vector>
 
 using CrossCorrelator = didi_compensator::testing::CorrelatorAccess;
 namespace core = didi_compensator::core;
@@ -71,7 +75,7 @@ TEST_CASE("CrossCorrelator configures GCC-PHAT analysis buffers")
     initializeEstimator(estimator, delayHistory, referenceChannel, threshold, minimumConfidence);
 
     CHECK(estimator.analysisWindowSize == kWindowSize);
-    CHECK(estimator.fftSize >= (2 * kWindowSize));
+    CHECK(didi_compensator::testing::GccPhatCorrelationAccess::fftSize(estimator.correlation) >= (2 * kWindowSize));
     CHECK(static_cast<int>(estimator.pathStates.size()) == kChannelCount);
     CHECK(estimator.getChannelAnalysisState(0).analysisEnabled);
     CHECK(estimator.getChannelAnalysisState(1).analysisEnabled);
@@ -376,4 +380,40 @@ TEST_CASE("a repeated strong peak without a waveform match cannot erase known ti
         CHECK(result.held);
         CHECK(estimator.path(1).trackingMemory.observations() == 0);
     }
+}
+
+TEST_CASE("waveform matching aligns at the target's delay, snaps exact integers and caps refinement")
+{
+    namespace correlator = didi_compensator::dsp::correlator;
+    constexpr int samples = 1024;
+    std::vector<float> reference(samples), late(samples), inverted(samples), fractional(samples);
+    juce::Random random(4242);
+    for(auto& value : reference)
+        value = random.nextFloat() - 0.5f;
+    const auto at = [&](int n) { return n >= 0 ? reference[static_cast<size_t>(n)] : 0.0f; };
+    for(int n = 0; n < samples; ++n) {
+        late[static_cast<size_t>(n)] = at(n - 7);
+        inverted[static_cast<size_t>(n)] = -at(n - 7);
+        // Linear interpolation is an exact two-tap match: a 7.25-sample delay.
+        fractional[static_cast<size_t>(n)] = 0.75f * at(n - 7) + 0.25f * at(n - 8);
+    }
+
+    // A positive lag means the target arrives later than the reference.
+    CHECK(correlator::alignedCorrelation(reference.data(), late.data(), samples, 7.0f) == doctest::Approx(1.0));
+    CHECK(std::abs(correlator::alignedCorrelation(reference.data(), late.data(), samples, -7.0f)) < 0.2);
+    CHECK(correlator::alignedCorrelation(reference.data(), inverted.data(), samples, 7.0f) == doctest::Approx(-1.0));
+    // Less than a quarter of the window overlapping is no measurement at all;
+    // exactly a quarter still is.
+    CHECK(correlator::alignedCorrelation(reference.data(), late.data(), samples, samples - samples / 4 + 1.0f) == 0.0);
+    CHECK(correlator::alignedCorrelation(reference.data(), late.data(), samples, samples - samples / 4.0f) != 0.0);
+
+    // An exact integer match replaces a biased fractional peak.
+    CHECK(correlator::matchWaveformDelay(reference.data(), late.data(), samples, 64, 7.0f, 7.3f) == 7.0f);
+    // A fractional path is refined by its two-tap fit, in either direction...
+    CHECK(correlator::matchWaveformDelay(reference.data(), fractional.data(), samples, 64, 7.0f, 7.1f)
+          == doctest::Approx(7.25f).epsilon(1.0e-5));
+    CHECK(correlator::matchWaveformDelay(fractional.data(), reference.data(), samples, 64, -7.0f, -7.1f)
+          == doctest::Approx(-7.25f).epsilon(1.0e-5));
+    // ...but never beyond the maximum delay.
+    CHECK(correlator::matchWaveformDelay(reference.data(), fractional.data(), samples, 7, 7.0f, 7.1f) == 7.0f);
 }

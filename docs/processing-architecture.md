@@ -33,13 +33,24 @@ The correlator estimates arrivals. It does not read parameter pointers or
 write another object's delay history. The engine resolves the effective
 reference and owns both target and applied delays.
 
+`CrossCorrelator` keeps configuration, path state, the analysis schedule and
+publication, and holds its internal components (`dsp/correlator/`, not used
+outside it) by value. Per estimate it runs them in a fixed order: the history's
+linear windows and levels, `correlator::GccPhatCorrelation` (spectra, coherence,
+correlation curve), `correlator::followTrack` (track-aware peak selection),
+`correlator::matchWaveformDelay` (integer snap or two-tap refinement), the tonal
+fallback, then `correlator::stabilizeLagEstimate` (holds and jump
+confirmation). The lag tracker and waveform matching keep no state of their own.
+
 ### Runtime Ownership
 
 | Object                                          | Owner                        | Cardinality                             | Mutation boundary                                                   |
 | ----------------------------------------------- | ---------------------------- | --------------------------------------- | ------------------------------------------------------------------- |
 | `AlignmentEngine`                               | Processor                    | 1 per instance                          | Prepare/release with processing stopped; process on the audio owner |
 | `CrossCorrelator`                               | Engine                       | 1, with per-channel histories           | Audio owner changes estimates and accepted lags                     |
-| `CrossCorrelator::PathState`                    | Correlator's prepared vector | 1 per configured channel                | Lag, lock, levels and pending `LagTrackingMemory`; not serialized   |
+| `correlator::PathState`                         | Correlator's prepared vector | 1 per configured channel                | Lag, lock, levels and pending `LagTrackingMemory`; not serialized   |
+| `correlator::AnalysisHistory`                   | Correlator                   | 1, with per-channel windows             | Rolling analysis windows and their linear copies                    |
+| `correlator::GccPhatCorrelation`                | Correlator                   | 1, with per-channel coherence histories | FFT plans and buffers, cached reference spectrum, correlation curve |
 | `PhaseAssist`                                   | Engine array                 | 8 slots                                 | Runs on wet-active non-reference paths; only eligible ones search   |
 | `AdaptiveFirFilter`                             | Engine                       | 1 selected pair                         | Learned/applied coefficients; compatible calibration is saved       |
 | `LookaheadBuffer`, `RingBuffer`, `DelayHistory` | Engine                       | Shared objects with per-channel storage | Audio history, target and applied delays                            |

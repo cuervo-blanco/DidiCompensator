@@ -34,9 +34,9 @@ namespace didi_compensator::dsp {
  *   wins the candidate search or counts as an improvement.
  *
  * Allocation-free, lock-free, one pass; add() lets a caller feed samples it
- * produces on the fly without buffering them. CrossCorrelator's aligned
- * correlation stays separate: it interpolates a fractional lag, gates on
- * overlap and callers need its double result.
+ * produces on the fly without buffering them. The correlator's aligned
+ * correlation (correlator::alignedCorrelation) stays separate: it interpolates
+ * a fractional lag, gates on overlap and callers need its double result.
  */
 class NormalizedCorrelation
 {

@@ -6,6 +6,8 @@
 #include "DidiCompensator/dsp/CrossCorrelator.h"
 #include "DidiCompensator/dsp/PhaseAssist.h"
 #include "DidiCompensator/processing/DelayPlanner.h"
+
+#include <complex>
 namespace didi_compensator::testing {
 struct RingAccess : core::RingBuffer {
     using core::RingBuffer::internalBuffer;
@@ -21,6 +23,9 @@ struct RingAccess : core::RingBuffer {
     }
 };
 struct CorrelatorAccess : dsp::CrossCorrelator {
+    using LagEstimate = dsp::correlator::LagEstimate;
+    using PathState = dsp::correlator::PathState;
+
     static auto response(const dsp::CrossCorrelator& correlator) -> dsp::TrackingResponse
     {
         return correlator.trackingResponse;
@@ -38,19 +43,37 @@ struct CorrelatorAccess : dsp::CrossCorrelator {
 
     using dsp::CrossCorrelator::analysisStepSeconds;
     using dsp::CrossCorrelator::estimatesLastAnalysis;
-    using dsp::CrossCorrelator::fftSize;
-    using dsp::CrossCorrelator::LagEstimate;
     using dsp::CrossCorrelator::lastReferenceChannel;
-    using dsp::CrossCorrelator::PathState;
     using dsp::CrossCorrelator::pathStates;
     using dsp::CrossCorrelator::stabilizeLagEstimate;
 
+    using dsp::CrossCorrelator::correlation;
     using dsp::CrossCorrelator::estimateLagGccPhat;
     using dsp::CrossCorrelator::nextAnalysisChannel;
     using dsp::CrossCorrelator::samplesSinceAnalysis;
-    using dsp::CrossCorrelator::smoothedCrossPowerByChannel;
-    using dsp::CrossCorrelator::smoothedReferenceAutoPowerByChannel;
-    using dsp::CrossCorrelator::smoothedTargetAutoPowerByChannel;
+};
+struct GccPhatCorrelationAccess {
+    static auto fftSize(const dsp::correlator::GccPhatCorrelation& correlation) -> int
+    {
+        return correlation.fftSize;
+    }
+    // Any path's coherence history differs from the zeroed state.
+    static auto hasCoherenceHistory(const dsp::correlator::GccPhatCorrelation& correlation) -> bool
+    {
+        for(const auto& curve : correlation.smoothedReferenceAutoPowerByChannel)
+            for(const auto value : curve)
+                if(value != 0.0f)
+                    return true;
+        for(const auto& curve : correlation.smoothedTargetAutoPowerByChannel)
+            for(const auto value : curve)
+                if(value != 0.0f)
+                    return true;
+        for(const auto& curve : correlation.smoothedCrossPowerByChannel)
+            for(const auto& value : curve)
+                if(value != std::complex<float> {})
+                    return true;
+        return false;
+    }
 };
 struct FirAccess : dsp::AdaptiveFirFilter {
     using dsp::AdaptiveFirFilter::defaultTapCount;
