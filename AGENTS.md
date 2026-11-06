@@ -20,7 +20,8 @@ optional Phase Assist and one adaptive FIR pair.
 - Formats: Standalone and VST3 everywhere; AU and AAX on Apple; AAX on Windows;
   LV2 on other Unix; VST2 only with `DIDICOMPENSATOR_VST2_SDK_PATH`
   (`plugin/CMakeLists.txt`).
-- CI builds and validates only macOS 14+, arm64, Xcode 16.2. Other platform
+- CI runs on GitHub's `macos-15` arm64 runners with Xcode 16.2; binaries target
+  macOS 14.0+ (`CMAKE_OSX_DEPLOYMENT_TARGET`). Other platform
   branches in CMake are unvalidated. Releases are unsigned, unnotarized
   development prereleases without PACE licensing.
 

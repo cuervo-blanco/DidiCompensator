@@ -10,7 +10,7 @@ permissions:
 jobs:
   test:
     name: macOS ${{ matrix.sanitizer }}
-    runs-on: macos-14
+    runs-on: macos-15
     # Local Debug TSan (M1 Max): tests 17.5 minutes, PluginProcessorTest alone 714 s.
     timeout-minutes: 45
     strategy:

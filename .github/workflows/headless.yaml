@@ -18,7 +18,7 @@ permissions:
 jobs:
   test:
     name: Build and test DidiAlignment
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 45
     env:
       # Same toolchain as the release build; see the linker note in ci.yaml.

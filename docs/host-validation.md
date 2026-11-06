@@ -59,7 +59,7 @@ startup fix now allows both to run, without changes to production code or the
 system toolchain. See [Sanitizer Builds](sanitizers.md) for the pinned recipe.
 Configuration checks both successful startup and detection of a known bug.
 
-The `Sanitizers` GitHub workflow runs all three configurations on macOS 14 and
+The `Sanitizers` GitHub workflow runs all three configurations on macOS 15 and
 uploads diagnostics. It is manual-only. Release triggers do not run it. It
 skips `RecordedAudioTests` (too slow instrumented) and the Python/bash suites;
 see [Sanitizer Builds](sanitizers.md#scope). Do not sign off race or memory

@@ -71,7 +71,7 @@ every registered suite. Dated sanitizer results are in the
 [release log](history/release-log.md); they do not cover suites added later.
 
 The manual-only `Sanitizers` GitHub workflow tests address, thread and undefined
-builds on macOS 14. It does not run on release tags or pushes to main. The local
+builds on macOS 15. It does not run on release tags or pushes to main. The local
 backport is not needed there. It builds and runs every C++ suite except
 `RecordedAudioTests`: a local Debug ASan run of that suite was still in its
 fourth of nine cases after 34 minutes. It skips the Python/bash suites, which

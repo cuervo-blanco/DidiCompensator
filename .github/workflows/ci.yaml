@@ -23,7 +23,7 @@ permissions:
 jobs:
   build:
     name: Build modern macOS
-    runs-on: macos-14
+    runs-on: macos-15
     env:
       DIDICOMPENSATOR_VST2_SDK_PATH: ${{ vars.DIDICOMPENSATOR_VST2_SDK_PATH || vars.DIDICOMPENSATE_VST2_SDK_PATH }}
       ARTIFACT_SUFFIX: macos-apple-silicon
@@ -215,7 +215,7 @@ jobs:
   release:
     name: Create GitHub release
     needs: build
-    runs-on: macos-14
+    runs-on: macos-15
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == 'true')
     permissions:
       contents: write
